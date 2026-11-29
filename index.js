@@ -298,9 +298,9 @@ function placeWandCheck(box, f) {
     box.querySelectorAll(':scope > .etk-wand-check').forEach(el => el.remove());
     const label = document.createElement('label'), note = document.createElement('small');
     label.className = 'checkbox_label etk-wand-check';
-    label.innerHTML = `<input type="checkbox" data-wand-check="${esc(id)}"${inWand(id) ? ' checked' : ''}><span>마법봉 메뉴에도 보이기</span>`;
+    label.innerHTML = `<input type="checkbox" data-wand-check="${esc(id)}"${inWand(id) ? ' checked' : ''}><span>요술봉 메뉴에도 보이기</span>`;
     note.className = 'etk-wand-check';
-    note.textContent = `켜면 마법봉 메뉴에도 ‘${f.name}’ 줄이 생겨요.`;
+    note.textContent = `켜면 요술봉 메뉴에도 ‘${f.name}’ 줄이 생겨요.`;
     label.firstElementChild.addEventListener('change', () => toggleWand(id));
     const above = box.querySelector(':scope > label:has([data-k="separate"])');
     const after = above?.nextElementSibling?.tagName === 'SMALL' ? above.nextElementSibling : above;
@@ -1039,7 +1039,7 @@ function addLauncher() {
             </div>
             <div class="inline-drawer-content">
                 <div class="etk-open interactable" tabindex="0" role="button"><span class="etk-open-face"><i class="fa-solid fa-sliders"></i>전체 설정 열기</span></div>
-                <label class="checkbox_label etk-wand-self"><input type="checkbox"><span>마법봉 메뉴에서도 열기</span></label>
+                <label class="checkbox_label etk-wand-self"><input type="checkbox"><span>요술봉 메뉴에서도 열기</span></label>
                 <div class="etk-quick"></div>
             </div>
         </div>

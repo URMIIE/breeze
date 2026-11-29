@@ -280,7 +280,7 @@ export function start(api) {
     S.o = fill(api.options());
     const ext = api.ctx().extensionSettings;
     importOld(S.o, ext, save);
-    if (oldIsOn(ext)) toastr.warning(`같이 켜면 메뉴가 두 번 꾸며져요. 마법봉 메뉴를 아이폰처럼 바꾸는 다른 확장을 꺼 주세요.`, WAND_WINDOW_NAME, { timeOut: 10000 });
+    if (oldIsOn(ext)) toastr.warning(`같이 켜면 메뉴가 두 번 꾸며져요. 요술봉 메뉴를 아이폰처럼 바꾸는 다른 확장을 꺼 주세요.`, WAND_WINDOW_NAME, { timeOut: 10000 });
     style = Object.assign(document.createElement('style'), { id: 'bw-style', textContent: CSS });
     document.head.append(style);
     document.documentElement.classList.add('bw-on');

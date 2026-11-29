@@ -6,7 +6,7 @@ let api = null, app = null, wanted = false, recheck = 0;
 let resting = false;
 
 const REST_INFO = Object.freeze({
-    saw: '따로 깔린 프롬프트 그룹 확장이 켜져 있어 그쪽이 맡고 있어요',
+    saw: '따로 깔린 프롬프트 토글 그룹 확장이 켜져 있어 그쪽이 맡고 있어요',
     who: { kind: 'ext', name: '프롬프트 토글 그룹' },
     back: '그룹과 설정은 같은 자리를 써서 그대로예요.',
 });
@@ -53,5 +53,5 @@ export function options(box, a) {
     const slot = document.createElement('div');
     box.append(slot);
     if (app) void app.fillSettings(slot);
-    else slot.innerHTML = '<small>프롬프트 그룹을 불러오는 중이에요. 잠시 뒤 다시 열어 주세요.</small>';
+    else slot.innerHTML = '<small>프롬프트 토글 그룹을 불러오는 중이에요. 잠시 뒤 다시 열어 주세요.</small>';
 }
