@@ -1221,3 +1221,6 @@ body:has(#qrs_root.qrs-open) #toast-container { z-index: 2147483647; }
 @media (max-width: 760px) { #qsp_line .qln-pop[style*="height"] { align-self: end; border-radius: 16px 16px 0 0; } }
 /* 출처 고치기 칸 · 더 보기 줄은 누를 때만 펼친다(.qrs-hidden 은 곳마다 따로 정해 둔 이름이라 이 창에도 둠) */
 .qrs-view-sheet .qrs-hidden { display: none !important; }
+
+/* 즐겨찾기한 QR 은 보기 창 즐겨찾기 버튼의 별을 노랗게(빈 별은 그대로) */
+.qrs-btn[data-act="fav"] .fa-solid.fa-star { color: var(--qrs-fav, #f2b705); }

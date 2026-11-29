@@ -5,6 +5,8 @@
 // 새로 뜬 것인지는 조금 기다려 봐야 알 수 있어서, 그사이 원래 버튼이 잠깐 보였다 사라진다. 그래서 한 번 모은 버튼은 그 요소를 가리키는 이름(id 나 클래스)을
 // 기억해 두고(옵션 known), 다음부터는 CSS 로 처음부터 안 보이게 한다. 처음 보는 버튼만 한 번 깜빡인다.
 // 이 확장의 폴더 이름(설치한 주소에 따라 달라짐)
+import { deepStack } from '../lib/core_caller.js';
+
 const OWN = decodeURIComponent(import.meta.url.match(/\/third-party\/([^/]+)\//)?.[1] || 'breeze');
 const OURS = 'etk-sel';
 let soon = 0, poll = 0, refill = 0, menuCount = 0;
@@ -14,8 +16,9 @@ let chip = null, menu = null, timer = 0, watcher = null, found = new Set(), acti
 const origins = new WeakMap();
 const OWN_PART = ':translator';   // breeze 안의 번역 기능이 띄운 버튼(확장 폴더 이름이 될 수 없는 글자로)
 // 붙인 코드의 파일 주소 중 breeze 자신(이 감싸는 함수)을 빼고 가장 가까운 확장을 적어 둠
+// 기록은 기본 10줄에서 잘려, 붙이는 함수를 감싼 겹 · jQuery 줄이 길면 붙인 확장 줄이 안 보였음 → 길게 떠서 봄
 function tag(nodes) {
-    const stack = new Error().stack || '';
+    const stack = deepStack();
     // breeze 안에 든 번역 기능이 띄운 버튼은 폴더가 breeze 라 아래에서 걸러짐 → 따로 표시(OWN_PART)
     const from = [...stack.matchAll(/\/third-party\/([^/]+)\//g)].map(m => decodeURIComponent(m[1])).find(f => f !== OWN) || (stack.includes(`/${encodeURIComponent(OWN)}/translator/`) || stack.includes(`/${OWN}/translator/`) ? OWN_PART : '');
     if (!from) return;

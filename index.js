@@ -1105,35 +1105,21 @@ async function wireTabIcon(el) {
 const INSTALL_BASE = new URL('./server-plugin/', import.meta.url).href;
 // 윈도우도 같은 한 줄(node 는 실리태번이 도는 곳이면 늘 있음): PowerShell 스크립트는 .bat 로 켠 경우만 폴더를 찾았음
 const NODE_INSTALL = () => `node -e "fetch(process.argv[1]+'install.mjs').then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>import('data:text/javascript,'+encodeURIComponent(t)),e=>console.log('실리태번 주소에서 설치 파일을 못 받았어요(로그인 · 주소 확인)',e))" ${INSTALL_BASE} ${Number(location.port) || 8000}`;
-const INSTALL_CMD = { unix: NODE_INSTALL, win: NODE_INSTALL };
-// 터미널 여는 법(처음 하는 사람용): 고른 기기 칸에 맞춰 보임. 첫 줄은 1단계 글, 나머지는 그 아래 작은 글
-const INSTALL_HOW = {
-    unix: ['맥: 터미널 앱을 열어요.', '안드로이드: Termux 나, 실리태번을 켜 주는 앱의 명령 창을 열어요.', '폴더는 어디든 괜찮아요. 실리태번 서버는 켜 둔 채로 해요.'],
-    win: ['시작 버튼을 오른쪽 클릭 › ‘터미널’을 눌러요.', '윈도우 10 은 ‘Windows PowerShell’이에요.', '폴더는 어디든 괜찮아요. 실리태번 서버는 켜 둔 채로 해요.'],
-};
+// 터미널 여는 법(처음 하는 사람용). 명령은 기기마다 같아서 칸을 나누지 않고 기기별 여는 법만 나란히(어느 기기도 앞세우지 않게)
+const INSTALL_HOW = ['윈도우: 시작 버튼 오른쪽 클릭 › ‘터미널’ (윈도우 10 은 ‘Windows PowerShell’)', '맥 · 리눅스: ‘터미널’ 앱', '안드로이드: Termux, 또는 실리태번을 켜 주는 앱의 명령 창', '폴더는 아무 데나. 실리태번 서버는 켜 둔 채로.'];
 // 명령어를 못 쓰는 사람(터미널이 낯설거나 막힌 곳)을 위한 다른 길: 폴더를 손으로 옮기기. 자주 쓰는 길이 아니라 한 줄로 접어 두고 누르면 그 자리에서 펼침
-const FOLDER_HOW = `<details class="etk-fold"><summary>다른 방법: 폴더를 직접 옮기기<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
-    <div class="etk-step"><i>1</i><div>breeze 확장 폴더 안의 <code>server-plugin/breeze-server</code> 폴더를 실리태번 폴더의 <code>plugins</code> 폴더 안에 복사해요.<small>같은 이름의 폴더가 이미 있으면 덮어써요.</small></div></div>
-    <div class="etk-step"><i>2</i><div>실리태번 폴더의 <code>config.yaml</code> 을 메모장으로 열어 <code>enableServerPlugins: false</code> 를 <code>true</code> 로 바꾸고 저장해요.<small>이미 true 면 그대로 둬요.</small></div></div>
-    <div class="etk-step"><i>3</i><div>실리태번 서버를 껐다 켜요.</div></div></details>`;
+const FOLDER_HOW = `<details class="etk-fold"><summary>다른 방법: 폴더 직접 옮기기<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+    <div class="etk-step"><i>1</i><div>breeze 확장 폴더 안의 <code>server-plugin/breeze-server</code> 폴더를 실리태번 폴더의 <code>plugins</code> 폴더 안에 복사<small>같은 이름의 폴더가 이미 있으면 덮어쓰기</small></div></div>
+    <div class="etk-step"><i>2</i><div>실리태번 폴더의 <code>config.yaml</code> 을 메모장으로 열어 <code>enableServerPlugins: false</code> 를 <code>true</code> 로 바꾸고 저장<small>이미 true 면 그대로</small></div></div>
+    <div class="etk-step"><i>3</i><div>실리태번 서버 껐다 켜기</div></div></details>`;
 const installHtml = () => `<div class="etk-sec-label">넣는 법</div><div class="etk-install">
-    <div class="etk-install-os"><span class="etk-os-tab interactable" tabindex="0" data-os="unix">맥, 리눅스, 안드로이드</span><span class="etk-os-tab interactable" tabindex="0" data-os="win">윈도우</span></div>
-    <div class="etk-step"><i>1</i><div class="etk-install-how"></div></div>
-    <div class="etk-step"><i>2</i><div>아래 한 줄을 붙여 넣고 엔터를 눌러요.<pre class="etk-install-cmd"></pre><div class="etk-sbtn etk-install-copy interactable" tabindex="0"><i class="fa-solid fa-copy"></i>복사</div></div></div>
-    <div class="etk-step"><i>3</i><div>실리태번 서버를 껐다 켜요.</div></div>${FOLDER_HOW}</div>`;
+    <div class="etk-step"><i>1</i><div class="etk-install-how">터미널 열기${INSTALL_HOW.map(t => `<small>${esc(t)}</small>`).join('')}</div></div>
+    <div class="etk-step"><i>2</i><div>아래 한 줄을 붙여 넣고 엔터<pre class="etk-install-cmd"></pre><div class="etk-sbtn etk-install-copy interactable" tabindex="0"><i class="fa-solid fa-copy"></i>복사</div></div></div>
+    <div class="etk-step"><i>3</i><div>실리태번 서버 껐다 켜기</div></div>${FOLDER_HOW}</div>`;
 function wireInstall(el) {
     const pre = el.querySelector('.etk-install-cmd');
     if (!pre) return;
-    const how = el.querySelector('.etk-install-how');
-    const pick = (os) => {
-        pre.textContent = INSTALL_CMD[os]();
-        const [first, ...rest] = INSTALL_HOW[os];
-        how.innerHTML = `${esc(first)}${rest.map(t => `<small>${esc(t)}</small>`).join('')}`;
-        el.querySelectorAll('.etk-os-tab').forEach(t => t.classList.toggle('etk-on', t.dataset.os === os));
-    };
-    el.querySelectorAll('.etk-os-tab').forEach(t => t.addEventListener('click', () => pick(t.dataset.os)));
-    // 처음 펼칠 칸: 이 화면을 보는 기기로 짐작. 안드로이드(Termux)도 리눅스 명령이라 같은 칸
-    pick(/Win/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent) ? 'win' : 'unix');
+    pre.textContent = NODE_INSTALL();
     el.querySelector('.etk-install-copy').addEventListener('click', async (e) => {
         const text = pre.textContent;
         // 보안 연결이 아닌 주소(같은 공유기의 다른 기기)에서는 복사 기능이 없어서 글 상자를 골라 복사

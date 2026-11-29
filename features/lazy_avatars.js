@@ -14,19 +14,24 @@ function report() {
     if (clashed) return;
     const others = [...listState].filter(([, v]) => v === 'others').map(([k]) => LIST_NAMES[k] || k);
     const ours = [...listState.values()].some(v => v === 'ours');
-    const back = '그쪽을 끄면 다음에 목록을 열 때 breeze가 맡아요.';
+    const back = /^data:/.test(otherSample?.getAttribute('src') || '') ? PLACEHOLDER_BACK : '그쪽을 끄면 다음에 목록을 열 때 breeze가 맡아요.';
     if (!others.length) api?.rest(null);
-    else if (!ours) api?.rest('same', { saw: '새로 붙은 사진이 이미 다른 방식으로 늦게 불러와지고 있어요(loading="lazy"이거나 주소가 비어 있음)', who: { kind: 'unknown' }, whoLater, back });
+    else if (!ours) api?.rest('same', { saw: '새로 붙은 사진이 이미 다른 방식으로 늦게 불러와지고 있어요(loading="lazy"이거나 주소가 비어 있거나 자리만 잡는 빈 그림)', who: { kind: 'unknown' }, whoLater, back });
     else api?.rest('part', { saw: `${others.join(' · ')} 사진은 다른 쪽이 이미 늦게 불러오고 있어서 그 목록만 맡겼어요(나머지 목록은 breeze가 해요)`, who: { kind: 'unknown' }, whoLater, back });
 }
 let observers = [], viewer = null, api = null, clashed = false;
+// 사진 주소 대신 글자로 적은 그림(data:)을 먼저 넣어 두는 것 = 자리만 잡아 두고 나중에 진짜 사진을 붙이는 늦게 불러오기
+const placeholder = (src) => /^data:/.test(src || '');
+const PLACEHOLDER_BACK = '그쪽의 프로필 사진 늦게 불러오기 기능을 끄면 다음에 목록을 열 때 breeze가 맡아요(그쪽 설정 이름: 头像缩略图懒加载, 프로필 사진 미리보기 늦게 불러오기).';
 
 // 부딪침 점검(기다리지 않고 그때그때): 우리가 주소를 떼어 둔 사진에 다른 쪽이 주소를 다시 넣었거나, 붙인 주소가 깨진 주소면
 // 다른 확장도 같은 사진의 주소를 만지는 것 — 떼어 둔 사진을 전부 돌려놓고 이 기능은 쉼(둘이 겹치면 사진이 안 뜸)
-function clash() {
+// 다시 넣은 주소가 자리만 잡는 빈 그림이면 그쪽도 늦게 불러오는 중이라 같은 일: 물러남이 아니라 쉬는 중으로 알림
+function clash(img) {
     if (clashed) return;
     clashed = true;
-    api?.rest('clash', { saw: 'breeze가 잠깐 떼어 둔 사진 주소를 다른 쪽이 다시 넣었어요(둘이 같이 하면 사진이 안 떠요)', who: { kind: 'unknown' } });
+    if (placeholder(img?.getAttribute('src'))) api?.rest('same', { saw: 'breeze가 잠깐 떼어 둔 사진에 다른 쪽이 자리만 잡는 빈 그림을 넣었어요(그쪽도 보일 때 사진을 불러와요)', who: fromMarks(img), back: PLACEHOLDER_BACK });
+    else api?.rest('clash', { saw: 'breeze가 잠깐 떼어 둔 사진 주소를 다른 쪽이 다시 넣었어요(둘이 같이 하면 사진이 안 떠요)', who: { kind: 'unknown' } });
     viewer?.disconnect();
     document.querySelectorAll(`img[${HOLD}]`).forEach(restore);
 }
@@ -36,7 +41,7 @@ function restore(img) {
     if (src === null) return;
     img.removeAttribute(HOLD);
     if (!src || src === 'null') return;   // 예전 판이 남긴 망가진 주소는 붙이지 않음
-    if (img.getAttribute('src')) { clash(); return; }   // 떼어 둔 사이 다른 쪽이 주소를 넣음
+    if (img.getAttribute('src')) { clash(img); return; }   // 떼어 둔 사이 다른 쪽이 주소를 넣음
     img.src = src;
 }
 
@@ -52,7 +57,7 @@ function holdAll(imgs, sel) {
         const avatar = !!img.closest('.avatar');
         if (!avatar && (img.loading === 'lazy' || !img.getAttribute('src'))) continue;
         seen++;
-        if (img.loading === 'lazy' || !img.getAttribute('src') || /\/null$/.test(img.getAttribute('src'))) { byOthers++; otherSample ??= img; continue; }   // 다른 쪽이 이미 늦게 불러오게 해 둠
+        if (img.loading === 'lazy' || !img.getAttribute('src') || /\/null$/.test(img.getAttribute('src')) || (avatar && placeholder(img.getAttribute('src')))) { byOthers++; otherSample ??= img; continue; }   // 다른 쪽이 이미 늦게 불러오게 해 둠
         const r = img.getBoundingClientRect();
         // 화면 안 · 가까운 것은 그대로 불러옴. 안 보이는 창(크기 0) 안의 사진은 떼어 둠
         if (r.width && r.bottom > -200 && r.top < innerHeight + 200) continue;
@@ -84,7 +89,7 @@ export function start(a) {
             const imgs = [];
             for (const r of records) {
                 // 우리가 떼어 둔 사진의 주소를 다른 쪽이 바꿈 → 부딪침
-                if (r.type === 'attributes' && r.target.hasAttribute?.(HOLD) && r.target.getAttribute('src')) { clash(); return; }
+                if (r.type === 'attributes' && r.target.hasAttribute?.(HOLD) && r.target.getAttribute('src')) { clash(r.target); return; }
             }
             for (const r of records) for (const n of r.addedNodes) {
                 if (n.nodeType !== 1) continue;

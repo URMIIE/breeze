@@ -5,10 +5,11 @@
 // 실리태번 자신이 부른 요청만 바꾼다(다른 확장이 채팅 목록을 읽는 건 그대로). 다른 확장이 같은 변환을 쓰려면 Symbol.for('breeze.toScreen').
 
 import { loadPresetRegex, presetRegexOf, wouldBlock } from '../lib/preset-regex.js';
+import { calledByCore } from '../lib/core_caller.js';
 import { runRegexScript, getScriptsByType, SCRIPT_TYPES, regex_placement } from '../../../regex/engine.js';
 
 const PATHS = ['/api/characters/chats', '/api/chats/recent', '/api/chats/search'];
-const CALLERS = /welcome-screen\.js|\/script\.js[?:]/;
+const CALLERS = ['welcome-screen.js', 'script.js'];
 const PREVIEW_LEN = 400;
 
 function reasoningTags() {
@@ -16,6 +17,13 @@ function reasoningTags() {
     const pairs = [['<thinking>', '</thinking>'], ['<think>', '</think>'], ['<reasoning>', '</reasoning>']];
     if (r.prefix && r.suffix) pairs.push([r.prefix.trim(), r.suffix.trim()]);
     return pairs;
+}
+
+// 생각 글 안에서 닫는 태그를 `</think>` 처럼 백틱으로 싸 말하기도 함 → 앞뒤가 백틱인 것은 진짜 닫는 태그가 아니라 건너뜀
+function closeAt(text, close, from) {
+    let j = text.indexOf(close, from);
+    while (j !== -1 && text[j - 1] === '`' && text[j + close.length] === '`') j = text.indexOf(close, j + close.length);
+    return j;
 }
 
 function dropReasoning(text) {
@@ -26,7 +34,7 @@ function dropReasoning(text) {
         const o = open.toLowerCase(), cl = close.toLowerCase();
         let i;
         while ((i = lo().indexOf(o)) !== -1) {
-            const j = lo().indexOf(cl, i + o.length);
+            const j = closeAt(lo(), cl, i + o.length);
             // 닫는 태그가 없으면 생각이 끝까지 이어진 것 — 뒤를 다 뺌
             t = j === -1 ? t.slice(0, i) : t.slice(0, i) + t.slice(j + cl.length);
         }
@@ -123,7 +131,7 @@ export function start(a) {
     wrapped = async function (input, init) {
         const url = typeof input === 'string' ? input : input?.url || '';
         const path = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
-        if (!on || !PATHS.includes(path) || !CALLERS.test(new Error().stack || '')) return orig.apply(this, arguments);
+        if (!on || !PATHS.includes(path) || !calledByCore(CALLERS)) return orig.apply(this, arguments);
         const res = await orig.apply(this, arguments);
         if (!res.ok) return res;
         try {

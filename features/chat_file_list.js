@@ -9,6 +9,7 @@
 // 언제 시작한 채팅인지는 목록 응답에 없어서: 한 번 펼쳐 본 채팅(브라우저에 기억) · 이름에 날짜가 든 채팅만 보임.
 import { saveUserFile } from '../lib/files.js';
 import { toScreen } from './chat_list_preview.js';
+import { fromMadeResponse, extensionHas } from '../lib/who.js';
 
 // 지운 채팅 보관 날수(사용자가 고름, 0 = 보관하지 않음). 묶음마다 지운 때 정한 날수로 비움(나중에 날수를 바꿔도 이미 보관한 것은 그대로)
 const KEEP_CHOICES = [0, 1, 3, 7, 14, 30];
@@ -18,6 +19,13 @@ const SPANS = 'breeze.chat-starts';
 const SORTS = { recent: '최근 대화순', oldest: '오래된 대화순', count: '메시지 많은 순', name: '이름순' };
 let api = null, orig = null, wrapped = null, on = false, observer = null, closeWatch = null;
 let info = new Map();       // 파일 이름 → { count, last, size }
+// 목록 요청을 다른 코드가 맡았나: 우리 fetch 를 거치지 않고 목록이 그려졌거나(missed), 서버가 아닌 코드가 만든 답이 왔거나(made: 주소 없는 응답)
+let seenSearch = false, searchTaken = null;
+const SEARCH_BACK = '그쪽의 채팅 파일 목록 빨리 받기 기능을 끄면 다음에 창을 열 때 breeze가 다시 맡아요(그쪽 설정 이름: 管理聊天文件请求加速, 채팅 파일 관리 요청 가속).';
+const SEARCH_SAW = {
+    missed: '채팅 파일 창의 목록 요청이 breeze를 거치지 않고 다른 코드가 먼저 답했어요',
+    made: '채팅 파일 창의 목록을 서버가 아니라 다른 코드가 만든 답으로 받았어요',
+};
 let picked = new Set(), selecting = false, opened = new Set();
 const peeks = new Map();    // 범위|파일|마지막 시각 → { lines, total }
 const ctx = () => api.ctx();
@@ -167,6 +175,45 @@ function paintBars() {
 const otherChecks = () => !!list()?.querySelector('.select_chat_block_wrapper input[type="checkbox"]:not(.etk-cfl-check)');
 
 let painting = false;
+function reportRest(taken) {
+    const checks = taken && '채팅 줄에 다른 쪽이 넣은 체크칸이 이미 있어서, 여러 개 고르기만 그쪽에 맡겼어요';
+    const search = searchTaken && `${SEARCH_SAW[searchTaken]}. 줄마다 미리보기 글과 메시지 수는 breeze가 채우지 못해요`;
+    if (!checks && !search) { if (rows().length) api.rest(null); return; }
+    const saw = [checks, search].filter(Boolean).join(' / ');
+    if (!search) { api.rest('part', { saw, who: { kind: 'unknown' }, back: OTHER_BACK }); return; }
+    // 답한 쪽을 이미 찾았으면 그대로(창을 다시 그릴 때마다 다시 찾지 않게)
+    if (owner) { api.rest('part', { saw, who: owner.who, back: owner.back }); return; }
+    lastSaw = saw;
+    api.rest('part', { saw, who: { kind: 'unknown' }, whoLater: searchOwner, back: OTHER_BACK });
+}
+const OTHER_BACK = '그쪽을 끄면 다음에 창을 열 때 breeze가 맡아요.';
+// 끌 설정 이름은 답한 쪽이 실제로 그 설정을 가졌을 때만(그 확장 파일에 그 설정 글이 있을 때) 알려 준다
+const SEARCH_SETTING = '管理聊天文件请求加速';
+// 목록 요청에 답한 쪽: 실리태번과 같은 목록 요청을 한 번 보내, 그 답을 서버 대신 지어 준 코드의 호출 기록을 본다.
+// 이유를 화면에 보여 줄 때 한 번만 불림(채팅 목록을 읽기만 하는 요청, 그 답은 버림)
+let probing = false, owner = null, lastSaw = '';
+async function searchOwner() {
+    const s = scope();
+    if (!s) return { kind: 'unknown', name: '' };
+    probing = true;
+    let who;
+    try {
+        who = await fromMadeResponse(() => fetch('/api/chats/search', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ query: '', avatar_url: s.avatar || null, group_id: s.group || null }) }).then(r => { void r.text(); return r; }));
+    } finally { probing = false; }
+    if (who.kind !== 'ext') return who;
+    const back = who.folder && await extensionHas(who.folder, SEARCH_SETTING) ? SEARCH_BACK : OTHER_BACK;
+    owner = { who, back };
+    if (searchTaken) api.rest('part', { saw: lastSaw, who, back });
+    return who;
+}
+// 목록 줄이 새로 그려질 때: 실리태번은 늘 목록 요청을 보낸 뒤 그 답으로 그리므로, 그 요청이 우리 쪽에 안 왔으면 다른 코드가 먼저 답한 것
+function onListChange(records) {
+    if (records.some(r => [...r.addedNodes].some(n => n.classList?.contains('select_chat_block_wrapper')))) {
+        if (!seenSearch) searchTaken = 'missed';
+        seenSearch = false;
+    }
+    requestAnimationFrame(decorate);
+}
 function decorate() {
     const l = list(), s = scope();
     if (!l || !s || painting) return;
@@ -181,8 +228,7 @@ function decorate() {
         paintBars();
         const taken = otherChecks();
         popup()?.classList.toggle('etk-cfl-no-pick', taken);
-        if (taken) api.rest('part', { saw: '채팅 줄에 다른 쪽이 넣은 체크칸이 이미 있어서, 여러 개 고르기만 그쪽에 맡겼어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 창을 열 때 breeze가 맡아요.' });
-        else if (rows().length) api.rest(null);
+        reportRest(taken);
     } finally {
         observer?.observe(l, { childList: true });
         painting = false;
@@ -464,9 +510,20 @@ function watchSearch() {
     wrapped = function (input, init) {
         const p = orig.apply(this, arguments);
         const url = typeof input === 'string' ? input : input?.url || '';
-        if (!on || url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] !== '/api/chats/search') return p;
-        p.then(res => (res.ok ? res.clone().json() : null)).then(data => {
+        if (!on || probing || url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] !== '/api/chats/search') return p;
+        seenSearch = true;
+        let made = false;
+        p.then(res => {
+            if (!res.ok) return null;
+            made = !res.url;   // 서버에서 온 응답엔 늘 요청 주소가 붙는다
+            return res.clone().json();
+        }).then(data => {
             if (!Array.isArray(data)) return;
+            // 코드가 다시 지은 답이라도 서버 답을 그대로 옮긴 것이면(서버 플러그인이 붙이는 미리보기 칸이 남아 있음) 해가 없어 그대로 맡는다.
+            // 그 칸이 빠진 답(서버를 거치지 않고 따로 만든 목록, 메시지 수 자리에 숫자 대신 글을 넣기도 함)일 때만 다른 쪽이 맡은 것
+            const lost = made && data.some(x => x && x.message_count !== 0) && !data.some(x => typeof x?.preview_head === 'string');
+            searchTaken = lost ? 'made' : null;
+            if (!lost) owner = null;
             const s = scope();
             info = new Map(data.filter(x => x?.file_name).map(x => {
                 // 실리태번 미리보기는 마지막 글의 끝 400자에 '...'를 붙인 것 → 두 줄만 보이면 글 중간 토막이 됨. 서버 플러그인이 준 전체 글(번역문 먼저)이 있으면 처음부터
@@ -493,7 +550,8 @@ export function start(a) {
     watchSearch();
     l.addEventListener('click', onListClick, true);
     l.addEventListener('keydown', onListKey);
-    observer = new MutationObserver(() => requestAnimationFrame(decorate));
+    seenSearch = false; searchTaken = null; owner = null;
+    observer = new MutationObserver(onListChange);
     observer.observe(l, { childList: true });
     // 창을 닫으면 고르기 · 펼침을 처음으로
     const shade = document.getElementById('shadow_select_chat_popup');

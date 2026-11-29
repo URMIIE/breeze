@@ -2,6 +2,8 @@
 // 홈 화면은 켤 때마다 서버에 최근 채팅 목록을 물어보는데, 서버가 채팅 파일들을 훑는 동안 목록 자리가 비어 있다.
 // 지난번에 받은 목록을 브라우저에 적어 두었다가 바로 보여 주고, 그 뒤에서 진짜 목록을 받아 달라졌을 때만 홈 화면을 한 번 다시 그린다.
 // 실리태번 홈 화면이 부른 요청만 손댄다.
+import { calledByCore } from '../lib/core_caller.js';
+
 const PATH = '/api/chats/recent';
 const STORE = 'breeze.recent-chats';
 let orig = null, wrapped = null, on = false, fresh = null, api = null, sawHome = false, firstCall = true, watchTimer = 0;
@@ -34,7 +36,7 @@ export function start(a) {
     orig = window.fetch;
     wrapped = async function (input, init) {
         const url = typeof input === 'string' ? input : input?.url || '';
-        if (!on || url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] !== PATH || !/welcome-screen\.js/.test(new Error().stack || '')) return orig.apply(this, arguments);
+        if (!on || url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] !== PATH || !calledByCore(['welcome-screen.js'])) return orig.apply(this, arguments);
         // 방금 뒤에서 받아 둔 진짜 목록이 있으면(다시 그리는 중) 그걸 줌 — 요청을 또 보내지 않음
         if (fresh !== null) { const text = fresh; fresh = null; return reply(text); }
         sawHome = true;
