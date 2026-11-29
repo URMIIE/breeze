@@ -45,7 +45,7 @@ export const FEATURES = [
     { id: 'toast_filter', hasOptions: true, group: '알림', icon: 'bell-slash', name: '안 볼 알림 숨기기', desc: '고른 알림은 다시 안 떠요', alias: '알림 숨기기 알림 정리' },
     // 창 정리
     { id: 'extension_panel', added: '1.2.2', hasOptions: true, group: '창 정리', icon: 'puzzle-piece', name: '확장 창 정리', desc: '확장 이름을 목록으로 보고 하나씩 열어요', alias: '확장 설정 찾기 쉽게' },
-    { id: 'chat_file_list', added: '1.2.0', hasOptions: true, group: '창 정리', icon: 'folder-open', name: '채팅 목록 관리', desc: '열지 않고 내용을 보고, 여러 개를 한 번에 지워요', alias: '채팅 파일 창 정리' },
+    { id: 'chat_file_list', added: '1.2.0', hasOptions: true, group: '창 정리', icon: 'folder-open', name: '채팅 파일 창 정리', desc: '열지 않고 내용을 보고, 여러 개를 한 번에 지워요', alias: '채팅 목록 관리' },
     { id: 'prompt_groups', added: '1.3.0', hasOptions: true, group: '창 정리', icon: 'layer-group', name: '프롬프트 토글 그룹', desc: '프롬프트 토글을 접고 펼치는 그룹으로 묶어요', alias: '프롬프트 그룹' },
     { id: 'worldinfo_library', added: '1.2.0', group: '창 정리', bundle: '월드인포 정리', icon: 'folder-tree', name: '폴더와 한 줄 목록', desc: '월드인포를 폴더로 나누고 항목을 한 줄로 접어요', alias: '월드인포 창 정리' },
     { id: 'wi_real_tokens', group: '창 정리', bundle: '월드인포 정리', icon: 'calculator', name: '실제 토큰 수', desc: '항목마다 AI에게 실제로 가는 토큰 수가 보여요', alias: '월드인포 실제 토큰 수 표시' },
@@ -60,11 +60,11 @@ export const FEATURES = [
     // 속도
     { id: 'offscreen_frame_pause', added: '1.2.2', group: '속도', bundle: '버벅임 줄이기', icon: 'pause', name: '화면 밖 상태창 멈추기', desc: '안 보이는 상태창의 움직임을 멈춰 가벼워져요', alias: '화면 밖 상태창 움직임 멈추기' },
     { id: 'lazy_render', group: '속도', bundle: '버벅임 줄이기', icon: 'align-left', name: '보이는 메시지만 그리기', desc: '긴 채팅에서 먼 메시지는 가까워질 때 그려요' },
-    { id: 'light_chat_manager', group: '속도', bundle: '버벅임 줄이기', icon: 'list', name: '보이는 채팅 파일만 그리기', desc: '채팅 파일이 많아도 관리 창이 덜 끊겨요' },
+    { id: 'light_chat_manager', group: '속도', bundle: '버벅임 줄이기', icon: 'list', name: '보이는 채팅 파일만 그리기', desc: '채팅 파일이 많아도 채팅 파일 창이 덜 끊겨요' },
     { id: 'light_worldinfo', group: '속도', bundle: '버벅임 줄이기', icon: 'globe', name: '보이는 월드인포 항목만 그리기', desc: '항목이 많아도 굴릴 때 덜 끊겨요' },
     { id: 'prompt_list_lazy', added: '1.2.2', group: '속도', bundle: '버벅임 줄이기', icon: 'list-check', name: '프롬프트 목록 나중에 그리기', desc: '목록 창을 열 때 그려서 채팅이 빨리 열려요' },
     { id: 'lazy_avatars', group: '속도', bundle: '버벅임 줄이기', icon: 'image', name: '보이는 프로필 사진만 불러오기', desc: '캐릭터 목록이 길어도 빨리 떠요' },
-    { id: 'fast_recent_chats', group: '속도', bundle: '빨리 열기', icon: 'clock-rotate-left', name: '최근 채팅 바로 표시', desc: '홈 화면에 지난번 목록을 먼저 띄워요' },
+    { id: 'fast_recent_chats', group: '속도', bundle: '빨리 열기', icon: 'clock-rotate-left', name: '최근 채팅 목록 먼저 띄우기', desc: '홈 화면에 지난번 목록을 먼저 띄워요', alias: '최근 채팅 바로 표시' },
     { id: 'recent_chat_direct_open', group: '속도', bundle: '빨리 열기', icon: 'arrow-up-right-from-square', name: '최근 채팅 바로 열기', desc: '홈 화면에서 고른 채팅이 바로 열려요' },
 ];
 
