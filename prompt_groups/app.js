@@ -8,6 +8,7 @@ import { saveSettingsDebounced } from '../../../../../script.js';
 import * as stScript from '../../../../../script.js';   // isGenerating 은 판마다 있을 수도 없을 수도 있어서 이름공간으로
 import { oai_settings, promptManager } from '../../../../openai.js';
 import { POPUP_TYPE, callGenericPopup } from '../../../../popup.js';
+import { popupDrag } from '../lib/sheet_drag.js';
 import { escapeHtml, download, getFileText } from '../../../../utils.js';
 import { getPresetManager } from '../../../../preset-manager.js';
 import { secret_state } from '../../../../secrets.js';
@@ -306,7 +307,7 @@ function cleanup(container) {
         barGuests = kids.map((el, i) => ({ el, front: firstOwn < 0 || i < firstOwn })).filter(x => !x.el.classList.contains('etk-pg-ib'));
     }
     container.querySelectorAll('.etk-pg-toolbar').forEach(el => ownRemoved.add(el));
-    container.querySelectorAll('.etk-pg-toolbar, li.etk-pg-group, li.etk-pg-empty, .etk-pg-pos, .etk-pg-tag, .etk-pg-check').forEach(el => el.remove());
+    container.querySelectorAll('.etk-pg-toolbar, .etk-pg-offer, li.etk-pg-group, li.etk-pg-empty, .etk-pg-pos, .etk-pg-tag, .etk-pg-check').forEach(el => el.remove());
     container.querySelectorAll('li.etk-pg-filtered').forEach(el => el.classList.remove('etk-pg-filtered'));
     container.querySelectorAll('li.etk-pg-selectable').forEach(el => el.classList.remove('etk-pg-selectable'));
 }
@@ -401,6 +402,7 @@ function apply() {
         groups.forEach((g, gi) => g.members.forEach(id => groupOf.set(id, { g, gi })));
 
         renderToolbar(list, groups);
+        renderOffer(list);
         // 그룹 보기: 실리태번 정렬 대신 자유 위치 끌기 / 원래 순서 보기: 실리태번 정렬 그대로
         setSortable(list, settings().view === 'original');
         setupFreeDrag(list);
@@ -940,7 +942,7 @@ function sideBySide(bar, force = false) {
         return;
     }
     sideLast = { wrap, next, count: bar.childElementCount, spot: bar.classList.contains('etk-pg-bar-sidespot'), side: false };
-    const foreign = bar.classList.contains('etk-pg-bar-sidespot') && !!next && next.id !== LIST_ID && !next.classList.contains('completion_prompt_manager_footer') && !next.classList.contains('etk-pg-toolbar') && !next.classList.contains('etk-pg-group');
+    const foreign = bar.classList.contains('etk-pg-bar-sidespot') && !!next && next.id !== LIST_ID && !next.classList.contains('completion_prompt_manager_footer') && !next.classList.contains('etk-pg-toolbar') && !next.classList.contains('etk-pg-group') && !next.classList.contains('etk-pg-offer');
     let side = false;
     if (foreign) {
         const kids = [...bar.children].filter(k => k.offsetParent);
@@ -2368,7 +2370,25 @@ function remapGroups(groups, srcNames = {}) {
 }
 
 /** 맞춘 결과: 몇 개 그대로 · 이름으로 맞춤 · 없음 · 새 토글 넣음 */
-const remapStats = r => tr`${r.stats.kept} toggles matched · ${r.stats.byName} matched by name · ${r.stats.missing} not in this preset · ${r.stats.placed} new toggles placed next to their neighbors · ${r.stats.free} left outside groups`;
+/** 맞춘 결과 한 줄: 그룹에 든 토글 수 · 그룹 밖에 남은 수. 자세한 수(0인 것은 뺌)는 '자세히'로 펼침 */
+function renderRemapStats(box, r) {
+    const inGroups = new Set(r.groups.flatMap(g => g.members)).size;
+    const lines = [
+        [r.stats.kept, tr`Matched as is: ${r.stats.kept}`],
+        [r.stats.byName, tr`Matched by name: ${r.stats.byName}`],
+        [r.stats.placed, tr`New toggles put in the group next to them: ${r.stats.placed}`],
+        [r.stats.missing, tr`Not in this preset: ${r.stats.missing}`],
+    ].filter(([n]) => n > 0);
+    const open = box.querySelector('.etk-pg-imp-more')?.getAttribute('aria-expanded') === 'true';
+    const head = r.stats.free ? tr`${inGroups} toggles went into groups, and ${r.stats.free} stay outside groups.` : tr`${inGroups} toggles went into groups.`;
+    box.innerHTML = `<div class="etk-pg-imp-head"><span>${escapeHtml(head)}</span>${lines.length ? `<button type="button" class="etk-pg-tb etk-pg-imp-more" aria-expanded="${open}">${escapeHtml(tr`Details`)}</button>` : ''}</div>
+        <ul class="etk-pg-imp-detail"${open ? '' : ' hidden'}>${lines.map(([, t]) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`;
+    box.querySelector('.etk-pg-imp-more')?.addEventListener('click', ev => {
+        const btn = ev.currentTarget, now = btn.getAttribute('aria-expanded') !== 'true';
+        btn.setAttribute('aria-expanded', String(now));
+        box.querySelector('.etk-pg-imp-detail').hidden = !now;
+    });
+}
 
 function exportGroups() {
     // 토글 이름도 같이 — 프리셋 새 버전에서 id 가 바뀌어도 이름으로 찾게
@@ -2399,10 +2419,72 @@ function importGroups() {
     input.click();
 }
 
+// 프리셋 이름에서 버전 숫자를 뺀 줄기: 같은 프리셋의 다른 버전끼리 같음
+const presetStem = s => nfcName(s).toLowerCase().replace(/[\s_\-.]*v?\d+(?:\.\d+)*\s*$/i, '').replace(/[\d.]+/g, '').trim();
+
+// ---------- 기본 제공 그룹 (bundled-groups.json: 토글이 많은 프리셋 몇 개에 맞춰 둔 그룹 · 토글 이름, 프롬프트 본문은 없음) ----------
+// 파일은 처음 필요할 때 한 번만 받아 둠. 못 받으면 빈 목록으로 두고 다시 묻지 않음
+let bundleLoad = null, bundleList = null;
+function loadBundle() {
+    bundleLoad ||= fetch(new URL('bundled-groups.json', import.meta.url))
+        .then(r => (r.ok ? r.json() : null))
+        .then(j => (Array.isArray(j?.presets) ? j.presets : []))
+        .catch(() => [])
+        .then(list => { bundleList = list.map(b => ({ ...b, stem: presetStem(b.preset) })); return bundleList; });
+    return bundleLoad;
+}
+/** 이 프리셋에 맞는 기본 그룹: 이름이 같은 것, 없으면 버전만 다른 것 */
+function bundleFor(name) {
+    if (!bundleList?.length) return null;
+    const n = nfcName(name), stem = presetStem(name);
+    const exact = bundleList.find(b => nfcName(b.preset) === n);
+    if (exact || !stem) return exact || null;
+    // 같은 계열이 여럿이면 버전이 더 새 것
+    return bundleList.filter(b => b.stem === stem).sort((x, y) => y.preset.localeCompare(x.preset, undefined, { numeric: true }))[0] || null;
+}
+const bundleSource = b => ({ key: '\u0000bundle', label: `${b.preset} (${tr`${b.groups.length} groups`})`, bundled: true, load: () => ({ groups: b.groups, names: b.names || {} }) });
+// 기본 그룹을 가져오면 그룹 id 가 그대로 남음 → 기본 그룹 id 가 다 있으면 이미 쓰는 중
+const usesBundle = (groups, b) => { const ids = new Set(groups.map(g => g.id)); return b.groups.every(g => ids.has(g.id)); };
+const bundlePicked = key => !!settings().bundlePick?.[key];
+function pickBundle(key, how) {
+    (settings().bundlePick ||= {})[key] = how;
+    saveSettingsDebounced();
+    document.querySelectorAll(`#${CONTAINER_ID} .etk-pg-offer`).forEach(el => el.remove());
+}
+async function useBundle(b) {
+    const key = presetKey();
+    const before = JSON.stringify(presetData().groups);
+    // 바로 덮지 않고 가져오기 창으로: 맞춘 결과를 보고 고친 뒤 가져옴(가져오면 알림의 '되돌리기'로 예전 그룹으로)
+    await openGroupEditor({ sources: [bundleSource(b)] });
+    if (presetKey() === key && JSON.stringify(presetData().groups) !== before) pickBundle(key, 'bundled');
+}
+/** 프롬프트 목록 위 한 줄: 이 프리셋에 맞춘 기본 그룹이 있고, 아직 고르지 않았을 때만 */
+function renderOffer(list) {
+    const key = presetKey();
+    if (bundlePicked(key)) return;
+    if (!bundleList) {
+        loadBundle().then(() => { const cur = document.getElementById(LIST_ID); if (live && cur && presetKey() === key) renderOffer(cur); });
+        return;
+    }
+    const b = bundleFor(key);
+    const groups = presetData().groups;
+    if (!b || usesBundle(groups, b)) return;
+    list.parentElement.querySelectorAll(':scope > .etk-pg-offer').forEach(el => el.remove());
+    const box = document.createElement('div');
+    box.className = 'etk-pg-offer';
+    box.innerHTML = `<i class="fa-solid fa-layer-group etk-pg-offer-icon" aria-hidden="true"></i>
+        <span class="etk-pg-offer-text">${escapeHtml(tr`Ready-made groups for this preset: ${b.groups.length}`)}</span>
+        <button type="button" class="menu_button etk-pg-offer-use">${escapeHtml(tr`Preview`)}</button>
+        <button type="button" class="etk-pg-offer-keep" aria-label="${escapeHtml(groups.length ? tr`Keep my groups` : tr`No thanks`)}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`;
+    box.querySelector('.etk-pg-offer-use').addEventListener('click', () => useBundle(b));
+    box.querySelector('.etk-pg-offer-keep').addEventListener('click', () => pickBundle(key, groups.length ? 'mine' : 'none'));
+    list.before(box);
+}
+
 /** 다른 프리셋(예: 예전 버전)의 그룹을 지금 프리셋으로 — 이름이 비슷한 프리셋이 먼저 */
 async function importFromPreset() {
     const here = presetKey();
-    const stem = s => nfcName(s).toLowerCase().replace(/[\s_\-.]*v?\d+(?:\.\d+)*\s*$/i, '').replace(/[\d.]+/g, '').trim();
+    const stem = presetStem;
     // 프리셋 파일에만 있는 그룹(settings 에 사본이 없는 것)도 모음
     const found = new Map();
     let names = [];
@@ -2415,10 +2497,12 @@ async function importFromPreset() {
         .map(([k]) => ({ k, n: groupsOf(k).length, near: stem(k) && stem(k) === stem(here) }))
         .sort((a, b) => (b.near - a.near) || (a.near ? b.k.localeCompare(a.k, undefined, { numeric: true }) : a.k.localeCompare(b.k)));   // 같은 이름 프리셋은 최신 버전 먼저
     const box = readBoxGroups();
-    if (!list.length && !box) return toastr.info(tr`No other preset has groups yet.`, tr`Prompt Folders`);
+    await loadBundle();
+    const bundled = bundleFor(here);
+    if (!list.length && !box && !bundled) return toastr.info(tr`No other preset has groups yet.`, tr`Prompt Folders`);
     const namesOf = from => { try { return Object.fromEntries((getPresetManager('openai')?.getCompletionPresetByName(from)?.prompts || []).map(p => [p.identifier, p.name || ''])); } catch { return {}; } };   // 없으면 id 로만
-    // 이 프리셋 파일에 다른 그룹 도구가 적어 둔 그룹이 있으면 맨 위에
-    await openGroupEditor({ sources: [...(box ? [boxSource(box)] : []), ...list.map(x => ({ key: x.k, label: `${x.k} — ${tr`${x.n} groups`}`, near: x.near, load: () => ({ groups: groupsOf(x.k), names: namesOf(x.k) }) }))] });
+    // 맨 위에 기본 제공 그룹, 그다음 이 프리셋 파일에 다른 그룹 도구가 적어 둔 그룹
+    await openGroupEditor({ sources: [...(bundled ? [bundleSource(bundled)] : []), ...(box ? [boxSource(box)] : []), ...list.map(x => ({ key: x.k, label: `${x.k} — ${tr`${x.n} groups`}`, near: x.near, load: () => ({ groups: groupsOf(x.k), names: namesOf(x.k) }) }))] });
 }
 
 /** 그룹 색 고르기: 서로 어울리는 견본 10개 + 자동(이모지·차례) + 직접 고르기 */
@@ -2825,6 +2909,79 @@ async function renameInPresetFile(id, name) {
     }
 }
 
+// 창 위로 터치 받기: 다른 스크립트가 문서(document)에 capture 로 건 처리기는 창 안 터치도 먼저 받음.
+//   떠 있는 버튼을 좌표로만 가리는 처리기가 창 뒤 자기 자리의 touchstart 를 preventDefault 해서, 그 자리에 놓인 창 버튼이 눌리지 않았고(클릭이 안 생김)
+//   창 뒤에서 그 버튼의 메뉴가 열렸음. → 창이 열린 동안, 창 안에서 시작한 누르기는 window(capture, 가장 먼저)에서
+//   좌표를 화면 밖으로 가리고 preventDefault · 전파 멈추기를 빈 함수로 덮어 둠. 창 요소(dialog)의 capture 에서 덮은 것을 지워
+//   창 안 우리 처리기(끌어 고르기 · 순서 바꾸기 · 버튼)는 원래 값으로 받음. 창을 닫으면 풂
+const SHIELD_START = ['pointerdown', 'touchstart', 'mousedown'];
+const SHIELD_GUARD = ['touchend'];   // 끝 터치를 preventDefault 해도 클릭이 사라짐(좌표는 그대로 둠: 창 끌어 닫기가 끝 좌표를 씀)
+const SHIELD_KEYS = ['preventDefault', 'stopPropagation', 'stopImmediatePropagation', 'clientX', 'clientY', 'pageX', 'pageY', 'screenX', 'screenY', 'x', 'y', 'offsetX', 'offsetY', 'touches', 'targetTouches', 'changedTouches'];
+/**
+ * 그룹 편집 창이 열린 동안 창 위를 덮는 다른 떠 있는 것(다른 스크립트가 맨 위 층에 띄운 버튼 · 창)을 잠깐 숨긴다. 창을 닫으면 되돌림.
+ * 실리태번이 띄운 창(이 창에서 연 확인 창)과 알림은 그대로 둔다.
+ */
+function keepDialogOnTop(root) {
+    const hidden = new Map();
+    const hide = el => { if (hidden.has(el)) return; hidden.set(el, [el.style.getPropertyValue('visibility'), el.style.getPropertyPriority('visibility')]); el.style.setProperty('visibility', 'hidden', 'important'); };
+    const check = () => {
+        const dlg = root.closest('dialog') || root.closest('.popup');
+        if (!dlg) return;
+        const r = dlg.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const ours = el => dlg.contains(el) || !!el.closest('dialog.popup, .popup, #toast-container');
+        const over = el => { const b = el.getBoundingClientRect(); return b.width && b.height && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top; };
+        // 맨 위 층에 뜬 것(popover)은 창보다 나중에 뜨면 창을 덮는다
+        let pops = [];
+        try { pops = [...document.querySelectorAll(':popover-open')]; } catch { pops = []; }
+        for (const el of pops) if (!ours(el) && over(el)) hide(el);
+        // 그 밖에 창 자리에서 실제로 맨 위에 잡히는 것
+        const xs = [r.left + 12, r.left + r.width / 2, r.right - 12], ys = [r.top + 12, r.top + r.height / 2, r.bottom - 12];
+        for (const x of xs) for (const y of ys) {
+            let el = document.elementFromPoint(x, y);
+            if (!el || ours(el) || el === document.documentElement || el === document.body) continue;
+            while (el.parentElement && el.parentElement !== document.body && !ours(el.parentElement)) el = el.parentElement;
+            hide(el);
+        }
+    };
+    const timer = setInterval(check, 500);
+    setTimeout(check, 50);
+    return () => { clearInterval(timer); for (const [el, [v, pri]] of hidden) { if (v) el.style.setProperty('visibility', v, pri); else el.style.removeProperty('visibility'); } hidden.clear(); };
+}
+function shieldDialogInput(root) {
+    const dlg = root.closest('dialog');
+    if (!dlg) return () => {};
+    const noop = () => {};
+    const far = -1e5;
+    const farTouches = ev => [...(ev.changedTouches || [])].map(t => ({ identifier: t.identifier, target: t.target, clientX: far, clientY: far, pageX: far, pageY: far, screenX: far, screenY: far }));
+    const hide = ev => {
+        const def = (k, value) => Object.defineProperty(ev, k, { value, configurable: true });
+        ['preventDefault', 'stopPropagation', 'stopImmediatePropagation'].forEach(k => def(k, noop));
+        if (!SHIELD_START.includes(ev.type)) return;
+        ['clientX', 'clientY', 'pageX', 'pageY', 'screenX', 'screenY', 'x', 'y', 'offsetX', 'offsetY'].forEach(k => { if (k in ev) def(k, far); });
+        if ('touches' in ev) { const ts = farTouches(ev); def('touches', ts); def('targetTouches', ts); def('changedTouches', ts); }
+    };
+    const inside = ev => ev.target instanceof Node && ev.target !== dlg && dlg.contains(ev.target);
+    const onWindow = ev => { if (inside(ev)) hide(ev); };
+    const onDialog = ev => { SHIELD_KEYS.forEach(k => { if (Object.prototype.hasOwnProperty.call(ev, k)) delete ev[k]; }); };
+    const types = [...SHIELD_START, ...SHIELD_GUARD];
+    types.forEach(t => {
+        window.addEventListener(t, onWindow, { capture: true, passive: true });   // 우리는 막지 않으므로 스크롤을 기다리게 하지 않게
+        dlg.addEventListener(t, onDialog, { capture: true, passive: true });
+    });
+    let on = true;
+    const off = () => {
+        if (!on) return;
+        on = false;
+        types.forEach(t => {
+            window.removeEventListener(t, onWindow, { capture: true });
+            dlg.removeEventListener(t, onDialog, { capture: true });
+        });
+    };
+    dlg.addEventListener('close', off, { once: true });
+    return off;
+}
+
 async function openGroupEditor({ focusId = null, addNew = false, newParent = null, auto = false, sources = null, scopeId = null } = {}) {
     const pm = promptManager;
     if (!pm?.activeCharacter) return;
@@ -2842,13 +2999,17 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
     // 가져오기: 고른 곳의 그룹을 이 프리셋에 맞춘 결과로 시작 — 어떻게 맞췄는지 토글마다 표시
     const imp = sources?.length ? sources : null;
     let impSrc = imp?.[0], impRes = null;
-    // 같은 프리셋의 다른 버전(이름에서 버전 숫자만 다름)을 따로 묶어 위에
+    // 기본 제공 그룹을 맨 위에, 같은 프리셋의 다른 버전(이름에서 버전 숫자만 다름)을 그다음에 따로 묶음
     const impOptions = () => {
         const opt = x => `<option value="${imp.indexOf(x)}">${e(x.label)}</option>`;
-        const near = imp.filter(x => x.near), rest = imp.filter(x => !x.near);
-        if (!near.length || !rest.length) return imp.map(opt).join('');
+        const parts = [
+            [tr`Ready-made`, imp.filter(x => x.bundled)],
+            [tr`Other versions of this preset`, imp.filter(x => !x.bundled && x.near)],
+            [tr`Other presets`, imp.filter(x => !x.bundled && !x.near)],
+        ].filter(([, xs]) => xs.length);
+        if (parts.length < 2) return imp.map(opt).join('');
         const head = t => `<option disabled>── ${e(t)} ──</option>`;   // optgroup 은 브라우저마다 글꼴이 달라서 보통 줄로
-        return head(tr`Other versions of this preset`) + near.map(opt).join('') + head(tr`Other presets`) + rest.map(opt).join('');
+        return parts.map(([t, xs]) => head(t) + xs.map(opt).join('')).join('');
     };
     const runImport = () => { const s = impSrc.load(); impRes = remapGroups(s.groups, s.names); return impRes.groups; };
     // 자동 그룹 초안: ‘그룹 없는 토글만’이면 남은 토글을 먼저 기존 그룹에 (fitInto: 토글 → { group, why })
@@ -2873,7 +3034,8 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
     const scopeStart = scopeId;
     root.className = 'etk-pg-editor etk-pg-be' + (scopeId ? ' etk-pg-be-scope' : '');
     root.innerHTML = `
-        <h3 class="etk-pg-ed-title">${e(imp ? (imp.length === 1 && imp[0].key === '\u0000box' ? tr`Bring groups from 柏宝箱 (BaiBai Box)` : tr`Bring groups from another preset`) : auto ? tr`Auto-group` : scopeId ? tr`Edit this group` : tr`Edit groups`)}</h3>
+        <h3 class="etk-pg-ed-title">${e(imp ? (imp.length === 1 && imp[0].key === '\u0000box' ? tr`Bring groups from 柏宝箱 (BaiBai Box)` : imp.length === 1 && imp[0].bundled ? tr`Use ready-made groups` : tr`Bring groups from another preset`) : auto ? tr`Auto-group` : scopeId ? tr`Edit this group` : tr`Edit groups`)}</h3>
+        <button type="button" class="etk-pg-tb etk-pg-be-about" aria-expanded="false"><span>${e(tr`About`)}</span><i class="fa-solid fa-chevron-down"></i></button>
         ${scoped ? `<nav class="etk-pg-be-crumbs" aria-label="${e(tr`Group to edit`)}"></nav>` : ''}
         <div class="etk-pg-ed-summary"></div>
         ${imp ? `${imp.length > 1 ? `<select class="text_pole etk-pg-imp-from" aria-label="${e(tr`Bring from`)}">${impOptions()}</select>` : ''}
@@ -2884,6 +3046,10 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
             <button type="button" class="etk-pg-ed-chip" data-m="all" role="radio">${e(tr`Regroup everything`)}</button>
         </div>` : ''}
         <div class="etk-pg-be-trans" hidden><button type="button" class="etk-pg-be-trans-run"><i class="fa-solid fa-language"></i><span>${e(tr`Group names in Korean`)}</span></button><div class="etk-pg-be-trans-how" role="radiogroup" aria-label="${e(tr`How to translate`)}"><button type="button" class="etk-pg-ed-chip" role="radio" data-how="machine">${e(tr`Machine translation`)}</button><button type="button" class="etk-pg-ed-chip" role="radio" data-how="ai">${e(tr`AI`)}</button></div><small class="etk-pg-be-trans-note"></small><div class="etk-pg-be-trans-eng" role="radiogroup" aria-label="${e(tr`Translator`)}" hidden>${MT_ENGINES.filter(([id]) => ['google', 'bing', 'yandex', 'deepl'].includes(id) || mtReady().some(x => x[0] === id)).map(([id, name]) => { const ok = mtReady().some(x => x[0] === id); return `<button type="button" class="etk-pg-ed-chip${ok ? '' : ' etk-pg-mt-off'}" role="radio" data-eng="${e(id)}"${ok ? '' : ` title="${e(tr`Add your ${name} key in SillyTavern's Translate extension to use it.`)}"`}>${e(name)}</button>`; }).join('')}</div><div class="etk-pg-be-trans-conn" hidden>${aiPickersHtml()}</div></div>
+        <div class="etk-pg-be-tabs" role="tablist">
+            <button type="button" class="etk-pg-be-tab" role="tab" data-tab="groups" aria-selected="true">${e(tr`Groups`)}</button>
+            <button type="button" class="etk-pg-be-tab" role="tab" data-tab="items" aria-selected="false">${e(tr`Toggles`)}</button>
+        </div>
         <div class="etk-pg-be-panes">
             <section class="etk-pg-be-groups">
                 <div class="etk-pg-be-head"><b>${e(tr`Groups`)}</b><button type="button" class="etk-pg-tb etk-pg-be-add"><i class="fa-solid fa-plus"></i> ${e(tr`New group`)}</button></div>
@@ -2901,12 +3067,18 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
                 </div>
                 <div class="etk-pg-be-actions">
                     <span class="etk-pg-be-hint">${e(matchMedia('(pointer: coarse)').matches ? tr`Pick many: long-press, then drag` : tr`Pick many: drag up or down · Shift+click for a range · Drag onto a group on the left to move`)}</span>
+                    <span class="etk-pg-be-hint-m">${e(tr`Long-press and drag to pick many.`)}</span>
                     <span class="etk-pg-ed-count"></span>
+                    <button type="button" class="menu_button etk-pg-be-pick" aria-expanded="false">${e(tr`Put in a group`)}</button>
                     <button type="button" class="menu_button etk-pg-be-put"></button>
                     <button type="button" class="menu_button etk-pg-be-out">${e(tr`Remove from group`)}</button>
                     <button type="button" class="etk-pg-tb etk-pg-be-clear">${e(tr`Clear`)}</button>
                 </div>
-                <div class="etk-pg-be-griphint" hidden><i class="fa-solid fa-grip-lines"></i><span>${e(tr`Drag to change the order inside this group (for toggles in a sub-group, pick that group on the left)`)}</span></div>
+                <div class="etk-pg-be-picker" hidden>
+                    <div class="etk-pg-be-picker-head"><span>${e(tr`Pick a group to put them in`)}</span><button type="button" class="etk-pg-tb etk-pg-be-picker-close">${e(tr`Close`)}</button></div>
+                    <ul class="etk-pg-be-picker-list" role="listbox" aria-label="${e(tr`Groups`)}"></ul>
+                </div>
+                <div class="etk-pg-be-griphint" hidden><i class="fa-solid fa-grip-lines"></i><span class="etk-pg-be-pc-only">${e(tr`Drag to change the order inside this group (for toggles in a sub-group, pick that group on the left)`)}</span><span class="etk-pg-be-m-only">${e(tr`Drag to change the order inside this group (for toggles in a sub-group, pick that group in the Groups tab)`)}</span></div>
                 <ul class="etk-pg-ed-list" role="listbox" aria-multiselectable="true"></ul>
             </section>
         </div>`;
@@ -2914,6 +3086,21 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
     const crumbs = root.querySelector('.etk-pg-be-crumbs');
     const count = root.querySelector('.etk-pg-ed-count'), putBtn = root.querySelector('.etk-pg-be-put'), outBtn = root.querySelector('.etk-pg-be-out');
     const summary = root.querySelector('.etk-pg-ed-summary');
+    // 휴대폰(600px 아래): 위 설명 글이 세 줄을 차지해 목록이 거의 안 보였음 → '설명' 버튼으로 그 자리에서 펼치고 접음(PC 는 늘 보임, 버튼 숨김)
+    const aboutBtn = root.querySelector('.etk-pg-be-about');
+    aboutBtn.addEventListener('click', () => {
+        const open = aboutBtn.getAttribute('aria-expanded') !== 'true';
+        aboutBtn.setAttribute('aria-expanded', String(open));
+        root.classList.toggle('etk-pg-be-about-open', open);
+    });
+    // 휴대폰: 그룹 목록과 토글 목록이 위아래로 쌓여 둘 다 몇 줄만 보였음 → 탭으로 나눠 하나씩 창 높이를 다 씀.
+    //   탭을 바꿀 땐 목록을 다시 그리지 않고 어느 쪽을 보일지만 바꿈(CSS 가 data-tab 으로 숨김). PC 는 탭을 숨기고 둘 다 보임
+    const showTab = name => {
+        root.dataset.tab = name;
+        root.querySelectorAll('.etk-pg-be-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    };
+    root.querySelectorAll('.etk-pg-be-tab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+    showTab('groups');
     // 한자 · 가나 그룹 이름 → 한국어 (다른 도구에서 가져온 그룹, 중국어 프리셋에서 자동으로 지은 이름 등)
     const transBox = root.querySelector('.etk-pg-be-trans');
     const transNote = transBox.querySelector('.etk-pg-be-trans-note');
@@ -2958,12 +3145,16 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
             toastr.error(`${tr`Group names in Korean`}: ${String(err?.message || err)}`, tr`Prompt Folders`);
         } finally { transRun.classList.remove('etk-pg-busy'); paintTrans(); }
     });
-    const setSummary = text => { summary.textContent = text; };
+    // 휴대폰은 탭 화면이라 '왼쪽 · 오른쪽' 말이 맞지 않음 → 그런 글은 휴대폰용 글을 같이 넣고 CSS 가 화면 폭에 맞는 쪽만 보임
+    const setSummary = (text, phone = null) => {
+        if (!phone) { summary.textContent = text; return; }
+        summary.innerHTML = `<span class="etk-pg-be-pc-only">${e(text)}</span><span class="etk-pg-be-m-only">${e(phone)}</span>`;
+    };
     // 기존 그룹에 넣은 것 · 새 그룹 수 안내
     const intoNote = () => { const fresh = draft.filter(g => !isOld(g)).length; return tr`${fitInto.size} leftover toggles go into existing groups and ${fresh} new groups are made. Changes are marked New — pick "Changed this time" to see only them. Fix anything, then create.`; };
     const ungroupedCount = () => { const g = new Set(data.groups.flatMap(x => x.members)); return order.filter(x => !g.has(x.id)).length; };
     const noneLeft = () => auto && mode === 'free' && !ungroupedCount();
-    setSummary(imp && impSrc.key === '\u0000box' ? tr`These are the groups the preset maker saved in this preset file with 柏宝箱 (BaiBai Box). Fix anything here, then bring. The current groups of this preset are replaced.` : imp ? tr`Toggles are matched by the same id first, then by the same name. A toggle new in this preset joins a group when the toggles before and after it are in that group. Fix anything here, then bring. The current groups of this preset are replaced.` : noneLeft() ? tr`Every toggle is already in a group, so there is nothing to group. Pick "Regroup everything" to start over.` : auto ? (mode === 'free' && fitInto.size ? intoNote() : plan.length ? tr`Grouped by divider toggles and similar names. Fix names, move toggles, then create.` : tr`Couldn't find anything to group automatically in this preset. Try regrouping with AI.`) : tr`Pick a group on the left, pick toggles on the right, then put them in. Up to two levels.`);
+    setSummary(imp && impSrc.key === '\u0000box' ? tr`These are the groups the preset maker saved in this preset file with 柏宝箱 (BaiBai Box). Fix anything here, then bring. The current groups of this preset are replaced.` : imp ? tr`Toggles are matched by the same id first, then by the same name. A toggle new in this preset joins a group when the toggles before and after it are in that group. Fix anything here, then bring. The current groups of this preset are replaced.` : noneLeft() ? tr`Every toggle is already in a group, so there is nothing to group. Pick "Regroup everything" to start over.` : auto ? (mode === 'free' && fitInto.size ? intoNote() : plan.length ? tr`Grouped by divider toggles and similar names. Fix names, move toggles, then create.` : tr`Couldn't find anything to group automatically in this preset. Try regrouping with AI.`) : tr`Pick a group on the left, pick toggles on the right, then put them in. Up to two levels.`, imp || auto || noneLeft() ? null : tr`Make groups in the Groups tab, then check toggles in the Toggles tab and put them in with Put in a group. Use Sub-group under ⋯ to make a group inside a group.`);
 
     const tree = () => makeTree(draft);
     const groupOf = id => draft.find(g => g.members.includes(id)) || null;
@@ -3027,6 +3218,24 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
         const b = ev.target.closest('button[data-scope]');
         if (b) setScope(b.dataset.scope);
     });
+    // 휴대폰(600px 아래): 그룹 줄 끝 버튼 다섯 개가 이름 칸을 밀어 이름이 잘렸음 → 줄엔 ⋯ 하나만 두고, 누르면 그 줄 아래에 이름 있는 버튼 줄을 펼침.
+    //   버튼은 줄 끝 버튼과 같은 data-act 라 아래 누르기 처리를 그대로 씀. PC 에선 ⋯ 과 펼친 줄을 CSS 로 숨김
+    let openActs = null;
+    const actsHtml = (g, scopeRoot, depth) => {
+        const btn = (act, label, extra = '') => `<button type="button" class="etk-pg-be-act${act === 'excl' && g.exclusive ? ' on' : ''}" data-act="${act}"${extra}>${e(label)}</button>`;
+        const move = scopeRoot && g === scopeRoot ? '' : btn('up', tr`Up`) + btn('down', tr`Down`);
+        return `<li class="etk-pg-be-acts" data-for="${e(g.id)}" style="--etk-pg-depth:${depth}">${move}${btn('sub', tr`Sub-group`)}${btn('excl', tr`Pick 1`, ` aria-pressed="${!!g.exclusive}"`)}${btn('del', tr`Delete`)}</li>`;
+    };
+    function toggleActs(id) {
+        treeEl.querySelector('.etk-pg-be-acts')?.remove();
+        treeEl.querySelectorAll('.etk-pg-be-more[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+        openActs = openActs === id ? null : id;
+        const g = openActs && draft.find(x => x.id === openActs);
+        const li = g && treeEl.querySelector(`.etk-pg-be-g[data-g="${CSS.escape(g.id)}"]`);
+        if (!li) { openActs = null; return; }
+        li.insertAdjacentHTML('afterend', actsHtml(g, scopeId ? draft.find(x => x.id === scopeId) : null, li.style.getPropertyValue('--etk-pg-depth') || 0));
+        li.querySelector('.etk-pg-be-more').setAttribute('aria-expanded', 'true');
+    }
     function renderTree() {
         updateTrans();
         const t = tree();
@@ -3044,7 +3253,8 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
                 <button type="button" class="etk-pg-be-ic" data-act="sub" title="${e(tr`New group inside`)}" aria-label="${e(tr`New group inside`)}"><i class="fa-solid fa-folder-plus"></i></button>
                 <button type="button" class="etk-pg-be-ic${g.exclusive ? ' on' : ''}" data-act="excl" title="${e(tr`Only one on`)}" aria-pressed="${!!g.exclusive}" aria-label="${e(tr`Only one on`)}">${e(tr`Pick 1`)}</button>
                 <button type="button" class="etk-pg-be-ic" data-act="del" title="${e(tr`Ungroup`)}" aria-label="${e(tr`Ungroup`)}"><i class="fa-solid fa-xmark"></i></button>
-            </li>`;
+                <button type="button" class="etk-pg-be-ic etk-pg-be-more" data-act="more" aria-expanded="${openActs === g.id}" aria-label="${e(tr`More for this group`)}"><i class="fa-solid fa-ellipsis"></i></button>
+            </li>${openActs === g.id ? actsHtml(g, scopeRoot, depth) : ''}`;
         };
         const free = order.filter(x => !groupOf(x.id)).length;
         const branch = (g, depth, seen = new Set()) => seen.has(g) ? '' : (seen.add(g), row(g, depth) + t.childrenOf(g).sort(bySpot).map(k => branch(k, depth + 1, seen)).join(''));
@@ -3111,12 +3321,18 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
     });
     treeEl.addEventListener('click', ev => {
         if (ev.target.closest('.etk-pg-be-grip')) return;   // 손잡이는 끌기 전용
-        const li = ev.target.closest('[data-g]'); if (!li) return;
-        const g = draft.find(x => x.id === li.dataset.g);
+        const acts = ev.target.closest('.etk-pg-be-acts');   // 휴대폰 ⋯ 로 펼친 버튼 줄: 그 위 그룹 줄의 버튼과 같게 처리
+        const li = acts || ev.target.closest('[data-g]'); if (!li) return;
+        const g = draft.find(x => x.id === (acts ? acts.dataset.for : li.dataset.g));
         const act = ev.target.closest('[data-act]')?.dataset.act;
+        if (act === 'more' && g) { toggleActs(g.id); return; }
         if ((act === 'up' || act === 'down') && g) { stepDraft(g, act === 'up' ? -1 : 1); return; }
         if (act === 'sub' && g) { const k = addGroup(g.id); if (selected.size) putInto(k); renderTree(); refilter(); focusName(k.id); return; }
-        if (act === 'excl' && g) { g.exclusive = !g.exclusive; const b = ev.target.closest('[data-act]'); b.classList.toggle('on', !!g.exclusive); b.setAttribute('aria-pressed', String(!!g.exclusive)); return; }   // 다시 그리지 않음(깜빡임 없게)
+        if (act === 'excl' && g) {   // 다시 그리지 않음(깜빡임 없게). 줄 끝 버튼과 펼친 줄 버튼을 같이
+            g.exclusive = !g.exclusive;
+            treeEl.querySelectorAll(`[data-g="${CSS.escape(g.id)}"] [data-act="excl"], [data-for="${CSS.escape(g.id)}"] [data-act="excl"]`).forEach(b => { b.classList.toggle('on', !!g.exclusive); b.setAttribute('aria-pressed', String(!!g.exclusive)); });
+            return;
+        }
         if (act === 'del' && g) {
             // 확인 · 취소 창을 띄운 뒤 풂 (마우스 · 터치 똑같이)
             (async () => {
@@ -3124,10 +3340,12 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
                 if (!ok) return;
                 draft = ungroupFrom(draft, g);
                 if (sel === g.id) sel = null;
+                if (openActs === g.id) openActs = null;
                 renderTree(); refreshTags(); refilter();
             })();
             return;
         }
+        if (acts) return;
         // 고르기는 표시만 바꿈(목록을 다시 그리지 않아 깜빡이지 않음) — 이름 칸을 누르면 바로 편집, 고른 그룹을 한 번 더 누르면 풀림
         const next = ev.target.closest('.etk-pg-be-name') ? li.dataset.g : (sel === li.dataset.g ? null : li.dataset.g);
         if (next !== sel) {
@@ -3207,6 +3425,7 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
         putBtn.disabled = !g || !selected.size;
         outBtn.disabled = !selected.size;
         root.querySelector('.etk-pg-be-actions').classList.toggle('etk-pg-be-idle', !selected.size);
+        if (!selected.size && picker && !picker.hidden) showPicker(false);
     }
     // 못 고치는 줄의 흐린 연필: 까닭을 그 줄 아래에 펼치고 한 번 더 누르면 접음 (휴대폰엔 마우스 올리기가 없어 title 만으론 안 보임)
     function toggleWhy(li) {
@@ -3414,6 +3633,43 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
     putBtn.addEventListener('click', () => { const g = draft.find(x => x.id === sel); if (!g || !selected.size) return; putInto(g); afterMove(); });
     outBtn.addEventListener('click', () => { if (!selected.size) return; draft.forEach(x => { x.members = x.members.filter(id => !selected.has(id)); }); afterMove(); });
     root.querySelector('.etk-pg-be-clear').addEventListener('click', () => { rows.forEach(li => setRow(li, false)); changed(); });
+    // 휴대폰: 넣을 그룹은 다른 탭(그룹)에 있어 '고른 그룹에 넣기'만으론 탭을 오가야 했음 → 체크한 뒤 '그룹에 넣기'를 누르면
+    //   동작 줄 바로 위에 그룹 목록을 펼쳐 거기서 고름. 맨 아래 '그룹 만들기'는 위 '+ 그룹 만들기'와 같이 체크한 토글을 넣은 새 그룹
+    const pickBtn = root.querySelector('.etk-pg-be-pick'), picker = root.querySelector('.etk-pg-be-picker');
+    const pickList = picker.querySelector('.etk-pg-be-picker-list');
+    function pickerRows() {
+        const t = tree(), scopeRoot = scopeId ? draft.find(x => x.id === scopeId) : null;
+        const tops = scopeRoot ? [scopeRoot] : draft.filter(g => !t.parentOf(g)).sort(bySpot);
+        const out = [], seen = new Set();
+        const walk = (g, depth) => {
+            if (seen.has(g)) return;
+            seen.add(g); out.push([g, depth]);
+            t.childrenOf(g).sort(bySpot).forEach(k => walk(k, depth + 1));
+        };
+        tops.forEach(g => walk(g, 0));
+        return out.map(([g, depth]) => `<li><button type="button" class="etk-pg-be-pickg${g.id === sel ? ' etk-pg-be-sel' : ''}" data-pick="${e(g.id)}" style="--etk-pg-color:${colorOf(g)};--etk-pg-depth:${depth}"><span class="etk-pg-be-dot"></span><span class="etk-pg-be-pickname">${e(g.name || tr`(no name)`)}</span><span class="etk-pg-be-n">${t.allItems(g).length}</span></button></li>`).join('')
+            + `<li><button type="button" class="etk-pg-be-pickg etk-pg-be-picknew" data-pick="+"><i class="fa-solid fa-plus"></i><span class="etk-pg-be-pickname">${e(tr`New group`)}</span></button></li>`;
+    }
+    function showPicker(open) {
+        picker.hidden = !open;
+        pickBtn.setAttribute('aria-expanded', String(open));
+        if (open) pickList.innerHTML = pickerRows();
+    }
+    pickBtn.addEventListener('click', () => showPicker(picker.hidden));
+    picker.querySelector('.etk-pg-be-picker-close').addEventListener('click', () => showPicker(false));
+    pickList.addEventListener('click', ev => {
+        const b = ev.target.closest('[data-pick]');
+        if (!b || !selected.size) return;
+        if (b.dataset.pick === '+') {
+            const g = addGroup(scopeId && draft.some(x => x.id === scopeId) ? scopeId : null);
+            putInto(g); showPicker(false); afterMove();
+            showTab('groups'); focusName(g.id);
+            return;
+        }
+        const g = draft.find(x => x.id === b.dataset.pick);
+        if (!g) return;
+        putInto(g); showPicker(false); afterMove();
+    });
 
     const search = root.querySelector('.etk-pg-search input');
     const gripHint = root.querySelector('.etk-pg-be-griphint');
@@ -3483,7 +3739,7 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
 
     if (imp) {
         const stats = root.querySelector('.etk-pg-imp-stats');
-        const showStats = () => { stats.textContent = remapStats(impRes); };
+        const showStats = () => renderRemapStats(stats, impRes);
         showStats();
         root.querySelector('.etk-pg-imp-from')?.addEventListener('change', ev => {
             impSrc = imp[Number(ev.target.value)]; draft = runImport(); sel = null;
@@ -3499,7 +3755,13 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
     const fit = () => { sizeIt(); fitEditorHeight(root); };
     setTimeout(fit, 0); setTimeout(fit, 250);
     window.addEventListener('resize', fit);
-    const ok = await callGenericPopup(root, POPUP_TYPE.CONFIRM, '', { okButton: imp ? tr`Bring groups` : auto ? tr`Create` : tr`Save`, cancelButton: tr`Cancel`, wide: true, large: !scoped, allowVerticalScrolling: true });
+    const shown = callGenericPopup(root, POPUP_TYPE.CONFIRM, '', { okButton: imp ? tr`Bring groups` : auto ? tr`Create` : tr`Save`, cancelButton: tr`Cancel`, wide: true, large: !scoped, allowVerticalScrolling: true });
+    const untop = keepDialogOnTop(root);
+    const unshield = shieldDialogInput(root);   // 창 끌어 닫기(popupDrag)보다 먼저 걸어야 창 요소에서 덮은 것을 먼저 지움
+    popupDrag(root);   // 휴대폰에서 제목을 아래로 확 내리면 닫힘(Esc 와 같은 '취소')
+    const ok = await shown;
+    unshield();
+    untop();
     window.removeEventListener('resize', fit);
     document.removeEventListener('pointerup', stopPaint);
     stopCarry();
@@ -3794,7 +4056,7 @@ function watchList() {
     observer = new MutationObserver(mutations => {
         // 실리태번이 목록을 다시 그렸거나 줄 순서가 바뀐 경우에만 다시 적용
         // 목록 밖(다른 확장이 목록 위에 붙이는 줄 등)의 변화는 무시: 서로 다시 그리며 끝없이 도는 것을 막음
-        const ours = n => ['etk-pg-group', 'etk-pg-toolbar', 'etk-pg-end-zone', 'ui-sortable-placeholder', 'cpm-bar', 'etk-pg-empty'].some(c => n.classList?.contains(c));
+        const ours = n => ['etk-pg-group', 'etk-pg-toolbar', 'etk-pg-offer', 'etk-pg-end-zone', 'ui-sortable-placeholder', 'cpm-bar', 'etk-pg-empty'].some(c => n.classList?.contains(c));
         const relevant = mutations.some(m => [...m.addedNodes, ...m.removedNodes].some(n =>
             n.nodeType === 1 && (m.target.id === LIST_ID || n.id === LIST_ID || n.tagName === 'LI' || n.querySelector?.(`#${LIST_ID}`)) && !ours(n)));
         if (relevant) scheduleApply();
@@ -3918,6 +4180,28 @@ function bindPromptSets(root) {
 }
 
 /** 설정 칸 그리기(breeze 세부 설정 안). root 는 화면에 붙어 있는 칸 */
+/** 설정 칸의 '기본 그룹' 줄: 목록 위 안내를 닫았어도 여기서 다시 가져올 수 있음 */
+async function fillBundleRow(root) {
+    const row = root.querySelector('.etk-pg-set-bundle');
+    if (!row) return;
+    const list = await loadBundle();
+    if (!list.length) { row.hidden = true; return; }
+    const now = row.querySelector('.etk-pg-bundle-now'), use = row.querySelector('.etk-pg-bundle-use');
+    const b = bundleFor(presetKey());
+    // 이미 가져와 쓰는 중이면 버튼 없이 '쓰는 중'만(한 번 가져왔으면 다시 권하지 않음)
+    const paint = () => {
+        const inUse = !!b && usesBundle(presetData().groups, b);
+        now.textContent = !b ? tr`None for the current preset.` : inUse ? tr`${b.ko || b.preset}, in use` : tr`${b.ko || b.preset}, ${b.groups.length} groups`;
+        now.classList.toggle('etk-pg-bundle-none', !b);
+        use.hidden = !b || inUse;
+    };
+    paint();
+    if (b) use.addEventListener('click', async () => { await useBundle(b); paint(); });
+    row.querySelector('.etk-pg-bundle-count').textContent = tr`Presets with ready-made groups: ${list.length}`;
+    const names = row.querySelector('.etk-pg-bundle-names');
+    names.replaceChildren(...list.map(x => { const el = document.createElement('span'); el.textContent = x.ko || x.preset; el.title = x.preset; if (x === b) el.className = 'on'; return el; }));
+}
+
 export async function fillSettings(root) {
     await (koReady ||= loadKo());
     try {
@@ -3943,6 +4227,7 @@ export async function fillSettings(root) {
         bp.value = settings().barPos || 'auto';
         bp.addEventListener('change', () => { settings().barPos = bp.value; saveSettingsDebounced(); apply(); });
     }
+    fillBundleRow(root);
     bindPromptSets(root);
     const help = root.querySelector('.etk-pg-help-intro');
     if (help) {

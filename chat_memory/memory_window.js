@@ -9,6 +9,7 @@ import { kindList, kindsOf, kindPills, cardChar, cardFields, same, cardState, se
 import { store, remember } from './remember.js';
 import { makePick } from './pick.js';
 import { renderBar } from './bar.js';
+import { popupDrag } from '../lib/sheet_drag.js';
 
 // ⓘ 창: 이 채팅이 기억하는 것을 보고 바로 고침: 여기서 바꾸면 지금 설정이 바뀌고 기억도 따라감 (따로 저장 버튼 없음)
 export async function showMemory() {
@@ -326,7 +327,9 @@ export async function showMemory() {
         await keep('toggles', paintToggles); await keep('regex', paintRegex); await keep('connection', paintConnection); await keep('persona', paintPersona); await keep('card', paintCard); await keep('world', paintWorld); await keep('copy', () => paintCopy());
     }));
     paintTop(); paintToggles(); paintRegex(); paintConnection(); paintPersona(); paintCard(); paintCopy(); await paintWorld();
-    const result = await ctx().callGenericPopup(root, ctx().POPUP_TYPE.CONFIRM, '', { wide: true, allowVerticalScrolling: true, okButton: tr`OK`, cancelButton: tr`Cancel` });
+    const shown = ctx().callGenericPopup(root, ctx().POPUP_TYPE.CONFIRM, '', { wide: true, allowVerticalScrolling: true, okButton: tr`OK`, cancelButton: tr`Cancel` });
+    popupDrag(root);   // 휴대폰에서 제목을 아래로 확 내리면 닫힘(Esc 와 같은 '취소')
+    const result = await shown;
     if (result !== ctx().POPUP_RESULT.AFFIRMATIVE && ctx().getCurrentChatId() === openChat) {
         // 취소 (Esc 포함): 창에서 바꾼 실제 설정과 이 채팅의 기억을 연 때로 되돌림: '다른 채팅에 적용'은 이미 적용한 것으로 둠
         S.restoring = true;

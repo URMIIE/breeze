@@ -15,6 +15,8 @@
 //        본문 번역 뒤에 이어지는 일(상태창의 글 번역)을 screenWork(번호, 약속)으로 적어 두면 wait 가 그것이 끝날 때까지 기다린다.
 //        받는 쪽은 번역 끝 신호를 받자마자 wait 를 부른다. 그래서 신호는 일 줄의 끝 알림을 다른 부분들이 다 받은 뒤에 낸다:
 //        이어지는 일을 일 줄의 끝 알림 안에서 바로 적으면(나중에 적으면 안 된다) 듣는 차례와 상관없이 wait 가 그것을 기다린다.
+//   3. 메시지의 번역에 보내지 않는 글 규칙  holdOf(메시지) → 규칙 목록(번역기가 안 켜졌으면 [])
+//        번역기가 짝 기록을 적을 때 쓴 규칙(app.js holdFor) 그대로다. 짝 기록(store/pairs.js match)으로 짝을 되찾는 쪽이 같은 규칙으로 글을 나누게.
 //
 // 내주지 않는 것: 옛 번역기의 기능 묶음(Symbol.for('llmt.api'))은 옛 번역기의 부분들만 썼고 밖에서 부르는 곳이 없어 만들지 않았다.
 
@@ -83,6 +85,12 @@ export function detailOf(context, job, { result, error } = {}, { layers, inBatch
 }
 
 let stop = null;
+let hold = null;   // 켤 때 시작하는 곳이 넘긴 메시지 → 규칙 함수
+
+/** 그 메시지의 번역에 보내지 않는 글 규칙(맨 위 3번). 번역기가 안 켜졌으면 [] */
+export function holdOf(message) {
+    return hold && message ? hold(message) : [];
+}
 
 /**
  * 켠다(한 번만). 시작하는 곳(app.js)이 자기가 만든 것을 넘긴다.
@@ -91,10 +99,12 @@ let stop = null;
  * @param {() => object} o.context 실리태번 getContext
  * @param {object} [o.layers] 쓰는 곳 셋(store/layers.js). 있으면 채팅 · 캐릭터마다 고른 연결을 신호에 싣는다
  * @param {() => boolean} [o.inBatch] 채팅 전부 번역이 도는 중인가
+ * @param {(message: object) => object[]} [o.holdFor] 메시지의 번역에 보내지 않는 글 규칙(맨 위 3번)
  * @returns {() => void} 끄는 함수(시험용)
  */
-export function start({ queue, context, layers, inBatch }) {
+export function start({ queue, context, layers, inBatch, holdFor }) {
     if (stop) return stop;
+    hold = holdFor ?? null;
     globalThis[SCREEN_WORK] = Object.freeze({ wait: waitScreen });
     const unlisten = queue.listen(({ type, job, result, error }) => {
         if (type !== 'end') return;
@@ -105,6 +115,6 @@ export function start({ queue, context, layers, inBatch }) {
             if (detail) Promise.resolve().then(() => c.eventSource.emit(DONE, detail)).catch(e => console.warn('[번역] 번역 끝 신호를 받은 쪽의 오류', e));
         } catch (e) { console.warn('[번역] 번역 끝 신호를 내지 못했어요', e); }
     });
-    stop = () => { unlisten(); delete globalThis[SCREEN_WORK]; stop = null; };
+    stop = () => { unlisten(); delete globalThis[SCREEN_WORK]; hold = null; stop = null; };
     return stop;
 }

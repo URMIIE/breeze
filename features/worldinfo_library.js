@@ -23,7 +23,7 @@ const savedSide = () => { try { return localStorage.getItem(SIDE_KEY) === '1'; }
 let ui = { query: '', chip: 'all', selecting: false, picked: new Set(), pickBooks: false, pickedBooks: new Set(), sideOpen: savedSide() };
 const fired = new Set();          // 방금 답에 들어간 항목: '월드인포|uid'
 const tokenCache = new Map();
-let summary = {};
+let summary = {}, noServer = false;   // noServer: 서버 플러그인이 없어 목록 줄의 켜짐 수 · 토큰 수를 못 받음
 const ctx = () => api.ctx();
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nfc = (s) => String(s ?? '').normalize('NFC');
@@ -36,7 +36,7 @@ const editorSelect = () => document.getElementById('world_editor_select');
 const currentBook = () => { const v = editorSelect()?.value; const i = Number(v); return v !== '' && Number.isInteger(i) && i >= 0 ? world_names[i] : null; };
 
 async function loadSummary() {
-    try { const res = await fetch('/api/plugins/breeze-server/worldinfo-summary', { headers: ctx().getRequestHeaders() }); summary = res.ok ? await res.json() : {}; } catch { summary = {}; }
+    try { const res = await fetch('/api/plugins/breeze-server/worldinfo-summary', { headers: ctx().getRequestHeaders() }); summary = res.ok ? await res.json() : {}; noServer = res.status === 404; } catch { summary = {}; }
 }
 // 항목 줄 표시 뜻: 처음 한 번만 목록 위에 작게(× 로 닫으면 다시 안 뜸). 동그라미는 실리태번 상태 고르기 칸 그대로(🔵 상시 · 🟢 키워드 · 🔗 벡터)
 const LEGEND_KEY = 'breeze.wiLegendSeen';
@@ -289,7 +289,8 @@ function renderSide() {
     const mb = side.querySelector('.etk-wip-more');
     if (mb) { mb.classList.toggle('etk-on', !!ui.moreOpen); mb.classList.toggle('fa-ellipsis', !ui.moreOpen); mb.classList.toggle('fa-xmark', !!ui.moreOpen); mb.title = ui.moreOpen ? '버튼 줄 닫기' : '실리태번 버튼 줄 · 정렬 · 다시 불러오기'; }
     side.classList.toggle('etk-open', ui.sideOpen);
-    side.querySelector('.etk-wip-tree').innerHTML = tree;
+    const noServerNote = noServer ? '<div class="etk-wip-noserver"><i class="fa-solid fa-plug"></i>서버 플러그인을 넣으면 이름 아래에 <b>켜짐 41 / 99 · 1.2만 토큰</b>처럼 켜 둔 항목 수와 토큰 수가 보여요</div>' : '';
+    side.querySelector('.etk-wip-tree').innerHTML = noServerNote + tree;
     if (Object.keys(summary).length) queueBookTokens(shownBooks);   // 펼친 폴더에 보이는 것만 셈
 }
 

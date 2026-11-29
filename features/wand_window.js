@@ -155,6 +155,11 @@ function fitEdit() {
     Object.assign(S.win.style, { left: `${f.left}px`, top: `${f.top}px`, width: `${f.w}px`, height: `${f.h}px` });
 }
 
+function finishEdit() {
+    edit.exitEdit(S, H);
+    applyPlace();
+}
+
 // ── 여닫기 ──
 function onOutside(e) {
     if (S.o.pinned || S.editing) return;
@@ -259,7 +264,7 @@ function onWinClick(e) {
     if (act === 'pin') return togglePin();
     if (act === 'dock') return toggleDockRow();
     if (act === 'edit') return edit.enterEdit(S, H);
-    if (act === 'done') { edit.exitEdit(S, H); return applyPlace(); }
+    if (act === 'done') return finishEdit();
     if (S.editing) return edit.onEditClick(S, H, e);
     if (edit.onFolderClick(S, H, e)) return;
     const app = e.target.closest('.bw-app');

@@ -20,6 +20,8 @@
 //   api.onRect?(rect): void   PC 창을 옮기거나 크기를 바꾼 뒤 한 번, 같은 꼴 {x, y, w, h}. 처음 크기로 되돌렸을 때는 null(기억한 것을 지우라는 뜻)
 //   api.phone?: boolean       휴대폰 판으로 그릴지. 없으면 창 폭 768 이하일 때 휴대폰
 //   api.phoneTop?: number     휴대폰 판의 위 끝(화면 맨 위에서 px). 없으면 44. 내용이 짧은 판(다시 번역, 채팅 전부 번역)을 낮게 띄울 때
+//   api.phoneHeightKey?: string  휴대폰 판의 높이를 위 막대 · 머리를 끌어 바꾸게 하고 그 높이를 이 열쇠로 기억한다(localStorage)
+// 휴대폰 판은 위 막대 · 머리를 아래로 확 내리면 닫힌다(api.onClose, lib/sheet_drag.js)
 // Page = { title: string, sub?: string, whole?: boolean, open(view): { refresh?(), close?() } | void }
 //   title 은 머리 제목이자, 그 위에 열린 화면의 '뒤로' 글이 된다
 //   view = { body: HTMLElement(스크롤 자리), foot: HTMLElement(맨 아래 고정 줄, 비어 있으면 안 보임), setHead }
@@ -32,6 +34,7 @@
 //   refresh(): 휴대폰/PC 를 다시 가리고 보이는 화면들의 refresh()를 부른다
 
 import { esc, SV } from './text.js';
+import { sheetDrag, savedHeight, saveHeight } from '../../../lib/sheet_drag.js';
 
 const SPLIT_MIN = 600;          // 이 폭 이상인 PC 창에서 두 화면을 나란히 둔다(시안 R 의 창 폭 640 이 들어가게)
 const PC_DEFAULT = { w: 480, h: 510 };   // 짧은 판(다시 번역, 채팅 전부 번역)의 처음 크기
@@ -39,6 +42,8 @@ const PC_MIN = { w: 340, h: 360 };
 const PHONE_MAX = 768;
 const OUT_MS = 150;              // 닫힐 때 흐려지는 시간(frame.css 의 닫힘 움직임과 같은 값)
 const CORNER = 18;              // 오른쪽 아래 모서리의 크기 바꾸는 곳(브라우저가 그리는 손잡이)의 한 변(px)
+const PHONE_MIN_SHARE = 0.5;    // 휴대폰 판을 끌어 낮출 수 있는 만큼: 화면의 절반(Material 아래 판의 반쯤 펼친 높이 기본값 halfExpandedRatio 0.5)
+const PHONE_GAP = 8;            // 휴대폰 판을 끌어 올릴 수 있는 위 끝(frame.css 의 휴대폰 판 top 과 같은 값)
 
 const SHELL = `
 <div class="dim btr-frame-dim"></div>
@@ -149,12 +154,27 @@ export function mount(host, api) {
         panel.classList.toggle('page', phone);
         panel.classList.toggle('pop', !phone);
         if (phone) {
-            panel.style.cssText = api.phoneTop ? `top: ${api.phoneTop}px` : '';
+            const kept = api.phoneHeightKey ? savedHeight(api.phoneHeightKey) : null;
+            panel.style.cssText = kept ? `top: ${phoneTopFor(kept)}px` : api.phoneTop ? `top: ${api.phoneTop}px` : '';
             return;
         }
         rect = clampRect(rect ?? api.rect ?? centerRect(size));
         placePanel();
     }
+
+    // 휴대폰 판 높이: 위 끝(top)으로 정한다(판은 화면 아래에 붙어 있다)
+    const phoneMin = () => Math.round(window.innerHeight * PHONE_MIN_SHARE);
+    const phoneMax = () => window.innerHeight - PHONE_GAP;
+    function phoneTopFor(height) {
+        return window.innerHeight - Math.min(Math.max(height, phoneMin()), phoneMax());
+    }
+    const phoneHeight = api.phoneHeightKey ? {
+        get: () => panel.offsetHeight,
+        set: px => { panel.style.top = `${window.innerHeight - px}px`; },
+        min: phoneMin,
+        max: phoneMax,
+        done: px => saveHeight(api.phoneHeightKey, px),
+    } : null;
 
     function placePanel() {
         Object.assign(panel.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
@@ -312,6 +332,7 @@ export function mount(host, api) {
 
     function close() {
         clearTimeout(rectTimer);
+        dropSheetDrag();
         sizeWatch.disconnect();
         root.removeEventListener('click', onClick);
         root.removeEventListener('keydown', onKey);
@@ -338,6 +359,13 @@ export function mount(host, api) {
     root.addEventListener('pointermove', moveDrag);
     root.addEventListener('pointerup', endDrag);
     root.addEventListener('pointercancel', endDrag);
+
+    const dropSheetDrag = sheetDrag(panel, {
+        zone: '.btr-frame-grip, .btr-frame-head',
+        close: () => api.onClose(),
+        active: () => phone,
+        height: phoneHeight,
+    });
 
     host.append(root);
     setMode();

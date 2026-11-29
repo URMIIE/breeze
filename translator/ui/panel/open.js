@@ -32,6 +32,7 @@ const RECT_KEY = 'breeze.translator.settingsRect', SMALL_RECT_KEY = 'breeze.tran
 const STYLES = ['common', 'frame', 'inline', 'prompts', 'settings', 'more', 'terms', 'person', 'status', 'batch', 'redo', 'open'];   // common 이 먼저: 화면별 파일이 그 위에 제 배치를 얹는다
 const SCREEN_FILES = ['settings', 'more', 'terms', 'fill', 'person', 'status'];   // 불릴 때 registerScreen 을 부르는 화면 파일
 const PC_SIZE = { w: 812, h: 723 };   // 시안의 PC 창(왼쪽 칸 286)
+const PHONE_HEIGHT_KEY = 'breeze.translator.settingsPhoneHeight';   // 번역 설정 판을 휴대폰에서 끌어 정한 높이(px)
 const PHONE_LOW = 150;   // 내용이 짧은 판(다시 번역, 채팅 전부 번역)을 휴대폰에서 낮게 띄울 때의 위 끝(px)
 
 const div = (cls, text) => Object.assign(document.createElement('div'), { className: cls, textContent: text ?? '' });
@@ -247,6 +248,7 @@ export async function openSettings(start) {
     screenOf('status')?.warm?.(screenApi('status', undefined, false));   // 상태창 기록은 처음 읽는 데 몇 초 걸려서, 판을 열 때 한가한 틈에 미리 읽어 둔다
     const opened = await show(async () => homePage(), {
         split: true, size: PC_SIZE, rect: savedRect(RECT_KEY), onRect: keepRect(RECT_KEY),
+        phoneHeightKey: PHONE_HEIGHT_KEY,
         onWide: () => openScreen(floating.shown ?? 'connection', floating.shownArgs),
         onShown: page => {
             if (page) { floating.shown = page.id; floating.shownArgs = page.args; }

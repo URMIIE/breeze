@@ -34,9 +34,10 @@ export const FEATURES = [
     { id: 'worldinfo_fired', added: '1.2.0', group: '채팅', bundle: '답 정보 보기', icon: 'globe', name: '들어간 월드인포', desc: '그 답에 쓰인 월드인포를 볼 수 있어요', alias: '답에 들어간 월드인포 표시' },
     { id: 'message_pins', hasOptions: true, group: '채팅', bundle: '메시지 버튼 정리', icon: 'eye-slash', name: '버튼 숨기고 꺼내기', desc: '안 쓰는 버튼은 숨기고 자주 쓰는 버튼은 바로 보여요', alias: '메시지 버튼 관리' },
     { id: 'selection_menu', hasOptions: true, group: '채팅', bundle: '메시지 버튼 정리', icon: 'i-cursor', name: '글 고를 때 버튼 합치기', desc: '글을 고르면 뜨는 여러 버튼을 하나로 모아요', alias: '드래그 메뉴 합치기' },
-    { id: 'preset_look_keep', hasOptions: true, group: '채팅', icon: 'thumbtack', name: '옛 답 모양 지키기', desc: '프리셋을 바꿔도 예전 답이 안 깨져요', alias: '메시지별 정규식 유지' },
+    { id: 'preset_look_keep', hasOptions: true, group: '채팅', icon: 'thumbtack', name: '메시지별 정규식 유지', desc: '메시지마다 그 답을 만든 프리셋의 정규식으로 그려요' },
     { id: 'reading_resume', group: '채팅', icon: 'bookmark', name: '읽던 곳에서 이어 보기', desc: '채팅을 다시 열면 읽던 곳으로 가요', alias: '읽던 자리 기억' },
     { id: 'swipe_duplicate', group: '채팅', icon: 'copy', name: '답 하나 더 만들기', desc: '메시지의 » 버튼을 누르면 지금 답이 옆 스와이프에 복사돼요', alias: '스와이프 복사' },
+    { id: 'qr_shelf', added: '1.5.0', hasOptions: true, group: '채팅', icon: 'book', name: 'QR 책장', desc: 'QR을 책장에서 골라 돌리고, 답은 QR 기록에 모아 둬요' },
     { id: 'chat_memory', added: '1.3.0', hasOptions: true, group: '채팅', icon: 'clock-rotate-left', name: '이 채팅 기억', desc: '채팅마다 쓰던 프롬프트와 연결을 다시 열 때 그대로 맞춰요' },
     // 알림
     { id: 'done_sound', hasOptions: true, group: '알림', icon: 'volume-high', name: '완료 알림음', desc: '답이 다 써지면 소리로 알려 줘요', alias: '다 되면 소리 내기' },

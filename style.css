@@ -356,6 +356,13 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 #etk_dialog .etk-card-state { margin: 8px 0; padding: 8px 10px; border-radius: 8px; font-size: .86em; line-height: 1.55; background: rgba(230, 160, 40, .16); border: 1px solid rgba(230, 160, 40, .35); word-break: keep-all; }
 #etk_dialog .etk-card-state.etk-state-clash, #etk_dialog .etk-card-state.etk-state-error { background: rgba(220, 70, 60, .14); border-color: rgba(220, 70, 60, .35); }
 #etk_dialog .etk-card-state b { display: block; margin-bottom: 2px; }
+/* 서버 플러그인이 있어야 다 되는 기능: 경고가 아니라 안내라 테마 인용색을 옅게 깐 바탕, 오른쪽에 넣는 법 버튼 */
+#etk_dialog .etk-card-state.etk-state-server { display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--SmartThemeQuoteColor, #888) 14%, transparent); border-color: transparent; }
+#etk_dialog .etk-state-server > i { opacity: .6; flex: none; }
+#etk_dialog .etk-state-server > span:first-of-type { flex: 1; min-width: 0; }
+#etk_dialog .etk-state-server .etk-go-server { flex: none; margin: 0; padding: 3px 10px; white-space: nowrap; font-size: .95em; }
+.etk-wip-noserver { margin: 4px 0 8px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--SmartThemeQuoteColor, #888) 14%, transparent); font-size: .85em; line-height: 1.45; word-break: keep-all; }
+.etk-wip-noserver i { opacity: .6; margin-right: 6px; }
 #etk_dialog .etk-splash-look[hidden] { display: none; }
 #etk_dialog .etk-splash-io { margin: 6px 0 8px; gap: 8px; }
 #etk_dialog .etk-sub-io { display: flex; align-items: center; }

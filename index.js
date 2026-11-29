@@ -3,6 +3,7 @@ import { koMatch } from './lib/ko-match.js';
 import { saveUserFile } from './lib/files.js';
 import { FEATURES, GROUPS, BUNDLES, SERVER_FEATURES } from './features.js';
 import { onThemeCss } from './lib/theme-css.js';
+import { sheetDrag, popupDrag } from './lib/sheet_drag.js';
 
 const KEY = 'breeze';
 const BASE = new URL('.', import.meta.url).href;
@@ -93,6 +94,7 @@ function save() {
 // 기능 파일에 넘기는 도구. 기능마다 자기 옵션 칸을 하나씩 가진다.
 // 기능 상태 표시: 쉬는 중(다른 쪽이 같은 일을 함) · 일부 쉼 · 물러남(부딪침) · 오류.
 // 기능은 api.rest('same' | 'part' | 'clash' | null, { saw, who, back })로 알림: saw = 무엇을 보고 알아챘는지, who = 누가({kind,name} 또는 그 Promise, lib/who.js), back = 언제 다시 맡는지
+// 서버 플러그인이 있어야 다 되는 기능은 api.rest('server', { saw, short }): saw = 세부 화면 안내, short = 목록 줄 설명 대신 쓸 글
 const STATE_PILL = { same: '쉬는 중', part: '일부 쉼', clash: '물러남', error: '오류' };
 const STATE_HEAD = { same: '쉬는 중: 다른 쪽이 이미 같은 일을 하고 있어요', part: '일부 쉼: 겹치는 부분만 다른 쪽에 맡겼어요', clash: '물러남: 다른 쪽과 부딪쳐서 손을 뗐어요', error: '오류가 나서 멈췄어요. 껐다 켜거나 새로고침해 주세요.' };
 const STATE_BACK = { same: '그쪽을 끄면 breeze가 다시 맡아요.', part: '그쪽을 끄면 새로고침 뒤에 breeze가 다시 맡아요.', clash: '그쪽을 끄고 새로고침하면 다시 해요.' };
@@ -121,7 +123,7 @@ function whoText(w) {
     if (w.kind === 'core') return '실리태번 자체';
     return '다른 확장이나 스크립트 (이름은 알 수 없어요)';
 }
-function pillHtml(id) { const st = shownState(id); return st ? `<span class="etk-pill etk-state-${st}">${STATE_PILL[st]}</span>` : ''; }
+function pillHtml(id) { const st = shownState(id); return st && STATE_PILL[st] ? `<span class="etk-pill etk-state-${st}">${STATE_PILL[st]}</span>` : ''; }
 function stateHtml(id) {
     const st = shownState(id);
     if (!st) return '';
@@ -132,6 +134,7 @@ function stateHtml(id) {
         Promise.resolve(info.whoLater()).then(w => { if (w && w.kind !== 'unknown' && featureInfo.get(id) === info) { info.who = w; paintState(id); } }).catch(() => { });
     }
     if (st === 'error') return `<div class="etk-card-state etk-state-error"><b>${esc(STATE_HEAD.error)}</b></div>`;
+    if (st === 'server') return `<div class="etk-card-state etk-state-server"><i class="fa-solid fa-plug"></i><span>${esc(info.saw || '')}</span><span class="menu_button etk-go-server" tabindex="0">서버 플러그인 넣는 법</span></div>`;
     const lines = [whoText(info.who) && `누가: ${esc(whoText(info.who))}`, info.saw && `본 것: ${esc(info.saw)}`, esc(info.back || STATE_BACK[st])].filter(Boolean);
     return `<div class="etk-card-state etk-state-${st}"><b>${esc(STATE_HEAD[st])}</b>${lines.map(l => `<div>${l}</div>`).join('')}</div>`;
 }
@@ -158,8 +161,19 @@ function makeApi(id) {
         options() { const s = settings(); s.options[id] ??= {}; return s.options[id]; },
         save,
         rest(kind, info) { if (featureState.get(id) !== 'error') setState(id, kind || null, kind ? info : null); },
+        // 생성 직전 프롬프트 채팅을 손볼 처리 등록(manifest 의 generate_interceptor 가 켜진 기능 것만 차례로 부름)
+        intercept(fn) { interceptors.set(id, fn); },
     };
 }
+
+// 실리태번은 확장마다 generate_interceptor 함수 하나만 부른다 → breeze 는 하나를 두고 켜진 기능이 등록한 처리를 차례로 부름
+const interceptors = new Map();   // id → (chat, contextSize, abort, type) => Promise
+globalThis.breezeGenerateInterceptor = async function (chat, contextSize, abort, type) {
+    for (const [id, fn] of interceptors) {
+        if (!running.has(id) || !settings().enabled[id]) continue;
+        try { await fn(chat, contextSize, abort, type); } catch (e) { console.error(`[Breeze] ${id} 생성 전 처리`, e); }
+    }
+};
 
 async function startFeature(id) {
     if (running.has(id)) return;
@@ -182,6 +196,7 @@ async function stopFeature(id) {
     let left = false;   // 실리태번 공용 함수에 끼운 것을 못 뺌(우리 뒤에 다른 확장이 또 끼움) → 새로고침해야 완전히 꺼짐
     try { left = (await mod.stop()) === false; } catch (e) { console.error(`[Breeze] ${id} 끄기 실패`, e); }
     running.delete(id);
+    interceptors.delete(id);
     featureState.delete(id); featureInfo.delete(id);   // 끄면 쉬는 중 · 오류 표시도 지움(다시 켜면 새로 판단)
     if (left) return false;
     return true;
@@ -388,7 +403,7 @@ const moreHtml = (text, icon) => `<span class="etk-row-more">${esc(text)}<i clas
 
 // 목록 한 줄: 아이콘 · 이름 · 설명 한 줄 · (세부 설정이 있으면) '설정 ›' · 체크
 function rowDesc(f) {
-    if (!isServer(f)) return f.desc;
+    if (!isServer(f)) return (shownState(f.id) === 'server' && featureInfo.get(f.id)?.short) || f.desc;
     const st = serverOf(f);
     if (!st.ready) return '서버 플러그인을 확인하고 있어요';
     if (!st.have) return '서버 플러그인을 넣으면 쓸 수 있어요';
@@ -696,6 +711,7 @@ async function onDialogClick(e, close) {
     if (t.closest('.etk-close')) return close();
     if (t.closest('.etk-back, .etk-pane-close')) return go(null);
     if (t.closest('.etk-more')) return toggleMenu();
+    if (t.closest('.etk-go-server')) return go(SERVER_TAB);
     const item = t.closest('.etk-menu-item');
     if (item) return menuAction(item.dataset.act);
     const tab = t.closest('.etk-tab');
@@ -760,6 +776,7 @@ function openDialog() {
     //   창 안을 누르는 것도 바깥으로 잡혀 열어 둔 패널이 닫혔음 → 창 안에서 누른 건 html 까지 올라가지 않게
     for (const k of ['mousedown', 'touchstart']) root.addEventListener(k, (e) => e.stopPropagation());
     wireMove(root);
+    wireSheet(root, close);
     wireResize(root);
     wireSplit(root);
     root.querySelector('.etk-search input').addEventListener('input', (e) => { ui.query = e.target.value; ui.scroll = 0; renderDialog(); });
@@ -774,24 +791,40 @@ function openDialog() {
     });
     root.addEventListener('change', (e) => { if (e.target.classList.contains('etk-check')) onCheck(e.target); });
 }
-// 옮기기: PC 는 위 줄을 끌어 창 자리를, 휴대폰은 위 줄(손잡이)을 끌어 창 높이를. 글 입력칸 · 버튼에서 누른 건 빼고
+// 옮기기(PC): 위 줄을 끌어 창 자리를. 글 입력칸 · 버튼에서 누른 건 빼고. 휴대폰은 wireSheet
 function wireMove(root) {
     const win = root.querySelector('.etk-window');
     root.querySelector('.etk-top').addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 || e.target.closest('input, .interactable, .menu_button, .etk-tool')) return;
+        if (e.button !== 0 || sheet() || e.target.closest('input, .interactable, .menu_button, .etk-tool')) return;
         e.preventDefault();
-        const top = e.currentTarget, x0 = e.clientX, y0 = e.clientY, l0 = win.offsetLeft, t0 = win.offsetTop, h0 = win.offsetHeight;
+        const top = e.currentTarget, x0 = e.clientX, y0 = e.clientY, l0 = win.offsetLeft, t0 = win.offsetTop;
         top.setPointerCapture(e.pointerId);
         win.classList.add('etk-dragging');
         const move = (ev) => {
-            if (sheet()) ui.sheet = (h0 - (ev.clientY - y0)) / innerHeight;
-            else ui.pos = { x: narrowX(l0 + ev.clientX - x0), y: t0 + ev.clientY - y0 };
+            ui.pos = { x: narrowX(l0 + ev.clientX - x0), y: t0 + ev.clientY - y0 };
             placeWindow();
         };
         const up = () => { top.removeEventListener('pointermove', move); win.classList.remove('etk-dragging'); placeWindow(true); rememberUi(); };
         top.addEventListener('pointermove', move);
         top.addEventListener('pointerup', up, { once: true });
         top.addEventListener('pointercancel', up, { once: true });
+    });
+}
+// 휴대폰(아래에서 올라오는 창): 위 줄(손잡이)을 끌어 창 높이를, 아래로 확 내리면 닫기(lib/sheet_drag.js). 높이 범위는 placeWindow 가 정함
+function wireSheet(root, close) {
+    const win = root.querySelector('.etk-window');
+    sheetDrag(win, {
+        zone: '.etk-top',
+        skip: '.etk-tool',
+        close,
+        active: sheet,
+        height: {
+            get: () => win.offsetHeight,
+            set: (px) => { ui.sheet = px / innerHeight; placeWindow(); },
+            min: () => Math.min(SHEET_MIN, innerHeight * 0.5),
+            max: () => innerHeight * SHEET_MAX,
+            done: () => { placeWindow(true); rememberUi(); },
+        },
     });
 }
 // 두 칸의 폭 나누기: 끌어 정한 비율이 있으면 그 비율로(없으면 style.css 의 기본). 비율로 두어 창 크기를 바꿔도 그대로 따라가고,
@@ -863,13 +896,14 @@ function narrowX(x) {
     const right = x + w - nw;   // 왼쪽으로 넓힌 거라면 좁은 창 자리
     return right + nw / 2 > W / 2 ? right : x;
 }
+const SHEET_MIN = 240, SHEET_MAX = 0.92;   // 휴대폰 창 높이: 가장 낮게(px, 화면 절반을 넘지 않게) · 가장 높게(화면에 대한 비율)
 // 창 자리 · 크기. 위치는 위 · 왼쪽 기준 px 로 직접 넣음(실리태번이 html 에 transform 을 걸어 고정 창의 기준이 높이 0 인 html 이 되므로 bottom 은 못 씀)
 function placeWindow(keep) {
     const win = dialog()?.querySelector('.etk-window');
     if (!win) return;
     const W = innerWidth, H = innerHeight;
     if (sheet()) {
-        const h = Math.round(Math.min(H * 0.92, Math.max(Math.min(240, H * 0.5), (ui.sheet || 0.62) * H)));
+        const h = Math.round(Math.min(H * SHEET_MAX, Math.max(Math.min(SHEET_MIN, H * 0.5), (ui.sheet || 0.62) * H)));
         if (keep) ui.sheet = h / H;
         Object.assign(win.style, { left: '0px', top: `${H - h}px`, width: `${W}px`, height: `${h}px` });
         win.style.removeProperty('--etk-final-w');
@@ -928,6 +962,7 @@ async function showChangelog() {
     }
     document.querySelectorAll('.etk-launch-count.etk-new').forEach(x => x.classList.remove('etk-new'));
     ctx().callGenericPopup(html, ctx().POPUP_TYPE.TEXT, '', { wide: false, allowVerticalScrolling: true });
+    popupDrag([...document.querySelectorAll('dialog.popup .etk-changelog')].at(-1));
 }
 
 // 내역 창의 접는 묶음: 그냥 details 는 한 번에 툭 열리고 닫혀서, 높이를 부드럽게 늘이고 줄이며 열고 닫음
@@ -1156,7 +1191,7 @@ function serverTopHtml(d) {
 const SERVER_USES = [
     { name: '빨리 열기', icon: 'forward-fast', group: '속도', bundle: '빨리 열기', members: SERVER_FEATURES.filter(f => f.bundle === '빨리 열기').flatMap(f => f.server) },
     { name: '브라우저 탭 그림', icon: 'icons', group: '꾸미기', members: ['tab_icon'] },
-    { name: '옛 답 모양 지키기', icon: 'thumbtack', group: '채팅', members: ['regex_hook'] },
+    { name: '메시지별 정규식 유지', icon: 'thumbtack', group: '채팅', members: ['regex_hook'] },
     { name: '로딩 화면', icon: 'hourglass-half', group: '꾸미기', members: ['loading_screen'], onlyResting: true },
 ];
 const REST_NOTE = '‘휴식’으로 보이는 기능은 실리태번이 업데이트되면서 기능이 들어갈 자리가 바뀌어 멈춘 상태예요. 그 기능만 빠지고 실리태번과 나머지 기능은 그대로 돌아가요.';
@@ -1269,6 +1304,16 @@ globalThis[Symbol.for('breeze.api')] = {
     openSettings: openDialog,
     openOptions,
 };
+
+// QR 책장이 켜져 있으면 기본 QR 바를 이 파일이 올라오는 순간 숨긴다: 기능은 설정 파일을 읽고 모듈을 받은 뒤에 시작해,
+// 새로고침 직후 그 사이(약 0.5초) QR 바가 보였다. 끄고 켜는 것은 책장 본체가 다시 맞춘다
+function hideQrBarEarly() {
+    const ext = globalThis.SillyTavern?.getContext?.()?.extensionSettings;
+    if (!ext?.breeze?.enabled?.qr_shelf || ext.qrShelf?.hideQrBar === false) return;
+    if (!document.getElementById('bqs-early-hide')) document.head.append(Object.assign(document.createElement('style'), { id: 'bqs-early-hide', textContent: 'body.qrs-hide-qrbar #qr--bar, body.qrs-hide-qrbar #qr_toggle_button { display: none !important; }' }));
+    document.body?.classList.add('qrs-hide-qrbar');
+}
+try { hideQrBarEarly(); } catch { /* 책장 기능이 시작하면서 맞춤 */ }
 
 jQuery(async () => {
     onThemeCss(() => requestAnimationFrame(fitBrandWeight));

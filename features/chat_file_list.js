@@ -75,6 +75,15 @@ const isCurrent = (row) => row.querySelector('.select_chat_block')?.getAttribute
 
 // 마지막으로 대화한 때: 분기 채팅은 모채팅 메시지 시각을 그대로 물려받아 방금 만들어도 '한 달 전'이었음 → 만든 시각(서버가 분기 채팅에만 줌)과 둘 중 늦은 쪽
 const lastAt = (d) => Math.max(stampOf(d?.last) || 0, d?.born || 0);
+// 분기 채팅을 만든 시각: 파일 이름에 실리태번이 적어 둔 시각(…2026-03-12@22h35m56s…)을 읽는다.
+// 서버가 주는 파일 만든 시각(branch_born)은 채팅을 저장할 때마다 파일이 새로 써져서 바뀌므로, 채팅을 열기만 해도 저장하는 확장이 있으면 '몇 초 전'이 되었다.
+// 서버 값은 분기 채팅인지 알아보는 데만 쓴다
+const NAME_STAMP = /(\d{4})-(\d{2})-(\d{2})@(\d{2})h(\d{2})m(\d{2})s/;
+function bornOf(x) {
+    if (!Number(x?.branch_born)) return 0;
+    const m = NAME_STAMP.exec(String(x.file_name ?? ''));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : 0;
+}
 function infoText(s, file, current) {
     const d = info.get(file);
     if (!d) return '';
@@ -467,7 +476,7 @@ function watchSearch() {
                 // 답이 긴 생각 글로 시작하면 앞 조각이 통째로 숨겨져 빈 줄 → 서버가 함께 준 '그 덩어리 뒤' 조각으로. 그것도 비면(숨기는 덩어리가 연달아 길 때) 그 채팅만 마지막 글을 따로 받음
                 if (full === '' && typeof x.preview_after === 'string' && x.preview_after) { try { full = toScreen(x.preview_after, s?.avatar || null, !!x.mes_is_user, x.mes_preset || ''); } catch { /* 빈 줄 */ } }
                 const cut = full === '' && !!x.preview_head && x.preview_head !== x.preview_tail;
-                return [x.file_name, { count: x.message_count ?? 0, last: x.last_mes, size: x.file_size || '', full, cut, first: x.first_date ? stampOf(x.first_date) : 0, born: Number(x.branch_born) || 0 }];
+                return [x.file_name, { count: x.message_count ?? 0, last: x.last_mes, size: x.file_size || '', full, cut, first: x.first_date ? stampOf(x.first_date) : 0, born: bornOf(x) }];
             }));
             requestAnimationFrame(decorate);
         }).catch(() => {});

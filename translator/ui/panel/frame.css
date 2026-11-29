@@ -22,6 +22,11 @@
 .btr-frame .btr-frame-panel { pointer-events: auto; overflow: hidden; outline: none; color: var(--ink); }
 /* 휴대폰: 위를 조금 남기고 아래에서 올라오는 판(시안 top 8) */
 .btr-frame-phone .btr-frame-panel { top: max(8px, env(safe-area-inset-top)); }
+/* 휴대폰: 위 막대 · 머리를 끌어 높이를 바꾸고 아래로 확 내리면 닫는다(frame.js, lib/sheet_drag.js). 끄는 동안 브라우저가 화면을 굴리지 않게.
+   막대는 가늘어서 손가락이 닿는 자리를 위아래로 넓힌다(보이는 막대는 그대로) */
+.btr-frame-phone .btr-frame-grip, .btr-frame-phone .btr-frame-head { touch-action: none; }
+.btr-frame-phone .btr-frame-grip { position: relative; }
+.btr-frame-phone .btr-frame-grip::after { content: ''; position: absolute; inset: -10px -60px -6px; }
 /* PC: 옮기고 크기를 바꾸는 창(자리와 크기는 frame.js 가 정한다) */
 .btr-frame-pc .btr-frame-panel { resize: both; min-width: 340px; min-height: 360px; }
 

@@ -8,7 +8,7 @@
 // 기록이 없는 예전 답은 프리셋 고유 정규식이 맞는지로 추측하고, 못 찾으면 가까운 답의 프리셋을 따른다.
 // 화면 · 보내기 정규식을 바꾸는 데는 실리태번 regex/engine.js 의 setRegexScriptsProvider(본체에 넣은 연결 지점)가 필요하다.
 // 연결 지점이 없는 실리태번에서도 새 답에 만든 프리셋을 적고, 번역기가 그 메시지의 카드 블록을 알아보는 데(scriptsFor)는 쓴다.
-import { chat, chat_metadata, eventSource, event_types, main_api } from '../../../../../script.js';
+import { chat, chat_metadata, eventSource, event_types, main_api, systemUserName } from '../../../../../script.js';
 import { getStringHash } from '../../../../utils.js';
 import { extension_settings } from '../../../../extensions.js';
 import { getPresetManager } from '../../../../preset-manager.js';
@@ -148,12 +148,24 @@ function stampedPreset(m) {
 
 let guessCache = new Map(); // index → { sig, value }
 
+// 채팅 밖에 있는 답(QR 기록에 치운 답의 복사본)을 번호처럼 쓰는 자리. 이 파일의 판단은 다 번호로 메시지를 찾아서,
+// 채팅 밖 답에는 이 번호를 주고 그 동안만 outside 에 그 답을 둔다(messageForList)
+const OUTSIDE = -2;
+let outside = null;
+const messageAt = i => (i === OUTSIDE ? outside : chat[i]);
+const noMessage = i => i === null || i === undefined || (i < 0 && i !== OUTSIDE);
+
+// 실리태번 알림 글(이름이 시스템)만 정규식 없이 그려진다. 눈을 감아 숨긴 답도 is_system 이 켜지지만 본체는 보통 답처럼 정규식을 걸어 그린다
+// (messageFormatting: 이름이 시스템이 아니면 isSystem 을 끔) → 숨긴 답을 빼면 만든 프리셋을 못 찾아 지금 프리셋으로 그려 꾸밈이 날글로 나왔다
+const isSystemNote = m => !!m?.is_system && m.name === systemUserName;
+
 function claimAt(i) {
-    const m = chat[i];
-    if (!m || m.is_user || m.is_system) return null;
+    const m = messageAt(i);
+    if (!m || m.is_user || isSystemNote(m)) return null;
     if (m.extra?.regex_preset) return m.extra.regex_preset;
     const stamped = stampedPreset(m);
     if (stamped) return stamped;
+    if (i === OUTSIDE) return claim(m.mes);
     const sig = `${m.swipe_id ?? 0}:${m.mes?.length ?? 0}`;
     const hit = guessCache.get(i);
     if (hit && hit.sig === sig) return hit.value;
@@ -165,8 +177,8 @@ function claimAt(i) {
 /** 이 메시지를 만든 프리셋: 기록 → 고유 표시. 표시 없는 AI 답은 모름(지금 프리셋 그대로),
  *  기록 없는 내 글은 가까운 AI 답의 프리셋. */
 function originOf(i) {
-    const m = chat[i];
-    if (!m || m.is_system) return null;
+    const m = messageAt(i);
+    if (!m || isSystemNote(m)) return null;
     if (m.extra?.regex_preset) return m.extra.regex_preset;
     if (!m.is_user) return claimAt(i);   // 다른 확장 기록 → 태그 짐작 순서 (claimAt)
     for (let d = 1; d < chat.length; d++) {
@@ -191,6 +203,7 @@ function findByText(raw) {
 }
 
 function provider(list, raw, placement, { isMarkdown, isPrompt, isEdit, depth }) {
+    if (pinned && isMarkdown && placement === AI_OUTPUT) return pinned;
     if (isEdit || !manager()) return null;
     const i = isMarkdown ? formattingId : isPrompt ? findByText(raw) : null;
     const base = scriptsFor(i);
@@ -203,7 +216,8 @@ function provider(list, raw, placement, { isMarkdown, isPrompt, isEdit, depth })
         const snap = withSnapshot(i, base ?? list);
         const kept = withLooks(i, snap ?? base ?? list) ?? snap;
         const extra = [...foreignRenders(raw, name, taken), ...looseRenders(raw, kept ?? base ?? list, name, depth, taken)];
-        return extra.length ? [...extra, ...(kept ?? base ?? list)] : (kept ?? base);
+        const result = extra.length ? [...extra, ...(kept ?? base ?? list)] : (kept ?? base);
+        return inFocus(i) ? withoutDisplayDepth(result ?? list, i) : result;
     }
     if (isPrompt) {
         const strip = opts().stripForeign === false ? null : foreignStripper(raw, currentPreset());
@@ -212,16 +226,56 @@ function provider(list, raw, placement, { isMarkdown, isPrompt, isEdit, depth })
     return base;
 }
 
+// ── 옮겨 간 메시지 둘레만 깊이 제한 없이 그리기 ─────────────────────
+// 프리셋 정규식의 '끝에서 몇 번째 메시지까지만'(최대 깊이)은 무거운 상태창을 최근 메시지에만 그리려고 거는 것이다.
+// 그런데 /chat-jump 로 옛 메시지로 옮겨 가면 사용자가 보는 그 메시지가 날글로 남는다.
+// → 옮겨 간 메시지와 그 앞뒤 FOCUS_RADIUS 개만 제한 없이 그린다(안 보이는 메시지는 그대로 가볍게). 옮겨 갈 때마다 그 둘레를 새로 정한다.
+// 보낼 때의 정규식은 건드리지 않는다.
+const FOCUS_RADIUS = 3;
+let focus = null;              // 마지막으로 옮겨 간 메시지 번호(없으면 깊이 제한 그대로)
+const lifted = new Set();      // 깊이 제한 없이 그린 메시지 번호
+const inFocus = (i) => focus !== null && i !== null && i !== undefined && Math.abs(Number(i) - focus) <= FOCUS_RADIUS;
+
+function withoutDisplayDepth(scripts, i) {
+    if (!Array.isArray(scripts)) return scripts;
+    lifted.add(Number(i));
+    return scripts.map(s => (s?.markdownOnly && s.maxDepth !== null && s.maxDepth !== undefined && s.maxDepth !== '' ? { ...s, maxDepth: null } : s));
+}
+
+/** 둘레 메시지 가운데 이미 화면에 있었지만 제한대로 그려진 것을 다시 그린다(새로 불러온 메시지는 이미 제한 없이 그려졌다) */
+function redrawFocus() {
+    const c = SillyTavern.getContext();
+    for (let j = focus - FOCUS_RADIUS; j <= focus + FOCUS_RADIUS; j++) {
+        if (j < 0 || j >= chat.length || lifted.has(j)) continue;
+        if (document.querySelector(`#chat > .mes[mesid="${j}"]`)) c.updateMessageBlock(j, chat[j]);
+    }
+}
+
+/** /chat-jump 를 감싸 옮겨 갈 메시지를 먼저 적어 둔다(옛 메시지를 불러와 그리기 전에 알아야 그 둘레를 제한 없이 그린다) */
+function watchJump() {
+    const command = SillyTavern.getContext().SlashCommandParser?.commands?.['chat-jump'];
+    if (!command || command.breezeFocus) return;
+    const original = command.callback;
+    command.callback = async (args, index) => {
+        const n = Number(index);
+        if (Number.isInteger(n) && n >= 0 && n < chat.length) focus = n;
+        const out = await original(args, index);
+        if (focus !== null) redrawFocus();
+        return out;
+    };
+    command.breezeFocus = true;
+}
+
 /** 이 메시지를 그리는 프리셋: 만든 프리셋(허용 목록에 있으면) 아니면 지금 프리셋 */
 function baseName(i) {
-    if (i === null || i === undefined || i < 0) return currentPreset();
+    if (noMessage(i)) return currentPreset();
     const origin = originOf(Number(i));
     return origin && isAllowed(origin) && presetScripts(origin) ? origin : currentPreset();
 }
 
 /** 이 메시지에 쓸 정규식 목록(만든 프리셋이 지금과 다를 때만), 아니면 null — 다른 확장도 같은 목록을 보게 */
 function scriptsFor(i) {
-    if (i === null || i === undefined || i < 0 || !manager()) return null;
+    if (noMessage(i) || !manager()) return null;
     const origin = originOf(Number(i));
     if (!origin || nfc(origin) === nfc(currentPreset()) || !isAllowed(origin)) return null;
     const scripts = presetScripts(origin);
@@ -251,7 +305,7 @@ function snapshotNow() {
     return key;
 }
 function snapshotOf(i) {
-    const key = i === null || i === undefined ? null : chat[i]?.extra?.[ON_KEY];
+    const key = i === null || i === undefined ? null : messageAt(i)?.extra?.[ON_KEY];
     const raw = key && chat_metadata?.[SETS_KEY]?.[key];
     if (!raw) return null;
     let hit = setCache.get(key);
@@ -297,6 +351,36 @@ function displayScriptsFor(i) {
     if (!tags.size && !loose.length) return snap ?? base;
     const all = [...tags.values()].flat();
     return [...list, ...(all.length ? [synthetic(blockRegex(all), '<div></div>', { markdownOnly: true })] : []), ...loose];
+}
+
+// ── 채팅 밖 답(QR 기록)을 그때 꼴로 그리기 ─────────────────────────
+// QR 기록 창은 채팅 밖에서 messageFormatting(번호 -1)으로 그려서, 위 판단(만든 프리셋 · 그때 켜짐 · 그린 꾸밈)이 그 답을 못 찾고 지금 목록으로 그렸다.
+// → 답 객체를 받아 채팅 화면이 그 답에 쓰는 것과 같은 목록을 주고(messageForList), 그 목록으로 그리게 한다(drawWith).
+// 깊이 제한은 걸지 않는다: 사용자가 그 답을 보려고 연 것이다.
+let pinned = null;   // drawWith 가 도는 동안 화면 그리기에 쓸 목록
+
+const noDepth = list => list.map(s => (s && (s.maxDepth != null && s.maxDepth !== '' || s.minDepth != null && s.minDepth !== '') ? { ...s, maxDepth: null, minDepth: null } : s));
+
+/** 채팅 밖 답 m 의 글 text 를 그릴 정규식 목록(채팅 화면의 provider 와 같은 판단, 깊이 제한 없음) */
+function messageForList(m, text = m?.mes) {
+    if (!m) return noDepth(allowedScripts());
+    outside = m;
+    try {
+        const base = scriptsFor(OUTSIDE);
+        const snap = withSnapshot(OUTSIDE, base ?? allowedScripts());
+        const list = snap ?? base ?? allowedScripts();
+        const kept = withLooks(OUTSIDE, list) ?? list;
+        const name = baseName(OUTSIDE), taken = [], raw = String(text ?? '');
+        const extra = [...foreignRenders(raw, name, taken), ...looseRenders(raw, kept, name, undefined, taken)];
+        return noDepth([...extra, ...kept]);
+    } finally { outside = null; }
+}
+
+/** fn 이 도는 동안 화면 그리기(답 자리)를 list 로 한다. fn 은 바로 끝나는 일이어야 한다(그리는 동안 다른 메시지가 끼지 않게) */
+function drawWith(list, fn) {
+    const before = pinned;
+    pinned = Array.isArray(list) ? list : null;
+    try { return fn(); } finally { pinned = before; }
 }
 
 // ── 다른 프리셋 블록 ─────────────────────────────────────────
@@ -476,14 +560,26 @@ function compileAll(s) {
     return new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
 }
 
+// 같은 정규식을 같은 글에 다시 돌린 자리는 기억해 쓴다: 기록 창은 열고 탭을 바꾸고 항목을 누를 때마다 같은 답들의 목록을 다시 정해
+// 긴 답에 정규식 수십 개를 거듭 돌렸다(한 번 열 때 약 0.8초). 열쇠가 실제로 돌린 식(매크로를 바꾼 뒤) · 글이라, 둘 중 하나가 바뀌면 새로 잰다
+const rangeMemo = new Map();   // 식 → Map(글 → 자리)
+let rangeMemoSize = 0;
+const RANGE_MEMO_MAX = 4000;
 function rangesOf(s, text) {
     const re = compileAll(s);
     if (!re) return [];
+    const key = `/${re.source}/${re.flags}`;
+    let byText = rangeMemo.get(key);
+    const hit = byText?.get(text);
+    if (hit) return hit;
     const out = [];
     for (const m of text.matchAll(re)) {
         if (m[0]) out.push({ start: m.index, end: m.index + m[0].length });
         if (out.length > 200) break;
     }
+    if (++rangeMemoSize > RANGE_MEMO_MAX) { rangeMemo.clear(); rangeMemoSize = 1; byText = null; }
+    if (!byText) rangeMemo.set(key, byText = new Map());
+    byText.set(text, out);
     return out;
 }
 
@@ -628,7 +724,7 @@ function looksOf(text, scripts, depth) {
  *  적어 둔 꾸밈을 통째로 앞당기면 그 앞의 지우기 정규식(생각 칸 지우기 등)보다 먼저 돌아,
  *  지워질 글 안의 같은 표시부터 잡아 칸이 부서졌음 — 지우기 순서는 그대로 두고 꾸밈끼리만 순서를 바꿈. */
 function withLooks(i, list) {
-    const ids = i === null || i === undefined ? null : chat[i]?.extra?.[LOOKS_KEY];
+    const ids = i === null || i === undefined ? null : messageAt(i)?.extra?.[LOOKS_KEY];
     if (!Array.isArray(ids) || !ids.length || !Array.isArray(list)) return null;
     const want = new Set(ids);
     let last = -1;
@@ -845,7 +941,8 @@ export function start(api) {
     already = !!globalThis[Symbol.for('preset-regex-keep')];
     if (already) api.rest('same', { saw: '같은 기능이 먼저 돌고 있다는 표시(preset-regex-keep)가 있어요', who: { kind: 'unknown' }, back: '그쪽을 끄고 새로고침하면 breeze가 맡아요.' });
 if (!already && typeof engine.setRegexScriptsProvider !== 'function') {
-    console.info('[Breeze] 본체에 정규식 연결 지점이 없어 만든 프리셋 정규식으로 그리기는 쉬어요(기록만 해요). 짝 서버 플러그인을 넣으면 켜져요');
+    // 본체 정규식에 끼어들 자리는 서버 플러그인이 넣어 줌: 없으면 답마다 프리셋을 적어 두기만 하고 다시 그리지는 못함
+    api.rest('server', { saw: '서버 플러그인을 넣어야 예전 답을 그때 프리셋 모양으로 다시 그려요. 지금은 답마다 어느 프리셋이었는지 적어 두기만 해요.', short: '서버 플러그인을 넣으면 예전 답을 다시 그려요' });
 }
 if (!already) {
     if (typeof engine.setRegexScriptsProvider === 'function') {
@@ -876,7 +973,8 @@ if (!already) {
         delete m.extra[ON_KEY];
         guessCache.delete(id);
     });
-    eventSource.on(event_types.CHAT_CHANGED, () => { guessCache = new Map(); setCache.clear(); notePreset(); });
+    eventSource.on(event_types.CHAT_CHANGED, () => { guessCache = new Map(); setCache.clear(); notePreset(); focus = null; lifted.clear(); });
+    watchJump();
     // 다른 스와이프를 보고 있을 때 붙은 답은 ‘답 받음’ 신호가 없어 기록이 비었음 — 넘겨 볼 때 그 답의 생성 시각으로 채움
     eventSource.on(event_types.MESSAGE_SWIPED, (id) => {
         const m = chat[Number(id)];
@@ -894,7 +992,7 @@ if (!already) {
     eventSource.on(event_types.OAI_PRESET_CHANGED_AFTER, () => { signIndex = null; metaIndex = null; renderCache.clear(); looseCache.clear(); guessCache = new Map(); });
 }
 
-if (!already) globalThis[Symbol.for('preset-regex-keep')] = { originOf, claim, provider, scriptsFor: displayScriptsFor, foreignTags, rebuild: () => { signIndex = null; metaIndex = null; renderCache.clear(); looseCache.clear(); guessCache = new Map(); } };
+if (!already) globalThis[Symbol.for('preset-regex-keep')] = { originOf, claim, provider, scriptsFor: displayScriptsFor, foreignTags, messageForList, drawWith, rebuild: () => { signIndex = null; metaIndex = null; renderCache.clear(); looseCache.clear(); guessCache = new Map(); } };
 }
 
 // 설정: 이 채팅의 예전 답을 지금 정규식으로 다시 그리기(기억해 둔 켜짐 · 그린 꾸밈 기록을 지움). 프리셋 기록은 남김
