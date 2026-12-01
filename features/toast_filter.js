@@ -88,6 +88,16 @@ function addHideButton($t, tt, mm, line) {
         toastr.clear($t);
     });
     el.append(btn);
+    requestAnimationFrame(() => alignUnderClose(el, btn));
+}
+
+// 숨기기 버튼을 × 아래 같은 세로줄로: × 자리는 테마마다 달라(오른쪽 여백 · 안쪽 여백) 고정 값으로는 어긋났음. × 가 없으면 원래 자리
+function alignUnderClose(el, btn) {
+    const x = el.querySelector(':scope > .toast-close-button');
+    if (!x || !btn.isConnected) return;
+    const box = el.getBoundingClientRect(), xr = x.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    if (!xr.width || !br.width) return;
+    btn.style.right = `${Math.round(box.right - (xr.left + xr.width / 2) - br.width / 2)}px`;
 }
 
 // 우리 뒤에 다른 확장이 알림 띄우기를 또 감쌌으면 우리 것만 빼낼 수 없음: 무조건 원래 것으로 되돌리면 그 확장이 감싼 것까지 지워짐.

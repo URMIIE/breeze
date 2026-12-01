@@ -54,11 +54,13 @@ function build() {
     win.hidden = true;
     win.setAttribute('role', 'dialog');
     win.setAttribute('aria-label', WAND_WINDOW_NAME);
-    win.innerHTML = '<div class="bw-head"></div><div class="bw-grid"></div><div class="bw-sheet" hidden></div><div class="bw-rs bw-rs-x" data-axis="x" aria-hidden="true"></div><div class="bw-rs bw-rs-y" data-axis="y" aria-hidden="true"></div><div class="bw-rs" aria-hidden="true"></div>';
+    win.innerHTML = '<div class="bw-head"></div><div class="bw-grid"></div><div class="bw-split" aria-hidden="true"></div><div class="bw-sheet" hidden></div><div class="bw-rs bw-rs-x" data-axis="x" aria-hidden="true"></div><div class="bw-rs bw-rs-y" data-axis="y" aria-hidden="true"></div><div class="bw-rs" aria-hidden="true"></div>';
     document.body.append(win);
     S.win = win;
     S.grid = win.querySelector('.bw-grid');
     S.sheet = win.querySelector('.bw-sheet');
+    if (S.o?.sheetH) S.sheet.style.flex = `0 0 ${S.o.sheetH}px`;
+    win.querySelector('.bw-split').addEventListener('pointerdown', onSplitDown);
     win.addEventListener('click', onWinClick);
     win.addEventListener('keydown', onWinKey);
     win.querySelector('.bw-head').addEventListener('pointerdown', onHeadDown);
@@ -182,6 +184,27 @@ function fitEdit() {
     Object.assign(S.win.style, { left: `${f.left}px`, top: `${f.top}px`, width: `${f.w}px`, height: `${f.h}px` });
     // 아래 칸을 다 보이게 키우고 남은 자리에 아이콘 줄이 반쯤 걸려 잘려 보였다: 들어가는 줄까지만 남기고 줄인다
     S.win.style.height = `${rowsHeight(f.h, Math.floor)}px`;
+}
+
+// 꾸미기 아래 설정 칸 높이: 아이콘 칸과 설정 칸 사이 줄을 위아래로 끌어 바꾸고, 놓으면 저장(다음에 열 때도 그 높이)
+const SHEET_MIN = 120;
+function onSplitDown(e) {
+    if (e.button > 0) return;
+    e.preventDefault();
+    const sy = e.clientY, start = S.sheet.getBoundingClientRect().height;
+    const most = () => S.win.getBoundingClientRect().height - HEAD_H - S.o.icon - 34;
+    const heightAt = y => Math.round(Math.max(SHEET_MIN, Math.min(most(), start - (y - sy))));
+    const move = ev => { S.sheet.style.flex = `0 0 ${heightAt(ev.clientY)}px`; };
+    const up = ev => {
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+        document.removeEventListener('pointercancel', up);
+        S.o.sheetH = heightAt(ev.clientY);
+        save();
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
 }
 
 function finishEdit() {

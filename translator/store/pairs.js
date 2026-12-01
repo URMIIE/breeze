@@ -141,6 +141,18 @@ export function match(saved, source, translation, hold = []) {
 }
 
 /**
+ * 짝 기록이 없는 번역(기록을 남기기 전에 번역한 메시지)의 짝을 두 글만 보고 짐작한다.
+ * 문단 수가 같으면 차례대로 짝짓고, 다르면 어느 문단끼리 짝인지 알 수 없어 모두 -1(엉뚱한 원문을 붙이지 않게).
+ */
+export function guess(source, translation, hold = []) {
+    if (typeof source !== 'string' || typeof translation !== 'string') return null;
+    const src = paragraphs(source, hold), parts = paragraphs(translation, hold);
+    if (!src.length || !parts.length) return null;
+    const same = src.length === parts.length;
+    return { source: src, translation: parts, map: parts.map((_, i) => (same ? i : -1)) };
+}
+
+/**
  * 지금 번역문의 문단 가운데 누가 말했는지 적힌 것.
  * @returns {{ start: number, end: number, unit: number, who: string[], to: string[], fixed: boolean }[]} start · end 는 번역문에서의 자리, fixed 는 사용자가 바로잡은 것
  */

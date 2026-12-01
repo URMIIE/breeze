@@ -19,7 +19,7 @@ import { mount as mountEdit } from './edit.js';
 import { mount as mountLive } from './live.js';
 import { applyOrigSize } from './prefs.js';
 import { onClosed } from '../../job/closed.js';
-import { match, mark } from '../../store/pairs.js';
+import { match, mark, guess } from '../../store/pairs.js';
 import { viewOf, translationOf, attach, detach } from '../../store/message.js';
 import { shownText, screenRule } from '../../core/shown.js';
 
@@ -51,7 +51,8 @@ export function mountShow(api) {
     function dataFor(id, message) {
         if (!message || viewOf(message) !== 'shown') return null;
         const source = sourceOf(message), translation = message.extra.display_text;
-        const found = match(message.extra.llmt_pairs, source, translation, api.hold(message));
+        const hold = api.hold(message), saved = message.extra.llmt_pairs;
+        const found = match(saved, source, translation, hold) ?? (saved ? null : guess(source, translation, hold));
         if (!found) return null;
         const rules = rulesFor(id, message), shown = part => shownText(part.body, rules);
         return { key: `${mark(source)}|${mark(translation)}`, source: found.source.map(shown), translation: found.translation.map(shown), map: found.map };

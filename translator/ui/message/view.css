@@ -34,6 +34,9 @@
     box-shadow: 0 4px 12px rgba(30, 36, 48, .16); cursor: pointer; text-align: start;
 }
 
+/* 말풍선은 누른 문단 안에 든다(view.js put). 문단이 기준 자리가 아니면 바깥 메시지가 기준이 되어 말풍선이 메시지 맨 아래에 떴다 */
+.btr-view .mes_text :has(> .btr-view-bubble) { position: relative; }
+
 /* 칸을 눌렀을 때의 버튼 줄: 칸 아래에 놓여 글을 가리지 않는다 */
 .btr-view .btr-view-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: -8px 0 14px; white-space: normal; }
 .btr-view .btr-view-fixed + .btr-view-acts { margin-top: -2px; }

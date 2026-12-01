@@ -327,7 +327,6 @@ const viewOf = (id) => ALL.find(x => x.id === id) || null;
 // ── 서버 플러그인 상태: 한 번 물어 두고 줄 · … 버튼 · 서버 화면이 같이 씀. undefined = 아직 모름, null = 플러그인 없음
 let serverData;
 let serverAsking = null;
-let serverNew = false;
 function askServer(force = false) {
     if (serverAsking && !force) return serverAsking;
     serverAsking = fetch('/api/plugins/breeze-server/status', { headers: ctx().getRequestHeaders() })
@@ -342,13 +341,18 @@ function serverNews(d) {
     const flipped = Object.entries(d.wanted || {}).some(([k, want]) => k in f && (want !== false) !== serverOn(f[k]));
     return { restart: pv(d.updated || 0) > pv(d.plugin || 0) || flipped, newer: newPlugin(d) };
 }
+// 서버 쪽 기능 가운데 아직 안 본 새 기능이 이 서버에 있는지(서버가 모르는 기능은 화면에 줄이 없어 볼 수 없으므로 뺌)
+const newServerFeature = (d) => !!d?.features && SERVER_FEATURES.some(f => isNewFeature(f) && f.server.some(k => k in d.features));
+// … 버튼 · … 목록의 '서버 플러그인' 줄에 N: 다시 켜야 할 것 · 새 판 · 안 본 새 서버 기능. 본 것으로 적히면 바로 사라지게 매번 셈
+function serverHasNews() {
+    const { restart, newer } = serverNews(serverData);
+    return restart || newer || newServerFeature(serverData);
+}
 function setServer(d) {
     serverData = d;
-    const { restart, newer } = serverNews(d);
-    serverNew = restart || newer;
     const root = dialog();
     if (!root) return;
-    root.querySelector('.etk-more')?.classList.toggle('etk-has-new', serverNew);
+    root.querySelector('.etk-more')?.classList.toggle('etk-has-new', serverHasNews());
     // 줄에 보이는 서버 기능(켜짐 · 없음 · 다시 켜면)을 새 상태로
     if (root.querySelector('.etk-row[data-id^="srv:"], .etk-row[data-bundle]')) rerenderList();
 }
@@ -383,17 +387,24 @@ function newBase() {
     const s = settings();
     if (s.newBase == null) {
         const used = Object.keys(s.enabled).length > 0 || !!s.seenLog;
-        s.newBase = used ? (s.seenLog || '1.1.0') : FEATURES.reduce((m, f) => (verNum(f.added) > verNum(m) ? f.added : m), '0');
+        s.newBase = used ? (s.seenLog || '1.1.0') : ALL.reduce((m, f) => (verNum(f.added) > verNum(m) ? f.added : m), '0');
         save();
     }
     return s.newBase;
 }
 const isNewFeature = (f) => !!f.added && verNum(f.added) > verNum(newBase()) && !(settings().seenNew || []).includes(f.id);
+// 서버 기능(srv:*)도 같은 seenNew 에 적음: FEATURES 에서만 찾으면 서버 기능의 N 이 열어 봐도 안 사라졌음
 function markSeen(id) {
-    const f = FEATURES.find(x => x.id === id);
+    const f = ALL.find(x => x.id === id);
     if (!f || !isNewFeature(f)) return;
     (settings().seenNew ??= []).push(id);
     save();
+}
+// 서버 플러그인 화면의 줄은 서버 기능 이름(k)으로 그려서, 그 이름을 맡은 목록 기능(srv:*)으로 N 을 보고 적음
+const serverFeaturesOf = (names) => SERVER_FEATURES.filter(f => f.server.some(k => names.includes(k)));
+const isNewServerName = (k) => serverFeaturesOf([k]).some(isNewFeature);
+function markServerSeen(names) {
+    for (const f of serverFeaturesOf(names)) markSeen(f.id);
 }
 const newBadge = (on) => (on ? '<span class="etk-new-badge" title="새 기능">N</span>' : '');
 const iconHtml = (name) => `<i class="fa-solid fa-${esc(name)} etk-row-icon" aria-hidden="true"></i>`;
@@ -407,6 +418,8 @@ function rowDesc(f) {
     const st = serverOf(f);
     if (!st.ready) return '서버 플러그인을 확인하고 있어요';
     if (!st.have) return '서버 플러그인을 넣으면 쓸 수 있어요';
+    // 서버 기능을 모두 꺼 둔 동안은 체크가 켜져 있어도 쉼(켜 둔 값은 그대로라 다시 켜면 돌아옴)
+    if (serverData.paused) return '서버 기능을 모두 꺼 둬서 쉬고 있어요';
     return st.pending ? `서버를 다시 켜면 ${st.on ? '켜져요' : '꺼져요'}` : f.desc;
 }
 function rowHtml(f, sub = false) {
@@ -530,14 +543,15 @@ function serverMenuNote() {
     const { restart, newer } = serverNews(serverData);
     if (restart) return '서버를 다시 켜야 바뀐 게 적용돼요';
     if (newer) return '새 버전이 있어요';
-    return serverData.paused ? '잠시 꺼 뒀어요' : '작동 중';
+    if (!serverData.paused) return '작동 중';
+    return settings().paused?.length ? '잠시 꺼 뒀어요' : '꺼 뒀어요';
 }
 function menuHtml() {
     const paused = settings().paused?.length;
     const items = [
         paused ? { act: 'pause', icon: 'play', name: '다시 켜기' } : { act: 'pause', icon: 'pause', name: '전부 잠시 끄기', note: '문제가 breeze 때문인지 볼 때' },
         !paused && onCount() < FEATURES.length && { act: 'all-on', icon: 'check-double', name: '모두 켜기' },
-        { act: 'server', icon: 'server', name: '서버 플러그인', note: serverMenuNote(), isNew: serverNew },
+        { act: 'server', icon: 'server', name: '서버 플러그인', note: serverMenuNote(), isNew: serverHasNews() },
         { act: 'log', icon: 'clock-rotate-left', name: '업데이트 내역' },
     ].filter(Boolean);
     return items.map(x => `<div class="etk-menu-item interactable" role="menuitem" tabindex="0" data-act="${x.act}"><i class="fa-solid fa-${x.icon}"></i>
@@ -587,7 +601,7 @@ function renderDialog({ keepList = false } = {}) {
     root.querySelector('.etk-top > .etk-top-tools').innerHTML = '';
     const tools = (two ? main : root).querySelector(two ? '.etk-pane-head .etk-top-tools' : '.etk-top > .etk-top-tools');
     tools.innerHTML = f && !isServer(f) ? `${f.hasAction ? `<div class="menu_button etk-run"${settings().enabled[f.id] ? '' : ' disabled'} title="${settings().enabled[f.id] ? '지금 실행' : '켜면 실행 가능'}"><i class="fa-solid fa-play"></i>실행</div>` : ''}<div class="etk-tool etk-star fa-star ${quick().includes(f.id) ? 'fa-solid etk-on' : 'fa-regular'}" tabindex="0" title="확장 설정 목록의 breeze 칸에 꺼내 두기"></div>` : '';
-    root.querySelector('.etk-more').classList.toggle('etk-has-new', serverNew);
+    root.querySelector('.etk-more').classList.toggle('etk-has-new', serverHasNews());
     // 두 칸에서 다른 기능만 고른 거면 왼쪽 목록은 다시 그리지 않고 고른 줄 표시만 옮김(목록을 통째로 다시 그려 바꿀 때마다 더 걸렸음)
     if (list && keepList && list.firstElementChild) list.querySelectorAll('.etk-row').forEach(r => r.classList.toggle('etk-row-current', r.dataset.id === ui.view));
     else if (list) { renderList(list); list.scrollTop = ui.scroll; }
@@ -620,24 +634,30 @@ async function pauseServer(on) {
         const res = await fetch('/api/plugins/breeze-server/pause', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ on }) });
         if (!res.ok) return false;
         const d = await res.json();
-        setServer(d?.features ? d : serverData);
+        // /pause 는 기능 상태만 돌려줌: 통째로 바꾸면 판 정보(plugin 등)가 빠져 서버 화면이 '다시 넣어야 해요'로 보임
+        setServer(d?.features ? { ...serverData, ...d } : serverData);
         return true;
     } catch { return false; }
 }
 
+// 서버 쪽 쉬기는 하나(서버 config 의 paused)를 '전부 잠시 끄기'와 서버 플러그인 화면의 '모든 서버 기능'이 같이 씀.
+//   잠시 끄기 전에 이미 서버 기능을 꺼 뒀으면(serverOffBeforePause) 다시 켤 때 서버는 그대로 둠: 안 그러면 다시 켜기가 사용자가 꺼 둔 서버 기능까지 켰음
 async function togglePause() {
     const s = settings();
     if (s.paused?.length) {
-        const ids = s.paused;
-        delete s.paused; save();
+        const ids = s.paused, keepServerOff = !!s.serverOffBeforePause;
+        delete s.paused; delete s.serverOffBeforePause; save();
         await setManyEnabled(ids, true);
-        if (await pauseServer(false)) toastr.info('서버 플러그인 기능은 새로고침하면 다시 켜져요. 나머지는 바로 켜졌어요.', 'breeze');
+        if (!keepServerOff && await pauseServer(false)) toastr.info('서버 플러그인 기능은 새로고침하면 다시 켜져요. 나머지는 바로 켜졌어요.', 'breeze');
     } else {
         const ids = FEATURES.filter(f => s.enabled[f.id]).map(f => f.id);
         if (!ids.length) return;
-        s.paused = ids; save();
+        const serverOff = (await askServer(true))?.paused === true;
+        s.paused = ids;
+        if (serverOff) s.serverOffBeforePause = true;
+        save();
         const reload = await setManyEnabled(ids, false);
-        const server = await pauseServer(true);
+        const server = !serverOff && await pauseServer(true);
         if (reload || server) toastr.info([server ? '서버 플러그인 기능은 새로고침해야 꺼져요.' : '', reload ? `${reload}개도 새로고침해야 완전히 꺼져요.` : '', '나머지는 새로고침 없이 바로 꺼졌어요.'].filter(Boolean).join(' '), 'breeze', { timeOut: 9000 });
     }
     renderDialog();
@@ -687,7 +707,7 @@ async function setBundle(name, on) {
     renderDialog();   // 바뀐 기능이 없었어도 줄 모양(체크 · '일부만 켜짐')을 지금 상태로
 }
 async function onCheck(box) {
-    const holder = box.closest('.etk-row, .etk-detail, .etk-part[data-id]');
+    const holder = box.closest('.etk-row, .etk-detail');
     if (holder?.dataset.bundle) return setBundle(holder.dataset.bundle, box.checked);
     const f = viewOf(holder?.dataset.id);
     if (!f) return;
@@ -727,7 +747,10 @@ async function onDialogClick(e, close) {
     if (item) return menuAction(item.dataset.act);
     const tab = t.closest('.etk-tab');
     if (tab) return pickTab(tab.dataset.tab);
-    const use = t.closest('.etk-use, .etk-part-go');
+    // 상태 글 버튼은 줄(펼치기 · 갈래로 가기)보다 먼저 받음: 같은 줄 안에 있어 줄 누르기로 새지 않게
+    const stBtn = t.closest('.etk-st-btn');
+    if (stBtn) return onServerSwitch(stBtn);
+    const use = t.closest('.etk-use');
     if (use) return use.dataset.fold ? toggleUse(use.dataset.fold) : jumpTo(use.dataset.group, use.dataset.bundleTo);
     if (t.closest('.etk-use-plain')) return;
     const star = t.closest('.etk-star');
@@ -794,7 +817,7 @@ function openDialog() {
     root.addEventListener('click', (e) => onDialogClick(e, close));
     root.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const el = e.target.closest('.etk-row, .etk-tab, .etk-menu-item, .etk-back, .etk-pane-close, .etk-close, .etk-more, .etk-star, .etk-part-go');
+        const el = e.target.closest('.etk-st-btn, .etk-row, .etk-tab, .etk-menu-item, .etk-back, .etk-pane-close, .etk-close, .etk-more, .etk-star');
         if (!el || e.target !== el) return;
         e.preventDefault();
         // 줄에서 Enter: 세부 설정은 '설정 ›' 을 눌러야만 열리므로, 키보드로는 그 줄의 '설정 ›' 을 대신 누른다(없으면 줄 그대로)
@@ -1155,9 +1178,11 @@ function restartChanges(d) {
     const lines = to && pv(to) > pv(d.plugin || 0) ? notesBetween(d.plugin || 0, to) : [];
     const said = new Set();
     for (const [k, want] of Object.entries(d.wanted || {})) {
-        if (!(k in d.features) || (want !== false) === serverOn(d.features[k]) || !SERVER_NAMES[k] || said.has(SERVER_NAMES[k])) continue;
-        said.add(SERVER_NAMES[k]);
-        lines.push(`${SERVER_NAMES[k]}${josaIga(SERVER_NAMES[k])} ${want !== false ? '켜져요' : '꺼져요'}`);
+        // 서버 플러그인 화면에서 묶음 안 기능을 하나씩 켜고 끄니, 묶음 이름보다 그 기능 이름으로(이름을 모르는 기능은 뺌)
+        const name = SERVER_PART_NAMES[k] || SERVER_NAMES[k];
+        if (!(k in d.features) || (want !== false) === serverOn(d.features[k]) || !name || said.has(name)) continue;
+        said.add(name);
+        lines.push(`${name}${josaIga(name)} ${want !== false ? '켜져요' : '꺼져요'}`);
     }
     return lines;
 }
@@ -1182,7 +1207,8 @@ function serverTopHtml(d) {
             + offNoteHtml(d) + whatHtml('적용되는 것', ver, restartChanges(d)) + autoHtml(d);
     }
     if (newer) return statHtml('new', '새 버전이 있어요', verStep(d.plugin, d.available), sbtn('etk-update-now', '업데이트') + off) + offNoteHtml(d) + whatHtml('바뀐 것', verStep(d.plugin, d.available), notesBetween(d.plugin, d.available)) + autoHtml(d);
-    if (d.paused) return statHtml('no', '잠시 꺼 뒀어요', '… 버튼의 다시 켜기로 켜요', off) + offNoteHtml(d) + autoHtml(d);
+    if (d.paused && settings().paused?.length) return statHtml('no', '잠시 꺼 뒀어요', '… 버튼의 다시 켜기로 켜요', off) + offNoteHtml(d) + autoHtml(d);
+    if (d.paused) return statHtml('no', '꺼 뒀어요', `버전 ${esc(pvText(d.plugin))}`, off) + offNoteHtml(d) + autoHtml(d);
     return statHtml('ok', '작동 중', `버전 ${esc(pvText(d.plugin))}`, off) + offNoteHtml(d) + autoHtml(d);
 }
 // 서버 끄기 화면 글(버튼 · 묻는 칸 · 끄는 중 · 꺼진 뒤 · 다시 켜진 서버 안내)
@@ -1232,49 +1258,72 @@ const SERVER_USES = [
     { name: '빨리 열기', icon: 'forward-fast', group: '속도', bundle: '빨리 열기', members: SERVER_FEATURES.filter(f => f.bundle === '빨리 열기').flatMap(f => f.server) },
     { name: '버벅임 줄이기', icon: 'feather', group: '속도', bundle: '버벅임 줄이기', members: ['light_has', 'paint_first'] },
     { name: '브라우저 탭 그림', icon: 'icons', group: '꾸미기', members: ['tab_icon'] },
-    // 갈래 목록에 없는 기능이라 펼친 안쪽 줄마다 체크로 켜고 끔(toggles), 설명은 갈래 대신 묶음 설명
-    { name: 'breeze 모양 먼저', icon: 'layer-group', desc: BUNDLES['breeze 모양 먼저'].desc, toggles: true, members: ['own_splash', 'own_extensions', 'own_reasoning'] },
+    // 갈래 목록에 없는 기능이라 설명은 갈래 대신 묶음 설명
+    { name: 'breeze 모양 먼저', icon: 'layer-group', desc: BUNDLES['breeze 모양 먼저'].desc, members: ['own_splash', 'own_extensions', 'own_reasoning'] },
     { name: '메시지별 정규식 유지', icon: 'thumbtack', group: '채팅', members: ['regex_hook'] },
     { name: '로딩 화면', icon: 'hourglass-half', group: '꾸미기', members: ['loading_screen'], onlyResting: true },
 ];
 const REST_NOTE = '‘휴식’으로 보이는 기능은 실리태번이 업데이트되면서 기능이 들어갈 자리가 바뀌어 멈춘 상태예요. 그 기능만 빠지고 실리태번과 나머지 기능은 그대로 돌아가요.';
 // 묶음 안에 든 서버 기능 하나하나의 이름(펼친 안쪽 줄에 보임). 여기 없는 기능은 서버가 알려 준 이름 그대로
-const SERVER_PART_NAMES = { own_splash: '로딩 화면', own_extensions: '확장 창', own_reasoning: '추론 칸', lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 컴퓨터에서는 압축 없이 보내기',
+const SERVER_PART_NAMES = { light_has: 'CSS 규칙 가볍게 바꾸기', paint_first: '메시지를 먼저 그리기', regex_hook: '메시지별 정규식 유지', tab_icon: '브라우저 탭 그림', loading_screen: '로딩 화면', own_splash: '로딩 화면', own_extensions: '확장 창', own_reasoning: '추론 칸', lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 컴퓨터에서는 압축 없이 보내기',
     light_chat_open: '채팅을 열 때 캐릭터 칸 가볍게 채우기', early_message_frames: '상태창 먼저 띄우기', near_message_frames: '먼 상태창은 가까워질 때 그리기', chat_cache: '바뀌지 않은 채팅은 다시 읽지 않기' };
 const REST_WHY = '실리태번이 업데이트되면서 기능이 들어갈 자리가 바뀌어 멈춘 상태예요.';
-const ST_TEXT = { ok: '작동 중', rest: '휴식', off: '꺼짐' };
+const ST_TEXT = { ok: '작동 중', on: '켜짐', rest: '휴식', off: '꺼짐' };
 // 펼쳐 둔 '하는 일' 줄(이름). 화면을 닫으면 잊음
 const usesOpen = new Set();
-// 서버 기능 하나의 상태: ok 작동 중, rest 켜 뒀지만 자리가 안 맞아 쉼, off 꺼짐. note = 그 까닭이나 서버를 다시 켜면 바뀔 것
+// 서버가 설정과 상관없이 늘 켜는 기능(서버 index.mjs 의 ALWAYS_ON: 다른 기능이 쓰는 받침이라 꺼 두면 켤 길이 없음). 눌러도 안 바뀌므로 버튼으로 그리지 않음
+const SERVER_ALWAYS_ON = new Set(['regex_hook', 'loading_screen']);
+// 켜 둔 값(config.json, 다음에 서버를 켤 때 쓸 값). 그 값을 안 알려 주는 옛 판이면 지금 상태
+const wantOf = (d, k) => (d.wanted ? d.wanted[k] !== false : serverOn(d.features[k]));
+const canSwitch = (d, k) => !!d.wanted && !SERVER_ALWAYS_ON.has(k);
+// 서버 기능 하나의 상태: ok 작동 중, on 켜 뒀지만 아직 안 돎, rest 켜 뒀지만 자리가 안 맞아 쉼, off 꺼짐. note = 그 까닭이나 서버를 다시 켜면 바뀔 것
 function partState(d, k) {
-    const v = d.features[k], want = d.wanted ? d.wanted[k] !== false : serverOn(v);
+    const v = d.features[k], want = wantOf(d, k);
+    // 모든 서버 기능을 꺼 둔 동안은 다 쉼: 켜 둔 값을 보여야 다시 켰을 때 무엇이 돌아오는지 앎
+    if (d.paused) return { kind: want ? 'on' : 'off', note: '' };
     if (want && String(v).startsWith('mismatch')) return { kind: 'rest', note: REST_WHY };
-    if (want !== serverOn(v)) return { kind: want ? 'off' : 'ok', note: `서버를 다시 켜면 ${want ? '켜져요' : '꺼져요'}` };
+    // 서버를 다시 켜야 바뀌는 것은 고른 쪽을 보임: 지금 상태를 보이면 상태 글을 눌러도 글이 안 바뀌어 안 눌린 것처럼 보임
+    if (want !== serverOn(v)) return { kind: want ? 'on' : 'off', note: `서버를 다시 켜면 ${want ? '켜져요' : '꺼져요'}` };
     return { kind: want ? 'ok' : 'off', note: '' };
 }
-// 상태 글: 작동 중은 초록 점, 휴식은 강조색, 꺼짐은 흐리게(색은 style.css). arrow = 펼치는 줄의 화살표
-const stHtml = (kind, arrow = '') => `<span class="etk-st etk-st-${kind}">${ST_TEXT[kind]}${arrow ? `<i class="fa-solid fa-chevron-${arrow}" aria-hidden="true"></i>` : ''}</span>`;
-// toggle = 이 줄에서 켜고 끔: 갈래 줄과 같은 체크를 달고 data-id 로 그 서버 기능을 알려 onCheck 가 갈래에서 켜고 끌 때와 같은 길로 처리
-function partHtml(d, k, toggle = false) {
-    const st = partState(d, k), f = toggle ? SERVER_FEATURES.find(x => x.server.includes(k)) : null;
-    const tick = f ? tickHtml(isOn(f), f.name, !usable(f)) : '';
-    return `<div class="etk-part"${f ? ` data-id="${esc(f.id)}"` : ''}><div class="etk-part-text">${esc(SERVER_PART_NAMES[k] || k)}${st.note ? `<small>${esc(st.note)}</small>` : ''}</div>${stHtml(st.kind)}${tick}</div>`;
+// 여러 기능을 한 줄로 보일 때의 상태: 하나라도 쉬면 휴식, 하나라도 돌면 작동 중
+const groupKind = (kinds) => ['rest', 'ok', 'on'].find(k => kinds.includes(k)) || 'off';
+// 상태 글 = 그 기능을 켜고 끄는 버튼(줄마다 체크를 달면 어지러워서). names = 누르면 함께 바뀌는 서버 기능.
+//   하나라도 켜 뒀으면 누를 때 다 끄고, 다 꺼져 있으면 다 켬. 바꿀 수 있는 기능이 없으면(늘 켜짐 · 옛 판) 누를 수 없는 글
+function stHtml(d, kind, names) {
+    const can = names.filter(k => canSwitch(d, k));
+    if (!can.length) return `<span class="etk-st etk-st-${kind}">${ST_TEXT[kind]}</span>`;
+    const on = !can.some(k => wantOf(d, k));
+    return `<span class="etk-st etk-st-${kind} etk-st-btn interactable" role="button" tabindex="0" data-srv="${esc(can.join(','))}" data-on="${on}" aria-label="${ST_TEXT[kind]}, 누르면 ${on ? '켜기' : '끄기'}">${ST_TEXT[kind]}</span>`;
 }
-// 하는 일 한 줄. 안에 든 기능이 여럿이면 누를 때 그 자리에서 펼쳐 하나하나의 상태를 보이고, 켜고 끄는 갈래로 가는 길은 펼친 맨 아래에 둠.
-//   하나뿐이면 펼칠 것이 없어 상태만 보이고 누르면 그 갈래로 감
+// 펼치는 줄의 화살표. 펼칠 것이 없는 줄엔 안 둠(빈 자리로 줄마다 상태 글을 한 세로줄에 맞추면 버튼이 기둥처럼 늘어서 보였음)
+const arrowHtml = (dir = '') => (dir ? `<i class="fa-solid fa-chevron-${dir} etk-use-arrow" aria-hidden="true"></i>` : '');
+function partHtml(d, k) {
+    const st = partState(d, k);
+    return `<div class="etk-part"><div class="etk-part-text">${esc(SERVER_PART_NAMES[k] || k)}${newBadge(isNewServerName(k))}${st.note ? `<small>${esc(st.note)}</small>` : ''}</div>${stHtml(d, st.kind, [k])}</div>`;
+}
+// 하는 일 한 줄. 안에 든 기능이 여럿이면 줄을 누를 때 그 자리에서 펼쳐 하나하나의 상태를 보임(상태 글로 하나씩 켜고 끔).
+//   하나뿐이면 펼칠 것이 없어 상태만 보이고 줄을 누르면 그 갈래로 감. 줄의 상태 글은 안에 든 기능을 함께 켜고 끔
 function useRowHtml(u, d) {
     const names = u.members.filter(k => k in d.features);
     if (!names.length) return '';
-    const kinds = names.map(k => partState(d, k).kind);
-    const kind = kinds.includes('rest') ? 'rest' : kinds.includes('ok') ? 'ok' : 'off';
+    const kind = groupKind(names.map(k => partState(d, k).kind));
     if (u.onlyResting && kind !== 'rest') return '';
     const fold = names.length > 1, open = fold && usesOpen.has(u.name);
     const row = `<div class="etk-row etk-use${kind === 'rest' ? ' etk-use-rest' : ''}${open ? ' etk-opened' : ''}" tabindex="0" data-group="${esc(u.group || '')}" data-bundle-to="${esc(u.bundle || '')}"${fold ? ` data-fold="${esc(u.name)}" aria-expanded="${open}"` : ''}>${iconHtml(u.icon)}
-        <div class="etk-row-text"><div class="etk-row-name">${esc(u.name)}</div><div class="etk-row-desc">${esc(u.desc || u.group)}</div></div>${stHtml(kind, fold ? (open ? 'up' : 'down') : '')}</div>`;
+        <div class="etk-row-text"><div class="etk-row-name">${esc(u.name)}${newBadge(names.some(isNewServerName))}</div><div class="etk-row-desc">${esc(u.desc || u.group)}</div></div>${stHtml(d, kind, names)}${arrowHtml(fold ? (open ? 'up' : 'down') : '')}</div>`;
     if (!open) return row;
-    const go = u.toggles ? '' : `<div class="etk-part-go" role="button" tabindex="0" data-group="${esc(u.group)}" data-bundle-to="${esc(u.bundle || '')}">${esc(u.group)}에서 켜고 끄기<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></div>`;
-    return `<div class="etk-unit">${row}<div class="etk-inner etk-parts">${names.map(k => partHtml(d, k, !!u.toggles)).join('')}
-        ${go}</div></div>`;
+    return `<div class="etk-unit">${row}<div class="etk-inner etk-parts">${names.map(k => partHtml(d, k)).join('')}</div></div>`;
+}
+// 맨 위 '모든 서버 기능' 줄: 상태 글을 누르면 서버 기능을 한꺼번에 쉬게 하거나 돌려놓음(서버의 /pause. 하나씩 켜 둔 값은 config 에 그대로라 다시 켜면 그대로 돌아옴).
+//   '전부 잠시 끄기' 동안은 그쪽 다시 켜기가 서버도 같이 켜므로 여기서는 누를 수 없게: 둘이 같은 값을 엇갈려 바꾸지 않게
+function allSwitchHtml(d) {
+    const held = !!settings().paused?.length, kind = d.paused ? 'off' : 'ok';
+    const desc = held ? '전부 잠시 끈 동안은 … 버튼의 다시 켜기로 켜요'
+        : d.paused ? '아래 기능이 모두 쉬고 있어요. 다시 켜면 켜짐으로 둔 기능이 돌아와요' : '끄면 아래 기능이 모두 쉬어요. 하나씩 켜고 끈 것은 그대로 남아요';
+    const st = held ? `<span class="etk-st etk-st-${kind}">${ST_TEXT[kind]}</span>`
+        : `<span class="etk-st etk-st-${kind} etk-st-btn interactable" role="button" tabindex="0" data-all="${d.paused ? 'on' : 'off'}" aria-label="${ST_TEXT[kind]}, 누르면 ${d.paused ? '켜기' : '끄기'}">${ST_TEXT[kind]}</span>`;
+    return `<div class="etk-row etk-use-plain etk-use-all">${iconHtml('power-off')}<div class="etk-row-text"><div class="etk-row-name">모든 서버 기능</div><div class="etk-row-desc">${esc(desc)}</div></div>${st}${arrowHtml()}</div>`;
 }
 // 설정 갈래에서 일부러 뺀 서버 기능의 이름과 까닭(서버 목록에 영어 이름과 '꺼짐'만 보이면 왜 그런지 모름)
 const UNLISTED_SERVER = {
@@ -1284,12 +1333,12 @@ function extraUsesHtml(d) {
     const known = new Set(SERVER_USES.flatMap(u => u.members));
     return Object.keys(d.features).filter(k => !known.has(k)).map(k => {
         const about = UNLISTED_SERVER[k] ?? { name: k, desc: '이 breeze 판이 모르는 서버 기능이에요. breeze 를 업데이트하면 이름이 보여요' };
-        return `<div class="etk-row etk-use-plain">${iconHtml('plug')}<div class="etk-row-text"><div class="etk-row-name">${esc(about.name)}</div><div class="etk-row-desc">${esc(about.desc)}</div></div>${stHtml(partState(d, k).kind)}</div>`;
+        return `<div class="etk-row etk-use-plain">${iconHtml('plug')}<div class="etk-row-text"><div class="etk-row-name">${esc(about.name)}</div><div class="etk-row-desc">${esc(about.desc)}</div></div>${stHtml(d, partState(d, k).kind, [k])}${arrowHtml()}</div>`;
     }).join('');
 }
 function usesHtml(d) {
     const rows = SERVER_USES.map(u => useRowHtml(u, d)).join('') + extraUsesHtml(d);
-    return `<div class="etk-uses"><div class="etk-sec-label">서버 플러그인이 하는 일</div>${rows}${rows.includes('etk-use-rest') ? `<div class="etk-card-desc etk-note">${REST_NOTE}</div>` : ''}</div>`;
+    return `<div class="etk-uses"><div class="etk-sec-label">서버 플러그인이 하는 일</div>${allSwitchHtml(d)}${rows}${rows.includes('etk-use-rest') ? `<div class="etk-card-desc etk-note">${REST_NOTE}</div>` : ''}</div>`;
 }
 // 하는 일 줄을 펼치거나 접기: 서버에 다시 묻지 않고 그 칸만 다시 그림(누른 줄에 초점을 돌려줌)
 function toggleUse(name) {
@@ -1298,6 +1347,34 @@ function toggleUse(name) {
     if (!box || !serverData) return;
     box.outerHTML = usesHtml(serverData);
     [...dialog().querySelectorAll('.etk-use[data-fold]')].find(r => r.dataset.fold === name)?.focus({ preventScroll: true });
+    seeServerRows(serverData);
+}
+// 화면에 보인 줄의 새 기능을 본 것으로 적음(N 은 이번에 그린 화면에 남고 다음부터 빠짐). 접힌 묶음 안의 기능은 펼쳐야 본 것
+function seeServerRows(d) {
+    const shown = SERVER_USES.flatMap((u) => {
+        const names = u.members.filter(k => k in d.features);
+        return names.length === 1 || usesOpen.has(u.name) ? names : [];
+    });
+    markServerSeen(shown);
+    dialog()?.querySelector('.etk-more')?.classList.toggle('etk-has-new', serverHasNews());
+}
+// 상태 글 버튼을 누름: 한 기능 · 묶음은 config 의 켜짐을 바꾸고(서버를 다시 켜야 적용), '모든 서버 기능'은 서버 쉬기를 바꿈
+async function onServerSwitch(btn) {
+    const key = btn.dataset.all ? `[data-all]` : `[data-srv="${CSS.escape(btn.dataset.srv)}"]`;
+    if (btn.dataset.all) await switchAllServer(btn.dataset.all === 'on');
+    else {
+        const names = btn.dataset.srv.split(',');
+        markServerSeen(names);
+        await setServerNames(names, btn.dataset.on === 'true');
+    }
+    repaintServer();
+    dialog()?.querySelector(`.etk-server .etk-st-btn${key}`)?.focus({ preventScroll: true });   // 다시 그려도 키보드 자리 유지
+}
+// 모든 서버 기능 끄기 · 켜기: 서버는 바로 원래 처리로 돌아가고, 이 화면이 이미 받아 둔 고친 파일은 새로고침해야 원본으로 바뀜
+async function switchAllServer(on) {
+    if (settings().paused?.length) return;
+    if (!(await pauseServer(!on))) { toastr.error('서버 플러그인 설정을 바꾸지 못했어요.', 'breeze'); return; }
+    toastr.info(`실리태번 화면을 새로고침하면 서버 기능이 ${on ? '다시 켜져요' : '모두 꺼져요'}.`, 'breeze');
 }
 
 // 서버 다시 켜기: 묻고 → 서버에 시킴 → 새 서버가 대답할 때까지 기다렸다가 화면을 새로고침(다시 켜진 서버는 이 화면의 로그인 표를 모름)
@@ -1404,11 +1481,20 @@ async function showServerStatus() {
     if (!el) return;
     const d = await askServer(true);
     if (!dialog()?.contains(el)) return;
+    paintServer(el, d);
+}
+function paintServer(el, d) {
     el.innerHTML = serverTopHtml(d) + (d?.plugin ? usesHtml(d) : '');
     wireInstall(el);
     wireUpdate(el);
     el.querySelector('.etk-server-restart')?.addEventListener('click', restartServer);
     el.querySelector('.etk-server-off')?.addEventListener('click', () => toggleShutdownAsk(el));
+    if (d?.plugin) seeServerRows(d);
+}
+// 서버에 다시 묻지 않고 받아 둔 상태로 서버 화면만 다시 그림: 켜고 끌 때마다 화면을 새로 열면 '확인하고 있어요'가 깜빡이고 맨 위로 올라감
+function repaintServer() {
+    const el = dialog()?.querySelector('.etk-server');
+    if (el && serverData) paintServer(el, serverData);
 }
 
 // 다른 코드(시험 · 다른 확장)가 기능을 켜고 끄거나 세부 설정을 열 수 있게
