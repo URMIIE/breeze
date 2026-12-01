@@ -269,13 +269,13 @@ async function editRule(rule) {
         <div class="etk-ts-step etk-ts-th"><b>2. 켤 태번 헬퍼 스크립트</b><small>태번 헬퍼 전역 스크립트 중 이 테마에서만 켤 것을 골라요. 테마를 벗어나면 꺼져요.</small><div class="etk-ts-thlist"></div></div>
         <div class="etk-ts-step"><b><span class="etk-ts-num">2</span>. 또는 테마 제작자가 준 파일을 직접</b>
             <div class="etk-flex"><div class="menu_button" data-pick="js"><i class="fa-solid fa-file-code"></i>JS 파일 고르기</div><small data-info="js"></small></div>
-            <div class="etk-flex"><div class="menu_button" data-pick="css"><i class="fa-solid fa-file-lines"></i>CSS 파일 고르기</div><small data-info="css"></small></div>
+            <div class="etk-flex etk-ts-css"><div class="menu_button" data-pick="css"><i class="fa-solid fa-file-lines"></i>CSS 파일 고르기</div><small data-info="css"></small></div>
             <details class="etk-advanced"><summary>파일 내용 보기 · 직접 붙여넣기</summary>
                 <label>JS<textarea class="text_pole" rows="6" data-k="js"></textarea></label>
-                <label>CSS<textarea class="text_pole" rows="4" data-k="css"></textarea></label>
+                <label class="etk-ts-css">CSS<textarea class="text_pole" rows="4" data-k="css"></textarea></label>
             </details>
         </div>
-        <div class="etk-ts-step"><b>3. 이 스크립트를 부를 이름</b><small>breeze 설정의 ‘테마별 스크립트’ 목록에 이 이름으로 보여요. 비우면 테마 이름을 써요.</small><input class="text_pole" data-k="name" placeholder="예: 날씨 위젯"></div>
+        <div class="etk-ts-step"><b><span class="etk-ts-num-last">3</span>. 이 스크립트를 부를 이름</b><small>breeze 설정의 ‘테마별 스크립트’ 목록에 이 이름으로 보여요. 비우면 테마 이름을 써요.</small><input class="text_pole" data-k="name" placeholder="예: 날씨 위젯"></div>
         <input type="hidden" data-k="when"><input type="hidden" data-k="value"><input type="hidden" data-k="cleanupName"><input type="hidden" data-k="watch">`;
     addMaximize(box);
     const f = k => box.querySelector(`[data-k="${k}"]`);
@@ -285,11 +285,15 @@ async function editRule(rule) {
     if (!helper()) thBox.hidden = true;
     else {
         box.querySelector('.etk-ts-num').textContent = '3';
+        box.querySelector('.etk-ts-num-last').textContent = '4';   // 스크립트 확장 칸이 보이면 그 뒤 단계 번호가 하나씩 밀림(마지막 칸이 3 으로 고정돼 '3.' 이 둘이었음)
         box.querySelector('.etk-ts-thlist').innerHTML = thAll.length ? thAll.map(x => `<label class="checkbox_label"><input type="checkbox" value="${html(x.id)}" ${chosen.has(x.id) ? 'checked' : ''}><span>${x.folder ? `<em>${html(x.folder)} /</em> ` : ''}${html(x.name)}</span></label>`).join('') : '<small>태번 헬퍼 전역 스크립트 0개</small>';
     }
     f('theme').innerHTML = themes.map(t => `<option>${html(t)}</option>`).join('');
     const owned = rule.thOwn ? unwrap(thScript(rule.thOwn)?.content || '') : null;   // 이 규칙이 태번 헬퍼에 만든 스크립트의 원래 코드
     for (const k of ['name', 'when', 'value', 'css', 'js', 'cleanupName', 'watch']) f(k).value = (owned && k in owned ? owned[k] : rule[k]) ?? (k === 'when' ? 'theme' : '');
+    // CSS 칸은 새로 넣지 않음: 테마 하나에만 붙일 CSS 는 그 테마의 사용자 지정 CSS 칸에 넣으면 이미 그 테마일 때만 걸린다.
+    // 예전에 CSS 를 넣어 둔 규칙만 칸을 보여 그대로 고치고 쓸 수 있게
+    for (const el of box.querySelectorAll('.etk-ts-css')) el.hidden = !f('css').value.trim();
     const isNew = !rule.value;
     f('theme').value = rule.when === 'theme' && rule.value ? rule.value : current;
     if (isNew) { f('when').value = 'theme'; f('value').value = current; f('name').value = current; }

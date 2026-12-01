@@ -183,6 +183,12 @@ function drawPlaced(id, message, { fromSource }) {
     if (fromSource && viewSetting.main === 'src' && show?.keepDrawn(id)) return;
     c.updateMessageBlock(id, message);
     show?.paintNow(id);
+    announce(id);
+}
+
+/** 다시 그린 메시지를 알린다: 실리태번의 메시지 다시 그리기는 알림을 내지 않아, 카드 상태창을 iframe 으로 그리는 쪽이 알림 전까지 스크립트를 글자로 둔다 */
+function announce(id) {
+    const c = context();
     c.eventSource.emit(c.eventTypes.MESSAGE_UPDATED, id);
 }
 
@@ -355,7 +361,13 @@ function saveTone(name, tone) {
 async function redoFor(message) {
     await layers.ready();
     const c = context(), settings = gathered().settings;
-    const save = async target => { c.updateMessageBlock(c.chat.indexOf(target), target); paintAll(); await c.saveChat(); };
+    const save = async target => {
+        const id = c.chat.indexOf(target);
+        c.updateMessageBlock(id, target);
+        paintAll();
+        announce(id);
+        await c.saveChat();
+    };
     const redo = redoOf(message, {
         prepare: planFor, save, saveTone, hash: getStringHash,
         substitute: text => context().substituteParams(text),
@@ -391,6 +403,7 @@ function swap(id, message) {
     if (!done) return;
     c.updateMessageBlock(id, message);
     paintMessage(id);
+    announce(id);
 }
 
 function pressFirst(id) {
@@ -414,6 +427,7 @@ async function erase(id) {
     detach(message);
     c.updateMessageBlock(id, message);
     paintMessage(id);
+    announce(id);
     await c.saveChat();
 }
 
@@ -435,8 +449,10 @@ async function rememberEdit(message, { pairs, before, after }) {
 function redrawCleared(ids) {
     const c = context();
     show?.closeEdit();
-    for (const id of ids) if (document.querySelector(`#chat > .mes[mesid="${id}"]`)) c.updateMessageBlock(id, c.chat[id]);
+    const shown = ids.filter(id => document.querySelector(`#chat > .mes[mesid="${id}"]`));
+    for (const id of shown) c.updateMessageBlock(id, c.chat[id]);
     paintAll();
+    for (const id of shown) announce(id);
 }
 
 /** 이 채팅 번역 모두 지우기(job/clear.js). 번역 기억은 그대로 둔다: 설정 판의 '이 채팅 것 비우기'가 따로 있다 */
@@ -516,6 +532,7 @@ function onReturned(id, message) {
     noteShown(message);
     c.updateMessageBlock(id, message);
     paintMessage(id);
+    announce(id);
     if (doneSignal) c.eventSource.emit(doneSignal, { by: 'llmt', messageId: id, chatId: c.getCurrentChatId?.() ?? '', type: 'translation', translator: null, cached: true });
 }
 

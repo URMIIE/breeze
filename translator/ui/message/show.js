@@ -106,6 +106,7 @@ export function mountShow(api) {
         closeEdit();
         c.updateMessageBlock(id, message);
         api.onSaved(id);
+        c.eventSource.emit(c.eventTypes.MESSAGE_UPDATED, id);   // 카드 상태창(iframe)을 그리는 쪽이 다시 그리게
         await c.saveChat();
     }
 

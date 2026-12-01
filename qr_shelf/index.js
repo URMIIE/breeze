@@ -1924,7 +1924,7 @@ function openView(item) {
         <div class="qrs-detail-emoji">${esc(qr.label || '?')}</div>
         <div>
           <div class="qrs-detail-name">${esc(displayText(meta.name) || qr.label || '이름 없음')}</div>
-          <div class="qrs-detail-set"><span>${esc(set.name)}</span>${meta.cat ? `<span>${esc(meta.cat)}</span>` : ''}</div>
+          <div class="qrs-detail-set"><span>${esc(set.name)} 세트</span>${meta.cat ? `<span class="qrs-detail-sep" aria-hidden="true">|</span><span>${esc(meta.cat)} 칸</span>` : ''}</div>
         </div>
       </div>
       <div class="qrs-view-body">
@@ -3752,7 +3752,7 @@ function openPanel(startView = null) {
               <button data-view="line" data-label="보관함">보관함</button>
               ${items.length ? `<button data-view="chat" data-label="채팅에 남긴 QR">채팅에 남긴 QR</button>` : ''}
             </div>
-            <span class="qln-cur">${esc(c.getCurrentChatId() ? c.name2 || '' : '')}<small></small></span>
+            <span class="qln-cur"><span class="qln-cur-name">${esc(c.getCurrentChatId() ? c.name2 || '' : '')}</span><small></small></span>
             <input class="qln-search" type="search" placeholder="QR 이름이나 답 내용으로 찾기">
             <button class="qln-b qln-pickbtn" data-act="pick" title="여러 개를 골라서 한꺼번에 지우기"><i class="fa-solid fa-list-check"></i> 여러 개 지우기</button>
             <button class="qln-x" title="닫기"><i class="fa-solid fa-xmark"></i></button>

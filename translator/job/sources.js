@@ -5,6 +5,7 @@ import { promptFor } from '../store/prompts.js';
 import { resolve } from '../core/people.js';
 import { fold } from '../core/find.js';
 import { termsOn } from '../store/terms-options.js';
+import { isMultiCast } from '../store/multi-cast.js';
 
 /** 지금 채팅의 캐릭터(그룹) → layers 의 owner */
 export function ownerOf(context) {
@@ -17,13 +18,13 @@ export function ownerOf(context) {
     return card?.avatar ? { key: String(card.avatar), name: card.name || context.name2 || '' } : null;
 }
 
-/** 캐릭터(그룹이면 참가자 전부)와 페르소나 */
+/** 캐릭터(그룹이면 참가자 전부)와 페르소나. 여러 인물 카드는 카드 이름이 사람이 아니라 뺀다(store/multi-cast.js) */
 export function castOf(context) {
     const names = [];
     if (context?.groupId) {
         const owner = ownerOf(context);
         for (const avatar of owner?.members || []) names.push(context.characters?.find(c => c?.avatar === avatar)?.name);
-    } else names.push(context?.name2);
+    } else if (!isMultiCast(context)) names.push(context?.name2);
     names.push(context?.name1);
     return [...new Set(names.filter(Boolean))].map(name => ({ name }));
 }
