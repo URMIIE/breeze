@@ -94,6 +94,23 @@ const shapeOf = key => {
     return shapes.get(key);
 };
 
+// 기록 → 그 안의 틀 글 목록. 조각마다 기록 전체를 돌지 않으려고 따로 뽑아 둔다.
+// 틀은 기록에 글이 늘거나 줄 때만 바뀌므로(있는 글의 번역만 바뀌면 틀 목록은 그대로) 기록 크기가 다를 때 다시 뽑는다.
+const templateLists = new WeakMap();   // 기록 → { size, list: [틀 글, 그 틀의 가장 긴 고정 글자][] }
+
+function templatesOf(dict) {
+    const was = templateLists.get(dict);
+    if (was && was.size === dict.size) return was.list;
+    const list = [];
+    for (const key of dict.keys()) {
+        if (!key.includes('{')) continue;
+        const fixed = key.split(/\{\d\}/).reduce((a, b) => (b.length > a.length ? b : a), '');
+        list.push([key, fixed]);
+    }
+    templateLists.set(dict, { size: dict.size, list });
+    return list;
+}
+
 /**
  * 글 조각 하나의 번역. 기록에 그 글이 그대로 있으면 그것, 없으면 "{0}" 틀에 맞춰 본다(끼어든 값은 기록에 있으면 번역하고 없으면 그대로).
  * @param {string} text 화면의 글(앞뒤 빈칸 뺀 것)
@@ -103,8 +120,10 @@ const shapeOf = key => {
 export function fill(text, dict) {
     const t = squash(text);
     if (dict.has(t)) return dict.get(t);
-    for (const [key, value] of dict) {
-        if (!key.includes('{')) continue;
+    for (const [key, fixed] of templatesOf(dict)) {
+        // 틀의 고정 글자는 맞는 글에 그대로 들어 있어야 하니, 없으면 틀 식을 돌리지 않는다
+        if (fixed && !t.includes(fixed)) continue;
+        const value = dict.get(key);
         const m = shapeOf(key).exec(t);
         if (!m) continue;
         const holes = key.match(/\{\d\}/g), got = {};

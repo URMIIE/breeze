@@ -909,6 +909,8 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #etk_dialog .etk-what > b small { margin-left: 8px; font-weight: 500; font-size: 13px; color: var(--SmartThemeBodyColor); opacity: .6; }
 #etk_dialog .etk-what ul { margin: 2px 0 0; padding-left: 18px; }
 #etk_dialog .etk-update-auto { margin: 2px 4px 6px; font-size: max(13px, .9em); }
+#etk_dialog .etk-card-desc.etk-off-note { margin: 0 4px 6px 30px; font-size: max(13px, .85em); }   /* 상태 글 왼쪽 끝(점 16 + 간격 10 + 여백 4)에 맞춤 */
+#etk_dialog .etk-off-btns { display: flex; gap: 8px; margin-top: 8px; }
 #etk_dialog .etk-sec-label { margin: 14px 4px 4px; font-size: 13px; opacity: .6; }
 #etk_dialog .etk-row.etk-use { padding-right: 8px; }
 /* 서버 기능의 상태 글: 작동 중은 초록 점, 휴식은 강조색, 꺼짐은 흐리게. 상자나 큰 표시 없이 글만 */
@@ -920,6 +922,8 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 펼친 안쪽: 기능 이름(까닭은 그 아래 작은 글)과 상태. 이름이 묶음 줄의 이름과 같은 자리에서 시작하게 왼쪽을 띄움 */
 #etk_dialog .etk-inner.etk-parts { padding: 0 8px 4px 44px; }
 #etk_dialog .etk-part { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 0; box-sizing: border-box; }
+/* 켜고 끄는 체크 칸은 누를 자리가 44px 라 안쪽 줄이 40px 보다 높아짐: 누를 자리는 두고 겉 여백만 줄여 다른 줄과 높이를 맞춤 */
+#etk_dialog .etk-part > .etk-tick { margin: -4px -12px -4px 0; }
 #etk_dialog .etk-part-text { flex: 1; min-width: 0; font-size: max(13px, .92em); word-break: keep-all; }
 #etk_dialog .etk-part-text small { display: block; margin-top: 2px; font-size: 13px; opacity: .62; }
 #etk_dialog .etk-part-go { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; font-size: 13px; color: var(--etk-accent); cursor: pointer; }
@@ -1030,13 +1034,61 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #select_chat_div.etk-cfl .etk-cfl-danger { margin-left: auto; color: color-mix(in srgb, #e05050 70%, currentColor); }
 .etk-cfl-confirm { max-height: 30vh; overflow-y: auto; text-align: left; margin: 8px 0; padding: 6px 10px; border: 1px solid var(--SmartThemeBorderColor, currentColor); border-radius: 8px; font-size: .9em; }
 .etk-cfl-confirm small { opacity: .6; margin-left: 6px; }
-#etk_dialog .etk-cfl-keep { gap: 8px; align-items: center; margin: 4px 0; }
-#etk_dialog .etk-cfl-keep select { width: auto; margin: 0; }
-#etk_dialog .etk-cfl-trash { height: 300px; overflow-y: auto; margin-top: 6px; }
-#etk_dialog .etk-cfl-batch { padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--etk-line, var(--SmartThemeBorderColor)); border-radius: 8px; }
-#etk_dialog .etk-cfl-batch-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-#etk_dialog .etk-cfl-batch-names { font-size: .88em; margin: 4px 0 6px; max-height: 6.5em; overflow-y: auto; }
-#etk_dialog .etk-cfl-batch small { opacity: .6; }
+/* 지운 채팅 보관 세부 설정: 보관 기간은 옅은 바탕 줄 위 버튼 한 줄(고른 것만 밝게 떠 있음), 보관할 것은 설명 붙은 카드 두 개 */
+#etk_dialog .etk-detail .etk-options[data-options="chat_file_list"] { padding-bottom: 4px; }
+#etk_dialog .etk-cfl-opts { container-type: inline-size; }
+#etk_dialog .etk-cfl-label { font-size: 12.5px; font-weight: 600; opacity: .55; margin: 14px 0 7px; letter-spacing: .01em; }
+#etk_dialog .etk-cfl-days { display: flex; gap: 2px; padding: 3px; border-radius: 10px; overflow: hidden; background: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent); }
+#etk_dialog .etk-cfl-days > span { flex: 1; height: 32px; line-height: 32px; border-radius: 8px; text-align: center; font-size: 13.5px; opacity: .7; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#etk_dialog .etk-cfl-days > span.etk-cfl-on { background: var(--SmartThemeBlurTintColor); color: var(--etk-accent); opacity: 1; font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+#etk_dialog .etk-cfl-scopes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#etk_dialog .etk-cfl-choice { display: flex; gap: 10px; padding: 11px 12px; border: 1px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent); cursor: pointer; }
+#etk_dialog .etk-cfl-dot { flex: none; width: 16px; height: 16px; margin-top: 2px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid color-mix(in srgb, currentColor 40%, transparent); }
+#etk_dialog .etk-cfl-choice b { display: block; font-weight: 500; font-size: 14px; word-break: keep-all; }
+#etk_dialog .etk-cfl-choice small { display: block; font-size: 12.5px; opacity: .55; line-height: 1.45; margin-top: 3px; word-break: keep-all; }
+#etk_dialog .etk-cfl-choice.etk-cfl-on { background: color-mix(in srgb, var(--etk-accent) 9%, transparent); border-color: color-mix(in srgb, var(--etk-accent) 30%, transparent); }
+#etk_dialog .etk-cfl-choice.etk-cfl-on .etk-cfl-dot { border: 4.5px solid var(--etk-accent); }
+#etk_dialog .etk-cfl-choice.etk-cfl-on b { color: var(--etk-accent); font-weight: 600; }
+#etk_dialog .etk-cfl-where { margin: 6px 0 0; font-size: max(13px, .85em); }
+#etk_dialog .etk-cfl-where > summary { list-style: none; cursor: pointer; opacity: .5; display: inline-flex; align-items: center; gap: 6px; }
+#etk_dialog .etk-cfl-where > summary::-webkit-details-marker { display: none; }
+#etk_dialog .etk-cfl-where > summary i { font-size: 10px; }
+#etk_dialog .etk-cfl-where > div { margin-top: 6px; line-height: 1.55; opacity: .72; word-break: keep-all; }
+/* 채팅 날아감 방지: 보관할 것 카드와 같은 바탕 위 한 줄, 오른쪽은 기능 목록과 같은 체크 */
+#etk_dialog .etk-cfl-guard { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; padding: 4px 0 4px 12px; border-radius: 10px; background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent); cursor: pointer; }
+#etk_dialog .etk-cfl-guard > span:first-child { flex: 1; min-width: 0; }
+#etk_dialog .etk-cfl-guard b { display: block; font-weight: 500; font-size: 14px; word-break: keep-all; }
+#etk_dialog .etk-cfl-guard small { display: block; font-size: 12.5px; opacity: .55; line-height: 1.45; margin-top: 3px; word-break: keep-all; }
+/* 보관함: 묶음마다 남은 날 · 보관한 때 · 파일 줄 · 되돌리기(강조)와 지금 비우기(흐린 글자) */
+#etk_dialog .etk-cfl-trash-head { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 2px; }
+#etk_dialog .etk-cfl-trash-head .etk-sub { margin: 0; }
+#etk_dialog .etk-cfl-trash-count { margin-left: auto; font-size: .82em; opacity: .6; font-variant-numeric: tabular-nums; }
+/* .etk-options small 의 흐림(.7)보다 앞서게 한 단계 더 좁혀 씀 */
+#etk_dialog .etk-cfl-opts .etk-cfl-hint { display: block; font-size: max(13px, .85em); line-height: 1.5; opacity: .55; margin: 0 0 8px; word-break: keep-all; }
+#etk_dialog .etk-cfl-hint.etk-cfl-off { margin-top: 8px; }
+#etk_dialog .etk-cfl-trash { height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+#etk_dialog .etk-cfl-trash.etk-cfl-trash-none { height: auto; }
+#etk_dialog .etk-cfl-batch { flex: none; border-radius: 10px; padding: 11px 12px 10px; background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent); }
+#etk_dialog .etk-cfl-batch-head { display: flex; align-items: center; gap: 8px; }
+#etk_dialog .etk-cfl-batch-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 14.5px; }
+#etk_dialog .etk-cfl-left { flex: none; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--etk-accent) 10%, transparent); color: var(--etk-accent); font-variant-numeric: tabular-nums; }
+#etk_dialog .etk-cfl-when { font-size: 12px; opacity: .5; margin-top: 2px; font-variant-numeric: tabular-nums; }
+#etk_dialog .etk-cfl-files { margin: 8px 0 6px; }
+#etk_dialog .etk-cfl-file { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 13px; }
+#etk_dialog .etk-cfl-file + .etk-cfl-file { border-top: 1px solid var(--etk-line); }
+#etk_dialog .etk-cfl-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#etk_dialog .etk-cfl-tag { flex: none; font-size: 11.5px; padding: 0 6px; border-radius: 5px; background: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent); opacity: .7; }
+#etk_dialog .etk-cfl-n { flex: none; width: 7.5em; text-align: right; font-variant-numeric: tabular-nums; opacity: .5; font-size: 12px; }
+#etk_dialog .etk-cfl-batch-acts { display: flex; justify-content: flex-end; gap: 8px; }
+#etk_dialog .etk-cfl-batch-acts .menu_button { height: 30px; box-sizing: border-box; padding: 0 11px; font-size: 13px; border-color: transparent; background: transparent; opacity: .7; }
+#etk_dialog .etk-cfl-batch-acts .etk-cfl-restore { background: color-mix(in srgb, var(--etk-accent) 11%, transparent); color: var(--etk-accent); opacity: 1; }
+/* 좁은 폭(휴대폰): 카드는 위아래로, 파일 줄은 이름을 한 줄 다 쓰고 표시 · 메시지 수는 그 아래 */
+@container (max-width: 440px) {
+    #etk_dialog .etk-cfl-scopes { grid-template-columns: 1fr; }
+    #etk_dialog .etk-cfl-file { flex-wrap: wrap; gap: 2px 8px; padding: 6px 0; }
+    #etk_dialog .etk-cfl-name { flex-basis: 100%; }
+    #etk_dialog .etk-cfl-n { width: auto; margin-left: auto; }
+}
 
 /* 서버 플러그인 업데이트 칸 · 아래 줄 '새 판' 표시 */
 #etk_dialog .etk-update .etk-flex { align-items: center; gap: 8px; }

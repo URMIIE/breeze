@@ -12,7 +12,7 @@ import { esc, SV, IC } from './text.js';
 import { drawConnection } from './connection.js';
 import { drawPrompts } from './prompts.js';
 
-const PC_MIN = 480;   // 칸이 이 폭 이상이면 모델 · 온도 · 생각 수준을 펴 둔다(시안의 PC 그림)
+const PC_MIN = 480;   // 칸이 이 폭 이상이면 모델 · 온도 · 추론 강도을 펴 둔다(시안의 PC 그림)
 
 export function mount(host, api) {
     const root = document.createElement('div');

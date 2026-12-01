@@ -8,6 +8,7 @@ import { start as searchStart, stop as searchStop } from './extension_search.js'
 // 확장의 설정 칸은 옮기지 않음(확장은 자기 칸이 넣어 둔 자리에 있다고 보고 버튼을 찾거나 내용을 바꿈): 제자리에 두고 고른 것만 보이게, 나머지는 가림.
 // 다른 도구가 숨겨 둔 확장은 목록에도 안 넣음. 나중에 끼어드는 확장도 들어옴. 끄면 원래 모양으로.
 import { koMatch } from '../lib/ko-match.js';
+import { claimPlace } from '../lib/own-place.js';   // 테마 · 다른 확장 CSS 가 확장 창 배치를 바꾸는 규칙을 빼서 이 배치가 늘 이기게
 import * as updates from './extension_panel_updates.js';   // 새 버전 표시 · 업데이트(설정에서 끌 수 있음)
 let api = null, side = null, observer = null, resizer = null, timer = 0;
 let units = [], opened = new Set(), dragging = null;
@@ -601,6 +602,7 @@ export function start(a) {
     const b = block(), p = panel(), first = cols()[0];
     if (!b || !p || !first) return;
     p.classList.add('etk-xp');
+    claimPlace('extensions', true);
     side = document.createElement('div');
     side.className = 'etk-wip-side etk-xp-side';
     side.innerHTML = `<div class="etk-wip-top"><div class="etk-wip-now" tabindex="0"><i class="fa-solid fa-puzzle-piece"></i><span></span><i class="fa-solid fa-chevron-down"></i></div></div>
@@ -661,6 +663,7 @@ export function stop() {
     document.querySelectorAll('.etk-xp-unit, .etk-xp-cur, .etk-xp-curcol, .etk-xp-out').forEach(x => x.classList.remove('etk-xp-unit', 'etk-xp-cur', 'etk-xp-curcol', 'etk-xp-out'));
     block()?.style.removeProperty(SIZE_VAR.w);
     panel()?.classList.remove('etk-xp', 'etk-xp-narrow', 'etk-xp-probe');
+    claimPlace('extensions', false);
     side?.remove(); side = null;
     units = []; ui.query = ''; ui.picking = false; ui.picked.clear(); ui.open = false; ui.edit = null; ui.confirm = null; ui.iconFor = null; ui.iconFor = null;
     api = null;

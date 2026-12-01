@@ -89,15 +89,26 @@ export function toScreen(raw, avatar, isUser, preset) {
     for (const s of scripts) {
         try { t = runRegexScript(s, t, { characterOverride: name }); } catch { /* 깨진 정규식은 건너뜀 */ }
     }
-    t = t.replace(/```[\s\S]*?```/g, m => (m.includes('<') ? ' ' : m.replace(/```\w*/g, ' ')));   // HTML 카드 코드 덩어리는 화면에선 카드
-    t = visibleText(t)
+    const cards = [];
+    t = t.replace(/```[\s\S]*?```/g, m => {   // HTML 카드 코드 덩어리는 화면에선 카드
+        if (!m.includes('<')) return m.replace(/```\w*/g, ' ');
+        cards.push(m.replace(/```\w*/g, ' ').replace(/<head[\s>][\s\S]*?<\/head>/gi, ' '));
+        return ' ';
+    });
+    t = screenText(t);
+    // 답 전체가 HTML 카드 코드 덩어리 하나뿐이면 남는 글이 없어 빈 미리보기가 됨 → 카드 안에서 보이는 글로
+    if (!t && cards.length) t = screenText(cards.join(' '));
+    // 생각 칸 · 화면에서 지워지는 것만 있던 글이면 원문(태그째) 대신 빈 미리보기
+    return t;
+}
+
+function screenText(html) {
+    return visibleText(html)
         .replace(/\*+/g, '')
         .replace(/◆\d+◆/g, ' ')   // 번역문 안의 칸 자리 표시(화면에선 원래 칸 모양으로 그려짐)
         .replace(/^\s*#{1,6}\s+/gm, '')
         .replace(/\s+/g, ' ')
         .trim();
-    // 생각 칸 · 화면에서 지워지는 것만 있던 글이면 원문(태그째) 대신 빈 미리보기
-    return t;
 }
 
 function bodyOf(init) {

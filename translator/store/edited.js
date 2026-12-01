@@ -5,7 +5,8 @@
 //     그림만 바뀐 것인지는 번역을 붙였을 때의 원문을 알아야 가릴 수 있다. 이번에 화면을 연 뒤 붙인 번역만 안다.
 //   - 그 밖에는 번역을 남긴다(사용자 결정 2026-11-28: 원문을 고쳐도 번역은 그대로, 문단을 지우면 그 번역도 지운다, store/pairs.js carry).
 //     더한 문단은 원문 그대로 그 자리에 보이고, 요청은 저절로 보내지 않는다.
-//   - 문단 기록이 없어 짝을 못 찾으면 옛 길대로 번역을 뗀다. 뗀 번역문과 문단 짝 기록은 여기 맡아 뒀다가, 다음 번역 때 글이 그대로인
+//   - 문단 기록이 없어도 원문 맨 앞 덩어리만 빠진 것이면(해시로 확인) 번역문에서 그 앞부분만 떼고 번역을 둔다.
+//   - 그 밖에 문단 기록이 없어 짝을 못 찾으면 옛 길대로 번역을 뗀다. 뗀 번역문과 문단 짝 기록은 여기 맡아 뒀다가, 다음 번역 때 글이 그대로인
 //     문단의 번역으로 쓴다(그 문단은 다시 보내지 않는다). 맡아 두는 것은 화면이 떠 있는 동안뿐이다.
 
 import { viewOf, translationOf, attach, detach, showOriginal } from './message.js';
@@ -48,16 +49,47 @@ function keepThrough(message, source, hash, hold) {
 }
 
 /**
+ * 옛 원문 = 번역문 앞부분 + 지금 원문 이 되는 앞부분의 길이. 없으면 -1.
+ * 번역하지 않은 덩어리(태그로 감싼 생각 블록 등)는 번역문에 원문 그대로 들어 있어, 원문 맨 앞에서 그 덩어리만 빠졌으면
+ * 번역문의 같은 앞부분을 지금 원문 앞에 붙인 글의 해시가 옛 원문 해시와 같다. 덩어리 끝은 줄바꿈이나 '>' 뒤로 본다.
+ */
+function removedLead(text, source, was, hashOf) {
+    for (let cut = 1; cut < text.length; cut++) {
+        const before = text[cut - 1];
+        if (before !== '\n' && before !== '>') continue;
+        if (String(hashOf(text.slice(0, cut) + source)) === was) return cut;
+    }
+    return -1;
+}
+
+/**
+ * 원문 맨 앞 덩어리만 빠졌으면(프리셋 스크립트가 덩어리를 원문 밖 칸으로 옮긴 경우) 번역문에서도 그 앞부분만 떼고 번역은 둔다.
+ * 문단 기록이 없어 keepThrough 가 짝을 못 찾는 답도 이 경우는 나머지 원문이 그대로임이 해시로 확인된다.
+ */
+function keepWithoutLead(message, source, hash, hashOf) {
+    if (typeof hashOf !== 'function') return false;
+    const text = translationOf(message), wasOriginal = viewOf(message) === 'original';
+    const cut = removedLead(text, source, String(message.extra.original_text_hash), hashOf);
+    if (cut < 0) return false;
+    attach(message, { text: text.slice(cut), pairs: null, hash });
+    if (wasOriginal) showOriginal(message, source);
+    noteAttached(message, source);
+    return true;
+}
+
+/**
  * 메시지가 바뀌었다는 신호가 왔을 때 부른다.
  * @param {object} message  @param {string} source 지금 원문(매크로를 푼 글)  @param {string} hash 지금 원문의 해시
  * @param {RegExp[]} [hold] 그 답의 뺄 글 규칙(문단을 번역할 때와 같은 덩이로 자르려고)
- * @returns {'same' | 'pictures' | 'kept' | 'detached'} same: 번역이 없거나 원문이 그대로 · pictures: 그림 표시만 바꿈 · kept: 번역을 남김(store/pairs.js carry) · detached: 번역을 떼어 맡아 둠
+ * @param {(text: string) => string | number} [hashOf] 글의 해시(getStringHash). 원문 앞 덩어리만 빠졌는지 가릴 때 쓴다
+ * @returns {'same' | 'pictures' | 'kept' | 'detached'} same: 번역이 없거나 원문이 그대로 · pictures: 그림 표시만 바꿈 · kept: 번역을 남김(store/pairs.js carry, 또는 앞 덩어리만 뗌) · detached: 번역을 떼어 맡아 둠
  */
-export function sourceEdited(message, source, hash, hold = []) {
+export function sourceEdited(message, source, hash, hold = [], hashOf = null) {
     const was = message?.extra?.original_text_hash;
     if (!message || viewOf(message) === 'none' || was === undefined || String(was) === String(hash)) return 'same';
     if (keepWithNewPictures(message, source, hash)) return 'pictures';
     if (keepThrough(message, source, hash, hold)) return 'kept';
+    if (keepWithoutLead(message, source, hash, hashOf)) return 'kept';
     taken.set(message, { text: translationOf(message), pairs: message.extra.llmt_pairs ?? null });
     detach(message);
     return 'detached';

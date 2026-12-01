@@ -31,7 +31,7 @@ function personRow(person, people, spoken) {
     const tones = [...(person.style ? [{ to: '', how: person.style }] : []), ...(person.to || []).map(t => ({ to: nameOf(t.who), how: t.style }))];
     return {
         id: person.id, src: person.names?.[0] ?? '', name: person.ko || '',
-        alts: (person.names || []).slice(1), tones, lines: hits.reduce((sum, h) => sum + h.lines, 0), said: hits.find(h => h.said)?.said ?? '',
+        alts: (person.names || []).slice(1), tones, lines: hits.reduce((sum, h) => sum + h.lines, 0),
         scope: person.place === 'chat' ? 'chat' : 'card', kind: 'person', used: new Set(hits.map(h => fold(h.name))),
     };
 }
@@ -54,7 +54,7 @@ export function peopleOf(context, view) {
     for (const [key, entry] of fresh) {
         const owner = rows.find(row => row.id === owners.get(key));
         if (owner) { joinSpelling(owner, entry); continue; }
-        rows.push({ id: `new:${entry.name}`, src: '', name: entry.name, isNew: true, lines: entry.lines, said: entry.said, scope: 'card', kind: 'person', seen: [{ text: entry.name, times: entry.lines, paras: entry.lines }] });
+        rows.push({ id: `new:${entry.name}`, src: '', name: entry.name, isNew: true, lines: entry.lines, scope: 'card', kind: 'person', seen: [{ text: entry.name, times: entry.lines, paras: entry.lines }] });
     }
     return rows.sort((a, b) => b.lines - a.lines).map(({ used, guessLines, ...row }) => row);
 }
@@ -77,7 +77,6 @@ function ownersOf(context, rows, fresh) {
 function joinSpelling(row, entry) {
     const before = row.guessLines ?? 0;
     row.lines += entry.lines;
-    row.said ||= entry.said;
     // 한글 표기가 이미 정해진 사람은 대사 수만 합친다(정한 표기를 후보로 바꾸지 않는다)
     if (row.name && !row.guess) return;
     if (!row.guess || entry.lines > before) Object.assign(row, { name: entry.name, guess: true, guessLines: entry.lines });

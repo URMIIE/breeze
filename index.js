@@ -558,7 +558,7 @@ function closeMenu() {
 async function menuAction(act) {
     closeMenu();
     if (act === 'pause') return togglePause();
-    if (act === 'all-on') { for (const f of FEATURES) if (!settings().enabled[f.id]) await setEnabled(f.id, true); return renderDialog(); }
+    if (act === 'all-on') { await setManyEnabled(FEATURES.filter(f => !settings().enabled[f.id]).map(f => f.id), true); return renderDialog(); }
     if (act === 'server') return go(SERVER_TAB);
     if (act === 'log') return showChangelog();
 }
@@ -630,14 +630,13 @@ async function togglePause() {
     if (s.paused?.length) {
         const ids = s.paused;
         delete s.paused; save();
-        for (const id of ids) await setEnabled(id, true);
+        await setManyEnabled(ids, true);
         if (await pauseServer(false)) toastr.info('서버 플러그인 기능은 새로고침하면 다시 켜져요. 나머지는 바로 켜졌어요.', 'breeze');
     } else {
         const ids = FEATURES.filter(f => s.enabled[f.id]).map(f => f.id);
         if (!ids.length) return;
         s.paused = ids; save();
-        let reload = 0;
-        for (const id of ids) if (!(await setEnabled(id, false))) reload++;
+        const reload = await setManyEnabled(ids, false);
         const server = await pauseServer(true);
         if (reload || server) toastr.info([server ? '서버 플러그인 기능은 새로고침해야 꺼져요.' : '', reload ? `${reload}개도 새로고침해야 완전히 꺼져요.` : '', '나머지는 새로고침 없이 바로 꺼졌어요.'].filter(Boolean).join(' '), 'breeze', { timeOut: 9000 });
     }
@@ -665,18 +664,30 @@ async function setEnabled(id, on) {
     syncWand();
     return stopped;
 }
+// 여러 기능을 한꺼번에 켜고 끔: 하나씩 setEnabled 하면 기능마다 창 전체를 다시 그리고(서버 화면이면 상태도 다시 물음) 앞 기능을 기다려 버벅였음.
+//   값은 한 번에 바꾸고 켜기 · 끄기는 동시에(처음 열 때와 같게), 아래 화면 맞추기는 한 번만. 창 다시 그리기는 부른 쪽이 끝에 한 번.
+//   돌려주는 값 = 새로고침해야 완전히 꺼지는 기능 수
+async function setManyEnabled(ids, on) {
+    const s = settings();
+    for (const id of ids) { markSeen(id); s.enabled[id] = !!on; }
+    save();
+    const stopped = await Promise.all(ids.map(id => (on ? startFeature(id).then(() => true) : stopFeature(id))));
+    refreshLauncher();
+    syncWand();
+    return stopped.filter(ok => !ok).length;
+}
 // 묶음 체크: 안의 것을 전부 같은 쪽으로(서버 기능은 켜고 끌 수 있을 때만)
 async function setBundle(name, on) {
     const members = bundleMembers(name).filter(usable);
-    let needsReload = false;
-    for (const f of members.filter(m => !isServer(m))) if (isOn(f) !== on && !(await setEnabled(f.id, on))) needsReload = true;
+    // 기능마다 setEnabled 를 기다리면 하나 바꿀 때마다 창 전체를 다시 그려서, 한꺼번에 바꾸고 끝에 한 번만 그림
+    const needsReload = (await setManyEnabled(members.filter(m => !isServer(m) && isOn(m) !== on).map(m => m.id), on)) > 0;
     const srv = members.filter(m => isServer(m) && isOn(m) !== on);
     if (srv.length) await setServerNames(srv.flatMap(m => serverOf(m).names), on);
     if (needsReload) toastr.info(`‘${name}’은(는) 새로고침해야 완전히 꺼져요.`, 'breeze');
     renderDialog();   // 바뀐 기능이 없었어도 줄 모양(체크 · '일부만 켜짐')을 지금 상태로
 }
 async function onCheck(box) {
-    const holder = box.closest('.etk-row, .etk-detail');
+    const holder = box.closest('.etk-row, .etk-detail, .etk-part[data-id]');
     if (holder?.dataset.bundle) return setBundle(holder.dataset.bundle, box.checked);
     const f = viewOf(holder?.dataset.id);
     if (!f) return;
@@ -1133,7 +1144,7 @@ const pv = (v) => (typeof v === 'number' ? v : verNum(v));
 const pvText = (v) => (typeof v === 'string' && v.includes('.') ? v : '예전 버전');
 const newPlugin = (d) => !!d && (!d.plugin || pv(d.available) > Math.max(pv(d.plugin), pv(d.updated || 0)));
 // 서버 플러그인 판마다 달라진 것(… 의 N 을 보고 들어왔을 때 무엇이 새로운지 보이게: 기능 줄이 늘지 않는 판은 목록만 봐서는 알 수 없었음)
-const SERVER_NOTES = { '1.2.3': '‘전부 잠시 끄기’를 누르면 서버 플러그인 기능도 같이 쉬어요.', '1.2.4': '서버 플러그인 화면의 ‘서버 다시 켜기’ 버튼으로 실리태번 서버를 다시 켤 수 있어요.' };
+const SERVER_NOTES = { '1.2.3': '‘전부 잠시 끄기’를 누르면 서버 플러그인 기능도 같이 쉬어요.', '1.2.4': '서버 플러그인 화면의 ‘서버 다시 켜기’ 버튼으로 실리태번 서버를 다시 켤 수 있어요.' , '1.2.5': '화면 전체를 자주 다시 계산하게 하는 CSS 규칙을 가볍게 바꿔서 버벅임이 줄었어요(CSS 규칙 가볍게 바꾸기).', '1.2.6': '캐릭터를 바꾸거나 스와이프 · 수정한 뒤 새 메시지를 먼저 그려서 화면이 덜 멈춰요(메시지를 먼저 그리기).', '1.2.7': '자동 업데이트를 켜 두면, 새로고침할 때 서버 플러그인이 바뀌었으면 실리태번 서버를 저절로 다시 켜요.', '1.2.8': '서버 플러그인 화면에 서버 끄기 버튼이 생겼고, 서버를 다시 켤 때 받는 중인 답과 저장이 끝나길 기다려요.', '1.2.9': '로딩 화면 · 확장 창 · 추론 칸이 테마나 다른 확장과 부딪히지 않고 breeze 에서 고른 모양으로 보여요.' };
 const notesBetween = (from, to) => Object.entries(SERVER_NOTES).filter(([v]) => pv(v) > pv(from) && pv(v) <= pv(to)).map(([, t]) => t);
 const SERVER_NAMES = Object.fromEntries(SERVER_FEATURES.flatMap(f => f.server.map(k => [k, f.name])));
 // 다시 켜면 달라지는 것: 바꿔 둔 새 판의 바뀐 내용 + 켜고 끈 서버 기능(목록 줄 이름으로, 같은 줄은 한 번)
@@ -1163,26 +1174,72 @@ function serverTopHtml(d) {
     if (!d) return statHtml('no', '아직 안 넣었어요', '넣으면 실리태번과 채팅이 더 빨리 열려요') + installHtml();
     if (!d.plugin) return statHtml('new', '한 번 다시 넣어야 해요', '지금은 업데이트 기능이 없는 예전 버전이에요. 다시 넣은 다음부터는 여기서 버튼으로 업데이트해요') + installHtml();
     const { restart, newer } = serverNews(d);
+    const off = d.canShutdown ? sbtn('etk-server-off', SHUTDOWN_TEXT.button) : '';
     if (restart) {
         const canRestart = pv(d.plugin || 0) >= pv('1.2.4');
         const to = nextVersion(d), ver = to && pv(to) > pv(d.plugin) ? verStep(d.plugin, to) : '';
-        return statHtml('again', '서버를 다시 켜면 적용돼요', canRestart ? '' : '서버 창에서 껐다 켜 주세요', canRestart ? sbtn('etk-server-restart', '서버 다시 켜기') : '')
-            + whatHtml('적용되는 것', ver, restartChanges(d)) + autoHtml(d);
+        return statHtml('again', '서버를 다시 켜면 적용돼요', canRestart ? '' : '서버 창에서 껐다 켜 주세요', (canRestart ? sbtn('etk-server-restart', '서버 다시 켜기') : '') + off)
+            + offNoteHtml(d) + whatHtml('적용되는 것', ver, restartChanges(d)) + autoHtml(d);
     }
-    if (newer) return statHtml('new', '새 버전이 있어요', verStep(d.plugin, d.available), sbtn('etk-update-now', '업데이트')) + whatHtml('바뀐 것', verStep(d.plugin, d.available), notesBetween(d.plugin, d.available)) + autoHtml(d);
-    if (d.paused) return statHtml('no', '잠시 꺼 뒀어요', '… 버튼의 다시 켜기로 켜요') + autoHtml(d);
-    return statHtml('ok', '작동 중', `버전 ${esc(pvText(d.plugin))}`) + autoHtml(d);
+    if (newer) return statHtml('new', '새 버전이 있어요', verStep(d.plugin, d.available), sbtn('etk-update-now', '업데이트') + off) + offNoteHtml(d) + whatHtml('바뀐 것', verStep(d.plugin, d.available), notesBetween(d.plugin, d.available)) + autoHtml(d);
+    if (d.paused) return statHtml('no', '잠시 꺼 뒀어요', '… 버튼의 다시 켜기로 켜요', off) + offNoteHtml(d) + autoHtml(d);
+    return statHtml('ok', '작동 중', `버전 ${esc(pvText(d.plugin))}`, off) + offNoteHtml(d) + autoHtml(d);
+}
+// 서버 끄기 화면 글(버튼 · 묻는 칸 · 끄는 중 · 꺼진 뒤 · 다시 켜진 서버 안내)
+const SHUTDOWN_TEXT = {
+    button: '서버 끄기',
+    ask: '실리태번 서버를 끌까요?',
+    askNote: '받는 중인 답과 저장이 끝난 뒤에 서버를 끕니다. 다시 쓰려면 평소처럼 실리태번을 실행해 주세요.',
+    confirm: '끄기',
+    waiting: '받는 중인 답과 저장이 끝나면 서버를 끕니다.',
+    done: '실리태번 서버를 껐어요. 다시 쓰려면 평소처럼 실리태번을 실행한 뒤 이 화면을 새로고침해 주세요.',
+    detached: '‘자동 업데이트’로 다시 실행된 서버는 처음 실행한 터미널과 따로 돌아가요. 그 터미널에서 Ctrl+C 를 누르거나 창을 닫아도 꺼지지 않으니, 끌 때는 여기 ‘서버 끄기’를 눌러 주세요.',
+};
+// 다시 켜기로 뜬 서버(서버가 /status 의 restartedByBreeze 로 알려 줌)일 때만 버튼 아래 한 줄
+const offNoteHtml = (d) => (d.canShutdown && d.restartedByBreeze ? `<div class="etk-card-desc etk-note etk-off-note">${esc(SHUTDOWN_TEXT.detached)}</div>` : '');
+// 서버 끄기: 누르면 상태 줄 아래에 묻는 칸을 펼침(다시 누르면 접힘). '끄기'를 누르면 서버에 시키고, 서버가 대답하지 않게 되면 꺼진 것으로 봄
+function toggleShutdownAsk(el) {
+    const open = el.querySelector('.etk-off-ask');
+    if (open) { open.remove(); return; }
+    el.querySelector('.etk-stat')?.insertAdjacentHTML('afterend', `<div class="etk-what etk-off-ask"><b>${esc(SHUTDOWN_TEXT.ask)}</b><div>${esc(SHUTDOWN_TEXT.askNote)}</div>
+        <div class="etk-off-btns">${sbtn('etk-off-yes', SHUTDOWN_TEXT.confirm)}${sbtn('etk-off-no', '취소')}</div></div>`);
+    const ask = el.querySelector('.etk-off-ask');
+    ask.querySelector('.etk-off-no').addEventListener('click', () => ask.remove());
+    ask.querySelector('.etk-off-yes').addEventListener('click', () => shutdownServer(el));
+}
+async function shutdownServer(el) {
+    let busy = 0, waitLimit = 0;
+    try {
+        const res = await fetch('/api/plugins/breeze-server/shutdown', { method: 'POST', headers: ctx().getRequestHeaders(), body: '{}' });
+        if (!res.ok) throw new Error(String(res.status));
+        ({ busy = 0, waitLimit = 0 } = await res.json());
+    } catch (e) { console.warn('[Breeze] 서버 끄기', e); toastr.error('서버를 끄지 못했어요.', 'breeze'); return; }
+    el.innerHTML = statHtml('again', '서버를 끄는 중이에요', busy > 0 ? SHUTDOWN_TEXT.waiting : '');
+    const tries = 30 + Math.ceil(waitLimit / 1000);
+    for (let i = 0; i < tries; i++) {
+        await new Promise(r => setTimeout(r, 1000));
+        try { await fetch('/api/plugins/breeze-server/status', { cache: 'no-store' }); } catch { return shutdownDone(el); }   // 대답이 없음 = 꺼짐
+    }
+    toastr.error('서버가 아직 꺼지지 않았어요. 서버 창을 확인해 주세요.', 'breeze', { timeOut: 0 });
+}
+function shutdownDone(el) {
+    if (el.isConnected) el.innerHTML = statHtml('no', '서버를 껐어요', '다시 쓰려면 실리태번을 켜던 방법으로 켜 주세요');
+    toastr.clear();
+    toastr.info(SHUTDOWN_TEXT.done, 'breeze', { timeOut: 0, extendedTimeOut: 0 });
 }
 // '서버 플러그인이 하는 일' 줄: 줄을 누르면 그 기능이 있는 갈래로. onlyResting = 쉴 때만 보이는 받침 기능
 const SERVER_USES = [
     { name: '빨리 열기', icon: 'forward-fast', group: '속도', bundle: '빨리 열기', members: SERVER_FEATURES.filter(f => f.bundle === '빨리 열기').flatMap(f => f.server) },
+    { name: '버벅임 줄이기', icon: 'feather', group: '속도', bundle: '버벅임 줄이기', members: ['light_has', 'paint_first'] },
     { name: '브라우저 탭 그림', icon: 'icons', group: '꾸미기', members: ['tab_icon'] },
+    // 갈래 목록에 없는 기능이라 펼친 안쪽 줄마다 체크로 켜고 끔(toggles), 설명은 갈래 대신 묶음 설명
+    { name: 'breeze 모양 먼저', icon: 'layer-group', desc: BUNDLES['breeze 모양 먼저'].desc, toggles: true, members: ['own_splash', 'own_extensions', 'own_reasoning'] },
     { name: '메시지별 정규식 유지', icon: 'thumbtack', group: '채팅', members: ['regex_hook'] },
     { name: '로딩 화면', icon: 'hourglass-half', group: '꾸미기', members: ['loading_screen'], onlyResting: true },
 ];
 const REST_NOTE = '‘휴식’으로 보이는 기능은 실리태번이 업데이트되면서 기능이 들어갈 자리가 바뀌어 멈춘 상태예요. 그 기능만 빠지고 실리태번과 나머지 기능은 그대로 돌아가요.';
 // 묶음 안에 든 서버 기능 하나하나의 이름(펼친 안쪽 줄에 보임). 여기 없는 기능은 서버가 알려 준 이름 그대로
-const SERVER_PART_NAMES = { lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 컴퓨터에서는 압축 없이 보내기',
+const SERVER_PART_NAMES = { own_splash: '로딩 화면', own_extensions: '확장 창', own_reasoning: '추론 칸', lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 컴퓨터에서는 압축 없이 보내기',
     light_chat_open: '채팅을 열 때 캐릭터 칸 가볍게 채우기', early_message_frames: '상태창 먼저 띄우기', near_message_frames: '먼 상태창은 가까워질 때 그리기', chat_cache: '바뀌지 않은 채팅은 다시 읽지 않기' };
 const REST_WHY = '실리태번이 업데이트되면서 기능이 들어갈 자리가 바뀌어 멈춘 상태예요.';
 const ST_TEXT = { ok: '작동 중', rest: '휴식', off: '꺼짐' };
@@ -1197,7 +1254,12 @@ function partState(d, k) {
 }
 // 상태 글: 작동 중은 초록 점, 휴식은 강조색, 꺼짐은 흐리게(색은 style.css). arrow = 펼치는 줄의 화살표
 const stHtml = (kind, arrow = '') => `<span class="etk-st etk-st-${kind}">${ST_TEXT[kind]}${arrow ? `<i class="fa-solid fa-chevron-${arrow}" aria-hidden="true"></i>` : ''}</span>`;
-const partHtml = (d, k) => { const st = partState(d, k); return `<div class="etk-part"><div class="etk-part-text">${esc(SERVER_PART_NAMES[k] || k)}${st.note ? `<small>${esc(st.note)}</small>` : ''}</div>${stHtml(st.kind)}</div>`; };
+// toggle = 이 줄에서 켜고 끔: 갈래 줄과 같은 체크를 달고 data-id 로 그 서버 기능을 알려 onCheck 가 갈래에서 켜고 끌 때와 같은 길로 처리
+function partHtml(d, k, toggle = false) {
+    const st = partState(d, k), f = toggle ? SERVER_FEATURES.find(x => x.server.includes(k)) : null;
+    const tick = f ? tickHtml(isOn(f), f.name, !usable(f)) : '';
+    return `<div class="etk-part"${f ? ` data-id="${esc(f.id)}"` : ''}><div class="etk-part-text">${esc(SERVER_PART_NAMES[k] || k)}${st.note ? `<small>${esc(st.note)}</small>` : ''}</div>${stHtml(st.kind)}${tick}</div>`;
+}
 // 하는 일 한 줄. 안에 든 기능이 여럿이면 누를 때 그 자리에서 펼쳐 하나하나의 상태를 보이고, 켜고 끄는 갈래로 가는 길은 펼친 맨 아래에 둠.
 //   하나뿐이면 펼칠 것이 없어 상태만 보이고 누르면 그 갈래로 감
 function useRowHtml(u, d) {
@@ -1207,16 +1269,23 @@ function useRowHtml(u, d) {
     const kind = kinds.includes('rest') ? 'rest' : kinds.includes('ok') ? 'ok' : 'off';
     if (u.onlyResting && kind !== 'rest') return '';
     const fold = names.length > 1, open = fold && usesOpen.has(u.name);
-    const row = `<div class="etk-row etk-use${kind === 'rest' ? ' etk-use-rest' : ''}${open ? ' etk-opened' : ''}" tabindex="0" data-group="${esc(u.group)}" data-bundle-to="${esc(u.bundle || '')}"${fold ? ` data-fold="${esc(u.name)}" aria-expanded="${open}"` : ''}>${iconHtml(u.icon)}
-        <div class="etk-row-text"><div class="etk-row-name">${esc(u.name)}</div><div class="etk-row-desc">${esc(u.group)}</div></div>${stHtml(kind, fold ? (open ? 'up' : 'down') : '')}</div>`;
+    const row = `<div class="etk-row etk-use${kind === 'rest' ? ' etk-use-rest' : ''}${open ? ' etk-opened' : ''}" tabindex="0" data-group="${esc(u.group || '')}" data-bundle-to="${esc(u.bundle || '')}"${fold ? ` data-fold="${esc(u.name)}" aria-expanded="${open}"` : ''}>${iconHtml(u.icon)}
+        <div class="etk-row-text"><div class="etk-row-name">${esc(u.name)}</div><div class="etk-row-desc">${esc(u.desc || u.group)}</div></div>${stHtml(kind, fold ? (open ? 'up' : 'down') : '')}</div>`;
     if (!open) return row;
-    return `<div class="etk-unit">${row}<div class="etk-inner etk-parts">${names.map(k => partHtml(d, k)).join('')}
-        <div class="etk-part-go" role="button" tabindex="0" data-group="${esc(u.group)}" data-bundle-to="${esc(u.bundle || '')}">${esc(u.group)}에서 켜고 끄기<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></div></div></div>`;
+    const go = u.toggles ? '' : `<div class="etk-part-go" role="button" tabindex="0" data-group="${esc(u.group)}" data-bundle-to="${esc(u.bundle || '')}">${esc(u.group)}에서 켜고 끄기<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></div>`;
+    return `<div class="etk-unit">${row}<div class="etk-inner etk-parts">${names.map(k => partHtml(d, k, !!u.toggles)).join('')}
+        ${go}</div></div>`;
 }
-// 서버는 알려 주는데 위 목록에 없는 기능(플러그인이 breeze 보다 새 판일 때): 맨 아래에 한 줄씩, 상태만
+// 설정 갈래에서 일부러 뺀 서버 기능의 이름과 까닭(서버 목록에 영어 이름과 '꺼짐'만 보이면 왜 그런지 모름)
+const UNLISTED_SERVER = {
+};
+// 서버는 알려 주는데 위 목록에 없는 기능: 맨 아래에 한 줄씩, 상태와 이름 · 까닭(모르는 것은 플러그인이 breeze 보다 새 판일 때)
 function extraUsesHtml(d) {
     const known = new Set(SERVER_USES.flatMap(u => u.members));
-    return Object.keys(d.features).filter(k => !known.has(k)).map(k => `<div class="etk-row etk-use-plain">${iconHtml('plug')}<div class="etk-row-text"><div class="etk-row-name">${esc(k)}</div></div>${stHtml(partState(d, k).kind)}</div>`).join('');
+    return Object.keys(d.features).filter(k => !known.has(k)).map(k => {
+        const about = UNLISTED_SERVER[k] ?? { name: k, desc: '이 breeze 판이 모르는 서버 기능이에요. breeze 를 업데이트하면 이름이 보여요' };
+        return `<div class="etk-row etk-use-plain">${iconHtml('plug')}<div class="etk-row-text"><div class="etk-row-name">${esc(about.name)}</div><div class="etk-row-desc">${esc(about.desc)}</div></div>${stHtml(partState(d, k).kind)}</div>`;
+    }).join('');
 }
 function usesHtml(d) {
     const rows = SERVER_USES.map(u => useRowHtml(u, d)).join('') + extraUsesHtml(d);
@@ -1234,26 +1303,85 @@ function toggleUse(name) {
 // 서버 다시 켜기: 묻고 → 서버에 시킴 → 새 서버가 대답할 때까지 기다렸다가 화면을 새로고침(다시 켜진 서버는 이 화면의 로그인 표를 모름)
 async function restartServer() {
     const c = ctx();
-    const ok = await c.callGenericPopup('실리태번 서버를 다시 켤까요?<br><small>답을 받는 중이면 끊겨요. 다시 켜진 뒤에는 서버 창에서 Ctrl+C 로 꺼지지 않을 수 있어요(창을 닫으면 꺼져요). 켜지면 이 화면은 저절로 새로고침돼요.</small>', c.POPUP_TYPE.CONFIRM, '', { okButton: '다시 켜기', cancelButton: '취소' });
+    // 처리 중인 요청을 기다렸다 끄는 서버(status 에 busy 가 있음)면 끊기지 않음
+    const waits = !!serverData && 'busy' in serverData;
+    const ok = await c.callGenericPopup(`실리태번 서버를 다시 켤까요?<br><small>${waits ? '받는 중인 답과 저장이 끝난 뒤에 다시 켜요.' : '답을 받는 중이면 끊겨요.'} 다시 실행된 서버는 처음 실행한 터미널에서 Ctrl+C 를 누르거나 창을 닫아도 꺼지지 않아요. 끌 때는 breeze 설정 › 서버 플러그인의 ‘서버 끄기’를 눌러 주세요. 서버가 다시 실행되면 이 화면은 저절로 새로고침돼요.</small>`, c.POPUP_TYPE.CONFIRM, '', { okButton: '다시 켜기', cancelButton: '취소' });
     if (!ok) return;
-    let old = 0;
+    await restartNow('서버를 다시 켜는 중이에요. 켜지면 새로고침할게요.');
+}
+// 다시 켜기를 기다리는 알림 글: 서버가 끝나길 기다리는 요청의 주소를 보여 줌(옛 서버는 주소를 안 알려 줘서 개수만)
+function restartWaitText(note, busy, list, waitMin) {
+    if (!(busy > 0)) return note;
+    const names = (list || []).map(p => `${String(p.path).replace(/^\/api\//, '')}(${p.sec}초째)`);
+    const what = names.length ? `${names.join(', ')} 요청이` : `처리 중인 요청 ${busy}개가`;
+    return `${note} ${what} 끝나길 기다리는 중이에요(최대 ${waitMin || 5}분).`;
+}
+// 서버에 다시 켜기를 시키고, 새 서버가 대답하면 새로고침. 서버가 처리 중인 요청을 기다리면(waitLimit) 그만큼 더 기다림
+async function restartNow(note) {
+    let old = 0, busy = 0, waitLimit = 0, busyList = [];
     try {
-        const res = await fetch('/api/plugins/breeze-server/restart', { method: 'POST', headers: c.getRequestHeaders(), body: '{}' });
+        const res = await fetch('/api/plugins/breeze-server/restart', { method: 'POST', headers: ctx().getRequestHeaders(), body: '{}' });
         if (!res.ok) throw new Error(String(res.status));
-        old = (await res.json()).boot || 0;
+        ({ boot: old = 0, busy = 0, waitLimit = 0, busyList = [] } = await res.json());
     } catch (e) { toastr.error('서버를 다시 켜지 못했어요. 서버 창에서 직접 껐다 켜 주세요.', 'breeze'); return; }
-    toastr.info('서버를 다시 켜는 중이에요. 켜지면 새로고침할게요.', 'breeze', { timeOut: 0, extendedTimeOut: 0 });
+    const waitMin = Math.round(waitLimit / 60000);
+    const toast = toastr.info(restartWaitText(note, busy, busyList, waitMin), 'breeze', { timeOut: 0, extendedTimeOut: 0 });
     // 새 서버인지는 서버가 켜진 때(boot)가 바뀐 것으로 앎: 옛 서버가 아직 대답하는 동안 새로고침하면 곧 끊긴 화면이 됨
-    for (let i = 0; i < 150; i++) {
+    const tries = 150 + Math.ceil(waitLimit / 1000);
+    for (let i = 0; i < tries; i++) {
         await new Promise(r => setTimeout(r, 1000));
         try {
             const r = await fetch('/api/plugins/breeze-server/status', { cache: 'no-store' });
-            if (r.ok) { const boot = (await r.json()).boot; if (boot && boot !== old) { location.reload(); return; } }
-            else if (r.status === 401 || r.status === 403) { location.reload(); return; }   // 새 서버가 이 화면의 로그인 표를 모름 = 새 서버
+            if (r.ok) {
+                const d = await r.json();
+                if (d.boot && d.boot !== old) { reloadAfterRestart(); return; }
+                if ('busyList' in d) toast?.find('.toast-message').text(restartWaitText(note, d.busy, d.busyList, waitMin));
+            }
+            else if (r.status === 401 || r.status === 403) { reloadAfterRestart(); return; }   // 새 서버가 이 화면의 로그인 표를 모름 = 새 서버
         } catch { /* 아직 안 켜짐 */ }
     }
     toastr.clear();
     toastr.error('서버가 대답하지 않아요. 서버 창을 확인해 주세요.', 'breeze', { timeOut: 0 });
+}
+// 다시 켠 뒤 새로고침한 화면에서 알림 한 번: 다시 켜진 서버는 켰던 창에서 Ctrl+C 로 안 꺼져서 끄는 곳을 알려 줌(이 탭에서만, 한 번 보이면 지움)
+const RESTART_NOTICE_KEY = 'breeze.restartNotice';
+const RESTART_NOTICE = '실리태번 서버를 다시 실행했어요. 이 서버는 터미널에서 Ctrl+C 를 누르거나 창을 닫아도 꺼지지 않아요. 끌 때는 breeze 설정 › 서버 플러그인의 ‘서버 끄기’를 눌러 주세요.';
+function reloadAfterRestart() {
+    try { sessionStorage.setItem(RESTART_NOTICE_KEY, '1'); } catch { /* 못 적음: 알림만 빠짐 */ }
+    location.reload();
+}
+function showRestartNotice() {
+    let pending = null;
+    try { pending = sessionStorage.getItem(RESTART_NOTICE_KEY); sessionStorage.removeItem(RESTART_NOTICE_KEY); } catch { return; }
+    if (pending) toastr.info(RESTART_NOTICE, 'breeze', { timeOut: 0, extendedTimeOut: 0 });
+}
+// 화면을 열거나 새로고침할 때 서버를 저절로 다시 켜기(서버 플러그인 자동 업데이트를 켜 둔 사람만).
+// 플러그인 파일을 새로 넣어도 서버를 다시 켜기 전엔 옛 코드가 돌아서, 서버 창에 가서 껐다 켜야 새 기능이 들어왔음.
+//   까닭 하나: 디스크의 플러그인 파일이 지금 도는 서버가 읽은 것과 다름(codeChanged, 판 번호가 같아도 앎)
+//   까닭 둘: 지금 도는 서버가 그걸 알려 주지 못하는 옛 판이라, 이 확장이 아는 서버 기능 이름이 status 의 features 에 없음
+// 다시 켠 뒤에도 같은 까닭이면(새 코드가 안 들어옴) 이 탭에서는 다시 시도하지 않음: 끝없이 다시 켜고 새로고침하지 않게
+const AUTO_RESTART_KEY = 'breeze.autoRestart';
+function autoRestartReason(d) {
+    if (!d?.features || d.autoUpdate !== true) return null;
+    if (d.codeChanged === true) return `code:${d.codeStamp || ''}`;
+    if ('codeChanged' in d) return null;
+    const missing = [...new Set(SERVER_FEATURES.flatMap(f => f.server))].filter(k => !(k in d.features));
+    return missing.length ? `old:${d.plugin || ''}:${missing.join(',')}` : null;
+}
+// 실리태번은 답을 받는 동안 멈춤 버튼(#mes_stop)을 인라인 display 로 보임(읽어도 화면 계산이 없음)
+const generatingNow = () => { const d = document.getElementById('mes_stop')?.style.display; return !!d && d !== 'none'; };
+async function autoRestartServer() {
+    let d = null;
+    try { const res = await fetch('/api/plugins/breeze-server/status', { headers: ctx().getRequestHeaders(), cache: 'no-store' }); d = res.ok ? await res.json() : null; } catch { return; }
+    const reason = autoRestartReason(d);
+    if (!reason) return;
+    let tried = null;
+    try { tried = sessionStorage.getItem(AUTO_RESTART_KEY); } catch { /* 못 읽음 */ }
+    if (tried === reason) { console.warn('[Breeze] 서버를 다시 켜도 새 서버 플러그인 코드가 들어오지 않아 다시 시도하지 않아요.', reason); return; }
+    // 옛 판 서버는 처리 중인 요청을 세지 못해 그대로 꺼짐 → 이 탭이 답을 받는 중이면 끝날 때까지 미룸
+    if (!('codeChanged' in d)) while (generatingNow()) await new Promise(r => setTimeout(r, 2000));
+    try { sessionStorage.setItem(AUTO_RESTART_KEY, reason); } catch { /* 못 적음: 그래도 한 번은 시도 */ }
+    await restartNow('서버 플러그인이 바뀌어 실리태번 서버를 다시 켜요. 켜지면 새로고침할게요.');
 }
 async function postUpdate(body) {
     const res = await fetch('/api/plugins/breeze-server/update', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify(body) });
@@ -1280,6 +1408,7 @@ async function showServerStatus() {
     wireInstall(el);
     wireUpdate(el);
     el.querySelector('.etk-server-restart')?.addEventListener('click', restartServer);
+    el.querySelector('.etk-server-off')?.addEventListener('click', () => toggleShutdownAsk(el));
 }
 
 // 다른 코드(시험 · 다른 확장)가 기능을 켜고 끄거나 세부 설정을 열 수 있게
@@ -1302,11 +1431,20 @@ function hideQrBarEarly() {
 try { hideQrBarEarly(); } catch { /* 책장 기능이 시작하면서 맞춤 */ }
 
 jQuery(async () => {
+    showRestartNotice();
+    autoRestartServer().catch(e => console.warn('[Breeze] 서버 저절로 다시 켜기', e));
     onThemeCss(() => requestAnimationFrame(fitBrandWeight));
     await loadStore().catch(error => console.warn('[Breeze] 설정 파일 읽기', error));
     const s = settings();
     await Promise.all(FEATURES.filter(f => s.enabled[f.id]).map(f => startFeature(f.id)));
     import(`${BASE}lib/chat_jump_resume.js`).then(m => m.start()).catch(e => console.warn('[Breeze] 메시지로 이동 고침', e));   // 목록에 없는 고침: /chat-jump 가 중간에 멈추지 않게
+    // 브라우저 탭 그림: 다른 확장 · 테마가 탭 아이콘을 바꿔도 고른 그림이 이기게(서버가 그 그림을 내주는 중일 때만).
+    // 전부 잠시 끈 동안은 서버가 실리태번 기본 그림을 내주므로 되돌리지 않음(되돌리면 다른 확장 아이콘을 기본 그림으로 덮음)
+    import(`${BASE}lib/tab-icon.js`).then(m => m.keepTabIcon(async () => {
+        if (settings().paused?.length) return false;
+        const d = await askServer();
+        return d?.features?.tab_icon === 'on' && !d.paused && m.hasTabIcon();
+    })).catch(e => console.warn('[Breeze] 탭 그림 지키기', e));
     addLauncher();
     syncWand();
     fitBrandWeight();

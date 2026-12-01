@@ -87,14 +87,33 @@ const PEOPLE_RULE = [
     'Speech: "speaks" is how that person talks in their own lines. "to X" is how they talk to X, and wins over "speaks". Keep it steady through the whole text; if the source shows the relationship has changed, follow the source.',
 ].join('\n');
 // 위 마지막 문장: 적어 둔 말투 때문에 사이가 바뀐 뒤에도 옛 말투로 번역된 일이 있었다(연인이라 서로 반말 → 초면이 된 뒤에도 반말). 적어 둔 말투는 기본이고, 원문에서 사이가 분명히 바뀌었으면 원문을 따르게 한다
+// 지난 번역에서 그 사람이 실제로 한 대사 한 줄(store/speech.js)을 실었을 때만 붙는 문장: 사용자가 적은 말투보다 약한 참고다
+const HEARD_RULE = '"last line" is what that person actually said in the previous translation: keep the same speech level and way of address unless the source shows a change. "speaks" and "to X" win over it.';
 
-/** 사람 묶음: 고른 사람마다 한 줄. withLetters 면 줄 앞에 글자(list 의 차례가 글자 차례다: letters 와 같은 차례), 상대도 표에 있으면 글자로 */
-export const block = (list, people = list, { withLetters = true } = {}) => {
+/** 사용자가 말투(누구에게나 · 상대별)를 적은 사람인가 */
+export const ownSpeech = person => Boolean(String(person?.style ?? '').trim()) || (person?.to || []).some(t => String(t?.style ?? '').trim());
+
+/** 말투 이어 가기를 켠 사람인가(사람마다의 칸 carry, 없으면 꺼짐) */
+export const carryOn = person => person?.carry === true;
+/** 지난 대사를 뽑아 적고 싣는 사람: 켰고, 말투 칸을 적지 않은 사람 */
+export const carries = person => carryOn(person) && !ownSpeech(person);
+
+/** 지난 번역의 대사 한 칸: last line: "…"(따옴표째 적어 둔 것) */
+const heardPart = entry => (oneLine(entry?.line) ? `last line: ${oneLine(entry.line)}` : '');
+
+/**
+ * 사람 묶음: 고른 사람마다 한 줄. withLetters 면 줄 앞에 글자(list 의 차례가 글자 차례다: letters 와 같은 차례), 상대도 표에 있으면 글자로.
+ * heard: 사람 id → { line: 지난 번역에서 그 사람이 한 대사 한 줄 }. 말투 이어 가기를 켰고 말투를 적지 않은 사람(carries)의 줄 끝에만 붙인다. 번역 기억의 지문(line)에는 들지 않는다(job/engine.js paragraphMark):
+ *   답마다 바뀌는 글이라, 지문에 들면 답마다 그 사람이 걸린 문단이 전부 다시 나간다
+ */
+export const block = (list, people = list, { withLetters = true, heard = null } = {}) => {
     if (!list.length) return '';
     const shown = id => { const p = people.find(x => x.id === id); return p ? (p.ko || p.names?.[0] || '') : String(id ?? ''); };
     const nameOf = id => { const at = list.findIndex(p => p.id === id); return withLetters && at >= 0 ? letterAt(at) : shown(id); };
-    const rows = list.map((p, i) => (withLetters ? `${letterAt(i)}: ` : '') + line(p, people, nameOf));
-    return `${BLOCK_HEAD}\n${rows.join('\n')}\n${PEOPLE_RULE}`;
+    const heardOf = p => (heard && carries(p) ? heardPart(heard[p.id]) : '');
+    const rows = list.map((p, i) => (withLetters ? `${letterAt(i)}: ` : '') + [line(p, people, nameOf), heardOf(p)].filter(Boolean).join('; '));
+    const rule = list.some(heardOf) ? `${PEOPLE_RULE}\n${HEARD_RULE}` : PEOPLE_RULE;
+    return `${BLOCK_HEAD}\n${rows.join('\n')}\n${rule}`;
 };
 
 /** 이 요청의 글자 → 사람(block 과 같은 차례) */

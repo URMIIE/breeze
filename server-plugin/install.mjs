@@ -108,7 +108,7 @@ const yaml = configArg ? path.resolve(proc.cwd || dir, configArg) : path.join(di
 // 설정 파일을 못 열면 플러그인 파일도 쓰지 않음(반쯤 깔린 채로 남지 않게)
 let text = '';
 try { text = fs.readFileSync(yaml, 'utf8'); } catch { fail(`설정 파일을 못 열었어요: ${yaml}`); }
-const FILES = ['index.mjs', 'client-patches.mjs', 'package.json'];
+const FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'package.json'];
 const got = {};
 for (const f of FILES) {
     let res;

@@ -14,6 +14,7 @@
 // 표시는 요청과 답에만 있고 저장에는 남지 않는다(문단 기록은 자리와 지문만, 번역 기억의 열쇠에도 답의 꼴 글은 들지 않는다).
 
 import { tokens } from './find.js';
+import { SPEECH_OPEN, SPEECH_CLOSE } from './reply.js';
 
 export const MARK = '¶';
 export const markOf = n => `${MARK}${n}`;
@@ -38,6 +39,12 @@ export const PLAIN_SHAPE = 'plain';
 
 // 이번 요청에만 붙는 문장([Format] 뒤에 이어 붙인다)
 const KEEP_CELL = n => `Passage ${n} is a formatted block: keep its tags, line breaks and key names, translate only the readable words.`;
+
+/**
+ * 답 끝에 꼬리를 달라는 문장('말투 이어 가기'를 켰을 때): 사람 표에 없이 말한 사람의 원문 이름과 쓴 한글 표기.
+ * 그 사람을 사람 목록에 새로 만든다(store/speech.js). 꼬리 꼴은 core/reply.js readNames 가 읽는 그대로
+ */
+export const speechNote = () => `After the last passage, add a line ${SPEECH_OPEN}, then one line for each speaker not in [People]: their name in the source = the Korean name you used (skip speakers you could not tell). End with a line ${SPEECH_CLOSE}.`;
 
 const section = (title, body) => (String(body ?? '').trim() ? `${title}\n${String(body).trim()}` : '');
 

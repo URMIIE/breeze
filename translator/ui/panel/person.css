@@ -38,8 +38,6 @@
 .btr-plan .pscreen .altin { flex:1 1 160px; width:auto; }
 .btr-plan .pscreen .ptone { margin-top:8px; }
 .btr-plan .pscreen .pto { margin:0 0 8px; }
-.btr-plan .pscreen .psaid { padding:6px 12px; }
-.btr-plan .pscreen .psaid p { font-size:13.5px; color:var(--mute); }
 .btr-plan .pscreen .pkind { grid-template-columns:1fr 1fr; }
 .btr-plan .pscreen .ptail { margin-top:12px; }
 /* 말투 줄: 상대 이름표 · 말투 칸 · 지우기. 이름 줄(세 칸) 꼴을 그대로 받으면 말투 칸이 가운데 좁은 칸에 들어가 글이 잘리고 오른쪽이 비었다.
@@ -48,12 +46,24 @@
 .btr-plan .pscreen .pair.ptonerow { grid-template-columns:7.5em minmax(0, 1fr) 32px; align-items:start; }
 .btr-plan .pscreen .pair.ptonerow > .ptarget, .btr-plan .pscreen .pair.ptonerow > .pdel { align-self:center; }
 .btr-plan .pscreen textarea.ptonein { display:block; height:auto; resize:none; overflow-y:auto; line-height:1.45; field-sizing:content; max-height:12em; }
+/* 한 줄일 때 글이 칸 가운데 오게: textarea 는 세로 가운데 맞춤이 안 돼, 위아래 여백으로 칸 높이(넓은 판 36px · 좁은 판 44px)를 채운다 */
+.btr-plan .pscreen textarea.ptonein { padding-top:11px; padding-bottom:11px; }
+.btr-plan.fix .pscreen textarea.ptonein { padding-top:7px; padding-bottom:7px; }
 .btr-plan .pscreen .ptarget { min-width:0; padding-left:2px; font-size:14px; color:var(--ink); overflow-wrap:anywhere; }
 .btr-plan .pscreen .pdel { display:grid; place-items:center; width:32px; height:32px; border:0; background:none; padding:0; color:var(--mute); }
 .btr-plan .pscreen .pdel svg { width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:2; }
 .btr-plan .pscreen .pdel.off { visibility:hidden; }
+.btr-plan .pscreen .pheardtext { align-self:center; min-width:0; padding:0 2px; font-size:13.5px; line-height:1.45; color:var(--mute); overflow-wrap:anywhere; }
 
 /* 카드 이름 사람 화면: 머리 오른쪽에 '여러 인물 카드' 버튼 */
 .btr-plan .pscreen .pheadrow { display:flex; align-items:center; gap:10px; }
 .btr-plan .pscreen .pheadrow .phead { flex:1; min-width:0; }
 .btr-plan .pscreen .pheadrow .pmulti { flex:none; white-space:nowrap; display:inline-flex; align-items:center; gap:7px; }
+/* 말투 이어 가기 켜고 끄기: 말투 칸 아래 오른쪽에 작게(여러 인물 카드 버튼과 같은 꼴), 설명은 옆 화살표로 펼친다 */
+.btr-plan .pscreen .pspeechrow { display:flex; justify-content:flex-end; align-items:center; gap:2px; margin-top:10px; }
+.btr-plan .pscreen .pspeech { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; height:26px; padding:0 10px; font:500 12px/1 inherit; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:13px; cursor:pointer; }
+.btr-plan .pscreen .pspeech .chk { width:14px; height:14px; }
+.btr-plan .pscreen .pspeechmore { width:26px; height:26px; border:0; background:none; color:var(--mute); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; }
+.btr-plan .pscreen .pspeechmore svg { width:14px; height:14px; transition:transform .15s; }
+.btr-plan .pscreen .pspeechmore.up svg { transform:rotate(180deg); }
+.btr-plan .pscreen .pspeechnote { text-align:right; }

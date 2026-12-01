@@ -1,0 +1,142 @@
+// 정규식 칸에서 켜고 끌 때마다 채팅을 다시 읽지 않고, 정규식 칸이 닫힐 때 한 번만.
+// 실리태번 정규식 확장은 정규식을 켜고 끄기 · 지우기 · 순서 바꾸기 · 한꺼번에 켜고 끄기를 할 때마다 지금 채팅을 통째로 다시 읽는다
+// (regex/index.js saveRegexScript 의 saveSettings 뒤 reloadCurrentChat 등). 채팅이 길면 누를 때마다 서버에서 다시 받고 전부 다시 그려 멈춘다.
+// → 정규식 칸 안에서 누른 일로 생긴 다시 읽기만 미뤄 두었다가, 정규식 칸이 화면에서 사라질 때(칸을 접거나 확장 창을 닫음) 한 번 다시 읽는다.
+// AI에게 보내는 글에는 미루는 동안에도 바뀐 정규식이 바로 먹는다(보낼 때마다 그때 켜진 정규식을 읽음). 미뤄지는 것은 이미 그려진 메시지의 모양뿐.
+//
+// 가르는 법: 다시 읽기는 reloadChatMutex.update 가 그 객체의 callback 을 부르는 꼴이라 그 callback 을 감싼다.
+// 그 호출 기록에서 확장 파일 줄과 SimpleMutex 줄을 건너뛴 첫 줄이 정규식 확장(regex/index.js)이고,
+// 마지막으로 누르거나 친 곳이 정규식 칸 안(또는 거기서 연 창: 지울지 묻는 창 · 정규식 편집 창)이고, 그 칸이 지금 보일 때만 미룬다.
+// 그 밖(캐릭터 · 프리셋을 열 때 묻는 '정규식 허용', 알림의 '바로 다시 읽기', 다른 확장 · 명령어)은 실리태번 그대로 바로 다시 읽는다.
+import { eventSource, event_types, getCurrentChatId, isChatSaving, is_send_press, reloadChatMutex, reloadCurrentChat, saveChatConditional } from '../../../../../script.js';
+import { deepStack, firstCoreFile } from '../lib/core_caller.js';
+
+const PANEL = '.regex_settings';
+const PANEL_BODY = '.regex_settings .inline-drawer-content';
+const REGEX_FILE = '/scripts/extensions/regex/index.js';
+const MUTEX_FILE = '/util/SimpleMutex.js';
+const IDLE_POLL_MS = 500;   // 답을 받는 중이면 끝날 때까지 이 간격으로 봄
+
+let on = false;
+let prevCallback = null, myCallback = null;
+let armed = false;   // 마지막으로 누르거나 친 곳이 정규식 칸(또는 거기서 연 창)인지
+let pending = null;   // { id } 미뤄 둔 다시 읽기(몇 번을 미뤄도 하나)
+let observer = null, checkFrame = 0;
+let flushing = false;
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const busy = () => is_send_press || isChatSaving || document.body.dataset.generating === 'true';
+
+function panelOpen() {
+    const body = document.querySelector(PANEL_BODY);
+    if (!body?.isConnected) return false;
+    if (body.closest('.drawer-content.closedDrawer')) return false;   // 확장 창을 닫으면 class 가 먼저 바뀌고 display 는 움직임이 끝난 뒤 바뀜
+    return body.getClientRects().length > 0;   // 칸을 접으면 slideToggle 끝에 display none
+}
+
+function fromRegexExtension() {
+    const stack = deepStack().split('\n').filter(line => !line.includes(MUTEX_FILE)).join('\n');
+    return firstCoreFile(stack).endsWith(REGEX_FILE);
+}
+
+const INPUT_EVENTS = ['pointerdown', 'click', 'input', 'change', 'keydown'];
+
+// 칸 밖을 누르거나 치면 풀림. 실리태번 창(dialog.popup) 안은 그대로 둠: 칸에서 연 창(지울지 묻기)이면 이어서 칸의 일로 봄.
+// 정규식 편집 창(.regex_editor)에서 저장한 것은 고친 결과를 바로 봐야 하므로 미루지 않음
+function onInput(e) {
+    const target = e.target;
+    if (target?.closest?.(PANEL)) armed = true;
+    else if (target?.closest?.('.popup')?.querySelector('.regex_editor')) armed = false;
+    else if (!target?.closest?.('.popup')) armed = false;
+}
+
+function shouldDefer() {
+    return on
+        && armed
+        && !!getCurrentChatId()
+        && panelOpen()
+        && fromRegexExtension();
+}
+
+// 미룬 동안만 정규식 칸에서 문서 맨 위까지의 조상들의 class · style 만 봄(확장 창 닫기 = class, 칸 접기 = style)
+function watch() {
+    if (observer) return;
+    const body = document.querySelector(PANEL_BODY);
+    if (!body) return;
+    observer = new MutationObserver(scheduleCheck);
+    for (let el = body; el && el !== document.documentElement; el = el.parentElement) {
+        observer.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
+    }
+}
+
+function unwatch() {
+    observer?.disconnect();
+    observer = null;
+    cancelAnimationFrame(checkFrame);
+    checkFrame = 0;
+}
+
+function scheduleCheck() {
+    if (checkFrame) return;
+    checkFrame = requestAnimationFrame(() => {
+        checkFrame = 0;
+        if (!panelOpen()) flush();
+    });
+}
+
+// 답을 받는 중 · 저장 중이면 끝날 때까지 기다린 뒤, 고친 것이 날아가지 않게 먼저 저장하고 다시 읽음
+// (실리태번 다시 읽기는 clearChat 에서 기다리던 저장을 취소함: 미룬 사이 메시지를 고쳤으면 그게 빠질 수 있어서)
+async function flush() {
+    unwatch();
+    if (!pending || flushing) return;
+    flushing = true;
+    try {
+        while (busy()) await sleep(IDLE_POLL_MS);
+        const p = pending;
+        pending = null;
+        if (!p || getCurrentChatId() !== p.id) return;   // 그사이 다른 채팅을 열었으면 그 채팅은 이미 지금 정규식으로 그려짐
+        await saveChatConditional();
+        await reloadCurrentChat();
+    } finally {
+        flushing = false;
+    }
+}
+
+// 다른 채팅을 열거나 채팅이 새로 그려지면(CHAT_CHANGED) 그 그림이 이미 지금 정규식을 따름 → 미룬 것 버림
+function onChatChanged() {
+    if (!pending) return;
+    pending = null;
+    unwatch();
+}
+
+// reloadChatMutex.update 가 this.callback 을 부르는 자리. 미룰 때는 원래 함수를 안 부르고 바로 끝냄(update 는 기다릴 것이 없어짐)
+function deferringReload(...args) {
+    if (shouldDefer()) {
+        pending = { id: getCurrentChatId() };
+        watch();
+        return Promise.resolve();
+    }
+    return prevCallback.apply(this, args);
+}
+
+export function start() {
+    on = true;
+    if (!myCallback) {
+        prevCallback = reloadChatMutex.callback;
+        myCallback = deferringReload;
+        reloadChatMutex.callback = myCallback;
+    }
+    for (const type of INPUT_EVENTS) document.addEventListener(type, onInput, true);
+    eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
+}
+
+// 끄면 미뤄 둔 다시 읽기가 있으면 바로 해서(실리태번이 그때 했을 일) 화면을 지금 정규식에 맞춤
+export function stop() {
+    on = false;
+    for (const type of INPUT_EVENTS) document.removeEventListener(type, onInput, true);
+    eventSource.removeListener(event_types.CHAT_CHANGED, onChatChanged);
+    armed = false;
+    if (reloadChatMutex.callback === myCallback) { reloadChatMutex.callback = prevCallback; myCallback = null; }
+    if (pending) flush();
+    else unwatch();
+}

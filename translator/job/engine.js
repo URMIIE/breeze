@@ -26,7 +26,9 @@ import * as terms from '../core/terms.js';
 import { isKorean } from '../core/lang.js';
 import { record, mark, reusable, dependsOf as recordedDepends } from '../store/pairs.js';
 import { paragraphKey, hashOf } from '../store/memory.js';
-import { sentBodies } from '../core/request.js';
+import { sentBodies, speechNote } from '../core/request.js';
+import { readNames, lastSaid } from '../core/reply.js';
+import { fold } from '../core/find.js';
 
 /** 이름 → 짝 기록에 적을 것(사람 목록에 있으면 그 사람의 id, core/people.js recordOf) */
 const recordName = cast => name => people.recordOf(cast, name);
@@ -265,7 +267,9 @@ export async function rememberEdited(plan, saved, before, after) {
  * @param {(text: string, o: object) => Promise<string>} p.send  @param {AbortSignal} [p.signal]
  * @param {object} [p.extras] 본문과 같은 요청에 실어 보낼 글(상태창 글): run/translate.js 의 job.extras 꼴. 실어 보냈으면 extras.sent 가 true 가 된다
  * @param {(stage: object) => void} [p.onProgress] { stage: 'segments', done, total }
- * @param {object} [p.report] 결과 칸: translatedParagraphs, reusedParagraphs, pairs, failed, requests, requestChars, names(이번에 정해진 한글 표기 [{ id, ko, names }])
+ * @param {{ heard: object }} [p.speech] '말투 이어 가기'를 켠 사람이 하나라도 있을 때만: heard = 이 채팅에 적어 둔 지난 번역의 대사(사람 id → { line }, store/speech.js)
+ * @param {object} [p.report] 결과 칸: translatedParagraphs, reusedParagraphs, pairs, failed, requests, requestChars, names(이번에 정해진 한글 표기 [{ id, ko, names }]),
+ *   speech(p.speech 가 있을 때만: lines = 켠 사람마다 이번 답의 마지막 대사 [{ id, line }], fresh = 꼬리에서 읽은 사람 목록에 없던 사람 [{ src, ko }])
  * @returns {Promise<string>}
  */
 export async function run(p) {
@@ -273,7 +277,8 @@ export async function run(p) {
     const skip = p.keepKorean ? isKorean : undefined;
     const have = await recall(p, skip), earlier = fromPrior(p), reused = new Map();
     const fill = src => { const got = earlier(src) ?? have.get(src); if (got) reused.set(src, got.who); return got?.text; };
-    const parts = partsOf(p), asks = unnamed(p, skip, src => earlier(src) ?? have.get(src)), answers = new Map();
+    const speech = p.speech ? { asking: null, fresh: new Map() } : null;
+    const parts = partsOf(p, speech), asks = unnamed(p, skip, src => earlier(src) ?? have.get(src)), answers = new Map();
     // 전체 문단 수는 시작 알림에만 실려 온다(문단 하나를 받았다는 알림에는 받은 수만 있다): 시작 때 적어 두고 받을 때마다 같이 넘긴다.
     //   안 그러면 받은 알림부터는 전체 수가 비어 진행 표시에서 수가 사라졌다
     let total = 0;
@@ -288,7 +293,7 @@ export async function run(p) {
             repair: false,   // 답 하나는 요청 한 번: 원문이 남은 문단을 다시 보내지 않는다(남은 문단은 다시 번역 버튼으로)
             keepHan: names.map(n => n.dst).filter(dst => /\p{Script=Han}/u.test(dst)),
             have: fill,
-            send: (full, options) => sendIfAny(p.send, full, options, sizes),
+            send: (full, options) => sendIfAny(p.send, full, withTail(speech, options, cast), sizes),
         });
     } catch (error) {
         await remember(p, error?.partial?.pieces);
@@ -301,27 +306,78 @@ export async function run(p) {
     if (p.report) {
         fillReport(p.report, result, sizes, record(p.text, result.pieces, recordName(q.people ?? []), piece => dependsOf(q, piece, reused)));
         p.report.names = [...spelled].map(([id, ko]) => ({ id, ko, names: cast.find(x => x.id === id)?.names ?? [] }));
+        if (speech) p.report.speech = { lines: lastLines(p, cast, result.pieces), fresh: [...speech.fresh.values()] };
     }
     console.info(`[번역] 요청 ${sizes.length}번(${sizes.join(' + ')}자), 못 받은 조각 ${result.failed.length}개`);
     return result.text;
 }
 
-/** 요청 글의 묶음들: 옮기는 법, 내 규칙, 조건 줄, 보내는 글에 나오는 사람과 용어(사람 · 용어 묶음은 어떤 프롬프트로 보내든 붙는다) */
-function partsOf(p) {
+/**
+ * 요청 글의 묶음들: 옮기는 법, 내 규칙, 조건 줄, 보내는 글에 나오는 사람과 용어(사람 · 용어 묶음은 어떤 프롬프트로 보내든 붙는다).
+ * speech(말투 이어 가기를 켰을 때): 이번 요청에서 꼬리를 달라고 했으면 그 요청의 사람 표를 적어 둔다. 보내기(withTail)가 그 요청의 꼬리를 읽을 때 쓴다
+ *   (묶음은 하나씩 차례로 보내므로 적어 둔 것은 바로 다음 보내기의 것이다)
+ */
+function partsOf(p, speech = null) {
     const cast = p.people ?? [], names = p.names ?? [];
     return ({ source, sources = [], marks = true }) => {
         const list = people.pick(cast, { always: p.always ?? [], texts: [source] });
         const table = people.letters(list);
         const known = marks ? knownSpeakers(sources, table, cast, p.fixed) : { heads: [], notes: [] };
+        // 표에 없는 사람을 {이름} 으로 적게 하는 요청(대사 주인을 적는 요청)에서만 꼬리를 달라고 한다
+        const ask = Boolean(speech) && marks;
+        if (speech) speech.asking = ask ? { table } : null;
+        const askNote = ask ? [speechNote()] : [];
         return {
             method: p.method, rules: p.rules ?? '', context: p.context ?? '',
-            notes: [...(p.notes ?? []), ...known.notes], known: known.heads,
-            people: people.block(list, cast, { withLetters: marks }), letters: table,
+            notes: [...(p.notes ?? []), ...known.notes, ...askNote], known: known.heads,
+            people: people.block(list, cast, { withLetters: marks, heard: p.speech?.heard ?? null }), letters: table,
             terms: terms.block(terms.pick(names, source, { skip: cast.flatMap(x => x.names || []) })),
             redo: Boolean(p.redo), guidance: p.guidance ?? '',
             previous: typeof p.previous === 'function' ? sources.map(src => p.previous(src) ?? '') : p.previous ?? [],
         };
     };
+}
+
+/**
+ * 꼬리를 달라고 한 요청이면 보내기에 꼬리 받는 곳(onTail)을 더한다. 꼬리의 이름 가운데 이 번역의 사람 목록에 없는 것만 새로 만들 사람으로 둔다(원문 이름마다 한 벌)
+ */
+function withTail(speech, options, cast) {
+    const asking = speech?.asking;
+    if (!asking) return options;
+    speech.asking = null;
+    const take = tail => {
+        for (const one of readNames(tail, asking.table)) if (!people.resolve(cast, one.src) && !people.resolve(cast, one.ko)) speech.fresh.set(fold(one.src), one);
+    };
+    return { ...options, onTail: take };
+}
+
+/**
+ * 사람마다 이번 답의 마지막 대사 한 줄: 모델에게 받은 문단 가운데 말한 사람이 그 한 사람뿐인 문단의 마지막 따옴표 대사(core/reply.js lastSaid).
+ * 뒤의 문단이 앞의 것을 덮는다. 말투 이어 가기를 켰고 말투 칸을 적지 않은 사람(core/people.js carries)만 뽑는다:
+ * 사람 목록에 없는 이름(새로 만들 사람)은 꺼진 채로 만들어지므로 뽑지 않는다.
+ * 다시 번역에서 이번 말투를 적었으면 뽑지 않는다(그 답의 말투는 사용자가 이번에만 정한 것이다)
+ * @returns {{ id: string, line: string }[]}
+ */
+function lastLines(p, cast, pieces) {
+    if (String(p.guidance ?? '').trim()) return [];
+    const out = new Map();
+    for (const piece of pieces ?? []) {
+        // 말한 사람은 이름이 아니라 사람으로 센다: 한 사람이 원문 이름표(Alex | "…")와 모델이 적은 글자의 화면 이름(Alex Kim)으로 두 번 들어 있다
+        const said = new Map((piece.from === 'model' ? piece.speakers ?? [] : []).map(name => [speakerKey(cast, name), name]));
+        const [[key, name] = []] = said;
+        const line = said.size === 1 && name ? lastSaid(piece.out) : '';
+        if (!line) continue;
+        const person = people.resolve(cast, name);
+        if (people.carries(person)) out.set(key, { id: person.id, line });
+    }
+    return [...out.values()];
+}
+
+/** 말한 사람 이름 → 세는 열쇠: 사람 목록에 있으면 그 사람 id, 없으면 접은 이름('' 은 모름) */
+function speakerKey(cast, name) {
+    if (!name) return '';
+    const person = people.resolve(cast, name);
+    return person ? person.id : `name:${fold(name)}`;
 }
 
 /**
@@ -358,4 +414,5 @@ function fillReport(report, result, sizes, pairs) {
     report.requests = sizes.length;   // 실제로 나간 요청 수
     report.requestChars = sizes;
     report.pairs = pairs;
+    report.shifted = result.shifted;   // 문단 번호가 어긋난 답이 있어 그 묶음을 붙이지 않았다(run/translate.js dropRound)
 }

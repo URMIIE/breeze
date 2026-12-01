@@ -15,6 +15,7 @@ import { earlier, hasSlot, fillSlot, contextOptions } from './earlier.js';
 import { requestsFor } from './estimate.js';
 import { sourceLanguage } from '../core/lang.js';
 import { dropShort, notAnAnswer, sentBodies } from '../core/refusal.js';
+import { splitSpeech } from '../core/reply.js';
 import { swapPictures } from '../core/picture.js';
 import { replaceBanned } from '../core/banned.js';
 import { record } from '../store/pairs.js';
@@ -34,6 +35,9 @@ const KOREAN_TARGET = /(?:to|into)\s+korean|한국어로|한글로/i;
 
 const refusedError = message => Object.assign(new Error(message), { refused: true });
 
+/** 문단 번호가 어긋난 답이 와서 붙이지 않았을 때의 진행 표시 글(run/translate.js dropRound). 글은 사용자가 고른다: 여기 한 곳만 바꾸면 된다 */
+export const SHIFTED_NOTE = '답의 문단 순서가 어긋나 붙이지 않았어요';
+
 // 기억을 넘겨받지 못했을 때(시험) 쓰는 메모리 기억. 멈춘 뒤 남은 부분만 다시 보내려면 받은 문단을 어딘가 적어 둬야 한다
 let spare = null;
 const spareMemory = () => (spare ??= createMemory(ramStore()));
@@ -45,6 +49,8 @@ const mostlyHangul = text => { const all = (text.match(/\p{L}/gu) || []).length;
  * 보내기 함수에 답 꼴 확인을 씌운다(core/refusal.js). 번역이 아닌 조각(긴 원문에 아주 짧은 답)은 답에서 빼서 엔진이 '안 온 조각'으로 보고 원문 그대로 둔다.
  * 문단 머리가 하나도 없는 답은 번역이 아니라 오류로 끝낸다(받은 글의 첫 줄을 까닭으로).
  * 그렇게 뺀 조각만 다시 묻는 요청은 보내지 않는다: 같은 글을 같은 모델이 또 같은 답을 낸다.
+ * 답 끝에 말투 꼬리를 달라고 한 요청(o.onTail, job/engine.js withTail)이면 무엇보다 먼저 꼬리를 뗀다: 붙은 채로 두면 마지막 문단의 글이 되어
+ *   길이 확인 · 같이 실은 상태창 글의 답 · 받는 중 화면 · 끊긴 답 판정이 모두 꼬리까지 문단으로 읽는다. 닫는 줄까지 온 꼬리만 onTail 로 넘긴다
  */
 export function refusalFilter(send) {
     const refusedBodies = new Set();
@@ -52,8 +58,9 @@ export function refusalFilter(send) {
         const bodies = sentBodies(prompt), source = bodies.join('\n');
         if (bodies.length && bodies.every(body => refusedBodies.has(body))) return '';
         const lang = mostlyHangul(source) ? 'ko' : sourceLanguage(source);
-        const onText = o.onText && (raw => o.onText(dropShort(raw, bodies, lang, false).text));
-        const raw = await send(prompt, { ...o, onText });
+        const own = o.onTail ? (text, final) => splitSpeech(text, final).text : text => text;
+        const onText = o.onText && (raw => o.onText(dropShort(own(raw, false), bodies, lang, false).text));
+        const raw = withoutTail(await send(prompt, { ...o, onText }), o.onTail);
         const why = notAnAnswer(raw, bodies.length);
         if (why) throw refusedError(`번역이 아닌 답이 왔어요: ${why}`);
         const out = dropShort(raw, bodies, lang, true);
@@ -61,6 +68,14 @@ export function refusalFilter(send) {
         if (out.dropped.length) console.info(`[번역] 원문보다 너무 짧게 온 문단 ${out.dropped.length}개는 번역이 아닌 것으로 보고 원문 그대로 둬요`);
         return out.text;
     };
+}
+
+/** 다 받은 답에서 말투 꼬리를 떼어 onTail 에 넘기고 꼬리 없는 답을 돌려준다(onTail 이 없으면 답 그대로) */
+function withoutTail(raw, onTail) {
+    if (!onTail) return raw;
+    const { text, tail } = splitSpeech(raw, true);
+    if (tail) onTail(tail);
+    return text;
 }
 
 /** 캐릭터와 페르소나만 든 사람 목록(쓰는 곳 셋을 넘겨받지 못했을 때) */
@@ -93,8 +108,9 @@ function earlierFor({ context, message, template, hold }) {
  * @param {object} [o.memory] 문단 번역 기억(store/memory.js createMemory 의 것)
  * @param {(message: object) => RegExp[]} [o.holdFor] 그 메시지의 뺄 글 규칙(사용자가 고른 화면용 정규식의 블록까지 든 것). 없으면 설정의 규칙만
  * @param {string} [o.mes] 번역할 글(매크로를 풀기 전). 그 메시지의 다른 스와이프가 보이는 중일 때 번역하던 스와이프의 글을 준다. 안 주면 message.mes
- * @returns {{ original, hold, lang, method, promptTitle, keepKorean, people, always, names, rules, memory } | null}
- *   method: 매크로를 푼 프롬프트. 프롬프트에 앞 대화 자리가 있으면 그 자리에 앞 대화가 든 글이다
+ * @returns {{ original, hold, lang, method, promptTitle, keepKorean, people, always, names, rules, memory, speech } | null}
+ *   method: 매크로를 푼 프롬프트. 프롬프트에 앞 대화 자리가 있으면 그 자리에 앞 대화가 든 글이다.
+ *   speech: 말투 이어 가기를 켰을 때만(job/sources.js gatherNow 의 것), 아니면 null
  */
 export function prepare({ context, settings, message, picked, memory, holdFor, mes = message.mes }) {
     const original = context.substituteParams(mes, context.name1, message.name);
@@ -127,6 +143,7 @@ export function prepare({ context, settings, message, picked, memory, holdFor, m
         keepKorean: settings.keepKorean && KOREAN_TARGET.test(bare),
         people, always, names, rules: houseRules,
         memory: { store: memory ?? spareMemory(), mark, oldMark, chat: context.getCurrentChatId?.() ?? '' },
+        speech: picked?.speech ?? null,
     };
 }
 
@@ -142,7 +159,8 @@ export function prepare({ context, settings, message, picked, memory, holdFor, m
  * @param {boolean} [o.redo] 다시 번역  @param {string} [o.guidance] 이번에 지킬 말투나 부탁  @param {(src: string) => string} [o.previous] 문단 원문 → 같이 보낼 앞 번역문
  * @param {{ src: string, lead: string, who: string }[]} [o.fixed] 사용자가 바로잡은 대사 주인(그 원문 문단과 이름)
  * @param {Function} [o.engine] 엔진 입구(시험에서 바꿔 끼운다)
- * @returns {Promise<{ text: string, pairs: object | null, failed: number[], got: number, requests: number }>} requests = 실제로 나간 요청 수
+ * @returns {Promise<{ text: string, pairs: object | null, failed: number[], got: number, requests: number, names: object[], speech: object | null, shifted: boolean }>} requests = 실제로 나간 요청 수, shifted = 문단 번호가 어긋난 답이 있어 그 묶음을 붙이지 않았다,
+ *   speech = 말투 이어 가기를 켰을 때만, job/engine.js run 의 report.speech(lines: 사람마다 마지막 대사, fresh: 사람 목록에 없던 화자)
  */
 export async function translateOnce(plan, o) {
     const onProgress = stage => { if (stage?.stage === 'segments') o.notify({ type: 'pieces', done: stage.done, total: stage.total }); };
@@ -154,6 +172,7 @@ export async function translateOnce(plan, o) {
         people: plan.people, always: [...plan.always, ...(o.always ?? [])], names: plan.names, rules: plan.rules,
         notes, memory: plan.memory, send: o.send, signal: o.signal, onProgress, extras: o.extras ?? undefined,
         redo: o.redo, guidance: o.guidance, previous: o.previous, fixed: o.fixed,
+        ...(plan.speech ? { speech: plan.speech } : {}),
     };
     let sent = 0;
     for (let tries = 0; ; tries++) {
@@ -163,7 +182,7 @@ export async function translateOnce(plan, o) {
             const text = await (o.engine ?? engine)({ ...args, report, fresh: Boolean(o.fresh) && tries === 0 });
             const got = (report.translatedParagraphs || 0) + (report.reusedParagraphs || 0);
             sent += report.requests ?? 0;
-            return { text, pairs: report.pairs ?? null, failed: report.failed ?? [], got, requests: sent, names: report.names ?? [] };
+            return { text, pairs: report.pairs ?? null, failed: report.failed ?? [], got, requests: sent, names: report.names ?? [], speech: report.speech ?? null, shifted: Boolean(report.shifted) };
         } catch (error) {
             const again = error?.stall === 'idle' && tries < (o.stallRetries ?? 0) && !o.signal?.aborted;
             if (!again) throw error;
@@ -211,7 +230,7 @@ async function place(context, guard, plan, out, hash, redraw) {
     }
     await context.saveChat();
     // prompt: 이 번역에 쓴 프롬프트 이름(번역 끝 신호에 실어 다른 기능이 읽는다: api.js)
-    return { failed: out.failed.length, retryRequests: retryRequests(plan, out.failed), requests: out.requests ?? 0, prompt: plan.promptTitle };
+    return { failed: out.failed.length, retryRequests: retryRequests(plan, out.failed), requests: out.requests ?? 0, prompt: plan.promptTitle, ...(out.shifted ? { shifted: true } : {}) };
 }
 
 /** 오류로 끝났어도 받은 조각이 있으면 붙인다(멈추기 · 그만두기는 붙이지 않는다: 받은 문단은 기억에 남아 다시 누르면 나머지만 보낸다) */
@@ -305,6 +324,7 @@ function connectionOf(context, guard, layers) {
  * @param {(message: object) => boolean} [o.writing] 그 메시지에 지금 답이 써지는 중인가(써지는 중이면 저장하지 않는다)
  * @param {(id: number, message: object, o: { fromSource: boolean }) => void} [o.redraw] 붙인 답을 화면에 다시 그린다(place). 없으면 실리태번의 메시지 다시 그리기만
  * @param {(names: { id: string, ko: string }[]) => void} [o.onNames] 이번 답에서 정해진 이름 표기(그 채팅이 열려 있을 때만 부른다)
+ * @param {(speech: { lines: object[], fresh: object[] }) => void} [o.onSpeech] 이번 답의 사람마다 마지막 대사와 사람 목록에 없던 화자(말투 이어 가기를 켰을 때, 그 채팅이 열려 있을 때만 부른다)
  * @param {(guard: object, plan: object, out?: object) => void} [o.keep] 다 받았는데 그 채팅이 열려 있지 않을 때: 그 채팅을 열면 붙일 답으로 적어 둔다.
  *   out = 받은 번역(translateOnce 의 값: text · pairs). 붙이지 않은 채로 끝났을 때만 넘긴다
  * @returns {Promise<{ failed: number, retryRequests: number, requests: number, prompt: string, away?: true } | null>} null = 번역할 글이 없음.
@@ -328,12 +348,13 @@ export async function translateMessage(o) {
     // 번역하는 동안 연결 · 모델이나 이 채팅의 사람 · 이름 · 규칙이 바뀌면 멈춘다(바뀐 뒤의 결과와 섞이지 않게)
     const connection = connectionOf(context, guard, o.layers);
     // 이번에 정해진 이름 표기는 번역 일이 다 끝난 뒤에 넘긴다: 사람을 저장하면 '번역하는 동안 사람이 바뀌면 멈춘다'에 이 일 스스로 걸린다
-    let names = [];
+    let names = [], speech = null;
     const result = await watched({ guard, signal, connection, stay: true }, async inner => {
         try {
             const out = await translateOnce(plan, { send, signal: inner, notify, stallRetries: settings.stallRetries, extras });
             names = out.names ?? [];
-            if (out.failed.length && !out.got) throw refusedError('번역을 하나도 받지 못했어요.');
+            speech = out.speech;
+            if (out.failed.length && !out.got) throw refusedError(out.shifted ? SHIFTED_NOTE : '번역을 하나도 받지 못했어요.');
             if (guard.away?.()) return setAside(keep, guard, plan, out);
             if (guard.otherSwipe?.()) return await placeOnSwipe(o, context, plan, out);
             const placed = await place(context, guard, plan, out, hash, o.redraw);
@@ -350,6 +371,7 @@ export async function translateMessage(o) {
         }
     });
     if (names.length && !away && !guard.away?.()) o.onNames?.(names);
+    if (speech && !away && !guard.away?.()) o.onSpeech?.(speech);
     return result;
 }
 

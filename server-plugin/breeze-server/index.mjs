@@ -4,11 +4,13 @@
 // 기능마다 끼울 자리를 못 찾으면(다른 실리태번 버전) 그 기능만 쉬고 서버 창에 한 줄 알린다.
 // 켜고 끌 기능은 같은 폴더 config.json 의 "features" (없으면 전부 켬).
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { CLIENT_PATCHES } from './client-patches.mjs';
+import { guardCss, guardedFile } from './style-guard.mjs';
 
 export const info = {
     id: 'breeze-server',
@@ -20,11 +22,48 @@ const HERE = path.dirname(new URL(import.meta.url).pathname);
 const ROOT = process.cwd();
 const TAG = '[breeze]';
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 같게 둠(둘이 다른 이름을 쓰면 헷갈려서). 배포할 때 manifest 버전과 함께 올림
-const PLUGIN_VERSION = '1.2.4';
+const PLUGIN_VERSION = '1.2.9';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
-const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'package.json'];
+const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'package.json'];
 let updatedTo = 0;
+// 플러그인 파일 내용의 지문. 판 번호가 같아도 파일을 고쳐 넣으면 지금 도는 코드와 디스크 코드가 달라지는데, 판 번호로는 그걸 몰랐음
+// → 이 모듈을 읽은 순간의 지문을 적어 두고 /status 때 디스크 지문과 견줌(다르면 서버를 다시 켜야 새 코드가 돎)
+function codeStamp() {
+    const hash = crypto.createHash('sha1');
+    for (const f of PLUGIN_FILES) {
+        hash.update(`${f}\0`);
+        try { hash.update(fs.readFileSync(path.join(HERE, f))); } catch { hash.update('(없음)'); }
+    }
+    return hash.digest('hex');
+}
+const LOADED_STAMP = codeStamp();
+// 새로고침 때 저절로 다시 켤지는 판 번호로만 정함: 파일 내용이 바뀔 때마다(손으로 고치는 중에도) 켜면 새로고침할 때마다 서버가 다시 켜짐.
+// 자동 업데이트가 새 판을 이 폴더에 덮어썼으면(디스크의 판 번호가 지금 도는 판과 다름) 참
+const newVersionOnDisk = () => String(versionOf(path.join(HERE, 'index.mjs'))) !== String(PLUGIN_VERSION);
+// 이 서버가 화면의 다시 켜기로 뜬 것인지: 새 서버를 띄울 때 환경 변수를 붙임.
+// 그 표시가 없던 판이 띄운 서버도 알아보게, 입력은 끊기고(stdio 'ignore') 출력은 창에 그대로인 모양도 같이 봄(창에서 바로 켜면 입력 · 출력이 다 창)
+const RESTARTED_ENV = 'BREEZE_RESTARTED';
+const RESTARTED_BY_BREEZE = process.env[RESTARTED_ENV] === '1' || (!!process.stdout.isTTY && !process.stdin.isTTY);
+// 처리 중인 요청 수: 서버를 다시 켜면 실리태번 끄기 처리가 process.exit 로 끝나 받는 중인 답 · 저장이 그 자리에서 끊김
+// → 화면이 보낸 쓰기 요청(GET · HEAD 아닌 /api/ 요청, 우리 주소 빼고)을 세어 두고 다시 켜기는 이게 0 이 될 때 함
+let busy = 0;
+// 끝나지 않은 요청의 주소: 다시 켜기를 기다리는 동안 화면이 무엇을 기다리는지 보여 주려고(주소 뒤 ? 이하는 뺌)
+const pending = new Map();
+let pendingSeq = 0;
+const busyList = () => [...pending.values()].map(p => ({ path: p.path, sec: Math.round((Date.now() - p.since) / 1000) }));
+function countBusy(req, res, next) {
+    const url = req.url || '';
+    if (req.method === 'GET' || req.method === 'HEAD' || !url.startsWith('/api/') || url.startsWith('/api/plugins/breeze-server/')) return next();
+    busy++;
+    const id = ++pendingSeq;
+    pending.set(id, { path: url.split('?')[0], since: Date.now() });
+    let done = false;
+    const end = () => { if (!done) { done = true; busy--; pending.delete(id); } };
+    res.once('finish', end);
+    res.once('close', end);
+    next();
+}
 
 // 업데이트: 확장을 업데이트해도 실리태번 plugins 폴더의 이 사본은 그대로라, 새 기능을 쓰려면 사람이 다시 복사해야 했음.
 // 확장 폴더들 안의 server-plugin/breeze-server 중 버전이 가장 높은 것을 찾아 이 폴더를 덮어씀(지금 도는 코드는 그대로, 서버를 다시 켜면 새 판).
@@ -75,7 +114,7 @@ function updateInfo() {
     try { available = newestCopy()?.version || 0; } catch { /* 못 찾음 */ }
     return { plugin: PLUGIN_VERSION, updated: updatedTo, available, autoUpdate: readConfig().autoUpdate === true };
 }
-const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once'];
+const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash'];
 /** 기능 → 'on' | 'off' | 'mismatch: 까닭' */
 const status = {};
 // 잠시 끔: breeze 설정 창의 '전부 잠시 끄기'가 켜고 끔. 켜져 있으면 가로챈 요청을 전부 원래 처리기로 넘기고 파일도 원본 그대로 보냄
@@ -88,6 +127,9 @@ function config() {
 }
 // 다른 기능이 쓰는 받침(연결 지점 · 로딩 화면 파일 읽기)은 설정과 상관없이 늘 켬: 화면에 줄이 없어 꺼 둔 채로 남으면 켤 길이 없음
 const ALWAYS_ON = new Set(['regex_hook', 'loading_screen']);
+// breeze 모양 먼저: 서버 기능 → 지킬 자리(light-has.js PLACES 의 key). 화면 쪽 기능이 html 에 표시를 달 때만 효과가 있고,
+// 표시가 없으면 고친 규칙도 원래와 똑같이 맞음
+const OWN_PLACES = [['own_reasoning', 'reasoning'], ['own_extensions', 'extensions'], ['own_splash', 'splash']];
 const wanted = (name) => ALWAYS_ON.has(name) || config()[name] !== false;
 function rest(name, why) { status[name] = `mismatch: ${why}`; console.warn(`${TAG} ${name}: 이 실리태번 버전과 안 맞아 쉼 — ${why}`); }
 
@@ -496,8 +538,51 @@ function patchedText(url, user) {
     return text;
 }
 
+// ───────── 로딩 화면: 내가 고른 화면을 쓰는 동안 다른 로딩 화면 규칙을 끔 ─────────
+// 로딩 화면은 확장보다 먼저 떠서 화면 쪽 표시(html.etk-own-splash)가 늦을 수 있음 → 내 화면을 쓰는 중이면(로딩 파일 맨 앞 표시)
+// 서버가 남의 CSS 파일(css/user.css 로 읽는 파일 포함)을 보낼 때 로딩 화면 규칙을 표시와 상관없이 안 맞게 고쳐 보냄.
+// 파일의 다른 규칙은 그대로라, 테마 전체를 user.css 로 읽는 사람도 로딩 화면 규칙만 빠짐. 디스크 파일은 그대로
+const OWN_SPLASH_MARK = '/* breeze-own-splash */';
+const ownSplashMemo = new Map();   // 로딩 파일 자리 → { stamp, on }
+function ownSplashOn(user) {
+    const file = user?.directories?.files && path.join(user.directories.files, 'breeze-splash.css');
+    const st = file && fs.statSync(file, { throwIfNoEntry: false });
+    if (!st) return false;
+    const stamp = `${st.mtimeMs}:${st.size}`;
+    const hit = ownSplashMemo.get(file);
+    if (hit && hit.stamp === stamp) return hit.on;
+    let on = false;
+    try { on = fs.readFileSync(file, 'utf8').includes(OWN_SPLASH_MARK); } catch { /* 못 읽으면 끔 */ }
+    ownSplashMemo.set(file, { stamp, on });
+    return on;
+}
+// 주소(아직 풀지 않은 %xx 그대로) → 이 서버의 파일 자리(사용자 파일 · 사용자 확장 폴더만). 모르면 null
+function importedFile(url, user) {
+    let clean;
+    try { clean = decodeURIComponent(String(url).split(/[?#]/)[0]); } catch { return null; }
+    const within = (dir, rel) => { if (!dir) return null; const p = path.resolve(dir, rel); return p.startsWith(path.resolve(dir) + path.sep) ? p : null; };
+    if (clean.startsWith('/user/files/')) return within(user?.directories?.files, clean.slice('/user/files/'.length));
+    if (clean.startsWith('/scripts/extensions/third-party/')) return within(user?.directories?.extensions, clean.slice('/scripts/extensions/third-party/'.length));
+    return null;
+}
+// 자리 지키기를 미리 해서 보낼 CSS 파일: 확장 폴더(사용자 · 모두 공용)와 사용자 파일의 .css. 아니면 null. p 는 풀지 않은 주소(한 번만 풂)
+function guardTarget(p, user) {
+    if (!p.endsWith('.css')) return null;
+    const own = importedFile(p, user);
+    if (own && fs.existsSync(own)) return own;
+    let clean;
+    try { clean = decodeURIComponent(p); } catch { return null; }
+    if (!clean.startsWith('/scripts/extensions/third-party/')) return null;
+    const shared = path.resolve(ROOT, 'public', `.${clean}`);
+    return shared.startsWith(path.resolve(ROOT, 'public', 'scripts', 'extensions', 'third-party') + path.sep) ? shared : null;
+}
+
 function setupApp(app) {
     const stack = app._router.stack;
+    // 처리 중인 요청 세기는 맨 앞 겹(다른 단계가 답을 먼저 끝내도 세게). req.url 만 쓰므로 익스프레스 준비 단계 앞이어도 됨
+    const counter = makeLayer(null, null, countBusy);
+    stack.unshift(counter);
+    undo.push(() => { const j = stack.indexOf(counter); if (j >= 0) stack.splice(j, 1); });
     const insertBefore = (name, layer) => {
         const i = stack.findIndex(l => l.handle?.name === name);
         if (i < 0) return false;
@@ -530,6 +615,10 @@ function setupApp(app) {
     status.early_message_frames = wanted('early_message_frames') ? 'on' : 'off';
     status.settings_once = wanted('settings_once') ? 'on' : 'off';
     status.near_message_frames = wanted('near_message_frames') ? 'on' : 'off';
+    status.light_has = wanted('light_has') ? 'on' : 'off';
+    status.paint_first = wanted('paint_first') ? 'on' : 'off';
+    for (const [f] of OWN_PLACES) status[f] = wanted(f) ? 'on' : 'off';
+    const guardKeys = OWN_PLACES.filter(([f]) => status[f] === 'on').map(([, key]) => key);
     const patches = CLIENT_PATCHES.filter(p => status[p.feature] === 'on');
     for (const url of new Set(patches.map(p => p.url))) patchedText(url);   // 켤 때 한 번 맞춰 보고 안 맞으면 알림
 
@@ -542,6 +631,18 @@ function setupApp(app) {
             if (own && fs.existsSync(own)) { res.set('Cache-Control', 'no-cache'); return res.sendFile(own); }
             if (icons.has(name)) return res.sendFile(path.join(iconDir, name));
         }
+        // 남의 CSS 파일은 자리 지키기를 해서 보냄(브라우저가 다시 훑지 않게). 글은 파일이 바뀔 때만 다시 고침,
+        // 응답 꼬리표(ETag)는 보내는 글로 만들어져서 옛 글을 304 로 받는 일이 없음
+        // 못 고치면(파일을 못 읽음 등) 원래 처리로 넘김
+        if (guardKeys.length && p !== '/css/user.css') {
+            let text = null;
+            try {
+                const file = guardTarget(p, req.user);
+                const splashOff = guardKeys.includes('splash') && ownSplashOn(req.user);
+                text = file && guardedFile(file, guardKeys, splashOff);
+            } catch (e) { console.warn(`${TAG} 자리 지키기: ${p} 를 못 고침 — ${e.message}`); }
+            if (text != null) { res.set('Cache-Control', 'no-cache'); return res.type('text/css').send(text); }
+        }
         if (p === '/css/user.css' && status.loading_screen === 'on') {
             const splash = req.user?.directories?.files && path.join(req.user.directories.files, 'breeze-splash.css');
             if (splash && fs.existsSync(splash) && breezeInstalled(req.user)) {
@@ -549,9 +650,11 @@ function setupApp(app) {
                 const own = fs.existsSync(userCss) ? fs.readFileSync(userCss, 'utf8') : '';
                 const line = '@import url("/user/files/breeze-splash.css");';
                 res.set('Cache-Control', 'no-cache');
-                if (own.includes('breeze-splash.css')) return res.type('text/css').send(own);
+                let served = own;
+                try { if (guardKeys.length) served = guardCss(own, guardKeys, guardKeys.includes('splash') && ownSplashOn(req.user)).text; } catch (e) { console.warn(`${TAG} 자리 지키기: user.css 를 못 고침 — ${e.message}`); }
+                if (served.includes('breeze-splash.css')) return res.type('text/css').send(served);
                 // @import 는 맨 앞 줄들에만 쓸 수 있고 뒤에 읽힌 것이 이기므로, 이미 있는 @import 줄들 바로 뒤에 넣음
-                const lines = own.split('\n');
+                const lines = served.split('\n');
                 let at = 0;
                 while (at < lines.length && /^\s*(@import|@charset|$)/.test(lines[at])) at++;
                 lines.splice(at, 0, line);
@@ -569,7 +672,7 @@ function setupApp(app) {
     // 로딩 화면 CSS 는 사용자 CSS 단계보다, 나머지는 정적 파일 단계보다 앞에 있어야 함(사용자 CSS 단계가 더 앞이라 한 겹으로 충분)
     const layer = makeLayer(null, null, serve);
     if (!insertBefore('userCssMiddleware', layer) && !insertBefore('serveStatic', layer)) {
-        for (const f of ['regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once']) if (status[f] === 'on') rest(f, '정적 파일 단계를 못 찾음');
+        for (const f of ['regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash']) if (status[f] === 'on') rest(f, '정적 파일 단계를 못 찾음');
         if (status.lazy_load === 'on') rest('lazy_load', '정적 파일 단계를 못 찾음');
     }
 }
@@ -580,6 +683,14 @@ export async function init(router) {
     for (const f of FEATURES) status[f] = 'off';
     try { await setupSettings(); } catch (e) { console.warn(`${TAG} 설정 묶음 준비 실패 — ${e.message}`); }
     try { await setupChats(); } catch (e) { console.warn(`${TAG} 채팅 목록 준비 실패 — ${e.message}`); }
+    // 프리셋 사본 · 업데이트 실패 까닭은 따로 둔 파일: 그 파일이 빠진 설치여도 나머지 기능은 돌게 불러오다 실패하면 그 일만 쉼
+    try {
+        const backup = await import('./preset-backup.mjs');
+        await backup.setupPresetBackup({ load, root: ROOT, putFirst, makeLayer, isPaused: () => paused, isInstalled: breezeInstalled, tag: TAG });
+        backup.presetBackupRoutes(router);
+    } catch (e) { console.warn(`${TAG} 프리셋 사본 준비 실패 — ${e.message}`); }
+    try { (await import('./ext-update-why.mjs')).extUpdateWhyRoutes(router, ROOT); } catch (e) { console.warn(`${TAG} 업데이트 실패 까닭 찾기 준비 실패 — ${e.message}`); }
+    try { await (await import('./preset-prompt.mjs')).presetPromptRoutes(router, { load, root: ROOT }); } catch (e) { console.warn(`${TAG} 프리셋 프롬프트 하나만 저장 준비 실패 — ${e.message}`); }
 
     let appDone = false;
     const withApp = (app) => {
@@ -648,7 +759,13 @@ export async function init(router) {
     // breeze이 상태를 물어보는 주소. 여기까지 온 첫 요청으로도 앱을 찾음
     // wanted = config.json 에 적힌 켜짐(다음에 서버를 켤 때 쓸 값). 지금 상태(features)와 다르면 서버를 다시 켜야 바뀜
     const wantedAll = () => Object.fromEntries(FEATURES.map(f => [f, wanted(f)]));
-    router.get('/status', (req, res) => { withApp(req.app); res.send({ version: 2, ...updateInfo(), features: status, wanted: wantedAll(), paused, boot: BOOT }); });
+    // codeChanged · codeStamp: 디스크의 플러그인 파일이 이 서버가 읽은 것과 다른지(화면이 새로고침 때 서버를 저절로 다시 켤지 정함), busy: 처리 중인 요청 수
+    // canShutdown: POST /shutdown 이 있는 판, restartedByBreeze: 이 서버가 다시 켜기로 뜬 것(켰던 창에서 Ctrl+C 로 안 꺼짐, 화면이 안내 한 줄)
+    router.get('/status', (req, res) => {
+        withApp(req.app);
+        const disk = codeStamp();
+        res.send({ version: 2, ...updateInfo(), features: status, wanted: wantedAll(), paused, boot: BOOT, codeChanged: newVersionOnDisk(), codeStamp: disk, busy, busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE });
+    });
     // 월드인포 폴더 화면: 월드인포마다 항목 수 · 켜진 수 · 상시 수 · 수정 시각(화면 쪽이 토큰 수를 다시 셀지 정함).
     // 화면 쪽에서 월드인포를 하나씩 다 받아 세면 월드인포가 많을 때 열 때마다 수십 번 요청 → 서버가 파일을 읽어 한 번에(파일이 그대로면 지난번 값)
     const wiMemo = new Map();
@@ -687,21 +804,43 @@ export async function init(router) {
             res.send(updateInfo());
         } catch (e) { res.status(500).send({ error: e.message }); }
     });
-    // 서버 다시 켜기(화면의 버튼): 같은 명령으로 새 서버를 띄우고 이 서버는 끈다. 실리태번에는 다시 켜는 기능이 없어서 서버 창에 가서 껐다 켜야 했음.
-    //   순서: 응답을 보냄 → 실리태번의 끄기 처리(플러그인 정리 포함)를 그대로 부름 → 꺼지는 순간 새 서버를 띄움(이 서버가 포트를 놓은 뒤라 겹치지 않음).
-    //   새 서버는 같은 창에 기록을 계속 찍지만 그 창의 앞 프로세스가 아니게 된다(창에서 Ctrl+C 로는 안 꺼짐 — 화면에서 미리 알림).
-    let restarting = false;   // boot(이 서버가 켜진 때)는 화면이 '새 서버로 바뀌었는지' 알아보는 데 씀
-    router.post('/restart', (req, res) => {
-        if (restarting) return res.send({ ok: true, boot: BOOT });
-        restarting = true;
-        res.send({ ok: true, boot: BOOT });
-        console.log('[breeze-server] 화면에서 서버 다시 켜기를 눌렀어요. 새 서버를 띄우고 이 서버를 꺼요.');
-        process.once('exit', () => {
-            try { spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { cwd: process.cwd(), env: process.env, stdio: ['ignore', 'inherit', 'inherit'], detached: true }).unref(); }
-            catch (e) { console.error('[breeze-server] 새 서버를 띄우지 못했어요. 직접 다시 켜 주세요.', e?.message || e); }
-        });
-        setTimeout(() => { if (process.listenerCount('SIGINT')) process.emit('SIGINT'); else process.exit(0); }, 300);
-    });
+    // 서버 다시 켜기 · 끄기(화면의 버튼). 실리태번에는 다시 켜는 기능이 없어서 서버 창에 가서 껐다 켜야 했음.
+    //   다시 켜기 순서: 응답을 보냄 → 실리태번의 끄기 처리(플러그인 정리 포함)를 그대로 부름 → 꺼지는 순간 새 서버를 띄움(이 서버가 포트를 놓은 뒤라 겹치지 않음).
+    //   새 서버는 같은 창에 기록을 계속 찍지만 그 창의 앞 프로세스가 아니게 된다(창에서 Ctrl+C 로는 안 꺼짐) → 끄기는 화면의 '서버 끄기'(POST /shutdown):
+    //   같은 끄기 처리를 부르고 새 서버를 띄우지 않음.
+    //   처리 중인 요청(busy)이 있으면 그것들이 끝날 때까지 기다렸다가 끔. 기다림 상한 RESTART_WAIT_MS 는 안 잰 값(긴 답 한 번이 몇 분 걸릴 수 있어 넉넉히 둠),
+    //   상한이 지나면 남은 요청이 있어도 끔(끝나지 않는 요청 하나 때문에 영영 안 켜지지 않게). 화면은 waitLimit 만큼 더 기다림
+    let stopping = null;   // null · 'restart' · 'shutdown'. 다시 켜기를 기다리는 동안 끄기가 오면 끄기로 바뀜(새 서버를 띄우지 않음). boot 는 화면이 '새 서버로 바뀌었는지' 알아보는 데 씀
+    const RESTART_WAIT_MS = 5 * 60 * 1000;
+    const spawnNext = () => {
+        if (stopping !== 'restart') return;
+        try { spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { cwd: process.cwd(), env: { ...process.env, [RESTARTED_ENV]: '1' }, stdio: ['ignore', 'inherit', 'inherit'], detached: true }).unref(); }
+        catch (e) { console.error('[breeze-server] 새 서버를 띄우지 못했어요. 직접 다시 켜 주세요.', e?.message || e); }
+    };
+    const stopWhenIdle = () => {
+        const started = Date.now();
+        const tick = () => {
+            if (busy > 0 && Date.now() - started < RESTART_WAIT_MS) { setTimeout(tick, 500); return; }
+            if (busy > 0) console.warn(`[breeze-server] ${Math.round(RESTART_WAIT_MS / 60000)}분을 기다려도 처리 중인 요청 ${busy}개가 남아 그대로 ${stopping === 'restart' ? '다시 켜요' : '꺼요'}.`);
+            process.once('exit', spawnNext);
+            setTimeout(() => { if (process.listenerCount('SIGINT')) process.emit('SIGINT'); else process.exit(0); }, 300);
+        };
+        tick();
+    };
+    const STOP_LOG = { restart: '화면에서 서버 다시 켜기를 눌렀어요. 새 서버를 띄우고 이 서버를 꺼요.', shutdown: '화면에서 서버 끄기를 눌렀어요. 이 서버를 끄고 새 서버는 띄우지 않아요.' };
+    // 끄기가 이미 정해졌으면 다시 켜기는 받지 않음(끄려던 사람의 뜻이 먼저)
+    const stopRoute = (kind) => (req, res) => {
+        const reply = { ok: true, boot: BOOT, busy, busyList: busyList(), waitLimit: RESTART_WAIT_MS, stopping: stopping || kind };
+        if (stopping === kind || stopping === 'shutdown') return res.send(reply);
+        const first = !stopping;
+        stopping = kind;
+        res.send(reply);
+        console.log(`[breeze-server] ${STOP_LOG[kind]}`);
+        if (busy > 0) console.log(`[breeze-server] 처리 중인 요청 ${busy}개가 끝나면 ${kind === 'restart' ? '다시 켜요' : '꺼요'}.`);
+        if (first) stopWhenIdle();
+    };
+    router.post('/restart', stopRoute('restart'));
+    router.post('/shutdown', stopRoute('shutdown'));
     // 잠시 끄기 · 다시 켜기: 바로 바뀜(화면은 새로고침해야 원본 파일을 받아 감). config.json 에도 적어 서버를 다시 켜도 그대로
     router.post('/pause', (req, res) => {
         try {

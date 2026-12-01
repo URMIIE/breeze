@@ -109,6 +109,8 @@ html.btr-line-icons #chat .mes .btr-button.btr-plain::before {
 .btr-bar .btr-bar-action { -webkit-appearance: none; appearance: none; margin: 0; min-width: 0; min-height: 0; line-height: 1; box-shadow: none; }
 /* 글자 버튼은 바탕을 아래 규칙이 정하고, 멈춤 버튼의 둥근 바탕은 그대로 둔다(테마의 버튼 바탕만 막는다) */
 .btr-bar .btr-bar-action:not(.btr-bar-stop) { background: none; }
+/* 끊겼을 때의 글자 버튼은 위 규칙보다 뒤에서 바탕을 다시 준다: 같은 무게의 규칙이 뒤에 있어 바탕이 지워져 버튼처럼 안 보였다 */
+.btr-bar.btr-bar-warn .btr-bar-action:not(.btr-bar-stop) { background: color-mix(in srgb, var(--btr-rose) 12%, transparent); }
 /* 선 그림을 쓰는 화면에서는 멈춤 버튼도 바탕 없는 선 그림으로 */
 html.btr-line-icons .btr-bar .btr-bar-stop { background: none; }
 html.btr-line-icons .btr-bar-stop > i::before {

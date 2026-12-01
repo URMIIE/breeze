@@ -210,11 +210,11 @@ export function showRunning({ done, total, answers, onStop, onJump: jump }) {
 }
 
 /**
- * 끊겼거나 일부를 못 받았을 때. requests 가 있으면 '이어서 (요청 n번)', 없으면 '다시 번역'.
+ * 끊겼거나 일부를 못 받았을 때. requests 가 있으면 '이어서', 없으면 '다시 번역'.
  * @param {{ text: string, requests?: number, onAction: () => void, onJump?: () => void }} o
  */
 export function showProblem({ text, requests = 0, onAction: act, onJump: jump }) {
-    paint({ text, action: requests > 0 ? `이어서 (요청 ${requests}번)` : '재번역', warn: true, act, jump: jump ?? hide });
+    paint({ text, action: requests > 0 ? '이어서' : '재번역', warn: true, act, jump: jump ?? hide });
 }
 
 export function hide() {

@@ -1,10 +1,12 @@
 import { theme } from '../lib/who.js';
 // 생각(추론) 칸 모양 — 여러 테마의 추론 칸을 참고한 모양 몇 가지 중 하나를 고르거나, 다른 사람이 준 CSS 를 붙여넣는다.
-// 추론 칸을 직접 꾸민 테마의 모양을 덮지 않게, 지금 테마 CSS 에 추론 상자 · 머리 줄 · 추론 글 칸 자체를 꾸미는 규칙이 있으면 쉰다
-// (추론 글 안 인용문 · 코드 · 수정 버튼만 손본 규칙은 셈하지 않음).
+// 서버 플러그인이 남의 CSS 의 추론 칸 규칙을 고쳐 두었으면(breeze 모양 먼저 › 추론 칸) 늘 이 모양: html 표시를 달면 그 규칙이 빠짐(lib/own-place.js).
+// 고쳐 두지 않았으면(서버 플러그인 없음 · 그 기능 끔) 테마 규칙이 안 빠져 두 모양이 섞이므로, 예전처럼 지금 테마 CSS 에
+// 추론 상자 · 머리 줄 · 추론 글 칸 자체를 바꾸는 규칙이 있으면 쉰다(추론 글 안 인용문 · 코드 · 수정 버튼만 손본 규칙은 셈하지 않음).
 // 모양 규칙은 채팅(body.etk-reasoning-tidy.etk-rs-모양)과 설정 창 견본(.etk-rs-sample.etk-rs-모양) 둘 다에 걸리게 만든다.
-import { onThemeCss, dropGoneThemes } from '../lib/theme-css.js';
+import { onThemeCss } from '../lib/theme-css.js';
 import { addMaximize } from '../lib/textarea-max.js';
+import { claimPlace, placeGuarded } from '../lib/own-place.js';
 
 const BOX = /\.mes_reasoning(_details|_header[\w-]*)?(?![\w-])[^\s>+~]*$/;
 const themeStyles = ({ css, rules }) => css.includes('mes_reasoning')
@@ -85,14 +87,11 @@ const where = (key) => `:is(body.etk-reasoning-tidy.etk-rs-${key} #chat#chat .me
 const ALL_CSS = Object.entries(STYLES).map(([k, v]) => v.make(where(k))).join('\n') + '\nbody.etk-rs-switching #chat .mes_reasoning_details, body.etk-rs-switching #chat .mes_reasoning_details * { transition: none !important; animation: none !important; }';
 
 let style = null, custom = null, off = null, api = null, lastTheme = null;
-// 테마가 추론 칸을 꾸미면 쉬는 게 기본 — 테마마다 ‘이 테마에서는 breeze 모양 쓰기’를 고를 수 있음(옵션 overrideThemes = 테마 이름 목록)
-const themeName = () => String(api?.ctx().powerUserSettings?.theme || '').normalize('NFC');
-const overrides = () => { if (!api) return []; const o = api.options(); o.overrideThemes ??= []; return o.overrideThemes; };
 function applyRest() {
-    const override = overrides().includes(themeName());
-    const mine = override || !(lastTheme && themeStyles(lastTheme));
+    const mine = placeGuarded('reasoning') || !(lastTheme && themeStyles(lastTheme));
     document.body.classList.toggle('etk-reasoning-tidy', mine);
-    if (mine) api?.rest?.(null); else api?.rest?.('same', { saw: '테마 CSS가 추론 칸을 꾸미고 있어요', who: theme(), back: "세부 설정에서 '이 테마에서는 breeze 모양 쓰기'를 고르면 breeze 모양을 써요." });   // 테마가 추론 칸을 꾸며서 쉬는 중
+    claimPlace('reasoning', mine);
+    if (mine) api?.rest?.(null); else api?.rest?.('same', { saw: '테마 CSS가 추론 칸을 꾸미고 있어요', who: theme(), back: "서버 플러그인의 'breeze 모양 먼저'에서 '추론 칸'을 켜면 breeze 모양을 써요." });   // 테마가 추론 칸을 바꿔서 쉬는 중
 }
 const pick = () => (STYLES[api?.options().look] ? api.options().look : 'star');
 
@@ -124,6 +123,7 @@ export function stop() {
     style?.remove(); style = null;
     custom?.remove(); custom = null;
     document.body.classList.remove('etk-reasoning-tidy', 'etk-rs-custom', ...Object.keys(STYLES).map(k => `etk-rs-${k}`));
+    claimPlace('reasoning', false);
 }
 
 // 견본은 <details> 대신 <div>(실리태번이 화면의 추론 칸 <details> 를 메시지 기록대로 닫아 버림). [open] 꼴은 같은 규칙에 걸림
@@ -138,8 +138,6 @@ export function options(box, a) {
             <label class="etk-rs-tile" data-look="${k}"><input type="radio" name="etk-rs-look" value="${k}">
                 <span class="etk-rs-title">${v.name}</span>
                 <div class="etk-rs-sample etk-rs-${k}">${SAMPLE_OPEN}</div></label>`).join('')}</div>
-        <div class="etk-sub">테마가 추론 칸을 직접 꾸미면 테마 모양을 그대로 써요. 아래에서 고른 테마만 breeze 모양으로 덮어요</div>
-        <div class="etk-rs-themes"></div>
         <details class="etk-advanced"><summary>내 CSS 로 직접 꾸미기</summary>
             <small>갖고 있는 추론 칸 CSS를 넣으면 위에서 고른 모양 대신 이걸로 꾸며요. 비우면 고른 모양으로 돌아가요</small>
             <textarea class="text_pole" rows="6" placeholder="여기에 CSS 붙여넣기"></textarea>
@@ -151,34 +149,6 @@ export function options(box, a) {
     };
     paint();
     box.querySelectorAll('.etk-rs-tile input').forEach(r => r.addEventListener('change', () => { o.look = r.value; a.save(); applyLook(); paint(); }));
-    const themesBox = box.querySelector('.etk-rs-themes');
-    const drawThemes = () => {
-        if (dropGoneThemes(overrides())) a.save();
-        const now = themeName(), list = overrides();
-        const styled = !!(lastTheme && themeStyles(lastTheme));
-        themesBox.innerHTML = '';
-        const cur = document.createElement('label');
-        cur.className = 'checkbox_label';
-        cur.innerHTML = '<input type="checkbox"><span></span>';
-        cur.querySelector('span').textContent = `지금 테마(${now || '기본'})${styled ? '' : '. 이 테마는 추론 칸을 꾸미지 않아서 breeze 모양으로 보여요'}`;
-        const cb = cur.querySelector('input');
-        cb.checked = list.includes(now) || !styled;
-        cb.disabled = !styled;
-        cb.addEventListener('change', () => { o.overrideThemes = cb.checked ? [...new Set([...list, now])] : list.filter(t => t !== now); a.save(); applyRest(); drawThemes(); });
-        themesBox.append(cur);
-        const rows = document.createElement('div');
-        rows.className = 'etk-theme-rows';
-        themesBox.append(rows);
-        for (const t of list.filter(t => t !== now)) {
-            const row = document.createElement('div');
-            row.className = 'etk-flex';
-            row.innerHTML = '<small></small><div class="fa-solid fa-xmark interactable etk-known-del" title="목록에서 빼기"></div>';
-            row.querySelector('small').textContent = t;
-            row.querySelector('div').addEventListener('click', () => { o.overrideThemes = overrides().filter(x => x !== t); a.save(); applyRest(); drawThemes(); });
-            rows.append(row);
-        }
-    };
-    drawThemes();
     const ta = box.querySelector('textarea');
     ta.value = o.css || '';
     if (o.css?.trim()) box.querySelector('details').open = true;

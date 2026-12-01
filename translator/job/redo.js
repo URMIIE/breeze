@@ -19,13 +19,15 @@
 //   save(message) → Promise             메시지를 다시 그리고 채팅을 저장
 //   hash(text) → string | number        원문 해시(getStringHash)
 //   saveTone?(name, tone) → Promise     이번 말투를 그 사람 말투로 적어 두기
+//   onSpeech?(speech)                   새 사람 · 사람마다 마지막 대사를 적기(말투 이어 가기를 켰을 때만 온다.
+//                                       이번 말투를 적은 다시 번역은 대사를 뽑지 않는다: job/engine.js lastLines)
 //   redoPrompt?() → string              사용자가 적어 둔 다시 번역 프롬프트(매크로를 푼 글). 비었으면 평소 번역 프롬프트로 보낸다
 //   substitute?(text) → string          매크로 풀기(이번 말투 칸에 적은 {{user}} · {{char}} 가 글자 그대로 가지 않게)
 //   stallRetries?: number               글이 오다 멈췄을 때 남은 부분만 다시 보낼 횟수(기본 0)
 //   connection?() → string              연결 설정의 지문(번역하는 동안 바뀌면 멈춤)
 //   engine?                             엔진 입구(기본 job/engine.js run, 시험에서 바꿔 끼운다)
 
-import { translateOnce, retryRequests, stillThere, watched } from './run.js';
+import { translateOnce, retryRequests, stillThere, watched, SHIFTED_NOTE } from './run.js';
 import { setWho, reusable, mark } from '../store/pairs.js';
 import { attach, translationOf } from '../store/message.js';
 import { keepBefore, readBefore, writePairs } from '../store/before.js';
@@ -191,7 +193,7 @@ async function redoWhole(work) {
     const bySource = kept.size ? src => { const text = kept.get(mark(src)); return text === undefined ? '' : withoutHeld(text, plan.hold).trim(); } : null;
     const previous = previousOf(choice, bySource, withoutHeld(now, plan.hold));
     const out = await freshOnce(work, plan, { redo: true, guidance: guidanceOf(deps, choice), fixed, previous, always: sent.always });
-    if (out.failed.length && !out.got) throw failure('번역을 하나도 받지 못했어요.', { refused: true });
+    if (out.failed.length && !out.got) throw failure(out.shifted ? SHIFTED_NOTE : '번역을 하나도 받지 못했어요.', { refused: true });
 
     const target = await stillThere(guard);
     const before = translationOf(target), beforePairs = clone(target.extra?.llmt_pairs ?? null);
@@ -209,6 +211,7 @@ async function redoWhole(work) {
     if (before) keepBefore(target, text, { text: before, pairs: beforePairs });
     guard.acceptShown();
     await deps.save(target);
+    if (out.speech) deps.onSpeech?.(out.speech);
     return { failed: out.failed.length, retryRequests: retryRequests(plan, out.failed), requests: out.requests ?? 0, prompt: plan.promptTitle };
 }
 
@@ -246,7 +249,7 @@ async function redoPicked(work) {
     const before = new Map(rows.map(row => [row.src.body.trim(), withoutHeld(row.text, state.plan.hold).trim()]));
     const previous = previousOf(choice, src => before.get(String(src).trim()) ?? '');
     const out = await freshOnce(work, sent.plan, { text: source, redo: true, guidance: guidanceOf(deps, choice), fixed: fixedOf(rows, owners), previous, always: sent.always });
-    if (out.failed.length) throw failure('이번에도 번역을 다 받지 못해서 바꾸지 않았어요.');
+    if (out.failed.length) throw failure(out.shifted ? SHIFTED_NOTE : '이번에도 번역을 다 받지 못해서 바꾸지 않았어요.');
     const got = paragraphs(out.text, state.plan.hold);
     if (got.length !== rows.length) throw failure(`보낸 문단은 ${rows.length}개인데 ${got.length}개로 돌아와서 바꾸지 않았어요. 다시 해 주세요.`);
 
@@ -260,6 +263,7 @@ async function redoPicked(work) {
     keepBefore(target, swapped.text, { paras: swapped.paras, units });
     guard.acceptShown();
     await deps.save(target);
+    if (out.speech) deps.onSpeech?.(out.speech);
     return { failed: 0, retryRequests: 0, changed: rows.length, requests: out.requests ?? 0, prompt: state.plan.promptTitle };
 }
 

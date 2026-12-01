@@ -141,7 +141,7 @@ function renderView(box, api) {
 
 /** 보기 화면 */
 export const viewScreen = {
-    title: '보기', icon: 'book-open',
+    title: '보기 방식', icon: 'book-open',
     summary: api => (api?.layers ? viewSum(viewNow(api.layers)) : ''),
     render: renderView,
 };

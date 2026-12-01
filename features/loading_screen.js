@@ -8,6 +8,7 @@ import { styledBy, fromSheet, theme } from '../lib/who.js';
 import { onThemeCss, appliedTheme, dropGoneThemes } from '../lib/theme-css.js';
 import { saveUserFile, pickFile, extOf, embedFiles, restoreFiles, downloadText } from '../lib/files.js';
 import { addMaximize } from '../lib/textarea-max.js';
+import { claimPlace, placeGuarded } from '../lib/own-place.js';
 
 const FILE = 'breeze-splash.css';
 const IMPORT_LINE = `@import url("/user/files/${FILE}");`;
@@ -110,10 +111,14 @@ const applyThemeClassNow = () => {
         : { saw: '다른 스타일시트에 로딩 화면 규칙(#preloader)이 있어요', who: otherSheet ? fromSheet(otherSheet) : { kind: 'unknown' }, back });
 };
 
-// 내 로딩 화면을 쓰기로 했으면 테마 CSS 의 로딩 화면 규칙을 끔: 안 끄면 테마가 문구 자리를 옮기고 그 뒤 장식(::after)을 글자로 바꿔
-//   내 로딩 바(같은 자리)가 사라졌음. 규칙마다 선택자 앞에 '내 로딩일 땐 안 맞음' 조건을 무게 없이(:where) 붙여 두고 html 클래스로 켜고 끔.
+// 내 로딩 화면을 쓰기로 했으면 테마 · 다른 확장 CSS 의 로딩 화면 규칙을 끔: 안 끄면 테마가 문구 자리를 옮기고 그 뒤 장식(::after)을 글자로 바꿔
+//   내 로딩 바(같은 자리)가 사라졌음. 규칙의 로딩 화면 선택자에 붙은 조건(lib/own-place.js)을 html 표시로 켜고 끔.
+//   css/user.css 로 함께 읽히는 다른 로딩 화면은 서버 플러그인이 그 파일의 로딩 화면 규칙을 끔(로딩 파일 맨 앞 OWN_MARK 를 보고).
+//   서버가 고쳐 두지 않았으면(서버 플러그인 없음 · 'breeze 모양 먼저 › 로딩 화면' 끔) 예전처럼 테마 CSS 규칙만 여기서 고쳐 씀:
+//   규칙마다 선택자 앞에 '내 로딩일 땐 안 맞음' 조건을 무게 없이(:where) 붙여 두고 같은 html 표시로 켜고 끔.
 const MUTE = 'etk-own-splash';
 function muteThemeSplash() {
+    if (placeGuarded('splash')) { claimPlace('splash', ignoreTheme); return; }
     document.documentElement.classList.toggle(MUTE, ignoreTheme && themeSplash);
     if (!ignoreTheme || !themeSplash) return;
     const sheet = document.getElementById('custom-style')?.sheet;
@@ -336,7 +341,9 @@ function pickThemeSplash(css) {
     return `${[...new Set(imports)].join('\n')}\n/* breeze 로딩 화면: 지금 테마의 로딩 화면 사본(테마를 바꾸면 다시 씀) */\n${missing.length ? `:root { ${missing.map(([k, x]) => `${k}: ${x}`).join('; ')}; }\n` : ''}${picked}`;
 }
 let staticSplash = false;
-const fileText = (o) => (ownHere(o) ? buildCss(o) : staticSplash ? REST : themeSplash && lastThemeCss ? pickThemeSplash(lastThemeCss) : buildCss(o));
+// 서버 플러그인이 이 표시를 보고 남의 CSS 파일(css/user.css 로 읽는 것 포함)의 로딩 화면 규칙을 끔(내 화면을 쓰는 테마일 때만 붙음)
+const OWN_MARK = '/* breeze-own-splash */';
+const fileText = (o) => (ownHere(o) ? `${OWN_MARK}\n${buildCss(o)}` : staticSplash ? REST : themeSplash && lastThemeCss ? pickThemeSplash(lastThemeCss) : buildCss(o));
 let apiRef = null;
 async function syncFile(o = apiRef?.options()) {
     if (!o) return;
@@ -369,6 +376,7 @@ export function start(api) {
 export async function stop() {
     off?.(); off = null;
     document.documentElement.classList.remove('etk-theme-splash');
+    claimPlace('splash', false);
     try { await saveUserFile(FILE, '/* breeze ‘로딩 화면’ 꺼짐 */'); } catch (e) { console.warn('[Breeze] 로딩 화면 끄기', e); }
 }
 

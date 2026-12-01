@@ -1,7 +1,39 @@
 // 브라우저로 보내는 본체 파일에 끼우는 조각들. 디스크의 파일은 고치지 않고, 보낼 때 메모리에서만 끼운다.
 // 끼울 자리(find)가 하나라도 없으면(다른 실리태번 버전) 그 파일은 원본 그대로 보낸다.
+import fs from 'node:fs';
+import { PAINT_FIRST_PATCH } from './paint-first.mjs';
+
+// 같은 폴더의 파일 글(못 읽으면 null → 그 기능만 쉼)
+const ownFile = (name) => { try { return fs.readFileSync(new URL(name, import.meta.url), 'utf8'); } catch { return null; } };
+
+// light-has.js 를 첫 스크립트 맨 앞에 붙이는 조각. job: 이 기능이 켜는 일(has · reasoning · extensions · splash)
+const EARLY_CODE_MARK = '(function lightHas(root)';
+function earlyStylesPatch(feature, job) {
+    return {
+        feature,
+        url: '/lib/polyfill.js',
+        steps: [
+            {
+                apply(text) {
+                    const flag = `(globalThis.__breezeEarlyStyles ??= {}).${job} = true;\n`;
+                    if (text.includes(EARLY_CODE_MARK)) return flag + text;
+                    const early = ownFile('light-has.js');
+                    return early == null ? null : `${flag}${early}\n${text}`;
+                },
+            },
+        ],
+    };
+}
 
 export const CLIENT_PATCHES = [
+    // body:has(X) 꼴 규칙은 그 규칙이 처음 따져질 때 body 에 표시가 붙어 새로고침까지 화면 전체를 자주 다시 계산하게 함.
+    // 확장 스타일이 붙기 전에 돌아야 해서 페이지의 첫 스크립트 맨 앞에 붙임(코드는 light-has.js)
+    // breeze 모양 먼저(추론 칸 · 확장 창 · 로딩 화면)도 같은 코드가 같은 훑기에서 함: 여러 기능이 켜져도 코드는 한 번만 넣고, 맨 앞에 켜진 일 표시만 더함
+    earlyStylesPatch('light_has', 'has'),
+    earlyStylesPatch('own_reasoning', 'reasoning'),
+    earlyStylesPatch('own_extensions', 'extensions'),
+    earlyStylesPatch('own_splash', 'splash'),
+    PAINT_FIRST_PATCH,
     {
         feature: 'lazy_load',
         url: '/script.js',

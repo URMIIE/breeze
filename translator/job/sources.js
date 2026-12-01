@@ -2,9 +2,10 @@
 // 앞 대화는 job/earlier.js. 실리태번 getContext() 로 받은 것만 쓴다.
 
 import { promptFor } from '../store/prompts.js';
-import { resolve } from '../core/people.js';
+import { resolve, carryOn } from '../core/people.js';
 import { fold } from '../core/find.js';
 import { termsOn } from '../store/terms-options.js';
+import { heardOf } from '../store/speech.js';
 import { isMultiCast } from '../store/multi-cast.js';
 
 /** 지금 채팅의 캐릭터(그룹) → layers 의 owner */
@@ -51,8 +52,8 @@ export const rulesText = rules => rules.map(r => `- ${String(r.text).trim()}`).f
  * @param {object} context 실리태번 getContext()
  * @param {ReturnType<import('../store/layers.js').createLayers>} layers
  * @param {object} base store/settings.js readSettings 의 값
- * @returns {{ settings: object, people: object[], always: string[], names: object[], rules: string }}
- *   settings: base 에 고른 연결 프로필과 프롬프트를 덮은 것
+ * @returns {{ settings: object, people: object[], always: string[], names: object[], rules: string, speech: { heard: object } | null }}
+ *   settings: base 에 고른 연결 프로필과 프롬프트를 덮은 것. speech: 말투 이어 가기를 켰을 때만, 이 채팅에 받아 둔 말투(store/speech.js)
  */
 export function gatherNow(context, layers, base) {
     const view = layers.view();
@@ -63,7 +64,9 @@ export function gatherNow(context, layers, base) {
     const on = termsOn(context.extensionSettings);
     const { people, always } = withCast(view.people.map(strip).map(p => (on ? p : { ...p, ko: '' })), castOf(context));
     const names = on ? view.names.map(n => ({ src: n.src, dst: n.dst })) : [];
-    return { settings, people, always, names, rules: rulesText(view.rules) };
+    // 말투 이어 가기는 사람마다 켠다: 이 채팅의 사람 가운데 하나라도 켰을 때만 재료를 싣는다(아무도 안 켰으면 요청이 끈 때와 같다)
+    const speech = people.some(carryOn) ? { heard: heardOf(view) } : null;
+    return { settings, people, always, names, rules: rulesText(view.rules), speech };
 }
 
 /** 쓰는 곳 셋을 다 읽은 뒤 모은다 */

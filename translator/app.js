@@ -4,7 +4,7 @@
 
 import { createQueue } from './job/queue.js';
 import { createGuards } from './job/guard.js';
-import { translateMessage, prepare, refusalFilter } from './job/run.js';
+import { translateMessage, prepare, refusalFilter, SHIFTED_NOTE } from './job/run.js';
 import { openRedo as redoOf, undoRedo, undoState } from './job/redo.js';
 import { createBatch } from './job/batch.js';
 import { createClear } from './job/clear.js';
@@ -30,6 +30,7 @@ import { mountButtons } from './ui/message/buttons.js';
 import { mountShow } from './ui/message/show.js';
 import * as bar from './ui/panel/progress.js';
 import * as panels from './ui/panel/open.js';
+import { saveHeard } from './store/speech.js';
 import { getStringHash } from '/scripts/utils.js';
 import { getRegexScripts } from '/scripts/extensions/regex/engine.js';
 
@@ -165,7 +166,7 @@ function translate(message, pin = holdChat([message])) {
         run: (signal, notify) => translateMessage({
             context: context(), guard, signal, notify, hash: getStringHash, layers, memory, extrasFor: screen?.extrasFor,
             holdFor: holdWithPrior(message, guard), spacersFor, pinned: pin, keep: keepFor(pin),
-            writing: target => writing(context().chat?.indexOf(target) ?? -1, target), onNames: saveNames, redraw: drawPlaced,
+            writing: target => writing(context().chat?.indexOf(target) ?? -1, target), onNames: saveNames, onSpeech: saveSpeech, redraw: drawPlaced,
         }),
     };
     return queue.add(job, message);
@@ -207,6 +208,11 @@ function saveNames(names) {
     }
 }
 
+/** 사람 목록에 없던 화자를 이 캐릭터의 사람으로 만들고, 사람마다 이번 답의 마지막 대사를 이 채팅에 적는다(store/speech.js: 말투를 적어 둔 사람은 건너뛴다) */
+function saveSpeech(speech) {
+    try { saveHeard(layers, speech); } catch (error) { console.warn('[번역] 말투를 적어 두지 못했어요', error); }
+}
+
 /**
  * 원문을 고친 답이면, 붙어 있던 번역에서 글이 그대로인 문단의 번역을 엔진에 맡긴 뒤의 뺄 글 규칙 함수(store/edited.js, job/engine.js offerPrior).
  * 그 문단은 다시 보내지 않는다. 고친 답이 아니면 holdFor 그대로다.
@@ -246,7 +252,7 @@ function onEnd(job, { result, error }) {
     if (error?.cancelled) { bar.hide(); notice(error.message); console.info(`[번역] 그만둠: ${error.reason}`); return; }
     if (error?.kept) { showProblem(job, `${error.kept.failed}문단을 못 받았어요`, error.kept.retryRequests); return; }
     if (error) { console.warn('[번역]', error); showProblem(job, error.message || '번역하지 못했어요.'); return; }
-    if (result?.failed) { showProblem(job, `${result.failed}문단을 못 받았어요`, result.retryRequests); return; }
+    if (result?.failed) { showProblem(job, result.shifted ? SHIFTED_NOTE : `${result.failed}문단을 못 받았어요`, result.retryRequests); return; }
     bar.hide();
 }
 
@@ -292,7 +298,7 @@ function onMessageUpdated(id) {
     const fromEdit = sourceEditing.delete(Number(id));
     if (!message || queue.find(message)) return;
     const source = sourceOf(message);
-    const done = sourceEdited(message, source, String(getStringHash(source)), holdFor(message));
+    const done = sourceEdited(message, source, String(getStringHash(source)), holdFor(message), getStringHash);
     if (done === 'same') {
         if (fromEdit && viewOf(message) === 'shown') c.updateMessageBlock(Number(id), message);
         return;
@@ -369,7 +375,7 @@ async function redoFor(message) {
         await c.saveChat();
     };
     const redo = redoOf(message, {
-        prepare: planFor, save, saveTone, hash: getStringHash,
+        prepare: planFor, save, saveTone, onSpeech: saveSpeech, hash: getStringHash,
         substitute: text => context().substituteParams(text),
         // 적어 둔 다시 번역 프롬프트(store/redo-prompts.js). 비었으면 평소 번역 프롬프트로 보낸다. 앞 대화 자리는 비운다
         redoPrompt: () => context().substituteParams(fillSlot(readRedoPrompt(layers.view()).text)),

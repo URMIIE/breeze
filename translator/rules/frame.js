@@ -362,6 +362,37 @@ export function frameRules(extensionSettings, scripts, text) {
     // 설정이 아직 없으면 켠 것으로 본다(옛 번역 확장이 처음 만드는 값이 켬이다)
     const structure = own ? Boolean(own.structure) : true;
     const list = (scripts || []).filter(usable), source = String(text ?? '');
-    const wholeKeys = new Set(Array.isArray(own?.wholeScripts) ? own.wholeScripts : []);
-    return [...nameRules(list), ...(structure && source ? blockRules(list, source, wholeKeys) : [])];
+    const wholeList = Array.isArray(own?.wholeScripts) ? own.wholeScripts : [];
+    const key = rulesKey(list, source, structure, wholeList);
+    let rules = recentRules.get(key);
+    if (rules) {
+        recentRules.delete(key);   // 가장 최근 것으로 다시 넣는다
+    } else {
+        const wholeKeys = new Set(wholeList);
+        rules = [...nameRules(list), ...(structure && source ? blockRules(list, source, wholeKeys) : [])];
+        if (recentRules.size >= RECENT_LIMIT) recentRules.delete(recentRules.keys().next().value);
+    }
+    recentRules.set(key, rules);
+    // 정규식은 g 꼴이라 lastIndex 를 품는다. 부르는 쪽끼리 섞이지 않게 사본을 준다
+    return rules.map(rule => new RegExp(rule));
+}
+
+// 스와이프로 같은 답에 돌아올 때마다 정규식마다 답 전체를 다시 훑지 않게, 최근 결과를 글 · 정규식 · 설정을 열쇠로 기억한다.
+// 셋 중 하나라도 다르면 열쇠가 달라 새로 만든다.
+const RECENT_LIMIT = 20;
+const recentRules = new Map();   // 열쇠 → RegExp[] (넣은 차례 = 오래된 것부터)
+
+const scriptKeys = new WeakMap();   // 정규식 → 열쇠 글과 그때의 값들(값이 바뀌면 다시 만든다)
+
+function scriptPart(s) {
+    const was = scriptKeys.get(s);
+    if (was && was.find === s.findRegex && was.replace === s.replaceString && was.placement === String(s.placement)
+        && was.promptOnly === s.promptOnly && was.markdownOnly === s.markdownOnly) return was.key;
+    const key = JSON.stringify([s.findRegex, s.replaceString, s.placement, s.promptOnly, s.markdownOnly, scriptKey(s)]);
+    scriptKeys.set(s, { key, find: s.findRegex, replace: s.replaceString, placement: String(s.placement), promptOnly: s.promptOnly, markdownOnly: s.markdownOnly });
+    return key;
+}
+
+function rulesKey(list, source, structure, wholeList) {
+    return `${structure}\u0000${wholeList.join('\u0001')}\u0000${list.map(scriptPart).join('\u0001')}\u0000${source}`;
 }

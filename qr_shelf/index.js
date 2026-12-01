@@ -6,6 +6,7 @@
 import { sheetDrag } from '../lib/sheet_drag.js';
 import { match as matchPairs, mark } from '../translator/store/pairs.js';
 import { holdOf } from '../translator/api.js';
+import { removeOnPurpose } from '../lib/planned_removal.js';
 const SRC_FALLBACK_KEY = 'qrbox';   // 예전 답에 남은 출처 표시 자리(읽기만)
 
 const MODULE = 'qrShelf';           // 예전부터 쓰던 설정 자리 그대로(정리 결과 · 분류 · 즐겨찾기가 이어짐)
@@ -53,6 +54,7 @@ const DEFAULTS = {
     favorites: [],             // ["set::id"]
     qrOverride: {},            // "set::id" -> { archive: 'never' | 'always' }
     lastTab: null,
+    lastScroll: null,          // 닫을 때 보던 목록 자리 { tab, q, top }, 마지막 한 자리만
 };
 
 let api = null;
@@ -370,6 +372,27 @@ function toGenMode(text) {
     return out;
 }
 
+// 슬래시 명령 없는 평문 QR 은 코어가 입력칸에 넣고 보내기 버튼을 누른 뒤 기다리지 않음 → 실행이 답보다 먼저 끝나
+// 답에 어느 QR 것인지 못 적음. 평문 QR 의 원래 뜻(내 메시지로 보내고 답을 받음) 그대로, 보내기 모드 QR 과 같은 /send | /trigger 꼴로 돌림
+// (그러면 올린 내 메시지는 답이 온 뒤 dropSentMessages 가 지우고 답엔 표시가 붙음). prepareMessage 를 거친 글에 씀(먼저 바꾸면 toGenMode 가 /gen 으로 바꿈).
+// 입력칸만 채우는 세트(disableSend) · 입력칸 글과 합치는 세트(injectInput)는 코어 길 그대로.
+// 매크로 밖의 명령 구분 글자(| · {: · 맨 앞 ")는 백슬래시로 막음. 막을 수 없는 꼴(맨 앞 'x=' 은 이름 붙은 인자로 읽힘,
+// 짝 안 맞는 {{ 는 뒤의 | 를 삼킴, 구분 글자 바로 앞의 백슬래시는 파서 설정에 따라 뜻이 바뀜)도 코어 길 그대로.
+function plainToScript(set, text) {
+    const t = String(text ?? '');
+    const body = t.trim();
+    // 앞에 빈 줄 · 빈칸이 있어도 '/' 로 시작하면 실리태번이 입력칸에서 스크립트로 돌림(평문 아님)
+    if (body.startsWith('/') || set?.disableSend || set?.injectInput) return t;
+    const opens = (body.match(/\{\{/g) ?? []).length;
+    const closes = (body.match(/\}\}/g) ?? []).length;
+    if (!body || /^\w+=/.test(body) || opens !== closes || /\\(?=\||\{:|")/.test(body)) return t;
+    const escaped = body.split(/(\{\{[\s\S]*?\}\})/)
+        .map((part, i) => (i % 2 ? part : part.replace(/\|/g, '\\|').replace(/\{:/g, '\\{:')))
+        .join('')
+        .replace(/^"/, '\\"');
+    return `/send ${escaped} | /trigger await=true `;
+}
+
 const LAST_VAR = 'qrs_last_story_message';
 
 // ---------- separate connection profile for running QRs ----------
@@ -475,7 +498,7 @@ async function runQr(item, opts = {}) {
     let restoreProfile = null;
     try {
         restoreProfile = await switchToQrProfile();
-        let altered = prepareMessage(qr.message);
+        let altered = plainToScript(set, prepareMessage(qr.message));
         // {{lastMessage}} doesn't skip hidden messages, so it would read a previous QR result still
         // waiting in the chat. Point it at the last real story message instead.
         if (/\{\{lastMessage\}\}/i.test(altered)) {
@@ -971,8 +994,12 @@ async function cutIndices(indices) {
         const last = ranges[ranges.length - 1];
         if (last && last[0] === i + 1) last[0] = i; else ranges.push([i, i]);
     }
+    // 책장이 메시지를 빼는 일(내 메시지 지우기 · 답을 기록으로 옮기기 · 흔적 정리)은 모두 여기를 지난다.
+    // /cut 이 바로 채팅을 저장하는데, 그 저장은 서버의 마지막 메시지가 빠지는 꼴이라 저장 앞 보관 검사가 덮어쓰기로 보고 사본을 남겼다.
+    // 그래서 빼는 메시지를 알리고 그 /cut 동안만 그 검사가 이 메시지들은 건너뛰게 한다
     for (const [a, b] of ranges) {
-        await ctx().executeSlashCommandsWithOptions(`/cut ${a === b ? a : `${a}-${b}`}`, { handleParserErrors: true });
+        const doomed = ctx().chat.slice(a, b + 1);
+        await removeOnPurpose(doomed, () => ctx().executeSlashCommandsWithOptions(`/cut ${a === b ? a : `${a}-${b}`}`, { handleParserErrors: true }));
     }
 }
 
@@ -1484,11 +1511,13 @@ function openDrawer() {
     d.classList.remove('qrs-hidden');
     d.setAttribute('aria-hidden', 'false');
     document.getElementById('qrs_root')?.classList.add('qrs-open');
+    restoreListScroll(d);
     updateChatPad();
 }
 function closeDrawer() {
     const d = document.getElementById('qrs_drawer');
     if (!d) return;
+    if (!d.classList.contains('qrs-hidden')) rememberListScroll(d);
     deleteMode = false;   // never reopen straight into delete mode
     editMode = false;
     d.classList.add('qrs-hidden');
@@ -1501,6 +1530,22 @@ function closeDrawer() {
     drawerParkTimer = setTimeout(() => { if (d.classList.contains('qrs-hidden')) d.classList.add('qrs-parked'); }, 250);
 }
 let drawerParkTimer = null;
+
+// 다시 열 때 이어서 보기: 닫는 순간 한 번만 적고(굴릴 때마다 저장하지 않음), 열 때 같은 탭 · 같은 검색어면 그 자리로
+function rememberListScroll(d) {
+    const top = Math.round(d.querySelector('.qrs-list')?.scrollTop ?? 0);
+    const s = S();
+    const prev = s.lastScroll;
+    if (prev && prev.tab === currentTab && prev.q === searchText && prev.top === top) return;
+    s.lastScroll = { tab: currentTab, q: searchText, top };
+    save();
+}
+function restoreListScroll(d) {
+    const last = S().lastScroll;
+    if (!last || last.tab !== currentTab || last.q !== searchText) return;
+    const list = d.querySelector('.qrs-list');
+    if (list) list.scrollTop = last.top;
+}
 
 // ---------- long press ----------
 function bindPress(node, onTap, onLong) {
@@ -1670,7 +1715,7 @@ function renderDrawer() {
       ${editMode ? '<div class="qrs-banner"><span>고칠 QR을 누르세요.</span><button class="qrs-mini" data-act="endedit">끝내기</button></div>' : ''}
       ${deleteMode ? '<div class="qrs-banner qrs-delbanner"><span>지울 QR을 누르세요. 한 번 더 묻고 지워요.</span><button class="qrs-mini" data-act="enddel">끝내기</button></div>' : ''}
       ${unorganized ? `<div class="qrs-banner"><span>아직 정리 안 된 QR <b>${unorganized}</b>개</span><button class="qrs-mini" data-act="organize"><i class="fa-solid fa-wand-magic-sparkles"></i> 한방 정리</button></div>` : ''}
-      <div class="qrs-tabs">${tabs.map(t => `<button class="qrs-tab ${(t.id === currentTab || (curGroup && t.id === `grp:${curGroup}`)) && !searchText ? 'on' : ''}" data-tab="${esc(t.id)}">${esc(t.label)}</button>`).join('')}<button class="qrs-tab qrs-tab-edit" data-act="taborder" title="탭 순서 바꾸기"><i class="fa-solid fa-arrow-down-up-across-line"></i></button></div>
+      <div class="qrs-tabs">${pickButtonHtml()}${tabs.map(t => `<button class="qrs-tab ${(t.id === currentTab || (curGroup && t.id === `grp:${curGroup}`)) && !searchText ? 'on' : ''}" data-tab="${esc(t.id)}">${esc(t.label)}</button>`).join('')}<button class="qrs-tab qrs-tab-edit" data-act="taborder" title="탭 순서 바꾸기"><i class="fa-solid fa-arrow-down-up-across-line"></i></button></div>
       ${subTabs.length ? `<div class="qrs-tabs qrs-subtabs">${subTabs.map(t => `<button class="qrs-tab ${t.id === currentTab && !searchText ? 'on' : ''}" data-tab="${esc(t.id)}">${esc(t.label)}</button>`).join('')}</div>` : ''}
       <div class="qrs-list"></div>`;
 
@@ -1688,6 +1733,7 @@ function renderDrawer() {
     d.classList.toggle('qrs-delmode', deleteMode);
     d.querySelector('[data-act="organize"]')?.addEventListener('click', () => organize(false));
     d.querySelector('[data-act="taborder"]').addEventListener('click', openTabOrderSheet);
+    d.querySelector('[data-act="pick"]')?.addEventListener('click', () => pickQr(d, items));
     d.querySelectorAll('.qrs-tab[data-tab]').forEach(b => b.addEventListener('click', () => {
         const before = groupOfTab(currentTab);
         currentTab = b.dataset.tab; s.lastTab = currentTab; save();
@@ -1701,6 +1747,55 @@ function renderDrawer() {
     }));
     renderList(d, items);
     addResizeEdges(d);
+}
+
+// ---------- 아무 QR 하나 뽑기: 지금 목록에 보이는 QR(지금 탭, 검색 중이면 검색 결과) 가운데서 ----------
+const PICK_TEXT = {
+    button: '아무 QR 하나 뽑기',
+    run: '돌리기',
+    again: '다시 뽑기',
+    close: '닫기',
+    view: '보기',
+    empty: '뽑을 QR이 없어요.',
+};
+/** 고치기 · 지우기 모드에선 누르면 실행이 아니라 고치기 · 지우기라 주사위를 두지 않음 */
+function pickButtonHtml() {
+    if (editMode || deleteMode) return '';
+    return `<button class="qrs-tab qrs-tab-edit qrs-tab-pick" data-act="pick" title="${PICK_TEXT.button}" aria-label="${PICK_TEXT.button}"><i class="fa-solid fa-dice"></i></button>`;
+}
+/** 뽑을 때마다 목록을 그 자리에서 다시 거름(탭 · 검색어가 바뀌었어도 지금 보이는 것 가운데서). exceptKey 는 '다시 뽑기'에서 방금 것 */
+function pickQr(d, items, exceptKey = null) {
+    const pool = filterItems(items, currentTab);
+    if (!pool.length) { toastr.info(PICK_TEXT.empty); return; }
+    const rest = pool.length > 1 ? pool.filter(i => i.key !== exceptKey) : pool;
+    showPick(d, items, rest[Math.floor(Math.random() * rest.length)]);
+}
+/** 뽑은 QR 이 어느 세트 · 어느 카테고리인지(QR 보기 창 머리와 같은 꼴, '칸' 없이) */
+function pickPlace(item) {
+    const cat = item.meta?.cat;
+    return `${esc(item.set.name)} 세트${cat ? `<span class="qrs-detail-sep" aria-hidden="true">|</span>${esc(cat)}` : ''}`;
+}
+/** 뽑은 QR 을 목록 위 한 칸으로. 돌리기는 카드를 누른 것과 같은 runQr */
+function showPick(d, items, item) {
+    d.querySelector('.qrs-pick')?.remove();
+    const desc = displayText(item.meta?.desc || item.meta?.name || '');
+    const card = el(`<div class="qrs-pick">
+        <div class="qrs-pick-text">
+          <div class="qrs-pick-name">${esc(item.qr.label || '(이름 없음)')}<span class="qrs-pick-set">${pickPlace(item)}</span></div>
+          ${desc ? `<div class="qrs-pick-desc">${esc(desc)}</div>` : ''}
+        </div>
+        <div class="qrs-pick-acts">
+          <button class="qrs-mini" data-act="pick-view"><i class="fa-solid fa-eye"></i> ${PICK_TEXT.view}</button>
+          <button class="qrs-mini qrs-mini-main" data-act="pick-run"><i class="fa-solid fa-play"></i> ${PICK_TEXT.run}</button>
+          <button class="qrs-mini" data-act="pick-again"><i class="fa-solid fa-dice"></i> ${PICK_TEXT.again}</button>
+          <button class="qrs-mini qrs-pick-close" data-act="pick-close" title="${PICK_TEXT.close}" aria-label="${PICK_TEXT.close}"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      </div>`);
+    card.querySelector('[data-act="pick-view"]').addEventListener('click', () => openView(item));
+    card.querySelector('[data-act="pick-run"]').addEventListener('click', () => runQr(item));
+    card.querySelector('[data-act="pick-again"]').addEventListener('click', () => pickQr(d, items, item.key));
+    card.querySelector('[data-act="pick-close"]').addEventListener('click', () => card.remove());
+    d.querySelector('.qrs-list').before(card);
 }
 
 // ---------- 책장 크기: 넓은 화면은 옆 · 위 가장자리를 끌어서, 휴대폰은 위 머리를 끌어서(기기마다 기억) ----------
@@ -1924,7 +2019,7 @@ function openView(item) {
         <div class="qrs-detail-emoji">${esc(qr.label || '?')}</div>
         <div>
           <div class="qrs-detail-name">${esc(displayText(meta.name) || qr.label || '이름 없음')}</div>
-          <div class="qrs-detail-set"><span>${esc(set.name)} 세트</span>${meta.cat ? `<span class="qrs-detail-sep" aria-hidden="true">|</span><span>${esc(meta.cat)} 칸</span>` : ''}</div>
+          <div class="qrs-detail-set"><span>${esc(set.name)} 세트</span>${meta.cat ? `<span class="qrs-detail-sep" aria-hidden="true">|</span><span>${esc(meta.cat)}</span>` : ''}</div>
         </div>
       </div>
       <div class="qrs-view-body">

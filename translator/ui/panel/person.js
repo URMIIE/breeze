@@ -1,6 +1,6 @@
 // 사람 화면과 새 이름 화면(시안 t2-settings-plan-more.html 의 '사람' 탭).
 // 사람: 머리(그림 또는 사람 모양 + 더하기, 이름) → 이름(원문 → 한글) · 원문의 다른 표기 → 말투(누구에게나 / 상대별) · 상대 더하기
-//       → 그 사람의 대사 한 줄 → 쓰는 곳 셋 → 저장 · 그 사람 대사 다시 번역 · 이 사람 지우기.
+//       → 말투 이어 가기 → 쓰는 곳 셋 → 저장 · 그 사람 대사 다시 번역 · 이 사람 지우기.
 // 새 이름: 번역에 나온 표기가 미리 든 이름 칸, 사람인지 아닌지, 쓰는 곳, 이 표기로 저장, 목록에서 빼기.
 // 그림: 저절로 잡히는 사람(카드의 캐릭터 · 그룹 멤버 · 페르소나와 같은 이름)은 그 그림. 머리의 동그라미를 누르면 그 아래로 펼쳐져
 //       내 캐릭터 카드 그림에서 고르기 · 파일 올리기 · 그림 빼기. 사람의 다른 값과 같은 쓰는 곳에 그림의 주소(face)만 적는다.
@@ -13,6 +13,7 @@ import { ownerOf } from '../../job/sources.js';
 import { hashOf } from '../../store/layers.js';
 import { fold } from '../../core/find.js';
 import { viewOf } from '../../store/message.js';
+import { heardOf, dropHeard, SPEECH_LABEL, SPEECH_NOTE } from '../../store/speech.js';
 import { isMultiCast, setMultiCast } from '../../store/multi-cast.js';
 
 const PLACE_NAMES = { all: '모든 채팅', card: '이 캐릭터', chat: '지금 채팅만' };
@@ -145,17 +146,38 @@ function fitTone(box) {
     box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
 }
 
-function tonesHtml(state, others, said, wide) {
+/**
+ * 지난 번역에서 그 사람이 한 대사 한 줄(store/speech.js): 말투 칸 아래에 흐리게, 줄 끝 x 로 지운다. 사용자 말투 칸에 옮기지 않는다.
+ * @param {{ line?: string } | undefined} entry
+ */
+function heardHtml(entry) {
+    const text = String(entry?.line ?? '').trim();
+    if (!text) return '';
+    return `<div class="pair ptonerow pheard"><span class="ptarget">지난 번역</span><span class="pheardtext">${esc(text)}</span>
+<button type="button" class="pdel" data-act="heard-del" aria-label="지난 번역 대사 지우기">${SV('x')}</button></div>`;
+}
+
+/**
+ * 이 사람의 말투 이어 가기 켜고 끄기(store/speech.js): 말투 칸 아래 오른쪽에 작게. 설명은 옆 화살표로 펼친다.
+ * 다른 칸처럼 이 화면 안의 값(draft.carry)만 바꾸고, 저장을 누를 때 그 사람의 쓰는 곳에 같이 적힌다
+ */
+function speechHtml(on, open) {
+    const flip = `<button type="button" class="pspeech" data-act="speech" aria-pressed="${on}"><span class="chk${on ? '' : ' off'}">${on ? icon('check') : ''}</span>${SPEECH_LABEL}</button>`;
+    const more = `<button type="button" class="pspeechmore${open ? ' up' : ''}" data-act="speech-help" aria-expanded="${open}" aria-label="말투 이어 가기 설명">${SV('down')}</button>`;
+    return `<div class="pspeechrow">${flip}${more}</div>${open ? `<div class="note pspeechnote">${SPEECH_NOTE}</div>` : ''}`;
+}
+
+function tonesHtml(state, others, wide, heard = '', speech = '') {
     const { tones } = state.draft;
     // 상대 칸은 고치는 칸이 아니라 이름표다(상대는 '상대 더하기'로 고른다). 줄 끝 x: 상대 줄은 줄째 빼고, '누구에게나' 줄은 적은 말투만 비운다
     const rows = tones.map((tone, i) => `<div class="pair ptonerow"><span class="ptarget">${esc(targetLabel(tone.to))}</span>
 <textarea class="input ptonein" data-field="how" data-i="${i}" rows="${toneRows(tone.how)}" placeholder="비워 둠" aria-label="${esc(targetLabel(tone.to))} 말투">${esc(tone.how)}</textarea>
-<button type="button" class="pdel${tone.to || tone.how ? '' : ' off'}" data-tone-del="${i}" aria-label="${esc(targetLabel(tone.to))} 말투 지우기">${SV('x')}</button></div>`).join('');
+<button type="button" class="pdel${tone.to || tone.how ? '' : ' off'}" data-tone-del="${i}" aria-label="${esc(targetLabel(tone.to))} 말투 지우기">${SV('x')}</button></div>`).join('') + heard;
     const pick = state.picking ? `<div class="btns pto">${others.map(name => `<button type="button" class="go sm line" data-to="${esc(name)}">${esc(name)}</button>`).join('')}</div>` : '';
     const add = others.length ? `<button type="button" class="add" data-act="to-add" aria-expanded="${state.picking}">${SV('plus')}상대 더하기</button>` : '';
     const note = tones.filter(t => t.to).length > 1 ? '따로 적은 상대가 먼저예요.' : '원문에서 사이가 달라지면 적은 말투보다 원문을 따라요.';
     return `<div class="lab two2 ptone"><span>${icon('comment-dots', 'lic')} 말투</span><span>누구에게 → 어떤 말투</span></div>${rows}${add}${pick}
-${said ? `<div class="demo psaid"><p>${esc(said)}</p></div>` : ''}${wide ? '' : `<div class="note">${note}</div>`}`;
+${wide ? '' : `<div class="note">${note}</div>`}${speech}`;
 }
 
 function kindHtml(kind, seen) {
@@ -192,7 +214,7 @@ function draftOf(person, stored) {
     tones.sort((a, b) => (a.to ? 1 : 0) - (b.to ? 1 : 0));
     return {
         id: person.id, src: person.src ?? '', name: person.name ?? '', alts: [...(person.alts ?? [])], tones,
-        place: stored?.place ?? 'card', kind: person.kind ?? 'person', face: stored?.face ?? '',
+        place: stored?.place ?? 'card', kind: person.kind ?? 'person', face: stored?.face ?? '', carry: stored?.carry === true,
     };
 }
 
@@ -233,7 +255,7 @@ function render(box, api, args = api.args) {
     const context = () => contextOf(api);
     const wide = () => api.wide ?? Boolean(box.closest('.pop'));     // PC 창의 오른쪽 칸: 쓰는 곳을 가로로, 버튼 글을 짧게
     const notice = (text, kind = 'info') => (api.notice ?? toast)(text, kind);
-    const state = { person: null, draft: null, query: '', picOpen: false, adding: false, picking: false };
+    const state = { person: null, draft: null, query: '', picOpen: false, adding: false, picking: false, speechHelp: false };
 
     const rowsNow = () => peopleOf(context(), layers.view());
     const storedNow = () => layers.view().people.find(p => p.id === id);
@@ -253,6 +275,15 @@ function render(box, api, args = api.args) {
 
     const others = () => rowsNow().filter(p => !p.isNew && p.id !== id).map(p => p.name || p.src).filter(name => name && !state.draft.tones.some(t => t.to === name));
     const faceNow = () => faceOf({ ...state.draft, names: [state.draft.src] }, context());
+    /** 지난 번역 대사 줄: 이 사람의 말투 이어 가기를 켰고, 사용자가 이 사람의 말투를 적지 않았을 때만(적었으면 번역에 쓰이지 않는다) */
+    function heardNow() {
+        if (!state.draft.carry || (state.person.tones ?? []).some(t => String(t.how ?? '').trim())) return '';
+        return heardHtml(heardOf(layers.view())[id]);
+    }
+    function dropHeardNow() {
+        try { dropHeard(layers, id); } catch (error) { notice(error.message || '지우지 못했어요.', 'warning'); }
+        paint();
+    }
 
     function paint(focus) {
         const { draft, person } = state, c = context();
@@ -264,7 +295,7 @@ function render(box, api, args = api.args) {
         root.innerHTML = headHtml(draft, person.isNew, faceNow(), state.picOpen, draft.multi)
             + `<div class="fold ${state.picOpen ? 'on' : ''}"><div>${state.picOpen ? picHtml(state, c) : ''}</div></div>`
             + nameHtml(draft)
-            + (person.isNew ? kindHtml(draft.kind, person.seen) : altsHtml(draft.alts, state.adding) + tonesHtml(state, others(), person.said, wide()))
+            + (person.isNew ? kindHtml(draft.kind, person.seen) : altsHtml(draft.alts, state.adding) + tonesHtml(state, others(), wide(), heardNow(), speechHtml(draft.carry, state.speechHelp)))
             + placeHtml(PLACE_ORDER, draft.place, wide())
             + tailHtml(draft, person, wide());
         if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
@@ -275,6 +306,7 @@ function render(box, api, args = api.args) {
         const draft = { ...state.draft, tones: state.draft.tones.filter(t => t.how.trim()).map(t => ({ to: t.to, how: t.how.trim() })) };
         const person = personFrom(draft, storedNow(), layers.view().people);
         if (state.draft.face) person.face = state.draft.face;
+        if (state.draft.carry) person.carry = true;   // 말투 이어 가기: 켠 사람만 칸을 둔다(없으면 꺼짐)
         return person;
     }
 
@@ -342,6 +374,9 @@ function render(box, api, args = api.args) {
         unpic: () => { state.draft.face = ''; paint(); },
         'alt-add': () => { state.adding = true; paint('[data-field="alt"]'); },
         'to-add': () => { state.picking = !state.picking; paint(); },
+        'heard-del': dropHeardNow,
+        speech: () => { state.draft.carry = !state.draft.carry; paint(); },
+        'speech-help': () => { state.speechHelp = !state.speechHelp; paint(); },
         save: () => {
             if (!save()) return;
             notice('저장했어요.');

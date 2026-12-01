@@ -3,6 +3,7 @@
 // 흐름: 조각내기 → 이미 있는 번역 채우기 → 가리기 → 한도에 맞춰 묶기 → 보내고 받는 대로 풀기 → 잇기(끊긴 답은 이어 받지 않는다: 받은 데까지만)
 // 답 하나는 요청 한 번이다: 원문이 남은 조각 · 끝이 끊긴 조각을 저절로 다시 보내지 않는다(남은 것은 다시 번역 버튼으로).
 // 받은 조각은 버리지 않는다: 조각이 닫힐 때마다 onPiece 로 알리고(부르는 쪽이 적어 둔다), 실패해도 그때까지의 결과를 오류에 실어 보낸다.
+// 예외 하나: 문단 번호가 어긋난 답(core/reply.js finish 의 shifted)은 그 묶음의 조각을 하나도 붙이지 않는다(이 기능 때문에 이 파일을 고침: 사용자 OK, 2026-12-01).
 
 import { split, join, isSent } from '../core/split.js';
 import { mask, unmask, hasBody } from '../core/protect.js';
@@ -33,7 +34,7 @@ import { sourceLanguage } from '../core/lang.js';
  * @param {(event: object) => void} [job.onEvent] 진행 신호: start · group · piece(text() = 지금까지의 글) · end
  * @param {(piece: { index: number, src: string, text: string }) => void} [job.onPiece] 조각이 닫힐 때마다
  * @param {AbortSignal} [job.signal]
- * @returns {Promise<{ text: string, lang: string, pieces: object[], failed: number[], requests: number, repaired: number }>}
+ * @returns {Promise<{ text: string, lang: string, pieces: object[], failed: number[], requests: number, repaired: number, shifted: boolean }>}
  *   pieces[i]: { kind, src, out?, from?: 'model' | 'kept', speakers?, patched?, doubt?: string[] }  failed: 번역이 안 온 조각 번호(원문 그대로 둠). repaired 는 늘 0(다시 보내지 않는다)
  *   speakers: 그 조각에서 말한 사람. 표의 사람은 그 사람의 화면 이름(한글 표기, 없으면 첫 원문 이름) 하나로 모은다(같은 사람의 여러 표기가 한 사람),
  *   표에 없는 이름은 모델이 적은 그대로, 모름은 ''
@@ -79,7 +80,7 @@ function snapshot(run) {
     return {
         text: join(run.pieces, done), lang: run.lang, pieces: run.pieces,
         failed: run.todo.filter(item => !done.has(item.index)).map(item => item.index),
-        requests: run.requests, repaired: run.repaired,
+        requests: run.requests, repaired: run.repaired, shifted: Boolean(run.shifted),
     };
 }
 
@@ -132,7 +133,8 @@ async function sendRound(run, items, { extras = null } = {}) {
     let shown = 0;
     const onText = soFar => {
         const closed = feed(soFar, bodies.length);
-        for (; shown < closed.length; shown++) take(shown, closed[shown]);
+        // 덧붙인 글(화면 글자)은 받는 중에 넘기지 않고 끝에 넘긴다: 넘긴 것은 되돌릴 수 없는데, 번호가 어긋난 답인지는 답이 끝나야 안다
+        for (; shown < closed.length; shown++) if (shown < items.length) take(shown, closed[shown]);
     };
     // 조각 번호가 본문 것이면 본문에 붙이고, 덧붙인 글이면 그쪽으로 넘긴다
     const take = (i, got) => {
@@ -141,6 +143,7 @@ async function sendRound(run, items, { extras = null } = {}) {
     };
     const done = finish(await run.send(built.text, { fixed: built.fixed, signal: run.signal, onText }), bodies.length);
     if (more.length) extras.sent = true;
+    if (done.shifted) return dropRound(run, items);
     // 끝이 문장 중간에서 끊긴 조각은 붙이지 않는다(못 받은 조각으로 남아 다시 누르면 그것만 나간다): 끝 모양으로 본다(cutShort).
     //   답이 끊겼을 때 마지막으로 온 조각(받는 중에 이미 닫혀 붙은 것이 아니면)은 끝에 쓰다 만 자리표만 떼고 끝 모양을 본다.
     //   번역은 다 왔는데 그 뒤의 자리표만 쓰다 만 답이 있었다(출력 한도에 닿음): 그 조각을 버리면 번역이 왔는데도 원문이 남았다.
@@ -160,6 +163,21 @@ async function sendRound(run, items, { extras = null } = {}) {
     if ((spared || (!done.cut && !more.length)) && done.pieces[last] && cutShort(items[last].masked.body, done.pieces[last].text)) doubtful.add(last);
     done.pieces.forEach((got, i) => { if (got && !doubtful.has(i)) take(i, got); });
     return { cut: (done.cut && !spared) || doubtful.size > 0 };
+}
+
+/**
+ * 번호가 어긋난 답: 이 묶음에서 받는 중에 붙인 조각까지 떼어 하나도 붙이지 않는다(못 받은 조각으로 남아 다시 누르면 다시 나간다).
+ * 기억에서 채운 조각 · 다른 묶음의 조각은 그대로다
+ */
+function dropRound(run, items) {
+    for (const item of items) {
+        const piece = run.pieces[item.index];
+        if (piece.from !== 'model') continue;
+        for (const key of ['out', 'from', 'patched', 'speakers', 'doubt']) delete piece[key];
+    }
+    run.shifted = true;
+    console.info('[번역] 문단 번호가 어긋난 답이 와서 이 묶음은 붙이지 않았어요');
+    return { cut: true };
 }
 
 // 답 끝에 쓰다 만 것: 자리표('[[' · '[[__VA' · '[[__VAR_0__]' 처럼 닫히지 않은 것. 다 쓴 '[[__VAR_0__]]' 는 맞지 않는다),

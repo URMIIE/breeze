@@ -7,6 +7,7 @@ let active = false, wrapped = null, baseFetch = null, notify = null, exts = null
 let items = {};   // 폴더 이름 → { up: 최신인지, at: 확인한 때 }
 const updating = new Set();
 const bare = (n) => String(n || '').replace(/^\/+/, '').replace(/^third-party\//, '');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const norm = (s) => String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 function read() { try { items = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { items = {}; } }
 function write() { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch { /* 저장소 막힘 */ } }
@@ -107,13 +108,28 @@ export async function check(force = false) {
 // 확장 창을 연 뒤 조금 있다가(창 여는 일과 겹치지 않게) 하루 치 확인
 export function checkSoon() { clearTimeout(checkTimer); checkTimer = setTimeout(() => check(false), 2500); }
 
+// 업데이트가 실패하면 실리태번은 'Internal Server Error' 한 줄만 줌 → 서버 플러그인이 그 확장 폴더의 git 상태를 읽어 찾은 까닭과 할 일.
+// 플러그인이 없거나 옛 판이면 null(실리태번 글을 그대로 보임)
+async function failReason(e) {
+    try {
+        const res = await baseFetch('/api/plugins/breeze-server/ext-update-why', { method: 'POST', headers: headers(), body: JSON.stringify({ extensionName: e.name, global: e.global }) });
+        const causes = res.ok ? (await res.json())?.causes : null;
+        return Array.isArray(causes) && causes.length ? causes.map(c => esc(`${c.text} ${c.fix}`)).join('<br>') : null;
+    } catch { return null; }
+}
+
 async function updateOne(name) {
     const e = (exts || []).find(x => x.name === name);
     if (!e || updating.has(name)) return false;
     updating.add(name); notify?.();
     try {
         const res = await baseFetch('/api/extensions/update', { method: 'POST', headers: headers(), body: JSON.stringify({ extensionName: e.name, global: e.global }) });
-        if (!res.ok) { toastr.error((await res.text()) || res.statusText, `${e.display || e.name} 업데이트 실패`); return false; }
+        if (!res.ok) {
+            const said = (await res.text()) || res.statusText;
+            // 까닭이 길어 읽기 전에 사라지지 않게 오래 띄움(15초는 안 잰 값). 까닭이 두 줄일 수 있어 글은 esc 로 거르고 줄바꿈만 HTML 로
+            toastr.error((await failReason(e)) || esc(said), esc(`${e.display || e.name} 업데이트 실패`), { escapeHtml: false, timeOut: 15000, extendedTimeOut: 15000 });
+            return false;
+        }
         note(name, true);
         return true;
     } catch (err) { toastr.error(String(err?.message || err), `${e.display || e.name} 업데이트 실패`); return false; } finally { updating.delete(name); notify?.(); }

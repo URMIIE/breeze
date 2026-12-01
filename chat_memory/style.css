@@ -372,3 +372,10 @@
 
 /* 알림 닫기 X: 제목 줄에 떠 있으면 바로 아래 되돌리기와 자리가 붙어서, 알림 오른쪽 위 모서리로 뺌 */
 #toast-container > .cpm-toast > .toast-close-button { position: absolute; top: 4px; right: 7px; float: none; margin: 0; }
+
+/* 도구 줄 안: ⓘ 는 '이 채팅 기억' 글자 흐름 끝에 들어감(bar.js). 글자 칸 안이라 작아진 글자 크기(.8em)를 되돌리고,
+   글자를 내린 만큼(.09em) ⓘ 를 다시 올려 스위치와 가운데 높이를 맞춤 */
+/* 글자: 위 규칙(-0.12em)으로 올리면 이 자리에선 글자 가운데가 스위치 가운데보다 2px 남짓 위에 떠 보였음 → 스위치 가운데에 맞춘 값(글꼴 그대로 잰 값) */
+.cpm-bar.cpm-inpf-switch .cpm-text { top: .09em; }
+.cpm-bar.cpm-inpf-switch .cpm-tail { white-space: nowrap; }
+.cpm-bar.cpm-inpf-switch .cpm-text .cpm-info-btn { display: inline-flex; vertical-align: middle; position: relative; top: -.085em; margin-left: 5px; font-size: 1.0625em; }

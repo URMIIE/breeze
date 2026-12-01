@@ -10,11 +10,19 @@
 import { saveUserFile } from '../lib/files.js';
 import { toScreen } from './chat_list_preview.js';
 import { fromMadeResponse, extensionHas } from '../lib/who.js';
+import { takePlannedRemoval } from '../lib/planned_removal.js';
 
 // 지운 채팅 보관 날수(사용자가 고름, 0 = 보관하지 않음). 묶음마다 지운 때 정한 날수로 비움(나중에 날수를 바꿔도 이미 보관한 것은 그대로)
 const KEEP_CHOICES = [0, 1, 3, 7, 14, 30];
 const keepDays = () => { const v = Number(opts().keepDays); return KEEP_CHOICES.includes(v) ? v : 7; };
 const untilOf = (b) => b.until ?? b.at + 7 * 86400000;
+// 보관할 것: 'all' 직접 지운 채팅 · 메시지도 남김, 'lost' 지우지 않았는데 사라진 것만 남김(기본은 처음부터 하던 'all')
+const KEEP_SCOPES = {
+    all: ['내가 지운 것도', '채팅이나 메시지를 지워도 그 전 채팅을 남겨요'],
+    lost: ['나도 모르게 사라진 것만', '불러오기 실패, 다른 기기의 덮어쓰기처럼 지우지 않았는데 사라진 것만 남겨요'],
+};
+const keepScope = () => (opts().keepScope in KEEP_SCOPES ? opts().keepScope : 'all');
+const keepsMine = () => keepScope() === 'all';
 const SPANS = 'breeze.chat-starts';
 const SORTS = { recent: '최근 대화순', oldest: '오래된 대화순', count: '메시지 많은 순', name: '이름순' };
 let api = null, orig = null, wrapped = null, on = false, observer = null, closeWatch = null;
@@ -45,7 +53,10 @@ const scopeKey = (s) => (s?.group ? `g:${s.group}` : `c:${s?.avatar}`);
 const post = (url, body) => fetch(url, { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify(body) });
 
 async function readChat(s, file) {
-    const res = s.group ? await post('/api/chats/group/get', { id: file }) : await post('/api/chats/get', { ch_name: s.name, file_name: file, avatar_url: s.avatar });
+    ownRead++;
+    let res;
+    try { res = s.group ? await post('/api/chats/group/get', { id: file }) : await post('/api/chats/get', { ch_name: s.name, file_name: file, avatar_url: s.avatar }); }
+    finally { ownRead--; }
     if (!res.ok) throw new Error(`채팅을 못 읽었어요 (${res.status})`);
     const data = await res.json();
     return Array.isArray(data) ? data : [];
@@ -317,7 +328,8 @@ function onListClick(e) {
     const file = fileOf(row), s = scope();
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
     if (selecting) {
-        stop();
+        // 체크칸을 직접 누르면 브라우저가 이미 체크를 바꿔 놓은 뒤라, 기본 동작을 막으면 아래에서 맞춘 체크가 다시 되돌려져 빈 동그라미로 남았다
+        if (e.target.matches?.('.etk-cfl-check')) e.stopPropagation(); else stop();
         if (isCurrent(row)) { toastr.info('지금 열린 채팅은 고를 수 없어요.'); return; }
         if (picked.has(file)) picked.delete(file); else picked.add(file);
         row.querySelector(':scope > .etk-cfl-check').checked = picked.has(file);
@@ -437,8 +449,9 @@ async function deleteRaw(s, file) {
 async function removeChats(files) {
     const s = scope(); if (!s || !files.length) return;
     const c = ctx();
-    const days = keepDays();
-    const note = days ? `지운 채팅은 ${days}일 동안 따로 보관돼요. 그 안에는 breeze 설정의 이 기능 세부 설정에서 되돌릴 수 있어요.` : '보관하지 않게 해 두어서, 지우면 되돌릴 수 없어요.';
+    const days = keepsMine() ? keepDays() : 0;
+    const note = days ? `지운 채팅은 ${days}일 동안 따로 보관돼요. 그 안에는 breeze 설정의 이 기능 세부 설정에서 되돌릴 수 있어요.`
+        : keepDays() ? '직접 지운 채팅은 보관하지 않게 해 두어서, 지우면 되돌릴 수 없어요.' : '보관하지 않게 해 두어서, 지우면 되돌릴 수 없어요.';
     const html = `<h3>채팅 ${files.length}개를 지울까요?</h3><div class="etk-cfl-confirm">${files.map(f => `<div>${esc(f)} <small>${info.get(f) ? `메시지 ${info.get(f).count}개` : ''}</small></div>`).join('')}</div><small>${note}</small>`;
     const ok = await c.callGenericPopup(html, c.POPUP_TYPE.CONFIRM, '', { okButton: '지우기', cancelButton: '취소' });
     if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
@@ -515,6 +528,11 @@ const SHRINK_FROM = 4;     // 이만큼 넘던 채팅이
 const SHRINK_TO = 0.5;     // 이 비율 이하로 줄면 줄기 전 채팅을 보관(짝 서버 플러그인이 없을 때만 쓰는 대신 잣대. 일부러 많이 지운 때도 걸리지만 보관함 날수가 지나면 비워짐)
 const known = new Map();   // 채팅 열쇠 → 서버에 있다고 아는 메시지 수(받기 응답 · 저장 요청에서)
 let ownDelete = 0;         // 이 창의 지우기가 보내는 요청: removeChats 가 이미 보관함에 넣음
+// 채팅 열쇠 → 이 탭이 서버에 있다고 아는 마지막 메시지의 글들(받기 응답 · 이 탭이 보낸 저장에서).
+// '사라진 것만' 보관할 때, 서버의 마지막 메시지가 이 탭도 알던 것이면 이 탭에서 지우거나 고친 것이고,
+// 모르던 것이면 다른 기기 · 다른 화면이 쓴 것이거나 이 탭이 채팅을 제대로 못 받은 것이라 날아가는 것
+const seenLast = new Map();
+let ownRead = 0;           // 이 기능이 보관 · 미리보기를 위해 읽는 요청: 탭의 채팅 상태가 아니라서 seenLast 에 안 적음
 const GUARDED = new Set(['/api/chats/delete', '/api/chats/group/delete', '/api/chats/save', '/api/chats/group/save']);
 const pathOf = (url) => url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
 const chatKey = (s, file) => `${scopeKey(s)}|${file}`;
@@ -583,28 +601,82 @@ function keeps(chat, text) {
     }
     return false;
 }
-/** 지우기 · 저장 요청이 나가기 전에 필요하면 보관 */
+/** 메시지 하나가 서버 파일 끝에 있을 때 짝 서버 플러그인이 돌려줄 수 있는 글들(본문 · 번역문 · 스와이프) */
+function textsOf(m) {
+    if (!m || typeof m !== 'object') return [];
+    const swipes = Array.isArray(m.swipes) ? m.swipes : [];
+    const shown = Array.isArray(m.swipe_info) ? m.swipe_info.map(x => x?.extra?.display_text) : [];
+    return [m.mes, m.extra?.display_text, ...swipes, ...shown].filter(x => typeof x === 'string' && x);
+}
+/**
+ * 메시지 자체를 가리키는 값: 실리태번이 메시지마다 적는 보낸 시각 + 누가 썼나.
+ * 글은 받은 뒤에도 바뀐다(정규식 · 번역 · 표시 손질 · 고치기). 글로만 견주면 이미 저장된 답의 글이 바뀐 저장을 '마지막 메시지가 사라짐'으로 잘못 봄
+ */
+function idOf(m) {
+    if (!m || typeof m !== 'object' || m.send_date == null || m.send_date === '') return null;
+    return `${m.is_user ? 'u' : 'c'}|${m.send_date}`;
+}
+function rememberLast(key, chat) {
+    if (Array.isArray(chat) && chat.length > 1) seenLast.set(key, { texts: textsOf(chat.at(-1)), id: idOf(chat.at(-1)) });
+    else seenLast.delete(key);
+}
+/** 서버의 마지막 글이 이 탭이 알던 마지막 메시지의 것이고, 그 메시지가 저장본에 그대로 있나(글만 바뀜) */
+function sameMessageKept(seen, chat, last) {
+    if (!seen?.id || !seen.texts.includes(last)) return false;
+    return (chat || []).some((m, i) => i > 0 && idOf(m) === seen.id);
+}
+/** 지금 열린 채팅: 이 기능이 켜지기 전에 받아 온 채팅이라 받기 응답을 못 봤음 → 탭이 들고 있는 마지막 메시지로 */
+function rememberOpenChat() {
+    const s = scope(), c = ctx(), file = c.getCurrentChatId?.();
+    if (s && file && !seenLast.has(chatKey(s, file))) rememberLast(chatKey(s, file), c.chat);
+}
+/** 지우기 · 저장 요청이 나가기 전에 필요하면 보관. 저장이면 나중에 이 탭이 아는 마지막 메시지로 적을 것을 돌려줌 */
 async function keepBefore(path, init) {
     const body = await bodyOf(init);
     const t = targetOf(path, body);
-    if (!t?.s || !t.file) return;
+    if (!t?.s || !t.file) return null;
     const key = chatKey(t.s, t.file);
-    if (t.count === undefined) { known.delete(key); await keepCopy(t.s, t.file, 'delete'); return; }
+    // 채팅 파일을 통째로 지우는 요청은 늘 누가 지우라고 한 것(실리태번 채팅 지우기 · 새 채팅 만들며 지우기 등)
+    if (t.count === undefined) { known.delete(key); seenLast.delete(key); if (keepsMine()) await keepCopy(t.s, t.file, 'delete'); return null; }
+    await keepIfLost(t, key, body);
+    return { key, chat: body.chat };
+}
+async function keepIfLost(t, key, body) {
     const had = known.get(key);
     known.set(key, t.count);
     // 서버에 있던 마지막 메시지가 이번 저장에서 사라지면, 까닭이 무엇이든(다시 읽기 실패 · 오래 켜 둔 화면의 덮어쓰기 · 많이 지움) 날아가는 것
     const last = await serverLast(t.s, t.file).catch(() => undefined);
-    if (typeof last === 'string' && last && !keeps(body.chat || [], last)) { await keepCopy(t.s, t.file, 'lost'); return; }
-    // 플러그인이 없으면 서버 쪽을 싸게 알 길이 없어, 이 탭이 아는 수보다 크게 주는 저장만 잡는다
+    if (typeof last === 'string' && last && !keeps(body.chat || [], last)) {
+        // 다른 기능이 일부러 뺀 메시지(lib/planned_removal.js 로 알림)가 빠진 것이면 날아가는 것이 아님: 그 저장 한 번만 건너뜀
+        if (takePlannedRemoval(key, removed => keeps([null, ...removed], last))) return;
+        // 이 탭이 알던 그 마지막 메시지가 글만 바뀐 채 남아 있으면 사라진 것이 아님(두 보관 방식 모두)
+        const seen = seenLast.get(key);
+        if (sameMessageKept(seen, body.chat, last)) return;
+        // 이 탭도 알던 마지막 메시지가 빠진 것 = 이 탭에서 지우거나 고친 것
+        if (!keepsMine() && seen?.texts.includes(last)) return;
+        await keepCopy(t.s, t.file, 'lost');
+        return;
+    }
+    // 플러그인이 없으면 서버 쪽을 싸게 알 길이 없어, 이 탭이 아는 수보다 크게 주는 저장만 잡는다(누가 줄였는지는 가리지 못함)
     if (last === undefined && had > SHRINK_FROM && t.count <= had * SHRINK_TO) await keepCopy(t.s, t.file, 'shrink');
 }
-/** 채팅 받기 응답에서 서버의 메시지 수를 적어 둔다(줄어드는 저장을 알아보는 기준) */
-function noteLoaded(path, init, res) {
-    if (!res.ok) return;
-    let body; try { body = JSON.parse(init?.body || 'null'); } catch { return; }
+/** 채팅 받기 요청 → { key, own }. 받는 동안은 이 탭이 서버의 마지막 메시지를 모르는 것으로 둔다(받기가 실패하면 그대로 모름) */
+function loadTargetOf(path, init) {
+    let body; try { body = JSON.parse(init?.body || 'null'); } catch { return null; }
     const t = path === '/api/chats/get' ? { s: charScope(body?.avatar_url, body?.ch_name), file: body?.file_name } : { s: groupScope(body?.id), file: body?.id };
-    if (!t.s || !t.file) return;
-    res.clone().json().then(data => { if (Array.isArray(data)) known.set(chatKey(t.s, t.file), Math.max(0, data.length - 1)); }).catch(() => {});
+    if (!t.s || !t.file) return null;
+    const key = chatKey(t.s, t.file), own = ownRead > 0;
+    if (!own) seenLast.delete(key);
+    return { key, own };
+}
+/** 채팅 받기 응답에서 서버의 메시지 수(줄어드는 저장을 알아보는 기준)와 마지막 메시지를 적어 둔다 */
+function noteLoaded(t, res) {
+    if (!res.ok) return;
+    res.clone().json().then(data => {
+        if (!Array.isArray(data)) return;
+        known.set(t.key, Math.max(0, data.length - 1));
+        if (!t.own) rememberLast(t.key, data);
+    }).catch(() => {});
 }
 
 // ── 목록 자료 받기(응답은 그대로 돌려줌)
@@ -616,10 +688,17 @@ function watchSearch() {
         const path = pathOf(url);
         if (on && !ownDelete && GUARDED.has(path)) {
             const self = this, args = arguments;
-            return keepBefore(path, init).catch(e => console.warn('[Breeze] 채팅 보관', e)).then(() => orig.apply(self, args));
+            return keepBefore(path, init).catch(e => { console.warn('[Breeze] 채팅 보관', e); return null; }).then(saved => {
+                const sent = orig.apply(self, args);
+                if (saved) sent.then(res => { if (res.ok) rememberLast(saved.key, saved.chat); }).catch(() => {});
+                return sent;
+            });
         }
         const p = orig.apply(this, arguments);
-        if (on && (path === '/api/chats/get' || path === '/api/chats/group/get')) p.then(res => noteLoaded(path, init, res)).catch(() => {});
+        if (on && (path === '/api/chats/get' || path === '/api/chats/group/get')) {
+            const t = loadTargetOf(path, init);
+            if (t) p.then(res => noteLoaded(t, res)).catch(() => {});
+        }
         if (!on || probing || path !== '/api/chats/search') return p;
         seenSearch = true;
         let made = false;
@@ -658,6 +737,7 @@ export function start(a) {
     const l = list();
     if (!l) return;
     watchSearch();
+    rememberOpenChat();
     l.addEventListener('click', onListClick, true);
     l.addEventListener('keydown', onListKey);
     seenSearch = false; searchTaken = null; owner = null;
@@ -691,32 +771,80 @@ export function stop() {
     if (opts().sort !== 'recent' && l.firstElementChild) refresh();
 }
 
-// 세부 설정: 지운 채팅 보관함
+// 세부 설정: 지운 채팅 보관 · 보관함
 let redrawOptions = null;
+const stampText = (t) => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const daysLeft = (b) => Math.max(0, Math.ceil((untilOf(b) - Date.now()) / 86400000));
+// '어디에 남나요' 펼친 글: 무엇이 남는지는 고른 '보관할 것'에 따라 달라서 그 줄만 바꿈
+const WHERE_TEXT = {
+    all: '실리태번 사용자 파일 폴더(user/files)에 채팅 파일을 통째로 복사해요. 이 창이 아닌 곳에서 지운 채팅, 다른 화면이 덮어쓴 채팅도 남아요. 날짜가 지나면 실리태번 화면을 열 때 그 복사본을 지워요.',
+    lost: '실리태번 사용자 파일 폴더(user/files)에 채팅 파일을 통째로 복사해요. 직접 지운 채팅과 메시지는 남지 않고, 다른 화면이 덮어쓰거나 불러오다 실패해 사라진 채팅만 남아요. 날짜가 지나면 실리태번 화면을 열 때 그 복사본을 지워요.',
+};
+
+function keepHtml(days, whereOpen) {
+    const choices = KEEP_CHOICES.map(v => `<span tabindex="0" data-days="${v}"${v === days ? ' class="etk-cfl-on"' : ''}>${v ? `${v}일` : '끔'}</span>`).join('');
+    let html = `<div class="etk-sub">지운 채팅 보관</div><div class="etk-cfl-label">보관 기간</div><div class="etk-cfl-days">${choices}</div>`;
+    // 끔이면 고를 것도, 남는 곳도 없어 그 둘은 빼고 한 줄만
+    if (!days) return `${html}<small class="etk-cfl-hint etk-cfl-off">지우면 바로 없어지고 되돌릴 수 없어요.</small>`;
+    const scope = keepScope();
+    const cards = Object.entries(KEEP_SCOPES).map(([k, [name, desc]]) => `<div class="etk-cfl-choice${k === scope ? ' etk-cfl-on' : ''}" tabindex="0" data-scope="${k}"><span class="etk-cfl-dot"></span><span><b>${name}</b><small>${desc}</small></span></div>`).join('');
+    html += `<div class="etk-cfl-label">보관할 것</div><div class="etk-cfl-scopes">${cards}</div>`;
+    return `${html}<details class="etk-cfl-where"${whereOpen ? ' open' : ''}><summary>어디에 남나요 <i class="fa-solid fa-chevron-down"></i></summary><div>${WHERE_TEXT[scope] || WHERE_TEXT.all}</div></details>`;
+}
+// 채팅 날아감 방지(features/chat_reload_guard.js)는 따로 된 기능이라 켜고 끄기 · 켜짐 저장은 breeze 기능 그대로(enabled.chat_reload_guard).
+// 이 창을 꺼도 그 기능은 따로 돈다(채팅 받기 요청만 지켜서 이 창과 함께 쓰는 것이 없음). 줄만 여기 둠
+const GUARD_ID = 'chat_reload_guard';
+const breezeApi = () => globalThis[Symbol.for('breeze.api')];
+function guardHtml() {
+    const on = !!breezeApi()?.isOn(GUARD_ID);
+    return `<label class="etk-cfl-guard"><span><b>채팅 날아감 방지</b><small>채팅을 다시 불러오다 실패해도 그리팅만 남지 않고 원래 채팅으로 되돌려요</small></span>
+        <span class="etk-tick"><input type="checkbox" class="etk-check etk-cfl-guard-check"${on ? ' checked' : ''} aria-label="채팅 날아감 방지"><span class="etk-tick-mark" aria-hidden="true"></span></span></label>`;
+}
+function batchHtml(b) {
+    const files = b.items.map(it => `<div class="etk-cfl-file"><span class="etk-cfl-name">${esc(it.file)}</span>${it.why === 'shrink' || it.why === 'lost' ? '<span class="etk-cfl-tag">덮어쓰기 전</span>' : ''}<span class="etk-cfl-n">메시지 ${it.count}개</span></div>`).join('');
+    return `<div class="etk-cfl-batch" data-id="${b.id}">
+        <div class="etk-cfl-batch-head"><b>${esc(b.scope?.name || '')}</b><span class="etk-cfl-left">${daysLeft(b)}일 남음</span></div><div class="etk-cfl-when">${stampText(b.at)} 보관</div>
+        <div class="etk-cfl-files">${files}</div>
+        <div class="etk-cfl-batch-acts"><div class="menu_button etk-cfl-restore"><i class="fa-solid fa-rotate-left"></i> 되돌리기</div><div class="menu_button etk-cfl-empty"><i class="fa-solid fa-trash-can"></i> 지금 비우기</div></div>
+    </div>`;
+}
+function trashHtml(trash) {
+    const chats = trash.reduce((n, b) => n + b.items.length, 0);
+    const count = trash.length ? `<span class="etk-cfl-trash-count">${trash.length}묶음, 채팅 ${chats}개</span>` : '';
+    const body = trash.length ? trash.slice().reverse().map(batchHtml).join('') : '<div class="etk-empty-line">비어 있어요</div>';
+    return `<div class="etk-cfl-trash-head"><div class="etk-sub">보관함</div>${count}</div>
+        <small class="etk-cfl-hint">되돌리면 원래 캐릭터의 채팅 목록에 원래 이름으로 돌아가요. 같은 이름이 있으면 뒤에 '(되돌림)'이 붙어요.</small>
+        <div class="etk-cfl-trash${trash.length ? '' : ' etk-cfl-trash-none'}">${body}</div>`;
+}
+
 export function options(box, a) {
     api ??= a;
     const render = () => {
         if (!box.isConnected) { redrawOptions = null; return; }
-        const trash = opts().trash;
-        const day = (t) => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-        const left = (b) => Math.max(0, Math.ceil((untilOf(b) - Date.now()) / 86400000));
-        const days = keepDays();
-        box.innerHTML = `<div class="etk-sub">지운 채팅 보관</div>
-            <label class="etk-flex etk-cfl-keep">지운 채팅을 <select class="text_pole">${KEEP_CHOICES.map(v => `<option value="${v}"${v === days ? ' selected' : ''}>${v ? `${v}일 동안 보관` : '보관하지 않기'}</option>`).join('')}</select></label>
-            <small>${days ? '채팅을 지우기 전, 그리고 저장하면 있던 메시지가 사라지게 될 때 그 전 채팅 파일을 통째로 실리태번 사용자 파일 폴더(user/files)에 복사해 두고, 그동안은 아래에서 되돌릴 수 있어요. 이 창이 아닌 곳에서 지운 채팅, 다른 화면이 덮어쓴 채팅도 남아요. 날짜가 지나면 실리태번을 켤 때 그 복사본을 지워요.' : '지우면 바로 없어지고 되돌릴 수 없어요.'}</small>
-            <div class="etk-sub">보관함</div><small>되돌리면 원래 캐릭터의 채팅 목록에 원래 이름 그대로 돌아가요. 그 이름의 채팅이 이미 있으면 이름 뒤에 '(되돌림)'이 붙어요.</small>
-            <div class="etk-cfl-trash">${trash.length ? trash.slice().reverse().map(b => `<div class="etk-cfl-batch" data-id="${b.id}">
-                <div class="etk-cfl-batch-head"><b>${esc(b.scope?.name || '')}</b><small>${day(b.at)} · ${left(b)}일 남음</small></div>
-                <div class="etk-cfl-batch-names">${b.items.map(it => `<div>${esc(it.file)} <small>메시지 ${it.count}개${it.why === 'shrink' || it.why === 'lost' ? ' · 덮어쓰기 전' : ''}</small></div>`).join('')}</div>
-                <div class="etk-flex"><div class="menu_button etk-cfl-restore"><i class="fa-solid fa-rotate-left"></i> 되돌리기</div><div class="menu_button etk-cfl-empty"><i class="fa-solid fa-trash-can"></i> 지금 비우기</div></div>
-            </div>`).join('') : '<div class="etk-empty-line">비어 있어요</div>'}</div>`;
+        // 다시 그려도 펼쳐 둔 '어디에 남나요'는 그대로
+        const whereOpen = !!box.querySelector('.etk-cfl-where')?.open;
+        box.innerHTML = `<div class="etk-cfl-opts">${keepHtml(keepDays(), whereOpen)}${guardHtml()}${trashHtml(opts().trash)}</div>`;
     };
     redrawOptions = render;
     box.onchange = (e) => {
-        if (!e.target.closest('.etk-cfl-keep')) return;
-        opts().keepDays = Number(e.target.value); api.save(); render();
+        if (!e.target.matches?.('.etk-cfl-guard-check')) return;
+        // 체크 모양(etk-check)을 같이 쓰므로, 설정 창이 이 변경을 '채팅 파일 창 정리' 자체의 켜고 끄기로 받지 않게 여기서 멈춤
+        e.stopPropagation();
+        breezeApi()?.set(GUARD_ID, e.target.checked);
+    };
+    const pick = (e) => {
+        const day = e.target.closest('.etk-cfl-days [data-days]'), scope = e.target.closest('.etk-cfl-choice');
+        if (day) opts().keepDays = Number(day.dataset.days);
+        else if (scope) opts().keepScope = scope.dataset.scope;
+        else return false;
+        api.save(); render();
+        return true;
+    };
+    box.onkeydown = (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-days], .etk-cfl-choice') && pick(e)) e.preventDefault();
     };
     box.onclick = async (e) => {
+        if (pick(e)) return;
         const id = Number(e.target.closest('.etk-cfl-batch')?.dataset.id);
         if (!id) return;
         if (e.target.closest('.etk-cfl-restore')) await restore(id);

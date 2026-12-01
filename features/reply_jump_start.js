@@ -1,0 +1,97 @@
+// 답이 끝나면 새 답의 첫머리가 화면에 오게.
+// 까닭: 실리태번은 답을 받는 동안(그리고 다 받은 뒤) 채팅을 맨 아래로 내린다. 긴 답은 끝부분만 보여서 첫머리까지 거슬러 올라가 읽어야 한다.
+// 하는 일: 답 받기(보내기 · 다시 만들기 · 스와이프)가 시작될 때 채팅이 맨 아래에 있었으면 적어 두고, 답이 끝나면
+//          새 답 메시지의 첫머리가 화면 위쪽에 오게 한 번 옮긴다. 메시지가 통째로 보이면 옮기지 않는다.
+//          받는 동안 사람이 채팅을 굴렸거나, 멈춤을 눌렀거나, 고치는 칸을 열었으면 손대지 않는다.
+// 답이 끝난 직후 실리태번 · 다른 코드가 맨 아래로 한 번 더 내리면 잠깐 동안 한 번 더 첫머리로 돌린다(사람이 만지면 그만).
+// 굴림은 scrollTop 에 값을 넣는 것만 쓴다(부드럽게 굴리기는 안 씀).
+const TYPES = new Set(['normal', 'regenerate', 'swipe']);
+const AT_BOTTOM = 5;        // 실리태번이 '맨 아래'로 보는 거리(채팅 스크롤 처리와 같은 값)
+const HOLD_MS = 1000;       // 끝난 뒤 맨 아래로 다시 내리는 것을 되돌리는 한도(안 잰 값)
+const GESTURES = ['wheel', 'touchmove', 'pointerdown'];
+const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/;
+
+let api = null, chat = null, listeners = [];
+let armed = null, hold = null;
+
+const atBottom = () => chat.scrollHeight - chat.scrollTop - chat.clientHeight < AT_BOTTOM;
+
+// 다른 확장의 조용한 요청(quiet) · 이어 쓰기 · 대신 쓰기는 보지 않음(받던 답의 표시를 덮어쓰지 않게)
+function onStarted(type, _opts, dryRun) {
+    if (dryRun || !TYPES.has(type)) return;
+    armed = atBottom() ? { from: api.ctx().chat.length, type } : null;
+}
+
+function disarm() { armed = null; endHold(); }
+
+function onGesture(e) {
+    if (e.type === 'keydown' && (!NAV_KEYS.test(e.key) || e.target?.closest?.('input, textarea, select, [contenteditable]'))) return;
+    disarm();
+}
+
+// 이번에 받은 답 메시지: 보내기는 시작 뒤 새로 붙은 첫 AI 메시지, 다시 만들기 · 스와이프는 마지막 메시지
+function replyId(run) {
+    const list = api.ctx().chat;
+    if (run.type !== 'normal') return list.length - 1;
+    for (let i = Math.max(0, run.from); i < list.length; i++) if (!list[i].is_user && !list[i].is_system) return i;
+    return -1;
+}
+
+function jump(id) {
+    const mes = chat.querySelector(`:scope > .mes[mesid="${id}"]`);
+    if (!mes) return;
+    const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top;
+    if (top >= 0 && top + mes.offsetHeight <= chat.clientHeight) return;   // 통째로 보임
+    chat.scrollTop += top;
+}
+
+function endHold() {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    chat.removeEventListener('scroll', hold.onScroll);
+    hold = null;
+}
+
+function onEnded() {
+    const run = armed;
+    if (!run) return;
+    // 답을 아직 받는 중인데 끝 신호가 왔으면(다른 요청의 끝) 기다림
+    const p = api.ctx().streamingProcessor;
+    if (p && !p.isFinished && !p.isStopped) return;
+    // 실리태번의 맨 아래 내리기는 다음 화면 직전에 돌므로 그 뒤에 옮김.
+    // 멈춤을 누르면 끝 신호 바로 뒤에 멈춤 신호가 와서 armed 가 비므로 여기서 걸러짐
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (armed !== run) return;
+        armed = null;
+        const id = replyId(run);
+        if (id < 0 || chat.querySelector('#curEditTextarea')) return;
+        jump(id);
+        endHold();
+        const onScroll = () => { if (atBottom()) { jump(id); endHold(); } };
+        hold = { timer: setTimeout(endHold, HOLD_MS), onScroll };
+        chat.addEventListener('scroll', onScroll, { passive: true });
+    }));
+}
+
+export function start(a) {
+    api = a;
+    chat = document.getElementById('chat');
+    if (!chat) return;
+    const { eventSource, eventTypes: ev } = a.ctx();
+    const on = (name, fn) => { if (ev[name]) { eventSource.on(ev[name], fn); listeners.push([ev[name], fn]); } };
+    on('GENERATION_STARTED', onStarted);
+    on('GENERATION_ENDED', onEnded);
+    on('GENERATION_STOPPED', disarm);
+    on('CHAT_CHANGED', disarm);
+    for (const g of GESTURES) chat.addEventListener(g, onGesture, { capture: true, passive: true });
+    document.addEventListener('keydown', onGesture, { capture: true, passive: true });
+}
+
+export function stop() {
+    const { eventSource } = api.ctx();
+    for (const [n, fn] of listeners) eventSource.removeListener?.(n, fn);
+    listeners = [];
+    for (const g of GESTURES) chat?.removeEventListener(g, onGesture, true);
+    document.removeEventListener('keydown', onGesture, true);
+    disarm();
+}

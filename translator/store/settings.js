@@ -82,7 +82,7 @@ export function readSettings(extensionSettings) {
         stallFirst: count(s.stall_first, 0),
         stallIdle: count(s.stall_idle, 30),
         stallRetries: Math.min(STALL_RETRIES_MAX, count(s.stall_retries, 2)),
-        // 생각 수준: 고른 적이 없으면 낮게(번역은 생각할 일이 적다. 모델에 맡기면 요청마다 생각 토큰이 0 ~ 12,000 으로 흔들리고 첫 글이 1분 넘게 늦었다, 2026-11-27 잼). '프리셋 그대로'(auto)를 고르면 싣지 않는다
+        // 추론 강도: 고른 적이 없으면 낮게(번역은 생각할 일이 적다. 모델에 맡기면 요청마다 생각 토큰이 0 ~ 12,000 으로 흔들리고 첫 글이 1분 넘게 늦었다, 2026-11-27 잼). '프리셋 그대로'(auto)를 고르면 싣지 않는다
         reasoning: (() => { const r = s.profile_reasoning || 'low'; return r === 'auto' ? '' : String(r); })(),
         userRules: strings(s.user_defined_regexes),
         charRules: s.char_protect && typeof s.char_protect === 'object' ? s.char_protect : {},

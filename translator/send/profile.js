@@ -1,4 +1,4 @@
-// 번역 요청을 실리태번 연결 프로필로 보낸다. 키 · 주소 · 프록시는 프로필 것을 그대로 쓰고, 번역에만 모델 · 온도 · 생각 수준을 덮어쓴다. 최대 출력 토큰은 보내는 글에 맞춰 정한다(send/room.js).
+// 번역 요청을 실리태번 연결 프로필로 보낸다. 키 · 주소 · 프록시는 프로필 것을 그대로 쓰고, 번역에만 모델 · 온도 · 추론 강도을 덮어쓴다. 최대 출력 토큰은 보내는 글에 맞춰 정한다(send/room.js).
 //
 // 멈춤 알아채기: 첫 글이 올 때까지의 기다림과, 글이 오다가 멈춘 사이를 따로 잰다.
 //   글 사이 멈춤(idle)은 받은 조각이 남아 있으니 부르는 쪽이 남은 부분만 다시 보낼 수 있다.
@@ -55,7 +55,7 @@ export function modelOf(context, settings) {
     return String(settings.model || profile?.model || '');
 }
 
-// custom 연결(OpenAI 꼴 주소)에서 생각 수준을 받지 않는다고 거절한 모델. 거절된 요청은 값이 들지 않아 생각 수준을 빼고 한 번 다시 보낸다
+// custom 연결(OpenAI 꼴 주소)에서 추론 강도을 받지 않는다고 거절한 모델. 거절된 요청은 값이 들지 않아 추론 강도을 빼고 한 번 다시 보낸다
 const noEffort = new Set();
 
 /** 프로필에 묶인 프리셋의 덧붙이는 본문(실리태번이 그 프리셋으로 요청을 짤 때 싣는 글) */
@@ -81,10 +81,10 @@ function payloadFor(context, settings, profile, model) {
     if (settings.model) payload.model = settings.model;
     // 온도를 거절하는 모델에는 싣지 않는다(실으면 요청이 통째로 거절된다)
     if (settings.temperature !== null && limitsOf(model).temperature !== 'rejected') payload.temperature = settings.temperature;
-    // 생각 수준: 고른 값이 있을 때만 덮어쓴다(비어 있으면 프로필 · 프리셋의 값 그대로)
+    // 추론 강도: 고른 값이 있을 때만 덮어쓴다(비어 있으면 프로필 · 프리셋의 값 그대로)
     if (settings.reasoning) payload.reasoning_effort = settings.reasoning;
     // custom 연결: 실리태번 서버는 reasoning_effort 를 OpenAI 의 정해진 모델 이름일 때만 나가는 본문에 옮기고 그 밖에는 버린다
-    //   (src/endpoints/backends/chat-completions.js 'A few of OpenAIs reasoning models' 줄). 그래서 고른 생각 수준이 모델에 닿지 않고
+    //   (src/endpoints/backends/chat-completions.js 'A few of OpenAIs reasoning models' 줄). 그래서 고른 추론 강도이 모델에 닿지 않고
     //   모델 기본 생각으로 돌았다. 서버가 그대로 옮겨 주는 덧붙이는 본문 칸으로 싣는다(프리셋의 덧붙이는 본문이 있으면 그 뒤에 잇는다)
     if (settings.reasoning && profile.api === 'custom' && !noEffort.has(model)) {
         payload.custom_include_body = withEffort(presetIncludeBody(context, profile), settings.reasoning);
@@ -169,14 +169,14 @@ async function withinCap(attempt, model, room) {
     }
 }
 
-/** 실은 생각 수준을 그 모델이 받지 않는다고 거절하면 그 모델에는 싣지 않고 한 번 다시 보낸다(거절된 요청은 값이 들지 않았다) */
+/** 실은 추론 강도을 그 모델이 받지 않는다고 거절하면 그 모델에는 싣지 않고 한 번 다시 보낸다(거절된 요청은 값이 들지 않았다) */
 async function withinEffort(attempt, model, sentEffort) {
     try {
         return await attempt();
     } catch (error) {
         if (!sentEffort || noEffort.has(model) || !/reasoning[_ ]?effort/i.test(errorText(error))) throw error;
         noEffort.add(model);
-        console.info(`[번역] ${model} 이 생각 수준을 받지 않아 빼고 다시 보내요`);
+        console.info(`[번역] ${model} 이 추론 강도을 받지 않아 빼고 다시 보내요`);
         return attempt();
     }
 }

@@ -1,10 +1,10 @@
-// 연결: 연결 프로필 고르기와 모델 · 온도 · 생각 수준(시안 t2-settings-plan.html 의 modelPart).
+// 연결: 연결 프로필 고르기와 모델 · 온도 · 추론 강도(시안 t2-settings-plan.html 의 modelPart).
 // 판의 '연결' 화면과 breeze 설정 창의 번역 칸(inline.js)이 같은 것을 그린다.
-// 연결 프로필은 쓰는 곳 층(layers 의 설정 model)에 적는다. 모델 · 온도 · 생각 수준은 번역이 읽는 자리(옛 번역 확장의 저장 자리,
+// 연결 프로필은 쓰는 곳 층(layers 의 설정 model)에 적는다. 모델 · 온도 · 추론 강도은 번역이 읽는 자리(옛 번역 확장의 저장 자리,
 // store/settings.js readSettings 의 profile_model · profile_temperature · profile_reasoning)에 그대로 적는다.
 //
 // drawConnection(box, api, { label, pc }) → { refresh(), close() }
-//   label: 줄 앞에 '연결' 이름을 둘지(번역 칸). pc: 모델 · 온도 · 생각 수준을 접지 않고 펴 둘지
+//   label: 줄 앞에 '연결' 이름을 둘지(번역 칸). pc: 모델 · 온도 · 추론 강도을 접지 않고 펴 둘지
 
 import { registerScreen } from './screens.js';
 import { limitsOf } from '../../core/model-limits.js';
@@ -67,10 +67,10 @@ function html(context, layers, { label, pc, typeModel }) {
     const three = `<div class="three">
 <div><div class="lab">모델</div>${modelField}</div>
 <div><div class="lab">온도</div><input type="number" class="input" data-k="profile_temperature" min="0" max="2" step="0.05" value="${esc(temperature)}" placeholder="프리셋 값" aria-label="온도"></div>
-<div><div class="lab">생각 수준</div><span class="btr-think"><select class="sel" data-k="profile_reasoning" aria-label="생각 수준">${THINK.map(([value, text]) => `<option value="${value}"${value === think ? ' selected' : ''}>${text}</option>`).join('')}</select>${SV('down')}</span></div></div>${ignored}`;
+<div><div class="lab">추론 강도</div><span class="btr-think"><select class="sel" data-k="profile_reasoning" aria-label="추론 강도">${THINK.map(([value, text]) => `<option value="${value}"${value === think ? ' selected' : ''}>${text}</option>`).join('')}</select>${SV('down')}</span></div></div>${ignored}`;
     const summary = [model || given, temperature === '' ? '프리셋 값' : `온도 ${temperature}`, thinkName(think)].filter(Boolean).join(', ');
     const more = pc ? `<div class="kids">${three}</div>`
-        : `<div class="subl" data-t="more" role="button" tabindex="0">${IC('microchip')}<div class="k">모델, 온도, 생각 수준<small>${esc(summary)}</small></div>${SV('down')}</div>${foldHtml('more', false, three)}`;
+        : `<div class="subl" data-t="more" role="button" tabindex="0">${IC('microchip')}<div class="k">모델, 온도, 추론 강도<small>${esc(summary)}</small></div>${SV('down')}</div>${foldHtml('more', false, three)}`;
     return `<div class="two${label ? '' : ' solo'}">${label ? `<span>${IC('plug')}연결</span>` : ''}${selHtml('profile', profile || '연결 프로필을 골라 주세요', { need: !profile })}</div>
 ${profile ? '' : '<div class="note" style="margin-top:8px">프로필은 실리태번 API 연결 화면에서 만들어요</div>'}
 ${foldHtml('profile', false, picksHtml('profile', profiles.map(p => ({ value: p.id, label: p.label })), id))}

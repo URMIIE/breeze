@@ -1,0 +1,142 @@
+// 채팅을 다시 읽다가 실패하면 읽기 전 채팅으로 되살리기.
+// 실리태번은 지금 채팅을 다시 읽을 때(정규식 · 페르소나 · 설정을 바꾼 뒤 등) 먼저 채팅을 비우고(clearChat clearData) 서버에서 다시 받는다.
+// 받기가 실패하면(요청이 끊김 · 서버 오류 응답 · 깨진 응답) 비어 있는 채팅에 그리팅만 넣고 그대로 저장해,
+// 채팅 파일이 그리팅 하나로 덮어써진다(혼자 채팅: getChat 의 catch → getChatResult, 단체 채팅: loadGroupChat 이 빈 목록을 돌려줌).
+// → 다시 읽기를 시작할 때 들고 있던 메시지 목록을 잡아 두고, 그 다시 읽기의 채팅 받기 요청이 실패하면
+//   실패 대신 잡아 둔 채팅을 답으로 돌려준다. 실리태번은 정상으로 받은 것처럼 그 채팅을 그리고, 끝난 뒤 한 번 저장한다.
+//
+// 일부러 비우는 경우와 가르는 법(세 겹):
+// 1) 지켜보는 때를 '지금 채팅 다시 읽기'(reloadCurrentChat) 하나로 좁힘. 새 채팅 · 채팅 지우기 · 분기 · 캐릭터 바꾸기 · 다른 채팅 열기는
+//    채팅 이름을 먼저 바꾼 뒤 getChat · getGroupChat 을 직접 부르고 이 다시 읽기를 거치지 않는다.
+//    다시 읽기는 reloadChatMutex.update 가 그 객체의 callback 을 부르는 꼴이라, 그 callback 만 감싼다.
+// 2) 다시 읽기를 시작할 때의 채팅 이름(단체는 채팅 id, 혼자는 채팅 파일 이름 + 캐릭터 그림 이름)과 받기 요청에 실린 이름이 같을 때만.
+// 3) 받기가 실제로 실패했을 때만: 요청이 끊김, 서버가 오류 응답, 응답이 JSON 이 아님, 메시지 목록이 아닌 것({})이 옴.
+//    서버가 빈 목록([])을 주는 것은 파일이 없거나 비었다는 뜻이라(다른 곳에서 지운 경우 등) 실리태번 동작 그대로 둔다.
+import { chat, chat_metadata, characters, this_chid, getCurrentChatId, reloadChatMutex, saveChatConditional } from '../../../../../script.js';
+import { calledByCore } from '../lib/core_caller.js';
+
+const SOLO_PATH = '/api/chats/get';
+const GROUP_PATH = '/api/chats/group/get';
+const CORE_FILES = ['script.js', 'group-chats.js'];
+const RESTORED_TEXT = '채팅을 다시 불러오지 못해서, 불러오기 전 채팅으로 되돌렸어요.';   // 화면 글(임시)
+
+let on = false;
+let prevCallback = null, myCallback = null;
+let origFetch = null, myFetch = null;
+let job = null;   // 지금 지켜보는 다시 읽기 하나(실리태번이 다시 읽기를 한 번에 하나만 돌려서 하나면 됨)
+
+const pathOf = (input) => String(typeof input === 'string' ? input : input?.url || '').replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+
+function bodyOf(init) {
+    try { return typeof init?.body === 'string' ? JSON.parse(init.body) : null; } catch { return null; }
+}
+
+// 다시 읽기를 시작할 때 들고 있던 것. 메시지 객체는 그대로 붙잡고(배열만 새로), 실리태번이 배열을 비워도 남는다.
+function capture() {
+    const id = getCurrentChatId();
+    if (!id || !chat.length) return null;
+    const group = !!SillyTavern.getContext().groupId;
+    return {
+        id,
+        group,
+        avatar: group ? null : characters[this_chid]?.avatar,
+        messages: chat.slice(),
+        meta: chat_metadata,
+        used: false,
+        restored: false,
+    };
+}
+
+function sameChat(path, body, j) {
+    if (!body) return false;
+    if (j.group) return path === GROUP_PATH && body.id === j.id;
+    return path === SOLO_PATH && body.file_name === j.id && body.avatar_url === j.avatar;
+}
+
+// 받은 파일과 같은 꼴: 첫 줄은 chat_metadata 를 담은 머리, 그 뒤가 메시지
+const payload = (j) => [{ chat_metadata: j.meta }, ...j.messages];
+
+function restoredResponse(j, why) {
+    j.restored = true;
+    console.warn('[Breeze] 채팅 다시 읽기 실패, 읽기 전 채팅으로 되돌림:', why);
+    return new Response(JSON.stringify(payload(j)), { status: 200, headers: { 'Content-Type': 'application/json' } });
+}
+
+// 응답은 정상(200)인데 본문이 깨졌거나 메시지 목록이 아니면 잡아 둔 채팅을 줌. 본문은 실리태번이 읽을 때 한 번만 읽힘(따로 읽지 않음).
+function guardBody(res, j) {
+    const readJson = res.json.bind(res);
+    res.json = async () => {
+        let data;
+        try {
+            data = await readJson();
+        } catch (error) {
+            j.restored = true;
+            console.warn('[Breeze] 채팅 다시 읽기 응답이 깨짐, 읽기 전 채팅으로 되돌림', error);
+            return payload(j);
+        }
+        if (Array.isArray(data)) return data;
+        j.restored = true;
+        console.warn('[Breeze] 채팅 다시 읽기 응답이 메시지 목록이 아님, 읽기 전 채팅으로 되돌림', data);
+        return payload(j);
+    };
+    return res;
+}
+
+async function guardedFetch(input, init) {
+    const j = job;
+    if (!on || !j || j.used) return origFetch.apply(this, arguments);
+    const path = pathOf(input);
+    if ((path !== SOLO_PATH && path !== GROUP_PATH) || !sameChat(path, bodyOf(init), j) || !calledByCore(CORE_FILES)) {
+        return origFetch.apply(this, arguments);
+    }
+    j.used = true;   // 그 다시 읽기의 첫 받기 요청 하나만
+    let res;
+    try {
+        res = await origFetch.apply(this, arguments);
+    } catch (error) {
+        return restoredResponse(j, error?.message || error);
+    }
+    if (!res.ok) return restoredResponse(j, `HTTP ${res.status}`);
+    return guardBody(res, j);
+}
+
+async function afterRestore() {
+    await saveChatConditional();
+    toastr.warning(RESTORED_TEXT, 'breeze');
+}
+
+// reloadChatMutex.update 가 this.callback 을 부르므로 그 자리를 감쌈. 잡아 두기 전에 await 하지 않아(원래 함수를 같은 흐름에서 바로 부름)
+// 원래 함수를 부른 쪽의 호출 기록이 그대로 이어진다.
+async function reloadWithGuard(...args) {
+    if (!on) return prevCallback.apply(this, args);
+    const j = capture();
+    job = j;
+    try {
+        return await prevCallback.apply(this, args);
+    } finally {
+        if (job === j) job = null;
+        if (j?.restored && on) await afterRestore();
+    }
+}
+
+export function start() {
+    on = true;
+    if (!myFetch) {
+        origFetch = window.fetch;
+        myFetch = guardedFetch;
+        window.fetch = myFetch;
+    }
+    if (!myCallback) {
+        prevCallback = reloadChatMutex.callback;
+        myCallback = reloadWithGuard;
+        reloadChatMutex.callback = myCallback;
+    }
+}
+
+// 우리 뒤에 다른 쪽이 fetch · callback 을 또 감쌌으면 그쪽 것을 빼지 않게 그대로 두고 지나가게만 함(on = false)
+export function stop() {
+    on = false;
+    job = null;
+    if (window.fetch === myFetch) { window.fetch = origFetch; myFetch = null; }
+    if (reloadChatMutex.callback === myCallback) { reloadChatMutex.callback = prevCallback; myCallback = null; }
+}

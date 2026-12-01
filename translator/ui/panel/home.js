@@ -42,7 +42,7 @@ function values(context, layers) {
         rules: given('rules') || (view.rules.length ? `${view.rules.length}개` : '없음'),
     };
 }
-const TOP = [['connection', '연결', 'plug'], ['prompts', '번역 프롬프트', 'pen-nib'], ['view', '보기', 'book-open'], ['rules', '내 규칙', 'scroll']];
+const TOP = [['connection', '연결', 'plug'], ['prompts', '번역 프롬프트', 'pen-nib'], ['view', '보기 방식', 'book-open'], ['rules', '내 규칙', 'scroll']];
 
 function topHtml(v, wide, shown) {
     return TOP.map(([id, name, icon], i) => {
@@ -61,13 +61,13 @@ function toward(name) {
     return code % 28 === 0 || code % 28 === 8 ? '로' : '으로';
 }
 
-function toneText(person, wide) {
+function toneText(person) {
     if (person.isNew) return '새 이름 (눌러서 표기 정하기)';
     const tones = (person.tones ?? []).map(t => (t.to ? `${t.to}에게 ${t.how}` : t.how)).filter(Boolean);
     // 한글 표기가 빈 사람: 번역에 그 사람의 표기로 나온 이름(open-data.js joinSpelling)을 후보로 보인다. 누르면 그 이름이 든 사람 화면이 열린다.
     // 물음표로 끝내면 무엇을 묻는지 모른다: 누르면 일어나는 일(그 이름으로 표기 정하기)로 적는다. 표기가 아직 저장되지 않았다는 것만 보인다(말투까지 이어 붙이면 좁은 칸에서 잘려 '…, Sop…'처럼 끝이 보이지 않았다. 말투는 사람 화면에 있다)
     if (person.guess) return `'${person.name}'${toward(person.name)} 표기 정하기`;
-    return tones.join(', ') || (wide ? '말투 안 적음' : '말투를 아직 안 적었어요');
+    return tones.join(', ') || '말투 적기';
 }
 
 function personHtml(person, wide, faces, shown) {
@@ -76,7 +76,7 @@ function personHtml(person, wide, faces, shown) {
     // 후보 표기는 아직 정한 이름이 아니라 원문 이름으로 보인다
     const shownName = person.guess ? person.src : person.name || person.src;
     const src = !wide && !person.guess && person.src && person.name ? `<em>${esc(person.src)}</em>` : '';
-    return `<div class="person${shown === person.id ? ' cur' : ''}" data-person="${esc(person.id)}" role="button" tabindex="0">${face}<div><div class="pn"><span>${src}${esc(shownName)}</span></div><div class="tone${none ? ' none' : ''}">${esc(toneText(person, wide))}</div></div>${wide ? '<span></span>' : SV('right')}</div>`;
+    return `<div class="person${shown === person.id ? ' cur' : ''}" data-person="${esc(person.id)}" role="button" tabindex="0">${face}<div><div class="pn"><span>${src}${esc(shownName)}</span></div><div class="tone${none ? ' none' : ''}">${esc(toneText(person))}</div></div>${wide ? '<span></span>' : SV('right')}</div>`;
 }
 
 function peopleHtml(people, state, wide, faces, shown, multi) {

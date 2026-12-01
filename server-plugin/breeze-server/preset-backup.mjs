@@ -1,0 +1,234 @@
+// 프리셋 사본: 실리태번은 프리셋을 저장할 때 파일을 통째로 덮어써서(presets.js 의 /save), 잘못 저장하면 앞 내용으로 돌아갈 길이 없음.
+// → 저장 요청이 원래 처리기에 닿기 전에 지금 파일을 그대로 복사해 둔다. 새로 쓸 글이 지금 파일과 같거나, 지금 파일이 가장 최근 사본과 같으면 안 남김.
+// 사본은 사용자 backups 폴더 아래 breeze-presets/<api>/<프리셋 이름>/<시각>.json. 사본 · 되돌리기 모두 파일을 글로 다시 만들지 않고 바이트째 복사한다.
+// 사본을 남길지(enabled) · 프리셋마다 남길 개수(keep, 비면 기본 30)는 사용자마다 breeze-presets/settings.json, 메모는 notes.json.
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+// 실리태번 presets.js 의 getPresetSettingsByAPI 와 같은 짝(그 함수는 밖으로 안 내보냄). koboldhorde 는 kobold 와 같은 폴더라 한 이름으로
+const DIR_OF_API = {
+    kobold: 'koboldAI_Settings', novel: 'novelAI_Settings', textgenerationwebui: 'textGen_Settings', openai: 'openAI_Settings',
+    instruct: 'instruct', context: 'context', sysprompt: 'sysprompt', reasoning: 'reasoning',
+};
+const canonical = (apiId) => (apiId === 'koboldhorde' ? 'kobold' : apiId);
+const FOLDER = 'breeze-presets';
+const SNAPSHOT_FILE = /^\d{17}(-\d+)?\.json$/;
+
+let sanitize = null;
+let hooked = false, whyNot = '';
+
+const rootOf = (user) => path.join(user.directories.backups, FOLDER);
+function readJson(file, fallback) {
+    try { return JSON.parse(fs.readFileSync(file, 'utf8')) ?? fallback; } catch { return fallback; }
+}
+// 쓰다 끊겨도 반쯤 쓴 파일이 남지 않게 옆 파일에 쓰고 이름을 바꿈
+function writeJson(file, value) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`);
+    fs.renameSync(tmp, file);
+}
+function settingsOf(user) {
+    const s = readJson(path.join(rootOf(user), 'settings.json'), {});
+    const keep = Number(s.keep);
+    return { enabled: s.enabled === true, keep: Number.isInteger(keep) && keep > 0 ? keep : DEFAULT_KEEP };
+}
+const notesOf = (user) => readJson(path.join(rootOf(user), 'notes.json'), {});
+const idOf = (api, name, file) => `${api}/${name}/${file}`;
+
+// 사용자가 보낸 api · 이름 · 사본 파일 이름이 폴더 밖을 가리키지 않는지
+function checkName(api, name) {
+    if (!DIR_OF_API[api] || typeof name !== 'string' || !name) return false;
+    return sanitize(name) === name;
+}
+function checkTarget(body) {
+    const api = canonical(String(body?.api || ''));
+    const name = body?.name;
+    const file = String(body?.file || '');
+    if (!checkName(api, name) || !SNAPSHOT_FILE.test(file)) return null;
+    return { api, name, file };
+}
+
+const presetFile = (user, api, name) => path.join(user.directories[DIR_OF_API[api]], `${name}.json`);
+const snapshotDir = (user, api, name) => path.join(rootOf(user), api, name);
+// 오래된 것부터: 시각 숫자, 같으면 뒤 번호(글자 순으로 두면 '-1' 이 번호 없는 것보다 앞에 옴)
+const orderKey = (f) => { const m = f.match(/^(\d{17})(?:-(\d+))?/); return [m[1], Number(m[2] || 0)]; };
+function byAge(a, b) {
+    const [sa, na] = orderKey(a), [sb, nb] = orderKey(b);
+    return sa === sb ? na - nb : (sa < sb ? -1 : 1);
+}
+function snapshotsIn(dir) {
+    try { return fs.readdirSync(dir).filter(f => SNAPSHOT_FILE.test(f)).sort(byAge); } catch { return []; }
+}
+
+// 시각 이름: 2026-12-01 10:20:30.123 → 20261201102030123(같은 밀리초에 또 남기면 -1, -2 …)
+function newSnapshotName(dir) {
+    const d = new Date();
+    const pad = (n, w = 2) => String(n).padStart(w, '0');
+    const base = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}${pad(d.getMilliseconds(), 3)}`;
+    let name = `${base}.json`;
+    for (let i = 1; fs.existsSync(path.join(dir, name)); i++) name = `${base}-${i}.json`;
+    return name;
+}
+
+// 크기가 다르면 내용도 다르므로, 크기가 같을 때만 글을 버퍼로 만들거나 파일을 읽어 견줌(큰 프리셋에서 저장마다 파일 크기만큼 읽기 · 버퍼를 줄임)
+const sameAsText = (buf, text) => buf.length === Buffer.byteLength(text, 'utf8') && buf.equals(Buffer.from(text, 'utf8'));
+function sameAsFile(buf, file) {
+    const st = fs.statSync(file, { throwIfNoEntry: false });
+    return st?.size === buf.length && buf.equals(fs.readFileSync(file));
+}
+
+// 지금 파일을 사본으로 남김. nextText 가 주어지면(저장 요청) 그 글이 지금 파일과 같을 때 안 남김
+function snapshot(user, api, name, nextText = null) {
+    const src = presetFile(user, api, name);
+    let current;
+    try { current = fs.readFileSync(src); } catch { return null; }   // 새로 만드는 프리셋: 남길 앞 내용이 없음
+    if (nextText !== null && sameAsText(current, nextText)) return null;
+    const dir = snapshotDir(user, api, name);
+    const latest = snapshotsIn(dir).at(-1);
+    if (latest && sameAsFile(current, path.join(dir, latest))) return null;
+    fs.mkdirSync(dir, { recursive: true });
+    const file = newSnapshotName(dir);
+    fs.copyFileSync(src, path.join(dir, file), fs.constants.COPYFILE_EXCL);
+    return file;
+}
+
+// 개수를 넘으면 오래된 것부터 지움. 메모 붙은 사본은 지우지도 세지도 않음. spare = 방금 되돌린 사본(되돌리자마자 사라지지 않게)
+// 프리셋 하나를 하루 손보면 저장이 10~20번쯤 생김(프롬프트 저장마다 파일 저장) → 며칠 전으로 돌아갈 만큼
+const DEFAULT_KEEP = 30;
+
+function prune(user, api, name, keep, spare = '') {
+    if (!keep) return;
+    const dir = snapshotDir(user, api, name);
+    const notes = notesOf(user);
+    const plain = snapshotsIn(dir).filter(f => f !== spare && !notes[idOf(api, name, f)]);
+    while (plain.length > keep) fs.rmSync(path.join(dir, plain.shift()), { force: true });
+}
+
+function onSave(request, isInstalled) {
+    const user = request.user;
+    const body = request.body;
+    if (!user?.directories?.backups || !body?.preset) return;
+    if (!settingsOf(user).enabled || !isInstalled(user)) return;
+    const api = canonical(String(body.apiId || ''));
+    const name = sanitize(String(body.name || ''));
+    if (!checkName(api, name)) return;
+    // 실리태번이 파일에 쓰는 글과 같은 꼴(presets.js: JSON.stringify(preset, null, 4))
+    const file = snapshot(user, api, name, JSON.stringify(body.preset, null, 4));
+    if (file) prune(user, api, name, settingsOf(user).keep);
+}
+
+// 프리셋 저장 처리기 앞에 한 겹을 끼움. 끼울 자리를 못 찾으면 사본만 쉬고 이유를 settings 응답에 실음
+export async function setupPresetBackup({ load, root, putFirst, makeLayer, isPaused, isInstalled, tag }) {
+    try {
+        sanitize = createRequire(path.join(root, 'package.json'))('sanitize-filename');
+        const router = (await load('src/endpoints/presets.js')).router;
+        if (!router?.stack?.some(l => l.route?.path === '/save' && l.route.methods?.post)) throw new Error('프리셋 저장 처리기를 못 찾음');
+        putFirst(router, makeLayer('post', '/save', (request, response, next) => {
+            if (!isPaused()) {
+                try { onSave(request, isInstalled); } catch (e) { console.warn(`${tag} 프리셋 사본을 남기지 못함 — ${e.message}`); }
+            }
+            next();
+        }));
+        hooked = true;
+    } catch (e) {
+        whyNot = e.message;
+        console.warn(`${tag} preset_backup: 이 실리태번 버전과 안 맞아 쉼 — ${e.message}`);
+    }
+}
+
+function listAll(user) {
+    const notes = notesOf(user);
+    const out = [];
+    for (const api of Object.keys(DIR_OF_API)) {
+        let names = [];
+        try { names = fs.readdirSync(path.join(rootOf(user), api)); } catch { continue; }
+        for (const name of names) {
+            const dir = snapshotDir(user, api, name);
+            for (const file of snapshotsIn(dir)) {
+                const st = fs.statSync(path.join(dir, file), { throwIfNoEntry: false });
+                if (st) out.push({ api, name, file, size: st.size, note: notes[idOf(api, name, file)] || '' });
+            }
+        }
+    }
+    return out;
+}
+
+// 되돌리기: 지금 파일도 사본으로 남긴 뒤(되돌린 것을 다시 되돌릴 수 있게), 사본을 옆 파일로 복사하고 이름을 바꿔 한 번에 갈아 끼움
+function restore(user, { api, name, file }) {
+    const from = path.join(snapshotDir(user, api, name), file);
+    if (!fs.existsSync(from)) return { status: 404 };
+    const saved = snapshot(user, api, name);
+    const target = presetFile(user, api, name);
+    const tmp = `${target}.breeze-restore`;
+    fs.copyFileSync(from, tmp);
+    fs.renameSync(tmp, target);
+    const text = fs.readFileSync(target);
+    const same = text.equals(fs.readFileSync(from));
+    if (saved) prune(user, api, name, settingsOf(user).keep, file);
+    return { ok: true, same, saved, text: text.toString('utf8') };
+}
+
+// 주소 처리기 공통: 준비가 안 됐으면 503, 오류는 500 으로
+const guard = (handler) => (request, response) => {
+    if (!sanitize) return response.status(503).send({ error: whyNot || 'not ready' });
+    try { handler(request, response); } catch (e) { response.status(500).send({ error: e.message }); }
+};
+
+// 설정: enabled · keep 을 바꾸고 지금 값을 돌려줌. hooked = 저장 처리기에 끼웠는지
+function settingsRoute(request, response) {
+    const user = request.user;
+    const file = path.join(rootOf(user), 'settings.json');
+    const s = readJson(file, {});
+    const body = request.body || {};
+    let changed = false;
+    if (typeof body.enabled === 'boolean') { s.enabled = body.enabled; changed = true; }
+    if ('keep' in body) {
+        const keep = Number(body.keep);
+        if (Number.isInteger(keep) && keep > 0) s.keep = keep; else delete s.keep;
+        changed = true;
+    }
+    if (changed) writeJson(file, s);
+    response.send({ ...settingsOf(user), hooked, why: hooked ? '' : whyNot });
+}
+
+// 미리 보기: 사본 글과 지금 파일 글(화면이 둘을 견줌)
+function readRoute(request, response) {
+    const t = checkTarget(request.body);
+    if (!t) return response.sendStatus(400);
+    const from = path.join(snapshotDir(request.user, t.api, t.name), t.file);
+    if (!fs.existsSync(from)) return response.sendStatus(404);
+    let current = null;
+    try { current = fs.readFileSync(presetFile(request.user, t.api, t.name), 'utf8'); } catch { /* 프리셋 파일이 지워짐 */ }
+    response.send({ text: fs.readFileSync(from, 'utf8'), current });
+}
+
+function restoreRoute(request, response) {
+    const t = checkTarget(request.body);
+    if (!t) return response.sendStatus(400);
+    const out = restore(request.user, t);
+    if (out.status) return response.sendStatus(out.status);
+    response.send(out);
+}
+
+// 메모: 빈 글이면 지움. 메모를 지운 사본은 다음 저장 때부터 개수 정리 대상
+function noteRoute(request, response) {
+    const t = checkTarget(request.body);
+    if (!t) return response.sendStatus(400);
+    const file = path.join(rootOf(request.user), 'notes.json');
+    const notes = readJson(file, {});
+    const id = idOf(t.api, t.name, t.file);
+    const note = String(request.body?.note ?? '').trim().slice(0, 200);
+    if (note) notes[id] = note; else delete notes[id];
+    writeJson(file, notes);
+    response.send({ ok: true, note });
+}
+
+export function presetBackupRoutes(router) {
+    router.post('/preset-backups/settings', guard(settingsRoute));
+    router.post('/preset-backups/list', guard((request, response) => response.send({ items: listAll(request.user) })));
+    router.post('/preset-backups/read', guard(readRoute));
+    router.post('/preset-backups/restore', guard(restoreRoute));
+    router.post('/preset-backups/note', guard(noteRoute));
+}

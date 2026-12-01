@@ -56,7 +56,21 @@ export function passages(text, count) {
 }
 
 const tidy = lines => lines.join('\n').replace(/^\n+|\s+$/g, '');
-const piece = p => ({ text: tidy(p.lines), who: p.who });
+
+// 본문 대사 바로 앞에 붙은 말한 사람 표시({D}"…", {C, A}「…」). 사람 표가 길어지면 모델이 문단 머리 말고 대사마다 적기도 했다.
+// 따옴표가 바로 따르고 안이 말한 사람 꼴(WHO_LIST)일 때만 뗀다: {0}명 같은 자리표 · 따옴표가 안 따르는 중괄호는 본문이다
+const SAID_MARK = /\{([^{}\n"“”:：]{0,80})\}(?=["“「『])/g;
+
+/** 조각 하나: 본문의 말한 사람 표시는 떼어 그 문단의 말한 사람에 더한다 */
+function piece(p) {
+    const who = [...p.who];
+    const text = tidy(p.lines).replace(SAID_MARK, (all, inner) => {
+        if (!WHO_LIST.test(inner)) return all;
+        for (const one of whoOf(inner)) if (!who.includes(one)) who.push(one);
+        return '';
+    });
+    return { text, who };
+}
 
 /**
  * 받는 중: 지금까지 온 글에서 닫힌 조각만 내준다(다음 머리가 온 조각).
@@ -76,9 +90,10 @@ export function feed(raw, count) {
 
 /**
  * 끝난 뒤: 조각마다 번역과 상태. 맞게 온 조각은 살리고, 안 온 조각만 표시한다.
- * @returns {{ pieces: ({ text: string, who: string[] } | null)[], missing: number[], cut: boolean, clean: boolean, suspect: number, marked: boolean }}
+ * @returns {{ pieces: ({ text: string, who: string[] } | null)[], missing: number[], cut: boolean, clean: boolean, suspect: number, marked: boolean, shifted: boolean }}
  *   pieces[i] 가 null 이면 그 조각은 안 왔다. cut: 뒤쪽이 통째로 안 왔다. clean: 1부터 하나씩 다 왔다.
- *   suspect: 끊겼을 때 마지막으로 온 조각 번호(없으면 -1). marked: 머리가 하나라도 있었다(없으면 번역이 아닌 답)
+ *   suspect: 끊겼을 때 마지막으로 온 조각 번호(없으면 -1). marked: 머리가 하나라도 있었다(없으면 번역이 아닌 답).
+ *   shifted: 번호가 어긋난 답(shiftedHeads). 조각마다 번역은 그대로 내주고, 붙일지는 부르는 쪽이 정한다
  */
 export function finish(raw, count) {
     const text = body(raw, true) ?? '';
@@ -88,7 +103,21 @@ export function finish(raw, count) {
     const last = pieces.reduce((n, p, i) => (p ? i : n), -1);
     const cut = missing.length > 0 && missing.every(i => i > last);
     const clean = found.length === count && missing.length === 0 && found.before === 0;
-    return { pieces, missing, cut, clean, suspect: cut ? last : -1, marked: found.length > 0 };
+    return { pieces, missing, cut, clean, suspect: cut ? last : -1, marked: found.length > 0, shifted: shiftedHeads(text, count) };
+}
+
+/**
+ * 번호가 어긋난 답인가: 문단 머리 가운데 보낸 수보다 큰 번호가 왔거나 번호가 앞 머리보다 작거나 같다.
+ * 모델이 한 문단을 여러 번호로 쪼개 답하면 그 뒤 번호가 전부 밀려, 머리 번호대로 붙이면 모든 문단에 이웃 문단의 번역이 붙는다
+ * (실제 답: 보낸 44문단에 머리 54개, 본문이 ¶51 까지 간 뒤 덧붙인 글이 ¶42 부터 다시 왔다). 밀리기 시작한 자리는 번호로 알 수 없다.
+ * 끝에서 쓰다 끊긴 머리(뒤에 글이 없는 마지막 머리, '¶778' 을 쓰다 '¶77' 에서 끊긴 답)는 세지 않는다
+ */
+function shiftedHeads(text, count) {
+    const lines = String(text ?? '').split('\n');
+    const heads = lines.map((line, at) => ({ hit: headOf(line), at })).filter(h => h.hit);
+    const tail = heads.at(-1);
+    if (tail && !lines.slice(tail.at).join('\n').slice(tail.hit.length).trim()) heads.pop();
+    return heads.some((h, k) => h.hit.id > count || (k > 0 && h.hit.id <= heads[k - 1].hit.id));
 }
 
 // 앞뒤가 라틴 글자 · 숫자가 아닌 글자 하나. 한글은 막지 않는다: 글자를 이름처럼 쓰면 조사가 바로 붙는다(A가 · B는)
@@ -129,4 +158,64 @@ const quoteLeftOpen = text => {
 /** 원문 조각에 견줘 번역이 중간에 끊긴 것으로 보이나 */
 export function cutShort(source, output) {
     return (endsOnLetter(output) && !endsOnLetter(source)) || (quoteLeftOpen(output) && !quoteLeftOpen(source));
+}
+
+// ── 답 끝의 말투 꼬리 ──
+// '말투 이어 가기'(store/speech.js)를 켠 요청만 답 끝에 꼬리를 달라고 한다(core/request.js speechNote):
+//   마지막 문단 뒤에 [Speech] 줄 → 사람 표에 없이 말한 사람의 '원문 이름 = 한글 표기' 줄들 → [/Speech] 줄.
+// 꼬리는 문단 머리(¶n)가 아니라서 그대로 두면 마지막 문단에 붙는다. 그래서 답을 문단으로 읽기 전에 뗀다(job/run.js refusalFilter).
+// 닫는 줄까지 온 꼬리만 읽는다: 답이 꼬리 중간에서 끊겼으면 마지막 줄이 덜 쓴 이름일 수 있다.
+export const SPEECH_OPEN = '[Speech]';
+export const SPEECH_CLOSE = '[/Speech]';
+// 여는 줄: 뒤에 줄바꿈이나 답 끝이 오는 [Speech](같은 줄 앞에 글이 붙어 와도 그 자리에서 자른다)
+const SPEECH_AT = /[ \t]*\[Speech\][ \t]*(?=\n|$)/gi;
+// 답이 여는 줄을 쓰다 끊긴 꼴('[Sp' 만 온 마지막 줄)
+const SPEECH_HALF = /\n[ \t]*\[S(?:p(?:e(?:e(?:c(?:h\]?)?)?)?)?)?[ \t]*$/i;
+const SPEECH_END = /^[ \t]*\[\/Speech\][ \t]*$/im;
+
+/**
+ * 답에서 말투 꼬리를 뗀다.
+ * @param {string} raw 지금까지 온 답  @param {boolean} final 답이 끝났나(끝났으면 쓰다 끊긴 여는 줄도 뗀다)
+ * @returns {{ text: string, tail: string | null }} text: 꼬리를 뗀 답, tail: 여는 줄과 닫는 줄 사이(닫는 줄이 안 왔거나 꼬리가 없으면 null)
+ */
+export function splitSpeech(raw, final) {
+    const all = String(raw ?? '');
+    const hits = [...all.matchAll(SPEECH_AT)];
+    if (!hits.length) return { text: final ? all.replace(SPEECH_HALF, '') : all, tail: null };
+    const at = hits.at(-1).index, rest = all.slice(at + hits.at(-1)[0].length);
+    const end = SPEECH_END.exec(rest);
+    return { text: all.slice(0, at).replace(/\n+$/, ''), tail: end ? rest.slice(0, end.index).trim() : null };
+}
+
+// [People] 에 없는 사람의 줄: 원문 이름 = 한글 표기
+const SPEECH_NAME = /^\s*([^=\n]+?)\s*=\s*([^=\n]+?)\s*$/;
+const UNKNOWN = /^[?？]*$/;
+
+/**
+ * 꼬리 줄들에서 사람 표에 없이 말한 사람을 읽는다('?'(누구인지 모름) · 표의 글자는 버린다).
+ * @param {string} tail splitSpeech 의 tail  @param {Map<string, object>} table 이 요청의 글자 → 사람
+ * @returns {{ src: string, ko: string }[]}
+ */
+export function readNames(tail, table) {
+    const out = [];
+    for (const line of String(tail ?? '').split('\n')) {
+        const hit = SPEECH_NAME.exec(line);
+        if (!hit || UNKNOWN.test(hit[1]) || UNKNOWN.test(hit[2]) || table.has(hit[1])) continue;
+        // 양쪽이 같은 글(위한별 = 위한별): 원문 이름을 모른다. 원문 대사가 이미 한국어인 답에서 모델이 원문 자리에 한글을 적었다.
+        // 이 이름으로 사람을 만들면 원문에서 골라지지 않는 사람만 목록에 쌓여서 버린다
+        if (hit[1] === hit[2]) continue;
+        out.push({ src: hit[1], ko: hit[2] });
+    }
+    return out;
+}
+
+// 대사 한 줄: 같은 줄 안에서 닫힌 따옴표 하나
+const QUOTED = /"[^"\n]+"|“[^”\n]+”|「[^」\n]+」|『[^』\n]+』/g;
+const LINE_MAX = 120;
+
+/** 번역문 문단의 마지막 대사(따옴표째, 태그 · 자리표 뺌). 길면 끝쪽 120자. 없으면 '' */
+export function lastSaid(text) {
+    const plain = String(text ?? '').replace(/<[^>]*>|\[\[__VAR_\d+__\]\]/g, '');
+    const last = plain.match(QUOTED)?.at(-1) ?? '';
+    return last.length > LINE_MAX ? last.slice(-LINE_MAX) : last;
 }
