@@ -253,12 +253,26 @@ function flush(v) {
  * 원문 먼저 보기에서 번역이 막 붙은 본문: 실리태번이 번역문으로 다시 그리게 하지 않고, 지금 그려진 원문 그대로에 붙인다(글 · 높이가 바뀌지 않는다).
  * 화면 문단이 원문 문단과 하나씩 맞지 않으면 붙이지 않는다(false: 부르는 쪽이 평소처럼 다시 그린다)
  */
+/**
+ * 문단 밖에 글이 있나: 코드 칸 · 카드(iframe) · 정규식 틀(custom-)에 든 글은 문단으로 세지 않아 번역을 붙일 자리가 없다.
+ * 이런 답을 지금 화면에 붙이기만 하면 그 칸이 원문 그대로 남아, 번역이 끝나도 화면에 번역문이 안 보였다. 그때는 다시 그린다(그 칸이 번역문으로 그려짐)
+ */
+function hasOtherText(body, els, skip) {
+    for (const el of body.querySelectorAll(`${skip}, [class*="custom-"]`)) {
+        if (el.closest(`.${BOX}, .${ACTS}`)) continue;
+        if (el.matches('iframe')) return true;
+        if (!el.textContent.trim() || els.some(p => el.contains(p) || p.contains(el))) continue;
+        return true;
+    }
+    return false;
+}
+
 function paintDrawn(v, body, data) {
     const view = v.api.view();
     if (view.main !== 'src' || !data || !body.isConnected || v.api.busy?.(body)) return false;
     wrapLoose(body, v.skip);
     const els = proseIn(body, v.skip), texts = els.map(ownText), slots = sourceSlots(data, els, texts);
-    if (!slots) return false;
+    if (!slots || hasOtherText(body, els, v.skip)) return false;
     v.waiting.delete(body);
     const job = { body, data, els, texts, slots, old: new Set(body.querySelectorAll(`.${FIXED}`)) };
     job.aligns = view.when === 'every' || view.when === 'said' ? els.map(el => getComputedStyle(el).textAlign) : [];
