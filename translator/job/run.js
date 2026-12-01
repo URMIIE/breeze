@@ -27,6 +27,7 @@ import { spacedSender } from '../rules/spacer.js';
 import { withBilingualRule } from '../rules/bilingual.js';
 import { watch, cancelled } from './guard.js';
 import { tellClosed, tell } from './closed.js';
+import { isMultiCast } from '../store/multi-cast.js';
 
 // 목표어가 한국어인 프롬프트일 때만 이미 한국어인 문단을 보내지 않는다(한국어를 다른 말로 옮기는 프롬프트에서는 그 문단이 옮길 글이다)
 const KOREAN_TARGET = /(?:to|into)\s+korean|한국어로|한글로/i;
@@ -64,7 +65,8 @@ export function refusalFilter(send) {
 
 /** 캐릭터와 페르소나만 든 사람 목록(쓰는 곳 셋을 넘겨받지 못했을 때) */
 function castOnly(context) {
-    const people = [{ id: 'char', names: [context.name2] }, { id: 'user', names: [context.name1] }].filter(p => p.names[0]);
+    const char = isMultiCast(context) ? [] : [{ id: 'char', names: [context.name2] }];
+    const people = [...char, { id: 'user', names: [context.name1] }].filter(p => p.names[0]);
     return { people, always: people.map(p => p.id), names: [], rules: '' };
 }
 
@@ -203,7 +205,10 @@ async function place(context, guard, plan, out, hash, redraw) {
     attach(target, { text: replaceBanned(text), pairs, hash: String(hash(source)) });
     guard.acceptShown();
     if (redraw) redraw(guard.index(), target, { fromSource });
-    else context.updateMessageBlock(guard.index(), target);
+    else {
+        context.updateMessageBlock(guard.index(), target);
+        context.eventSource.emit(context.eventTypes.MESSAGE_UPDATED, guard.index());   // 카드 상태창(iframe)을 그리는 쪽이 다시 그리게
+    }
     await context.saveChat();
     // prompt: 이 번역에 쓴 프롬프트 이름(번역 끝 신호에 실어 다른 기능이 읽는다: api.js)
     return { failed: out.failed.length, retryRequests: retryRequests(plan, out.failed), requests: out.requests ?? 0, prompt: plan.promptTitle };

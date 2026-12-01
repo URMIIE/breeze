@@ -7,6 +7,7 @@ const STORE_KEY = 'breeze.translator.progressPos';
 const SLOTS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'];
 const DRAG_START = 6;
 const EDGE = 12;
+const SNAP_RANGE = 56;   // 정해진 자리에서 이만큼(px) 안에 놓으면 그 자리에 붙인다. 표시 높이(약 36)보다 조금 넓게
 
 let bar = null, onJump = null, onAction = null, measuring = false;
 let corr = { x: 0, y: 0 };   // 테마가 fixed 의 기준을 옮겼을 때 화면 기준 좌표에 더해 줄 값
@@ -18,14 +19,19 @@ function readSlots() {
     try { return JSON.parse(localStorage.getItem(STORE_KEY)) ?? {}; } catch { return {}; }
 }
 
-/** 지금 화면 종류(휴대폰 · PC)에 기억된 자리 이름. 없으면 기본 자리. */
-function currentSlot() {
+/**
+ * 지금 화면 종류(휴대폰 · PC)에 기억된 자리. 붙은 자리면 그 이름, 아무 데나 놓았으면 { fx, fy }(놓을 수 있는 범위 안의 비율 0~1).
+ * 비율로 두는 까닭: 창 크기가 바뀌어도 채팅 칸 안의 비슷한 곳에 남게.
+ */
+function currentSpot() {
     const saved = readSlots()[isPhone() ? 'phone' : 'pc'];
-    return SLOTS.includes(saved) ? saved : (isPhone() ? 'bottom-center' : 'bottom-right');
+    if (SLOTS.includes(saved)) return saved;
+    if (Number.isFinite(saved?.fx) && Number.isFinite(saved?.fy)) return saved;
+    return isPhone() ? 'bottom-center' : 'bottom-right';
 }
 
-function saveSlot(slot) {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...readSlots(), [isPhone() ? 'phone' : 'pc']: slot })); } catch { /* 저장소를 못 쓰면 이번만 기억 안 함 */ }
+function saveSpot(spot) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...readSlots(), [isPhone() ? 'phone' : 'pc']: spot })); } catch { /* 저장소를 못 쓰면 이번만 기억 안 함 */ }
 }
 
 function build() {
@@ -55,6 +61,20 @@ function slotPoint(slot, size) {
     return { x, y };
 }
 
+/** 표시를 놓을 수 있는 범위(왼쪽 위 좌표 기준): 좌우는 채팅 칸 안쪽 가장자리, 위는 위쪽 메뉴 줄 아래, 아래는 입력 칸 위. */
+function freeRange(size) {
+    const top = slotPoint('top-left', size), bottom = slotPoint('bottom-right', size);
+    if (!top || !bottom) return null;
+    return { x0: top.x, x1: Math.max(top.x, bottom.x), y0: top.y, y1: Math.max(top.y, bottom.y) };
+}
+
+function spotPoint(spot, size) {
+    if (typeof spot === 'string') return slotPoint(spot, size);
+    const r = freeRange(size);
+    if (!r) return null;
+    return { x: r.x0 + (r.x1 - r.x0) * spot.fx, y: r.y0 + (r.y1 - r.y0) * spot.fy };
+}
+
 function place(x, y) {
     bar.style.left = `${x + corr.x}px`;
     bar.style.top = `${y + corr.y}px`;
@@ -77,12 +97,12 @@ function measure() {
         const placed = bar.getBoundingClientRect();
         corr = { x: -placed.left, y: -placed.top };
         const size = { w: bar.offsetWidth, h: bar.offsetHeight };
-        const point = slotPoint(currentSlot(), size);
+        const point = spotPoint(currentSpot(), size);
         if (point) place(point.x, point.y);
     });
 }
 
-/** 표시를 눌러 6px 넘게 끌면 손가락을 따라 움직이고, 놓으면 가장 가까운 자리에 붙는다. 멈춤 · 이어서 버튼은 끌기에서 뺀다. */
+/** 표시를 눌러 6px 넘게 끌면 손가락을 따라 움직이고, 놓으면 정해진 자리 가까이일 때만 그 자리에 붙는다. 멈춤 · 이어서 버튼은 끌기에서 뺀다. */
 function onPointerDown(event) {
     if (event.button > 0 || event.target.closest('.btr-bar-action')) return;
     const rect = bar.getBoundingClientRect();
@@ -120,7 +140,7 @@ function onPointerEnd(event) {
     snap(ox + event.clientX - sx, oy + event.clientY - sy);
 }
 
-/** 놓은 자리에서 가장 가까운 자리로 옮겨 붙고, 그 이름을 기억한다. */
+/** 정해진 자리 가까이 놓았으면 그 자리에 붙이고 이름을, 아니면 놓은 곳(채팅 칸 안으로 맞춤)에 두고 비율을 기억한다. */
 function snap(x, y) {
     const size = { w: bar.offsetWidth, h: bar.offsetHeight };
     let best = null, bestDist = Infinity;
@@ -131,10 +151,18 @@ function snap(x, y) {
         if (dist < bestDist) { best = { slot, point }; bestDist = dist; }
     }
     if (!best) return;
-    saveSlot(best.slot);
+    let target = best.point;
+    if (bestDist <= SNAP_RANGE) saveSpot(best.slot);
+    else {
+        const r = freeRange(size);
+        const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+        target = { x: clamp(x, r.x0, r.x1), y: clamp(y, r.y0, r.y1) };
+        const ratio = (v, a, b) => (b > a ? (v - a) / (b - a) : 0);
+        saveSpot({ fx: ratio(target.x, r.x0, r.x1), fy: ratio(target.y, r.y0, r.y1) });
+    }
     const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     bar.style.transition = smooth ? 'left 0.18s ease, top 0.18s ease' : 'none';
-    place(best.point.x, best.point.y);
+    place(target.x, target.y);
     if (smooth) setTimeout(() => { if (!drag) bar.style.transition = ''; }, 220);
 }
 

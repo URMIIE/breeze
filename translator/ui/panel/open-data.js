@@ -6,6 +6,7 @@ import { seenSpeakers, spellingOwners } from '../../store/seen.js';
 import { sourceLanguage } from '../../core/lang.js';
 import { fold } from '../../core/find.js';
 import { ID_MARK } from '../../core/people.js';
+import { isMultiCast } from '../../store/multi-cast.js';
 
 
 const isAnswer = m => m && !m.is_user && !m.is_system && String(m.mes ?? '').trim();
@@ -41,7 +42,9 @@ function personRow(person, people, spoken) {
  */
 export function peopleOf(context, view) {
     const spoken = seenSpeakers(context.chat);
-    const people = view.people.map(p => ({ ...p }));
+    // 여러 인물 카드는 카드 이름이 사람이 아니다: 전에 그 이름으로 저장한 사람도 목록에서 뺀다
+    const title = isMultiCast(context) ? fold(context.name2 ?? '') : '';
+    const people = view.people.filter(p => !title || !(p.names || []).some(n => fold(n) === title)).map(p => ({ ...p }));
     for (const { name } of castOf(context)) if (!people.some(p => (p.names || []).some(n => fold(n) === fold(name)))) people.push({ id: fold(name), names: [name], ko: '', style: '', to: [], place: 'card' });
     const rows = people.map(p => personRow(p, people, spoken));
     const taken = new Set(rows.flatMap(r => [...r.used]));

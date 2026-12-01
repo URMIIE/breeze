@@ -415,6 +415,10 @@ const trashPath = (name) => `user/files/${name}`;
 async function dropTrashFile(name) { try { await post('/api/files/delete', { path: trashPath(name) }); } catch { /* 이미 없음 */ } }
 
 async function deleteOne(s, file) {
+    ownDelete++;
+    try { return await deleteRaw(s, file); } finally { ownDelete--; }
+}
+async function deleteRaw(s, file) {
     if (s.group) {
         const mod = await import('/scripts/group-chats.js');
         const group = mod.groups.find(g => g.id == s.group);
@@ -503,14 +507,120 @@ async function purgeOld() {
     for (const b of opts().trash.filter(x => untilOf(x) < now)) await emptyBatch(b.id);
 }
 
+// ── 의도하지 않게 사라지는 채팅도 보관함에
+// 보관함은 원래 이 창에서 지운 채팅만 받았다. 실리태번 자신의 지우기(⋯ 메뉴 채팅 삭제, 새 채팅 만들며 지우기)와
+// 채팅을 크게 줄이는 저장(다시 읽기가 실패해 그리팅만 남은 채 저장되는 덮어쓰기 등)은 아무것도 안 남아 되돌릴 수 없었다.
+// 그 요청이 나가기 전에 서버에 있는 채팅을 같은 보관함 꼴로 복사해 둔다. 보관이 실패해도 요청은 막지 않는다(저장을 막으면 채팅이 더 꼬인다).
+const SHRINK_FROM = 4;     // 이만큼 넘던 채팅이
+const SHRINK_TO = 0.5;     // 이 비율 이하로 줄면 줄기 전 채팅을 보관(짝 서버 플러그인이 없을 때만 쓰는 대신 잣대. 일부러 많이 지운 때도 걸리지만 보관함 날수가 지나면 비워짐)
+const known = new Map();   // 채팅 열쇠 → 서버에 있다고 아는 메시지 수(받기 응답 · 저장 요청에서)
+let ownDelete = 0;         // 이 창의 지우기가 보내는 요청: removeChats 가 이미 보관함에 넣음
+const GUARDED = new Set(['/api/chats/delete', '/api/chats/group/delete', '/api/chats/save', '/api/chats/group/save']);
+const pathOf = (url) => url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+const chatKey = (s, file) => `${scopeKey(s)}|${file}`;
+
+/** 요청 본문(압축된 것도)을 읽는다. 실리태번은 큰 저장 요청을 gzip 으로 보낸다(request-compression.js) */
+async function bodyOf(init) {
+    const b = init?.body;
+    if (b == null) return null;
+    if (typeof b === 'string') return JSON.parse(b);
+    let stream = new Response(b).body;
+    if (/gzip/i.test(new Headers(init.headers || {}).get('Content-Encoding') || '')) stream = stream.pipeThrough(new DecompressionStream('gzip'));
+    return JSON.parse(await new Response(stream).text());
+}
+/** 단체 채팅 이름(채팅 id) → 그 단체 */
+function groupScope(id) {
+    const g = ctx().groups?.find(x => x.chats?.includes(id));
+    return g ? { group: String(g.id), name: g.name || '' } : null;
+}
+function charScope(avatar, name) {
+    return avatar ? { avatar, name: name || ctx().characters.find(c => c.avatar === avatar)?.name || '' } : null;
+}
+/** 요청 → { s: 대상, file: 채팅 이름, count: 저장이면 저장할 메시지 수 } */
+function targetOf(path, body) {
+    if (!body) return null;
+    if (path === '/api/chats/delete') return { s: charScope(body.avatar_url), file: String(body.chatfile || '').replace(/\.jsonl$/, '') };
+    if (path === '/api/chats/group/delete') return { s: groupScope(body.id), file: body.id };
+    if (path === '/api/chats/save') return { s: charScope(body.avatar_url, body.ch_name), file: body.file_name, count: Math.max(0, (body.chat?.length ?? 1) - 1) };
+    if (path === '/api/chats/group/save') return { s: groupScope(body.id), file: body.id, count: Math.max(0, (body.chat?.length ?? 1) - 1) };
+    return null;
+}
+/** 서버에 있는 그 채팅을 보관함에 한 묶음으로 넣는다. why: 'delete' 지움 · 'shrink' 크게 줄기 직전 */
+async function keepCopy(s, file, why) {
+    const days = keepDays();
+    if (!days || !s || !file) return;
+    const chat = await readChat(s, file);
+    if (chat.length < 2) return;   // 머리 줄뿐인 빈 채팅
+    const id = Date.now(), name = `breeze-trash-${id}-0.json`;
+    await saveUserFile(name, JSON.stringify({ scope: s, file, chat }));
+    opts().trash.push({ id, at: id, until: id + days * 86400000, scope: s, items: [{ file, store: name, count: chat.length - 1, why }] });
+    api.save();
+    redrawOptions?.();
+}
+/**
+ * 서버 파일의 마지막 메시지(보이는 글)를 짝 서버 플러그인에 묻는다. 파일 끝 조각만 읽어 몇십 바이트만 온다.
+ * 돌려줌: 글(문자열) · null(파일이 없거나 비었음) · undefined(플러그인이 없어 알 수 없음)
+ */
+let noPeek = false;
+async function serverLast(s, file) {
+    if (noPeek) return undefined;
+    const res = await orig.call(window, '/api/plugins/breeze-server/chat-peek', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify(s.group ? { group: true, file, lastOnly: true } : { avatar_url: s.avatar, file, lastOnly: true }) });
+    if (res.status === 404) {
+        // 플러그인이 없을 때와 파일이 없을 때 둘 다 404: 플러그인은 JSON 이 아닌 빈 404 를, 실리태번은 플러그인 주소가 없으면 HTML 404 를 준다
+        const type = res.headers.get('content-type') || '';
+        if (/html/i.test(type)) { noPeek = true; return undefined; }
+        return null;
+    }
+    if (!res.ok) return undefined;
+    return (await res.json())?.last?.text ?? null;
+}
+/** 저장할 채팅 안에 그 글이 있나(본문 · 번역문 · 다른 스와이프까지) */
+function keeps(chat, text) {
+    for (const m of chat.slice(1)) {
+        if (m?.mes === text || m?.extra?.display_text === text) return true;
+        if (Array.isArray(m?.swipes) && m.swipes.includes(text)) return true;
+        if (Array.isArray(m?.swipe_info) && m.swipe_info.some(x => x?.extra?.display_text === text)) return true;
+    }
+    return false;
+}
+/** 지우기 · 저장 요청이 나가기 전에 필요하면 보관 */
+async function keepBefore(path, init) {
+    const body = await bodyOf(init);
+    const t = targetOf(path, body);
+    if (!t?.s || !t.file) return;
+    const key = chatKey(t.s, t.file);
+    if (t.count === undefined) { known.delete(key); await keepCopy(t.s, t.file, 'delete'); return; }
+    const had = known.get(key);
+    known.set(key, t.count);
+    // 서버에 있던 마지막 메시지가 이번 저장에서 사라지면, 까닭이 무엇이든(다시 읽기 실패 · 오래 켜 둔 화면의 덮어쓰기 · 많이 지움) 날아가는 것
+    const last = await serverLast(t.s, t.file).catch(() => undefined);
+    if (typeof last === 'string' && last && !keeps(body.chat || [], last)) { await keepCopy(t.s, t.file, 'lost'); return; }
+    // 플러그인이 없으면 서버 쪽을 싸게 알 길이 없어, 이 탭이 아는 수보다 크게 주는 저장만 잡는다
+    if (last === undefined && had > SHRINK_FROM && t.count <= had * SHRINK_TO) await keepCopy(t.s, t.file, 'shrink');
+}
+/** 채팅 받기 응답에서 서버의 메시지 수를 적어 둔다(줄어드는 저장을 알아보는 기준) */
+function noteLoaded(path, init, res) {
+    if (!res.ok) return;
+    let body; try { body = JSON.parse(init?.body || 'null'); } catch { return; }
+    const t = path === '/api/chats/get' ? { s: charScope(body?.avatar_url, body?.ch_name), file: body?.file_name } : { s: groupScope(body?.id), file: body?.id };
+    if (!t.s || !t.file) return;
+    res.clone().json().then(data => { if (Array.isArray(data)) known.set(chatKey(t.s, t.file), Math.max(0, data.length - 1)); }).catch(() => {});
+}
+
 // ── 목록 자료 받기(응답은 그대로 돌려줌)
 function watchSearch() {
     if (wrapped) return;
     orig = window.fetch;
     wrapped = function (input, init) {
-        const p = orig.apply(this, arguments);
         const url = typeof input === 'string' ? input : input?.url || '';
-        if (!on || probing || url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] !== '/api/chats/search') return p;
+        const path = pathOf(url);
+        if (on && !ownDelete && GUARDED.has(path)) {
+            const self = this, args = arguments;
+            return keepBefore(path, init).catch(e => console.warn('[Breeze] 채팅 보관', e)).then(() => orig.apply(self, args));
+        }
+        const p = orig.apply(this, arguments);
+        if (on && (path === '/api/chats/get' || path === '/api/chats/group/get')) p.then(res => noteLoaded(path, init, res)).catch(() => {});
+        if (!on || probing || path !== '/api/chats/search') return p;
         seenSearch = true;
         let made = false;
         p.then(res => {
@@ -593,11 +703,11 @@ export function options(box, a) {
         const days = keepDays();
         box.innerHTML = `<div class="etk-sub">지운 채팅 보관</div>
             <label class="etk-flex etk-cfl-keep">지운 채팅을 <select class="text_pole">${KEEP_CHOICES.map(v => `<option value="${v}"${v === days ? ' selected' : ''}>${v ? `${v}일 동안 보관` : '보관하지 않기'}</option>`).join('')}</select></label>
-            <small>${days ? '지우기 전에 채팅 파일을 통째로 실리태번 사용자 파일 폴더(user/files)에 복사해 두고, 그동안은 아래에서 되돌릴 수 있어요. 날짜가 지나면 실리태번을 켤 때 그 복사본을 지워요.' : '지우면 바로 없어지고 되돌릴 수 없어요.'}</small>
-            <div class="etk-sub">보관함</div><small>되돌리면 원래 캐릭터의 채팅 목록으로 같은 이름으로 돌아가요(같은 이름이 있으면 뒤에 '(되돌림)').</small>
+            <small>${days ? '채팅을 지우기 전, 그리고 저장하면 있던 메시지가 사라지게 될 때 그 전 채팅 파일을 통째로 실리태번 사용자 파일 폴더(user/files)에 복사해 두고, 그동안은 아래에서 되돌릴 수 있어요. 이 창이 아닌 곳에서 지운 채팅, 다른 화면이 덮어쓴 채팅도 남아요. 날짜가 지나면 실리태번을 켤 때 그 복사본을 지워요.' : '지우면 바로 없어지고 되돌릴 수 없어요.'}</small>
+            <div class="etk-sub">보관함</div><small>되돌리면 원래 캐릭터의 채팅 목록에 원래 이름 그대로 돌아가요. 그 이름의 채팅이 이미 있으면 이름 뒤에 '(되돌림)'이 붙어요.</small>
             <div class="etk-cfl-trash">${trash.length ? trash.slice().reverse().map(b => `<div class="etk-cfl-batch" data-id="${b.id}">
                 <div class="etk-cfl-batch-head"><b>${esc(b.scope?.name || '')}</b><small>${day(b.at)} · ${left(b)}일 남음</small></div>
-                <div class="etk-cfl-batch-names">${b.items.map(it => `<div>${esc(it.file)} <small>메시지 ${it.count}개</small></div>`).join('')}</div>
+                <div class="etk-cfl-batch-names">${b.items.map(it => `<div>${esc(it.file)} <small>메시지 ${it.count}개${it.why === 'shrink' || it.why === 'lost' ? ' · 덮어쓰기 전' : ''}</small></div>`).join('')}</div>
                 <div class="etk-flex"><div class="menu_button etk-cfl-restore"><i class="fa-solid fa-rotate-left"></i> 되돌리기</div><div class="menu_button etk-cfl-empty"><i class="fa-solid fa-trash-can"></i> 지금 비우기</div></div>
             </div>`).join('') : '<div class="etk-empty-line">비어 있어요</div>'}</div>`;
     };
