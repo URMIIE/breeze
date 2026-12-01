@@ -13,7 +13,6 @@ import { ownerOf } from '../../job/sources.js';
 import { hashOf } from '../../store/layers.js';
 import { fold } from '../../core/find.js';
 import { viewOf } from '../../store/message.js';
-import { isMultiCast, setMultiCast } from '../../store/multi-cast.js';
 
 const PLACE_NAMES = { all: '모든 채팅', card: '이 캐릭터', chat: '지금 채팅만' };
 const PLACE_ORDER = ['all', 'card', 'chat'];
@@ -84,14 +83,9 @@ function faceHtml(url) {
     return `<span class="face icon">${icon('user')}<b class="plus">${icon('plus')}</b></span>`;
 }
 
-function headHtml(draft, isNew, url, open, multi) {
-    const head = `<button type="button" class="phead" data-act="pic" aria-expanded="${open}" aria-label="그림 넣기">${faceHtml(url)}<div><b class="pname">${esc(draft.name || draft.src)}</b>${isNew ? '<div class="pnew">새 이름</div>' : ''}</div></button>`;
-    if (multi === null) return head;
-    // 카드 이름 줄에만: 켜면 이 캐릭터는 카드 이름을 사람으로 넣지 않는다(store/multi-cast.js)
-    return `<div class="pheadrow">${head}<button type="button" class="go sm line pmulti" data-act="multi" aria-pressed="${multi}"><span class="chk${multi ? '' : ' off'}">${multi ? icon('check') : ''}</span>여러 인물 카드</button></div>`;
+function headHtml(draft, isNew, url, open) {
+    return `<button type="button" class="phead" data-act="pic" aria-expanded="${open}" aria-label="그림 넣기">${faceHtml(url)}<div><b class="pname">${esc(draft.name || draft.src)}</b>${isNew ? '<div class="pnew">새 이름</div>' : ''}</div></button>`;
 }
-
-const MULTI_NOTE = '<div class="note">이 캐릭터를 번역할 때 카드 이름을 사람으로 넣지 않고, 나온 사람들에서도 빼요.</div>';
 
 /** 고를 카드: 이 채팅의 캐릭터 먼저, 그다음 최근에 대화한 차례. 찾는 글이 있으면 이름에 그 글이 든 것만 */
 function pickCards(context, query) {
@@ -238,16 +232,9 @@ function render(box, api, args = api.args) {
     const rowsNow = () => peopleOf(context(), layers.view());
     const storedNow = () => layers.view().people.find(p => p.id === id);
 
-    /** 이 화면이 카드 이름(1:1 채팅의 캐릭터)의 사람인가 */
-    function isCardName() {
-        const c = context(), title = fold(c.name2 ?? '');
-        return !c.groupId && !state.person.isNew && Boolean(title) && [state.person.src, ...(state.person.alts ?? [])].some(n => fold(n) === title);
-    }
-
     function load() {
         state.person = rowsNow().find(p => p.id === id) ?? { id, src: '', name: '', tones: [] };
         state.draft = draftOf(state.person, storedNow());
-        state.draft.multi = isCardName() ? isMultiCast(context()) : null;
         Object.assign(state, { adding: false, picking: false });
     }
 
@@ -256,12 +243,7 @@ function render(box, api, args = api.args) {
 
     function paint(focus) {
         const { draft, person } = state, c = context();
-        if (draft.multi) {
-            root.innerHTML = headHtml(draft, false, faceNow(), false, true) + MULTI_NOTE
-                + '<div class="btns ptail"><button type="button" class="go sm solid" data-act="save">저장</button></div>';
-            return;
-        }
-        root.innerHTML = headHtml(draft, person.isNew, faceNow(), state.picOpen, draft.multi)
+        root.innerHTML = headHtml(draft, person.isNew, faceNow(), state.picOpen)
             + `<div class="fold ${state.picOpen ? 'on' : ''}"><div>${state.picOpen ? picHtml(state, c) : ''}</div></div>`
             + nameHtml(draft)
             + (person.isNew ? kindHtml(draft.kind, person.seen) : altsHtml(draft.alts, state.adding) + tonesHtml(state, others(), person.said, wide()))
@@ -281,8 +263,6 @@ function render(box, api, args = api.args) {
     function save() {
         const { draft } = state;
         try {
-            if (draft.multi !== null) setMultiCast(context(), draft.multi);
-            if (draft.multi) { api.refresh?.(); return true; }
             if (draft.kind === 'thing') {
                 if (!draft.src.trim()) { notice('원문 이름을 적어 주세요.'); return false; }
                 layers.addName(draft.place, draft.src, draft.name);
@@ -337,18 +317,11 @@ function render(box, api, args = api.args) {
 
     const ACTS = {
         pic: () => { state.picOpen = !state.picOpen; paint(); },
-        multi: () => { state.draft.multi = !state.draft.multi; state.picOpen = false; paint(); },
         upload: () => picker.click(),
         unpic: () => { state.draft.face = ''; paint(); },
         'alt-add': () => { state.adding = true; paint('[data-field="alt"]'); },
         'to-add': () => { state.picking = !state.picking; paint(); },
-        save: () => {
-            if (!save()) return;
-            notice('저장했어요.');
-            if (api.back) api.back();
-            else if (state.draft.multi) root.innerHTML = '<div class="note">카드 이름을 나온 사람들에서 뺐어요. 첫 화면의 되돌리기로 다시 넣을 수 있어요.</div>';   // 목록에서 빠진 사람의 화면에 머물지 않는다
-            else { load(); paint(); }
-        },
+        save: () => { if (save()) { notice('저장했어요.'); (api.back ?? (() => { load(); paint(); }))(); } },
         // 다시 번역 판은 틀이 연다(요청은 그 판에서 눌렀을 때만 나간다)
         redo: () => { const row = state.person, draft = { ...state.draft }; if (save()) redoPerson(api, draft, row, notice); },
         remove,

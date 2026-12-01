@@ -98,35 +98,8 @@ function applyPlace() {
     const p = place(), d = defaultSize();
     const w = p.w || d.w, h = p.h || d.h;
     const spot = Number.isFinite(p.x) ? { left: p.x * innerWidth, top: p.y * innerHeight } : defaultSpot(w, h);
-    const r = fit(spot.left, spot.top, w, p.h ? h : wholeRows(w, h), WIN_MIN);
+    const r = fit(spot.left, spot.top, w, h, WIN_MIN);
     Object.assign(S.win.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.w}px`, height: `${r.h}px`, transform: '' });
-}
-/**
- * 처음 크기의 높이를 아이콘 줄이 딱 떨어지게 맞춘다. 정해 둔 높이(290)는 아이콘 크기 · 글자 크기 · 테마 글꼴에 따라
- * 마지막 줄이 반쯤 걸려 잘려 보였다. 그 높이에 가장 가까운 줄 수로, 아이콘이 그보다 적으면 있는 줄만큼.
- * 사용자가 크기를 바꾼 뒤(p.h 가 있음)에는 손대지 않는다.
- */
-function wholeRows(w, h) {
-    // 열기 전엔 창이 hidden 이라 크기가 0 으로 잰다: 재는 동안만 안 보이게 펼친다
-    const hidden = S.win.hidden;
-    Object.assign(S.win.style, { width: `${w}px`, height: `${h}px`, visibility: 'hidden' });
-    S.win.hidden = false;
-    try { return rowsHeight(h, Math.round); } finally { S.win.hidden = hidden; S.win.style.visibility = ''; }
-}
-/** 지금 창 크기에서 아이콘 칸이 round(반올림 · 내림)한 줄 수만큼만 차는 창 높이 */
-function rowsHeight(h, round) {
-    const grid = S.grid, apps = [...grid.children].filter(el => el.classList.contains('bw-app'));
-    if (!apps.length) return h;
-    const cs = getComputedStyle(grid), gap = parseFloat(cs.rowGap) || 0;
-    const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-    const rowH = Math.max(...apps.map(el => el.offsetHeight)), pitch = rowH + gap;
-    const perRow = Math.max(1, apps.filter(el => el.offsetTop === apps[0].offsetTop).length);
-    const total = Math.ceil(apps.length / perRow);
-    const rows = Math.max(1, Math.min(total, round((grid.clientHeight - pad + gap) / pitch)));
-    // 꾸미는 동안 아이콘 위로 튀어나온 빼기 표시(−)가 다음 줄 것까지 보였다: 튀어나온 만큼 덜 보이게
-    const top = apps[0].getBoundingClientRect().top;
-    const over = Math.max(0, ...[...apps[0].querySelectorAll('*')].filter(el => el.offsetParent).map(el => top - el.getBoundingClientRect().top));
-    return Math.round(S.win.offsetHeight - grid.clientHeight + pad + rows * rowH + (rows - 1) * gap - (rows < total ? over : 0));
 }
 function rememberPlace() {
     const r = S.win.getBoundingClientRect(), p = place();
@@ -180,8 +153,6 @@ function fitEdit() {
     const r = S.win.getBoundingClientRect();
     const f = fit(r.left, r.top, Math.max(base.w, EDIT_MIN_W), Math.max(base.h, need), WIN_MIN);
     Object.assign(S.win.style, { left: `${f.left}px`, top: `${f.top}px`, width: `${f.w}px`, height: `${f.h}px` });
-    // 아래 칸을 다 보이게 키우고 남은 자리에 아이콘 줄이 반쯤 걸려 잘려 보였다: 들어가는 줄까지만 남기고 줄인다
-    S.win.style.height = `${rowsHeight(f.h, Math.floor)}px`;
 }
 
 function finishEdit() {

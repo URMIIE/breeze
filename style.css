@@ -1500,6 +1500,3 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 :is(.etk-options, .etk-quick-options) > :is(label:has(> [data-k="separate"]) + small, small.etk-wand-check) { display: block; margin: 0 0 12px; padding: 0 var(--etk-check-inset, 0px); font-size: max(13px, .85em); line-height: 1.5; }
 :is(.etk-options, .etk-quick-options):has(> .etk-snd) { --etk-check-inset: 16px; }
 #etk_dialog .etk-detail[data-id="done_sound"] > .etk-options { --etk-check-inset: 6px; }   /* 이 화면에선 본문을 옆으로 10px 넓혀 둠(위 규칙) */
-
-/* 테마별 스크립트: 새 규칙엔 CSS 칸을 숨김(.etk-flex 의 display 가 hidden 을 이겨서 따로 막음) */
-.etk-ts-css[hidden] { display: none !important; }

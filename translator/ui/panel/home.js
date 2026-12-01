@@ -17,7 +17,6 @@ import { foldHtml, wire, setFold } from './motion.js';
 import { peopleOf, connectionOf, castFaces, langNow, hasChat } from './open-data.js';
 import { promptInUse, LANGUAGES } from '../../store/prompts.js';
 import { fold as foldName } from '../../core/find.js';
-import { isMultiCast, setMultiCast } from '../../store/multi-cast.js';
 
 const UNFOLDS = ['view', 'rules'];          // 휴대폰에서 그 줄 아래로 펴지는 화면
 const PEOPLE_SHOWN = { phone: 3, pc: 2 }, TERMS_SHOWN = 2;
@@ -79,7 +78,7 @@ function personHtml(person, wide, faces, shown) {
     return `<div class="person${shown === person.id ? ' cur' : ''}" data-person="${esc(person.id)}" role="button" tabindex="0">${face}<div><div class="pn"><span>${src}${esc(shownName)}</span></div><div class="tone${none ? ' none' : ''}">${esc(toneText(person, wide))}</div></div>${wide ? '<span></span>' : SV('right')}</div>`;
 }
 
-function peopleHtml(people, state, wide, faces, shown, multi) {
+function peopleHtml(people, state, wide, faces, shown) {
     const limit = state.allPeople ? people.length : PEOPLE_SHOWN[wide ? 'pc' : 'phone'], rest = people.length - limit;
     const rows = people.slice(0, limit).map(p => personHtml(p, wide, faces, shown)).join('');
     const shownFirst = PEOPLE_SHOWN[wide ? 'pc' : 'phone'];
@@ -87,11 +86,8 @@ function peopleHtml(people, state, wide, faces, shown, multi) {
         : state.allPeople && people.length > shownFirst ? `<div class="line more up" data-less="people" role="button" tabindex="0"><span style="color:var(--mute)">접기</span><span class="v"></span>${SV('down')}</div>`
         : people.every(p => !p.lines) ? '<div class="hint">번역한 답에서 말한 사람이 여기에 모여요</div>' : '';
     return `<div class="sec"><span>나온 사람들</span><span class="go sm ${people.length ? 'line' : 'fill'} fillb${shown === 'fill' ? ' cur' : ''}" data-go="fill" role="button" tabindex="0"><i class="fa-solid fa-list-check" aria-hidden="true"></i>채우기</span></div>
-<div class="group" style="overflow:visible">${state.allPeople ? `<div class="btr-home-people-all">${rows}</div>` : rows}${tail}${multi ? MULTI_HINT : ''}</div>`;
+<div class="group" style="overflow:visible">${state.allPeople ? `<div class="btr-home-people-all">${rows}</div>` : rows}${tail}</div>`;
 }
-
-// 여러 인물 카드로 둔 캐릭터: 카드 이름이 목록에서 빠져 사람 화면으로 되돌릴 길이 없어 여기에 되돌리기를 둔다
-const MULTI_HINT = '<div class="hint"><span style="flex:1">카드 이름은 여러 인물 카드로 빼 뒀어요</span><span class="go sm line" data-unmulti role="button" tabindex="0">되돌리기</span></div>';
 
 // 용어 줄을 눌러도 용어집 화면이 열린다(사람 줄을 누르면 그 사람 화면이 열리는 것과 같게)
 const termRow = n => `<div class="term" data-go="terms" role="button" tabindex="0" style="cursor:pointer"><span>${esc(n.src)}</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i><span>${esc(n.dst)}</span></div>`;
@@ -126,7 +122,7 @@ export function mountHome(box, api) {
             closeInside();
             state.wide = wide;
             root.innerHTML = `<div class="group" style="overflow:visible">${topHtml(values(ctx, api.layers), wide, shown)}</div>
-${chat ? peopleHtml(peopleOf(ctx, view), state, wide, facesOf(), shown, isMultiCast(ctx)) : ''}<div class="btr-home-terms">${termsHtml(view.names, shown)}</div>${footHtml(shown)}`;
+${chat ? peopleHtml(peopleOf(ctx, view), state, wide, facesOf(), shown) : ''}<div class="btr-home-terms">${termsHtml(view.names, shown)}</div>${footHtml(shown)}`;
             return;
         }
         // 펴 둔 화면이 있으면 통째로 다시 그리지 않는다(그 안에서 적던 것이 날아간다): 줄의 값과 용어집만 고치고 그 화면에 알린다
@@ -151,7 +147,6 @@ ${chat ? peopleHtml(peopleOf(ctx, view), state, wide, facesOf(), shown, isMultiC
     function onClick(event) {
         const more = event.target.closest('[data-more]'), person = event.target.closest('[data-person]'), go = event.target.closest('[data-go]');
         if (event.target.closest('[data-less]')) { state.allPeople = false; state.wide = null; paint(); return; }
-        if (event.target.closest('[data-unmulti]')) { setMultiCast(context(), false); state.wide = null; paint(); return; }
         if (more) { state.allPeople = true; closeInside(); state.wide = null; paint(); }
         else if (person) api.open('person', person.dataset.person);
         else if (go) api.open(go.dataset.go);

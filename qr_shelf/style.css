@@ -810,11 +810,8 @@ body.salty #qsp_line {
 #qsp_line .qln-x:hover { color: var(--qln-ink); }
 
 #qsp_line .qln-toolbar { display: flex; align-items: center; gap: 10px; padding: 12px 20px 10px; border-bottom: 1px solid var(--qln-line); }
-#qsp_line .qln-cur { font-weight: 800; font-size: 15px; white-space: nowrap; max-width: 360px; min-width: 0; display: flex; align-items: baseline; }
-/* 캐릭터 이름이 길면 이름만 줄이고 '메시지 n개, QR n개'는 늘 보이게 */
-#qsp_line .qln-cur-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#qsp_line .qln-cur small { flex: none; }
-#qsp_line .qln-cur small { font-weight: 400; color: var(--qln-sub); font-size: 12px; margin-left: 8px; }
+#qsp_line .qln-cur { font-weight: 800; font-size: 15px; white-space: nowrap; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+#qsp_line .qln-cur small { font-weight: 400; color: var(--qln-sub); font-size: 12px; margin-left: 4px; }
 #qsp_line .qln-search { flex: 1; min-width: 140px; background: var(--qln-field); border: none; border-radius: 6px; padding: 8px 14px; font-size: 13px; outline: none; color: var(--qln-ink); }
 #qsp_line .qln-search::placeholder { color: var(--qln-sub); }
 
@@ -1129,7 +1126,7 @@ body.salty #qsp_line {
 
 /* ---------- QR 기록 창: 머리 줄 한 줄, 상세는 제목 · 작은 칩 · 번역 고르기 · 답 ---------- */
 #qsp_line .qln-top { padding: 12px 20px 12px; border-bottom: 1px solid var(--qln-line); flex-wrap: nowrap; }
-#qsp_line .qln-top .qln-search { flex: 0 1 380px; min-width: 120px; margin-left: auto; }   /* 머리 줄 오른쪽 여러 개 지우기 옆으로: 온 폭으로 늘면 캐릭터 이름 · 개수 자리를 밀어냈음 */
+#qsp_line .qln-top .qln-search { flex: 1 1 auto; min-width: 120px; }
 #qsp_line .qln-top .qln-x { margin-left: 0; }
 #qsp_line .qln-head { padding: 16px 22px 10px; }
 #qsp_line .qln-head-row { display: flex; align-items: center; gap: 8px; }
@@ -1202,7 +1199,7 @@ body:has(#qrs_root.qrs-open) #toast-container { z-index: 2147483647; }
 .qrs-sheet-inner.qrs-view-sheet { height: min(78dvh, 640px); max-height: 92%; display: flex; flex-direction: column; overflow: hidden; }
 .qrs-view-sheet > .qrs-detail-head { flex: none; }
 .qrs-view-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
-.qrs-view-sheet .qrs-detail-set { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }   /* 분류 이름 앞 그림 글자(🎉 등)가 줄 높이를 키워 세트 이름보다 글이 아래로 처졌음 */
+.qrs-view-sheet .qrs-detail-set { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .qrs-view-sheet .qrs-view-src { display: flex; align-items: center; gap: 4px 6px; flex-wrap: wrap; font-size: 0.85em; opacity: 1; margin: 2px 0 10px; }
 .qrs-view-sheet .qrs-src-k { color: var(--qrs-em); flex: none; }
 .qrs-view-sheet .qrs-src-v { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; word-break: break-all; }
@@ -1227,6 +1224,3 @@ body:has(#qrs_root.qrs-open) #toast-container { z-index: 2147483647; }
 
 /* 즐겨찾기한 QR 은 보기 창 즐겨찾기 버튼의 별을 노랗게(빈 별은 그대로) */
 .qrs-btn[data-act="fav"] .fa-solid.fa-star { color: var(--qrs-fav, #f2b705); }
-
-/* QR 보기 머리 줄: 세트(실리태번 QR 세트)와 칸(책장 분류)은 따로인 것이라 세로줄로 나눔 */
-.qrs-detail-sep { opacity: 0.4; }
