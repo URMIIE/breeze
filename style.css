@@ -490,7 +490,7 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 #etk_settings .etk-launch-count { font-size: .85em !important; }   /* 테마가 확장 머리줄 안 글자 조각을 !important 로 키우면 이름(위에서 지킴)보다 숫자가 더 크게 보였음 */
 /* 업데이트 내역 창: 화면을 크게 가리지 않게 작게(사용자 2026-11-17). 창 폭은 실리태번 팝업 기본(500px)보다 좁게 */
 .popup:has(.etk-changelog) { width: min(420px, 94vw) !important; min-width: 0 !important; }
-.etk-changelog { text-align: left; display: flex; flex-direction: column; max-height: min(86vh, 720px); }   /* 높이는 내용만큼(고정 420px 이면 접어 둔 묶음 제목도 끝이 잘렸음), 넘칠 때만 안에서 스크롤 */
+.etk-changelog { text-align: left; display: flex; flex-direction: column; max-height: min(68dvh, 540px); }   /* 높이는 내용만큼(고정 420px 이면 접어 둔 묶음 제목도 끝이 잘렸음), 넘칠 때만 안에서 스크롤. 묶음을 펼쳐도 창이 계속 커지지 않게 상한을 낮춤(86vh · 720px 은 휴대폰에서 거의 화면 전체) */
 /* 제목: 테마 제목 글꼴이 줄 높이(작게 묶어 둠)보다 커서 글자가 칸 밖으로 넘쳐 아래 첫 판 줄과 겹치고 잘렸음 → 줄 높이를 글자에 맞춤 */
 .etk-changelog h3 { margin: 0 0 10px; flex: none; line-height: 1.35 !important; padding: 2px 0 !important; overflow: visible; }
 .etk-changelog .etk-cl-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
@@ -498,6 +498,7 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 .etk-changelog .etk-cl-ver + .etk-cl-ver { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--SmartThemeBorderColor, rgba(127,127,127,.3)); }
 .etk-changelog .etk-cl-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
 .etk-changelog .etk-cl-head small { opacity: .65; }
+.etk-changelog .etk-cl-head .etk-cl-pasttag { margin-left: auto; padding: 1px 8px; border: 1px solid var(--SmartThemeBorderColor, rgba(127,127,127,.3)); border-radius: 999px; font-size: .78em; }   /* 짧은 업데이트에 이어 붙인 앞 판 */
 .etk-changelog .etk-cl-headline { margin: 0 0 8px; font-weight: 600; }
 .etk-changelog ul { margin: 0; padding-left: 1.2em; }
 .etk-changelog li { margin: 3px 0; line-height: 1.5; }
@@ -1452,6 +1453,18 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-fhead :is(.etk-wip-frename, .etk-wip-fdel) { padding: 8px; }   /* 손가락으로 누르기 쉽게(월드인포 창과 같게) */
 #rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-fhead .etk-xp-tag { padding: 6px 12px; }
 #rm_extensions_block.etk-xp-narrow .etk-xp-newrow .etk-xp-tagname { height: 38px; }
+/* 좁은 창: 묶음 이름과 확장 이름을 두 단으로(펼친 묶음은 한 줄 전체, 그 안의 확장 줄이 두 칸씩) */
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-tree { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-content: start; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-tree > * { margin-top: 0; margin-bottom: 0; }   /* 묶음 사이는 칸 간격(gap)으로: 맨 위 묶음만 여백이 달라 나란한 두 칸 높이가 어긋났음 */
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-tree > :not(.etk-wip-folder), #rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-folder:has(> :not(.etk-wip-fhead), .etk-wip-fname, .etk-xp-delok) { grid-column: 1 / -1; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-folder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; align-content: start; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-folder > :not(.etk-wip-book) { grid-column: 1 / -1; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-book { min-width: 0; padding-left: 10px; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-bname { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-folder { padding-left: 22px; }   /* 두 단: 들여쓰기를 줄마다(오른쪽 칸에도 22px 이 붙어 두 칸 사이가 벌어졌음) 말고 묶음에 한 번만 */
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-folder > :not(.etk-wip-book) { margin-left: -22px; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-book { margin-left: 0; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-folder:not(:has(> :not(.etk-wip-fhead))) .etk-wip-fhead :is(.etk-xp-ficon, .etk-wip-frename, .etk-wip-fdel) { padding: 6px 4px; }   /* 반 칸 묶음 머리: 버튼 사이를 좁혀 이름 자리를 남김 */
 .etk-xp-side .etk-wip-fhead .etk-xp-delok { color: var(--warning, #c0392b); border-color: currentColor; }
 /* 태그 묶음째 끌어 옮길 때 놓일 자리 */
 .etk-xp-side .etk-wip-folder.etk-fdrop-before { box-shadow: 0 -2px 0 var(--SmartThemeQuoteColor, #7a9cc6); }

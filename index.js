@@ -990,7 +990,10 @@ async function showChangelog() {
     showChangelog.base ??= settings().seenLog || '';
     const missed = showChangelog.base ? log.filter(x => verNum(x.version) > verNum(showChangelog.base)) : [];
     const shown = missed.length ? missed : [log[0]];
-    const html = `<div class="etk-changelog"><h3>breeze 업데이트 내역</h3>${shown.length > 1 ? `<div class="etk-cl-note">${esc(showChangelog.base)} 뒤에 나온 ${shown.length}개 판의 내역이에요.</div>` : ''}<div class="etk-cl-scroll">${shown.map(v => `<section class="etk-cl-ver"><div class="etk-cl-head"><b>${esc(v.version)}</b><small>${esc(v.date || '')}</small></div>${v.headline ? `<div class="etk-cl-headline">${esc(v.headline)}</div>` : ''}${body(v)}</section>`).join('')}</div><div class="etk-cl-all">기타 문의: <a href="${FEEDBACK_URL}" target="_blank" rel="noopener">피드백 포럼</a></div><a class="etk-cl-all" href="https://github.com/URMIIE/breeze/blob/main/CHANGELOG.md" target="_blank" rel="noopener">지난 내역 전체 보기</a></div>`;
+    // 짧은 업데이트(새 판들 줄이 모두 6개 미만)는 바로 앞 판도 이어서 보여 줌(6줄이 넘을 때까지, 판은 3개까지). 앞 판엔 '지난 판' 표시
+    const fresh = shown.length, lines = v => Array.isArray(v.groups) ? v.groups.reduce((n, g) => n + (g.items || []).length, 0) : (v.items || []).length;
+    for (let i = log.indexOf(shown.at(-1)) + 1, n = shown.reduce((m, v) => m + lines(v), 0); n < 6 && shown.length < 3 && i > 0 && i < log.length; i++) { shown.push(log[i]); n += lines(log[i]); }
+    const html = `<div class="etk-changelog"><h3>breeze 업데이트 내역</h3>${fresh > 1 ? `<div class="etk-cl-note">${esc(showChangelog.base)} 뒤에 나온 ${fresh}개 판의 내역이에요.</div>` : ''}<div class="etk-cl-scroll">${shown.map((v, i) => `<section class="etk-cl-ver${i >= fresh ? ' etk-cl-past' : ''}"><div class="etk-cl-head"><b>${esc(v.version)}</b><small>${esc(v.date || '')}</small>${i >= fresh ? '<small class="etk-cl-pasttag">지난 판</small>' : ''}</div>${v.headline ? `<div class="etk-cl-headline">${esc(v.headline)}</div>` : ''}${body(v)}</section>`).join('')}</div><div class="etk-cl-all">기타 문의: <a href="${FEEDBACK_URL}" target="_blank" rel="noopener">피드백 포럼</a></div><a class="etk-cl-all" href="https://github.com/URMIIE/breeze/blob/main/CHANGELOG.md" target="_blank" rel="noopener">지난 내역 전체 보기</a></div>`;
     if (version && settings().seenLog !== version) { settings().seenLog = version; save(); }
     if (!showChangelog.wired) {
         showChangelog.wired = true;

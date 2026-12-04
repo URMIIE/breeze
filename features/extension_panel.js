@@ -145,8 +145,7 @@ function select(key, { fromUser = false } = {}) {
     side?.querySelectorAll('.etk-wip-book').forEach(r => r.classList.toggle('etk-on', r.dataset.key === key));
     const now = side?.querySelector('.etk-wip-now span'); if (now) now.textContent = u.title;
     if (!fromUser) return;
-    if (narrow()) { ui.open = false; render(); }
-    showStart(u);
+    showStart(u);   // 좁은 창: 펼친 목록은 위 줄을 직접 눌렀을 때만 닫음(확장을 골라도 열어 둠)
 }
 const scrollPanel = (dy) => { const p = panel(); p.scrollTo({ top: p.scrollTop + dy, behavior: 'instant' }); };
 // 고른 확장의 처음이 보이게 위로만 굴림: 좁은 창은 맨 위에 붙어 있는 '지금 보는 확장' 줄 바로 아래, 넓은 창은 창 맨 위
