@@ -487,6 +487,7 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 #etk_settings .etk-brand-name.etk-weight-fill { -webkit-text-stroke: .045em currentColor !important; }   /* 글꼴에 500 이 없을 때 400 위에 얇은 테두리로 중간 굵기 */
 .etk-settings .etk-theme-rows { max-height: 12em; overflow-y: auto; }   /* 고른 테마가 많아도 설정 칸이 끝없이 길어지지 않게 */
 .etk-launcher .etk-launch-count, #etk_settings .etk-launch-count { cursor: pointer; }
+#etk_settings .etk-launch-count { font-size: .85em !important; }   /* 테마가 확장 머리줄 안 글자 조각을 !important 로 키우면 이름(위에서 지킴)보다 숫자가 더 크게 보였음 */
 /* 업데이트 내역 창: 화면을 크게 가리지 않게 작게(사용자 2026-11-17). 창 폭은 실리태번 팝업 기본(500px)보다 좁게 */
 .popup:has(.etk-changelog) { width: min(420px, 94vw) !important; min-width: 0 !important; }
 .etk-changelog { text-align: left; display: flex; flex-direction: column; max-height: min(86vh, 720px); }   /* 높이는 내용만큼(고정 420px 이면 접어 둔 묶음 제목도 끝이 잘렸음), 넘칠 때만 안에서 스크롤 */
