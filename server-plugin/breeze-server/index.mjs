@@ -51,19 +51,22 @@ const RESTARTED_BY_BREEZE = process.env[RESTARTED_ENV] === '1' || (!!process.std
 const STOP_ONLY = /^lib\w*node\w*\.so$/.test(path.basename(process.execPath)) && (process.platform === 'android' || !!process.env.ANDROID_ROOT);
 // 처리 중인 요청 수: 서버를 다시 켜면 실리태번 끄기 처리가 process.exit 로 끝나 받는 중인 답 · 저장이 그 자리에서 끊김
 // → 화면이 보낸 쓰기 요청(GET · HEAD 아닌 /api/ 요청, 우리 주소 빼고)을 세어 두고 다시 켜기는 이게 0 이 될 때 함
-let busy = 0;
-// 끝나지 않은 요청의 주소: 다시 켜기를 기다리는 동안 화면이 무엇을 기다리는지 보여 주려고(주소 뒤 ? 이하는 뺌)
+// 끝나지 않은 요청: 주소는 다시 켜기를 기다리는 동안 화면이 무엇을 기다리는지 보여 주려고(주소 뒤 ? 이하는 뺌)
 const pending = new Map();
 let pendingSeq = 0;
-const busyList = () => [...pending.values()].map(p => ({ path: p.path, sec: Math.round((Date.now() - p.since) / 1000) }));
+// 실리태번의 몇몇 답 받기 요청(Claude 등)은 처음에 연결의 close 신호를 모두 떼고 자기 것만 달아서(socket.removeAllListeners('close')),
+//   브라우저가 끊은 요청은 res 의 close 가 오지 않아 끝난 줄 모르고 며칠씩 남았음 → 셀 때 브라우저와의 연결이 이미 끊긴 요청은 뺌
+function busyCount() {
+    for (const [id, p] of pending) if (p.socket?.destroyed) pending.delete(id);
+    return pending.size;
+}
+const busyList = () => { busyCount(); return [...pending.values()].map(p => ({ path: p.path, sec: Math.round((Date.now() - p.since) / 1000) })); };
 function countBusy(req, res, next) {
     const url = req.url || '';
     if (req.method === 'GET' || req.method === 'HEAD' || !url.startsWith('/api/') || url.startsWith('/api/plugins/breeze-server/')) return next();
-    busy++;
     const id = ++pendingSeq;
-    pending.set(id, { path: url.split('?')[0], since: Date.now() });
-    let done = false;
-    const end = () => { if (!done) { done = true; busy--; pending.delete(id); } };
+    pending.set(id, { path: url.split('?')[0], since: Date.now(), socket: req.socket });
+    const end = () => pending.delete(id);
     res.once('finish', end);
     res.once('close', end);
     next();
@@ -797,7 +800,7 @@ export async function init(router) {
     router.get('/status', (req, res) => {
         withApp(req.app);
         const disk = codeStamp();
-        res.send({ version: 2, ...updateInfo(), features: status, wanted: wantedAll(), paused, boot: BOOT, codeChanged: !STOP_ONLY && newVersionOnDisk(), codeStamp: disk, busy, busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE, stopOnly: STOP_ONLY });
+        res.send({ version: 2, ...updateInfo(), features: status, wanted: wantedAll(), paused, boot: BOOT, codeChanged: !STOP_ONLY && newVersionOnDisk(), codeStamp: disk, busy: busyCount(), busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE, stopOnly: STOP_ONLY });
     });
     // 월드인포 폴더 화면: 월드인포마다 항목 수 · 켜진 수 · 상시 수 · 수정 시각(화면 쪽이 토큰 수를 다시 셀지 정함).
     // 화면 쪽에서 월드인포를 하나씩 다 받아 세면 월드인포가 많을 때 열 때마다 수십 번 요청 → 서버가 파일을 읽어 한 번에(파일이 그대로면 지난번 값)
@@ -865,6 +868,7 @@ export async function init(router) {
     const stopWhenIdle = () => {
         const started = Date.now();
         const tick = () => {
+            const busy = busyCount();
             if (busy > 0 && Date.now() - started < RESTART_WAIT_MS) { setTimeout(tick, 500); return; }
             if (busy > 0) console.warn(`[breeze-server] ${Math.round(RESTART_WAIT_MS / 60000)}분을 기다려도 처리 중인 요청 ${busy}개가 남아 그대로 ${stopping === 'restart' ? '다시 켜요' : '꺼요'}.`);
             process.once('exit', spawnNext);
@@ -875,6 +879,7 @@ export async function init(router) {
     const STOP_LOG = { restart: '화면에서 서버 다시 켜기를 눌렀어요. 새 서버를 띄우고 이 서버를 꺼요.', shutdown: '화면에서 서버 끄기를 눌렀어요. 이 서버를 끄고 새 서버는 띄우지 않아요.' };
     // 끄기가 이미 정해졌으면 다시 켜기는 받지 않음(끄려던 사람의 뜻이 먼저)
     const stopRoute = (kind) => (req, res) => {
+        const busy = busyCount();
         const reply = { ok: true, boot: BOOT, busy, busyList: busyList(), waitLimit: RESTART_WAIT_MS, stopping: stopping || kind };
         if (stopping === kind || stopping === 'shutdown') return res.send(reply);
         const first = !stopping;
