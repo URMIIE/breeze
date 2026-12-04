@@ -9,6 +9,7 @@ import { holdOf, dressFonts } from '../translator/api.js';
 import { drawTranslation } from '../translator/ui/message/underscore.js';
 import { removeOnPurpose } from '../lib/planned_removal.js';
 import { addMaximize } from '../lib/textarea-max.js';
+import { onThemeCss } from '../lib/theme-css.js';
 import { SAVED_STAMP_EVENT, STAMP_ON_CLASS } from '../lib/preset-stamp-core.js';
 const SRC_FALLBACK_KEY = 'qrbox';   // 예전 답에 남은 출처 표시 자리(읽기만)
 
@@ -1331,6 +1332,7 @@ export async function dropPendingFromPrompt(chat, _contextSize, _abort, type) {
 // 메시지 위 QR 줄 하나 붙이기
 function addKeptBar(mesEl) {
     mesEl.querySelector('.qrs-keptbar')?.remove();
+    mesEl.querySelector('.mes_text')?.style.removeProperty('grid-row');
     const q = ctx().chat[Number(mesEl.getAttribute('mesid'))]?.extra?.qrShelf;
     if (!q || q.state !== 'kept' || q.instr) return;
     const text = mesEl.querySelector('.mes_text');
@@ -1341,12 +1343,41 @@ function addKeptBar(mesEl) {
         const f = kb.querySelector('.qrs-runbar-full'); if (f) f.hidden = !f.hidden;
     });
     text.before(kb);
+    placeInGrid(mesEl, kb, text);
+}
+// 메시지를 격자로 그리고 본문 줄을 정해 둔 테마: 자리가 정해지지 않은 이 줄은 빈 칸(좁은 칸일 수 있음)에 들어가 글자가 세로로 쌓였음.
+// 본문 줄에 이 줄을 메시지 폭 그대로 놓고 본문을 한 줄 아래로 내려 본문 바로 위에 오게 함. 격자가 아닌 테마는 그대로
+// 본문 줄은 내 메시지 · 상대 메시지마다 한 번만 재서 기억(메시지마다 getComputedStyle 로 재면 QR 줄이 많은 채팅을 열 때 스타일 계산이 되풀이됨).
+// 테마 CSS · 창 너비가 바뀌면 비우고 붙어 있는 줄을 다시 놓음(resetGridRows). 0 = 격자가 아님
+const gridRowOf = new Map();
+function placeInGrid(mesEl, kb, text) {
+    const side = mesEl.getAttribute('is_user') === 'true' ? 'user' : 'char';
+    let row = gridRowOf.get(side);
+    if (row === undefined) {
+        row = getComputedStyle(mesEl).display.includes('grid') ? parseInt(getComputedStyle(text).gridRowStart, 10) : 0;
+        if (!(row > 0)) row = 0;
+        gridRowOf.set(side, row);
+    }
+    if (!row) return;
+    kb.style.gridColumn = '1 / -1';
+    kb.style.gridRow = String(row);
+    text.style.gridRow = String(row + 1);
 }
 // 메시지가 채팅에 붙는 그 순간(화면에 나가기 전) QR 줄도 같이 붙임 — 채팅을 열고 1초 넘게 지나 붙으면 그때 메시지가 한 줄만큼 밀려 덜컥였음
-let keptObserver = null;
+function resetGridRows() {
+    gridRowOf.clear();
+    // 먼저 모두 풀고 나서 다시 놓음(풀고 재고를 번갈아 하면 잴 때마다 스타일 계산)
+    const bars = [...document.querySelectorAll('#chat .mes[mesid] .qrs-keptbar')];
+    const items = bars.map(kb => ({ kb, mes: kb.closest('.mes'), text: kb.closest('.mes')?.querySelector('.mes_text') })).filter(x => x.mes && x.text);
+    for (const { kb, text } of items) { kb.style.removeProperty('grid-row'); kb.style.removeProperty('grid-column'); text.style.removeProperty('grid-row'); }
+    for (const { kb, mes, text } of items) placeInGrid(mes, kb, text);
+}
+let keptObserver = null, gridResizeT = 0;
 function watchKeptBars() {
     const chatEl = document.getElementById('chat');
     if (!chatEl || keptObserver) return;
+    onThemeCss(resetGridRows);
+    window.addEventListener('resize', () => { clearTimeout(gridResizeT); gridResizeT = setTimeout(resetGridRows, 150); });   // 좁은 화면에서 칸 나눔을 바꾸는 테마
     keptObserver = new MutationObserver(rs => { for (const r of rs) for (const n of r.addedNodes) if (n.nodeType === 1 && n.matches('.mes[mesid]') && !n.querySelector('.qrs-keptbar')) addKeptBar(n); });
     keptObserver.observe(chatEl, { childList: true });
 }

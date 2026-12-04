@@ -489,7 +489,7 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 .etk-launcher .etk-launch-count, #etk_settings .etk-launch-count { cursor: pointer; }
 /* 업데이트 내역 창: 화면을 크게 가리지 않게 작게(사용자 2026-11-17). 창 폭은 실리태번 팝업 기본(500px)보다 좁게 */
 .popup:has(.etk-changelog) { width: min(420px, 94vw) !important; min-width: 0 !important; }
-.etk-changelog { text-align: left; display: flex; flex-direction: column; height: min(54vh, 420px); }
+.etk-changelog { text-align: left; display: flex; flex-direction: column; max-height: min(86vh, 720px); }   /* 높이는 내용만큼(고정 420px 이면 접어 둔 묶음 제목도 끝이 잘렸음), 넘칠 때만 안에서 스크롤 */
 /* 제목: 테마 제목 글꼴이 줄 높이(작게 묶어 둠)보다 커서 글자가 칸 밖으로 넘쳐 아래 첫 판 줄과 겹치고 잘렸음 → 줄 높이를 글자에 맞춤 */
 .etk-changelog h3 { margin: 0 0 10px; flex: none; line-height: 1.35 !important; padding: 2px 0 !important; overflow: visible; }
 .etk-changelog .etk-cl-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
@@ -1410,6 +1410,8 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #rm_extensions_block.etk-xp .extensions_block > :is(#extensions_settings, #extensions_settings2).etk-xp-curcol { grid-row: 2; }
 #rm_extensions_block.etk-xp:not(.etk-xp-probe) .etk-xp-unit:not(.etk-xp-cur) { display: none !important; }
 #rm_extensions_block.etk-xp .etk-xp-cur { margin-top: 0 !important; }
+/* 확장 머리줄: 고른 확장 하나만 보여서 머리줄은 이름표 구실만 함. 머리줄 위아래에 큰 여백을 거는 테마에서 칸이 부담스럽게 커서 위아래만 실리태번 기본(5px)으로, 좌우는 테마 그대로 */
+#rm_extensions_block.etk-xp .etk-xp-unit .inline-drawer:not(.inline-drawer .inline-drawer) > .inline-drawer-header { margin-block: 0 !important; padding-block: 5px !important; font-size: inherit !important; }   /* 테마가 머리줄 글자를 키워도 실리태번 기본(본문 글자 크기)으로 */
 .etk-xp-side .etk-wip-top { display: none; }
 .etk-xp-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .etk-xp-head .etk-wip-find { flex: 1; min-width: 0; margin: 0 !important; }

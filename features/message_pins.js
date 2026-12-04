@@ -2,6 +2,7 @@
 // 복제하지 않고 옮기므로 실리태번 · 확장이 건 클릭 처리와 켜짐 표시가 그대로 따라온다. 옮긴 자리에 주석 노드를 남겨 두었다가 풀면 제자리로.
 // 다른 확장이 숨긴 버튼(display: none)는 목록에도 안 넣고 꺼내지도 않는다.
 // 다른 확장 · 테마가 꺼내 둔 버튼은 그쪽에 맡긴다: 원래 ⋯ 메뉴 안에만 있는 실리태번 버튼이 우리가 옮기지 않았는데 이름 줄에 나와 있으면 그쪽이 꺼낸 것.
+// 단 확장 버튼을 ⋯ 메뉴 칸에 둔 경우는 사용자가 정한 자리라, 그 확장이 이름 줄에 붙여도 ⋯ 메뉴로 되돌린다.
 // 메시지를 배치할 때 그 메시지 줄만 한 번 보므로 따로 감시하지 않는다.
 import { shouldRest } from '../translator/overlap.js';
 
@@ -10,6 +11,8 @@ const GENERIC = new Set(['mes_button', 'interactable', 'etk-pinned', 'extraMesBu
 const PAIRS = { mes_hide: ['mes_unhide'], mes_media_gallery: ['mes_media_list'] };
 const MENU_ONLY = ['mes_translate', 'sd_message_gen', 'mes_narrate', 'mes_prompt', 'mes_hide', 'mes_unhide', 'mes_media_gallery', 'mes_media_list', 'mes_embed', 'mes_swipe_picker', 'mes_create_bookmark', 'mes_create_branch', 'mes_copy'];
 const TAKEN = MENU_ONLY.map(k => `:scope > .${k}:not(.etk-pinned)`).join(', ');
+// 실리태번이 처음부터 이름 줄에 두는 버튼: ⋯ 메뉴 칸에 있어도 옮기지 않음
+const ROW_OWN = ['mes_edit', 'mes_bookmark'];
 let takenByOther = false;
 // ⋯ 메뉴 버튼 자신의 자리: 고정 목록 안에 이 이름이 있으면 그 앞의 버튼은 ⋯ 앞에, 뒤의 버튼은 ⋯ 뒤에 붙임(없으면 예전처럼 모두 ⋯ 앞)
 const HINT = 'extraMesButtonsHint';
@@ -39,8 +42,40 @@ function applyHidden() {
     const order = menuOrder();
     hideStyle.textContent = (keys.length ? `#chat .mes :is(.mes_buttons, .extraMesButtons) :is(${keys.map(k => '.' + k).join(', ')}) { display: none !important; }` : '')
         // ⋯ 메뉴는 flex 라 order 로 순서만 바꿈(버튼을 옮기지 않아 다른 확장이 건 처리는 그대로), 짝 버튼은 앞 버튼과 같은 자리
-        + (order.length ? `#chat .mes .extraMesButtons > * { order: ${order.length + 1}; }` + order.map((k, i) => `#chat .mes .extraMesButtons > :is(${[k, ...(PAIRS[k] || [])].map(x => '.' + x).join(', ')}) { order: ${i + 1}; }`).join('') : '');
+        + (order.length ? `#chat .mes .extraMesButtons > * { order: ${order.length + 1}; }` + order.map((k, i) => `#chat .mes .extraMesButtons > :is(${[k, ...(PAIRS[k] || [])].map(x => '.' + x).join(', ')}) { order: ${i + 1}; }`).join('') : '')
+        + foldExpanded(keys.includes(HINT))
+        + OPEN_BELOW;
     document.dispatchEvent(new Event('breeze-message-buttons-hidden'));   // 숨긴 버튼이 바뀐 것을 알린다(버튼을 따로 그리는 쪽이 다시 맞추게)
+}
+
+// 실리태번 '메시지 동작 모두 펼치기'(테마 파일이 같이 켜기도 함)가 켜져 있으면 ⋯ 메뉴가 늘 펼쳐져, 꺼내지 않은 버튼이 다 보였음.
+// 이 기능이 켜져 있는 동안은 그 설정이 켜져 있어도 ⋯ 메뉴를 접어 두고 ⋯ 를 눌렀을 때만 펼침(실리태번이 펼칠 때 붙이는 .visible).
+// ⋯ 자체를 숨긴 사람은 메뉴만 접고 ⋯ 는 그대로 숨김
+function foldExpanded(hintHidden) {
+    const menu = 'body.expandMessageActions #chat .mes .mes_buttons .extraMesButtons:not(.visible) { display: none !important; }';
+    const hint = 'body.expandMessageActions #chat .mes .mes_buttons .extraMesButtonsHint:not([style*="display: none"]) { display: revert !important; }';
+    return hintHidden ? menu : menu + hint;
+}
+// ⋯ 를 눌러 펼친 메뉴는 ⋯ 바로 아래 떠 있는 상자로: 실리태번은 같은 줄 옆으로 펼쳐서, 꺼내 둔 버튼까지 줄이 길어지며 메시지 번호 같은 다른 글자와 겹쳐 가려졌음.
+// 버튼 줄 높이는 그대로 두고 상자만 메시지 글 위에 겹쳐 띄움(버튼 줄이 넘친 것을 자르는 설정이라 펼친 동안만 풀어 줌)
+const OPEN_BELOW = '#chat .mes .mes_buttons:has(> .extraMesButtons.visible) { position: relative; overflow: visible !important; z-index: 30; }'
+    + '#chat .mes .mes_buttons > .extraMesButtons.visible { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; flex-wrap: wrap; justify-content: flex-end;'
+    + ' width: max-content; max-width: min(320px, 80vw); padding: 6px; gap: 6px; border-radius: 10px;'
+    + ' background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }';
+// 위 설정이 켜져 있으면 실리태번은 바깥을 눌러도 펼친 ⋯ 메뉴를 닫지 않음(늘 펼쳐 두는 설정이라서): 그때만 여기서 닫고 ⋯ 를 다시 보이게
+function closeMenus(e) {
+    if (!document.body.classList.contains('expandMessageActions')) return;
+    if (e.target.closest?.('.extraMesButtons, .extraMesButtonsHint')) return;
+    for (const menu of document.querySelectorAll('#chat .extraMesButtons.visible')) {
+        menu.classList.remove('visible');
+        menu.style.removeProperty('display');
+        menu.style.removeProperty('opacity');
+    }
+    for (const hint of document.querySelectorAll('#chat .extraMesButtonsHint')) {
+        if (hint.style.display !== 'none') continue;
+        hint.style.removeProperty('display');
+        hint.style.removeProperty('opacity');
+    }
 }
 
 const pins = () => orderIn((api.options().pins ??= []).filter(k => /^[\w-]+$/.test(k)));
@@ -145,7 +180,7 @@ function takenKinds(row, lead) {
     return new Set(row ? [...row.querySelectorAll(TAKEN)].map(btn => lead(keyOf(btn))) : []);
 }
 
-function placeOne(mes, list, hidden, taken) {
+function placeOne(mes, list, hidden, taken, backSel = '') {
     const row = mes.querySelector('.mes_buttons');
     const extra = row?.querySelector('.extraMesButtons');
     const hint = row?.querySelector('.extraMesButtonsHint');
@@ -177,6 +212,10 @@ function placeOne(mes, list, hidden, taken) {
         if (btn.classList.contains('etk-pinned') && btn.parentElement !== row && btn.parentElement?.parentElement === row) continue;
         row.insertBefore(btn, after ? anchor : hint);
     }
+    // ⋯ 메뉴 칸에 둔 확장 버튼이 이름 줄에 나와 있으면 ⋯ 메뉴로 되돌림(메뉴 안 차례는 applyHidden 의 order 가 맞춤).
+    // 전엔 다른 확장이 줄 맨 앞에 붙인 버튼을 그쪽 선택으로 보고 두어, 채팅을 열 때에 따라 고정 버튼 앞에 끼어들었음
+    // 찾을 이름은 placeAll 에서 한 번 묶어 둠(메시지마다 이름 수만큼 찾지 않고 한 번에)
+    if (backSel) for (const btn of row.querySelectorAll(backSel)) extra.append(btn);
 }
 
 function placeAll(mesList = document.querySelectorAll('#chat .mes')) {
@@ -184,11 +223,13 @@ function placeAll(mesList = document.querySelectorAll('#chat .mes')) {
     const lead = k => Object.keys(PAIRS).find(l => PAIRS[l].includes(k)) || k;
     const hidden = hiddenKinds([...new Set(list.filter(k => k !== HINT).map(lead).flatMap(k => [k, ...(PAIRS[k] || [])]))]);
     let taken = false;
+    const back = menuOrder().filter(k => !MENU_ONLY.includes(k) && !ROW_OWN.includes(k) && !list.includes(k)).map(k => '.' + CSS.escape(k)).join(', ');
+    const backSel = back ? `:scope > :is(${back}):not(.etk-pinned), :scope > :not(.extraMesButtons) > :is(${back}):not(.etk-pinned)` : '';
     for (const mes of mesList) {
         if (!mes.isConnected) continue;
         const others = takenKinds(mes.querySelector('.mes_buttons'), lead);
         if (others.size) taken = true;
-        placeOne(mes, list, hidden, others);
+        placeOne(mes, list, hidden, others, backSel);
     }
     // 다른 쪽이 버튼 몇 개를 꺼내 두면 그 버튼만 맡기고 나머지 꺼내기 · 숨기기 · 순서는 그대로 함
     if (taken) api?.rest?.('part', { saw: '원래 ⋯ 메뉴 안에만 있는 버튼 몇 개가, breeze가 꺼내지 않았는데 이름 줄에 나와 있어요', who: { kind: 'unknown' }, back: '그쪽에서 그 버튼을 메뉴로 돌려놓으면 다음에 채팅을 열 때 breeze가 맡아요.' });
@@ -208,6 +249,7 @@ function schedule() {
 export function start(a) {
     api = a;
     applyHidden();
+    document.addEventListener('click', closeMenus);
     const { eventSource, eventTypes: ev } = a.ctx();
     for (const name of ['CHAT_CHANGED', 'CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MORE_MESSAGES_LOADED', 'MESSAGE_EDITED']) {
         if (ev[name]) { eventSource.on(ev[name], schedule); listeners.push([ev[name], schedule]); }
@@ -262,6 +304,7 @@ export function setOrder({ pins: nextPins, menuOrder } = {}) {
 }
 export function stop() {
     hideStyle?.remove(); hideStyle = null;
+    document.removeEventListener('click', closeMenus);
     observer?.disconnect(); observer = null;
     clearTimeout(timer);
     const { eventSource } = api.ctx();

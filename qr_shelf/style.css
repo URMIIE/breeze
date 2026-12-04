@@ -1020,6 +1020,8 @@ body.salty #qsp_line {
 
 /* QR answers left in the chat: QR name (and the /input text) above the answer */
 .qrs-keptbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px; font-size: 0.82em; opacity: 0.75; }
+/* 메시지를 칸으로 나누는 테마: 자리를 정하지 않으면 빈 좁은 칸에 들어가 넣은 말이 세로로 쌓였음 → 늘 메시지 폭 전체. 칸 나눔이 아닌 테마에선 아무 영향 없음 */
+#chat .mes .qrs-keptbar { grid-column: 1 / -1; }
 .qrs-keptbar-name i { margin-right: 4px; vertical-align: 0.06em; font-size: 0.85em; opacity: 0.7; }
 .qrs-keptbar .qrs-runbar-input { margin-right: 0; }
 
