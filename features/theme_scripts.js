@@ -270,7 +270,7 @@ async function editRule(rule) {
         <div class="etk-ts-step"><b><span class="etk-ts-num">2</span>. 또는 테마 제작자가 준 파일을 직접</b>
             <div class="etk-flex"><div class="menu_button" data-pick="js"><i class="fa-solid fa-file-code"></i>JS 파일 고르기</div><small data-info="js"></small></div>
             <div class="etk-flex etk-ts-css"><div class="menu_button" data-pick="css"><i class="fa-solid fa-file-lines"></i>CSS 파일 고르기</div><small data-info="css"></small></div>
-            <details class="etk-advanced"><summary>파일 내용 보기 · 직접 붙여넣기</summary>
+            <details class="etk-advanced"><summary>파일 내용 보기/직접 붙여넣기</summary>
                 <label>JS<textarea class="text_pole" rows="6" data-k="js"></textarea></label>
                 <label class="etk-ts-css">CSS<textarea class="text_pole" rows="4" data-k="css"></textarea></label>
             </details>

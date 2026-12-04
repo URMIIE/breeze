@@ -21,15 +21,32 @@ function headOf(line) {
     const bare = /^[ \t]*¶[ \t]*(\d+)(?!\d)[ \t]?/.exec(line);
     return { id: Number(bare[1]), inner: undefined, length: bare[0].length };
 }
-const THINK = /<think>[\s\S]*?<\/think>/gi;
+const PARA_HEAD = /^[ \t]*¶[ \t]*\d/m;
+
+/**
+ * 모델의 생각 블록은 답 머리(첫 ¶ 문단 앞)에만 온다. 문단 안의 '<think>' 는 원문에 있던 낱말을 옮긴 본문이라 둔다
+ * (전에는 답 어디서든 '<think>' 를 보면 거기서 답 끝까지 지워, 원문에 그 낱말이 든 문단이 잘려 붙었음).
+ * 닫히지 않은 머리 생각: 받는 중이면 null(아직 생각 중), 다 받았으면 거기부터 지움
+ */
+function dropLeadingThink(text, final) {
+    let out = text;
+    for (;;) {
+        const open = out.search(/<think>/i);
+        const para = out.search(PARA_HEAD);
+        if (open < 0 || (para >= 0 && para < open)) return out;
+        const close = out.slice(open).search(/<\/think>/i);
+        if (close < 0) return final ? out.slice(0, open) : null;
+        out = out.slice(0, open) + out.slice(open + close + '</think>'.length);
+    }
+}
 
 /** 중괄호 안 → 사람 글자 · 이름들('?' 는 모름: 빈 글로) */
 const whoOf = inner => (inner == null ? [] : inner.split(/[,，、>]/).map(s => s.trim()).filter(Boolean).map(s => (s === '?' || s === '？' ? '' : s)));
 
 /** 답 머리의 생각 블록 · 코드 울타리를 걷는다. 아직 생각 중이면 null */
 function body(raw, final) {
-    let text = String(raw ?? '').replace(/\r\n?/g, '\n').replace(THINK, '');
-    if (/<think>/i.test(text)) { if (!final) return null; text = text.replace(/<think>[\s\S]*$/i, ''); }
+    let text = dropLeadingThink(String(raw ?? '').replace(/\r\n?/g, '\n'), final);
+    if (text === null) return null;
     // 모델이 답 전체를 코드 울타리로 감쌌을 때만 걷는다. 여는 울타리가 없으면 끝의 울타리는 본문(코드 블록으로 끝나는 답)이다
     const wrapped = /^\s*```[a-z]*[ \t]*\n(?=\s*¶)/.exec(text);
     if (wrapped) {

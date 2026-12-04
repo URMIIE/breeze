@@ -17,6 +17,7 @@
 import { mount as mountView } from './view.js';
 import { mount as mountEdit } from './edit.js';
 import { mount as mountLive } from './live.js';
+import { createPlace } from './place.js';
 import { applyOrigSize } from './prefs.js';
 import { onClosed } from '../../job/closed.js';
 import { match, mark, guess } from '../../store/pairs.js';
@@ -42,7 +43,8 @@ export function screenRules(scripts, isUser) {
 export function mountShow(api) {
     const chat = document.getElementById('chat');
     applyOrigSize();
-    let editing = null;   // 열린 수정 화면: { id, body, host, handle }
+    const place = createPlace(chat);
+    let editing = null;   // 열린 수정 화면: { id, body, host, handle, from }. from 은 열기 전에 읽던 자리
 
     const rulesFor = (id, message) => screenRules(api.scripts(id), Boolean(message.is_user));
     const sourceOf = message => { const c = api.context(); return c.substituteParams(message.mes, c.name1, message.name); };
@@ -63,7 +65,7 @@ export function mountShow(api) {
     const view = mountView(chat, {
         view: api.view, clean: api.clean,
         busy: body => editing?.body === body,
-        onEdit: hit => { const { id } = messageOf(hit.body); openEdit(id, hit.at); },
+        onEdit: hit => { const { id } = messageOf(hit.body); openEdit(id, hit.at, hit.el); },
         onRedo: hit => { const { message } = messageOf(hit.body); if (message) api.onRedo(message, [hit.at]); },
     });
 
@@ -85,14 +87,17 @@ export function mountShow(api) {
     }
 
     /** repaint: 닫은 뒤 보기 방식을 다시 그린다. 실리태번 수정으로 넘어갈 때는 그리지 않는다(곧 본문이 비워져 수정 칸만 남는데,
-     *  그 빈 본문을 그린 것으로 적어 두면 수정을 끝낸 뒤 다시 그릴 때 이미 그린 것으로 보고 건너뛰었다) */
-    function closeEdit({ repaint = true } = {}) {
+     *  그 빈 본문을 그린 것으로 적어 두면 수정을 끝낸 뒤 다시 그릴 때 이미 그린 것으로 보고 건너뛰었다).
+     *  back: 열기 전에 읽던 자리로 돌아간다. 실리태번 수정이나 다른 수정 화면이 이어서 열릴 때는 그쪽이 자리를 정한다 */
+    function closeEdit({ repaint = true, back = true } = {}) {
+        place.stop();
         if (!editing) return;
-        const { id, body, host, handle } = editing;
+        const { id, body, host, handle, from } = editing;
         editing = null;
         handle.close();
         host.remove();
         body.hidden = false;
+        if (back && from && body.isConnected) place.restore(from);
         if (repaint) paint(id);
     }
 
@@ -102,10 +107,16 @@ export function mountShow(api) {
         if (shape.same) { closeEdit(); return; }
         const c = api.context(), message = guard.target();
         const before = translationOf(message);
+        // 원문 칸을 고쳤으면 메시지 원문을 바꾼다. 번역은 아래 MESSAGE_UPDATED 를 받은 app.js 가 문단 짝으로 지킨다
+        if (shape.source != null) {
+            message.mes = shape.source;
+            if (Array.isArray(message.swipes)) message.swipes[message.swipe_id ?? 0] = shape.source;
+        }
         if (shape.erase) { await api.onErase?.(message); detach(message); } else attach(message, { text: shape.text, pairs: shape.pairs, hash: shape.hash });
         if (!shape.erase) api.onEdited?.(message, { pairs: shape.pairs, before, after: shape.text })?.catch?.(error => console.warn('[번역] 고친 번역을 기억에 적지 못했어요', error));
         closeEdit();
         c.updateMessageBlock(id, message);
+        place.fit();   // 본문이 아직 번역문 그대로일 때 고치던 문단을 다시 찾는다
         api.onSaved(id);
         c.eventSource.emit(c.eventTypes.MESSAGE_UPDATED, id);   // 카드 상태창(iframe)을 그리는 쪽이 다시 그리게
         await c.saveChat();
@@ -118,16 +129,27 @@ export function mountShow(api) {
         return found?.translation[at]?.start;
     }
 
-    function openEdit(id, at = -1) {
+    /** 번역문에서 그 자리에서 시작하는 번역 문단의 번호(offsetOf 의 반대) */
+    function atOf(message, offset) {
+        const found = match(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), api.hold(message));
+        const at = found?.translation.findIndex(part => part?.start === offset) ?? -1;
+        return at;
+    }
+
+    function openEdit(id, at = -1, el = null) {
         const message = api.context().chat?.[id], body = bodyOf(id);
         if (!message || !body) return;
         // 실리태번 메시지 수정 칸은 본문(.mes_text) 안에 들어간다: 본문을 가리면 그 칸도 가려진다
         if (body.querySelector('.edit_textarea')) { notice('메시지 수정을 먼저 끝내 주세요.'); return; }
         if (api.busy(message)) { notice('번역하는 중에는 고칠 수 없어요.'); return; }
         if (viewOf(message) === 'none') { notice('고칠 번역이 없어요. 먼저 번역해 주세요.'); return; }
-        closeEdit();
+        // 같은 메시지의 수정 화면이 열려 있으면 본문이 가려져 있어, 처음 열 때 적은 자리를 그대로 쓴다
+        const from = editing?.body === body ? editing.from : place.capture(el);
+        closeEdit({ back: false });
         const guard = api.guards.capture(message);
         const host = Object.assign(document.createElement('div'), { className: 'btr-edit-host' });
+        // 본문을 가리고 그 자리에 여는 칸이라, 다른 스타일이 이 칸을 숨기면 메시지가 빈 것처럼 보인다
+        host.style.setProperty('display', 'block', 'important');
         view.paint(body, null);
         view.flush();
         body.hidden = true;
@@ -137,10 +159,14 @@ export function mountShow(api) {
             kept: { pairs: message.extra.llmt_pairs ?? null, hash: message.extra.original_text_hash },
             offset: offsetOf(message, at), side: readSide(), onSide: keepSide,
             onRedo: () => { closeEdit(); api.onRedo(message, []); },
+            // 매크로({{user}} 등)가 든 원문은 창에 풀린 글로 보여서, 고쳐 쓰면 매크로가 이름으로 굳는다: 그때는 읽기만
+            sourceEditable: message.mes === sourceOf(message),
+            onRedoRow: offset => { const row = atOf(message, offset); closeEdit(); api.onRedo(message, row >= 0 ? [row] : []); },
             onCancel: closeEdit,
             onSave: shape => save(id, guard, shape),
         });
-        editing = { id, body, host, handle };
+        editing = { id, body, host, handle, from };
+        place.showTop(host, host.querySelector('.btr-edit-bar'));
     }
 
     // 번역 수정이 열린 메시지에서 실리태번 메시지 수정(연필)을 누르면 번역 수정을 먼저 닫는다(취소와 같다).
@@ -149,7 +175,7 @@ export function mountShow(api) {
     chat.addEventListener('click', event => {
         if (!editing || !event.target.closest?.('.mes_edit')) return;
         const id = Number(event.target.closest('.mes')?.getAttribute('mesid'));
-        if (id === editing.id) closeEdit({ repaint: false });
+        if (id === editing.id) closeEdit({ repaint: false, back: false });
     }, true);
 
     return {

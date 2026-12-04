@@ -8,6 +8,7 @@
 //   이 캐릭터의 사람으로 새로 만든다(이름 표기 저장이 새 사람을 넣는 곳과 같은 'card'). 말투 칸은 비우고 말투 이어 가기는 꺼진 채로 만든다.
 
 import { carries, resolve } from '../core/people.js';
+import { fold } from '../core/find.js';
 
 // 사람 화면 글(번역 설정 창 안이라 '번역'은 이름에 넣지 않는다)
 export const SPEECH_LABEL = '말투 이어 가기';
@@ -23,11 +24,13 @@ const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slic
 
 /**
  * 사람 목록에 없던 화자를 사람으로: 같은 이름(원문 표기 · 한글 표기)의 사람이 이미 있으면 두고, 없으면 이 캐릭터의 사람으로 새로 만든다(carry 없음 = 꺼짐).
+ * 사용자가 목록에서 뺀 이름은 만들지 않는다(사람으로 저장되면 뺀 이름이 풀려 목록에 다시 나온다).
  * 만들지 못하면(캐릭터가 없는 채팅 등) 건너뛴다.
  */
 function addSpeakers(layers, fresh) {
     for (const { src, ko } of fresh ?? []) {
-        const people = layers.view().people;
+        const { people, ignore } = layers.view();
+        if (ignore.has(fold(src)) || ignore.has(fold(ko))) continue;
         if (resolve(people, src) || resolve(people, ko)) continue;
         try { layers.savePerson({ id: newId(), names: [src], ko, gender: '', style: '', to: [] }, 'card'); } catch (error) { console.warn('[번역] 새 사람을 만들지 못했어요', src, error); }
     }

@@ -106,7 +106,11 @@ export function wrapLoose(body, skip = SKIP) {
     }
 }
 
-/** 앞부분이 겹치는 번역 문단 가운데 길이가 가장 비슷한 것. 짧은 대사가 그 말이 든 긴 문단에 먼저 걸리지 않게 */
+/**
+ * 마지막 길: 앞부분이 겹치는 번역 문단 가운데 길이가 가장 비슷한 것. 짧은 대사가 그 말이 든 긴 문단에 먼저 걸리지 않게.
+ * 겹침과 길이만 보는 짐작이라, 목록 항목 한 줄이 그 줄의 이름만 남는 짧은 대사 문단('이름 | "……"')에 걸리기도 했다.
+ * 그래서 alignTo 는 줄 글자가 똑같은 문단(closest)을 먼저 찾고, 그래도 없을 때만 여기로 온다
+ */
 function nearest(keys, shown, from) {
     let best = -1, score = 0;
     keys.forEach((key, i) => {
@@ -118,7 +122,7 @@ function nearest(keys, shown, from) {
 }
 
 /**
- * 화면 문단들을 번역 문단에 맞춘다: 글자가 똑같은 것 먼저, 없으면 앞 40자가 겹치는 것.
+ * 화면 문단들을 번역 문단에 맞춘다: 글자가 똑같은 것 먼저, 없으면 글자가 똑같은 줄이 든 것, 그래도 없으면 앞 40자가 겹치는 것.
  * 화면 차례대로 앞에서부터 찾는다(같은 글의 문단이 두 번 나오면 둘째 화면 문단은 둘째 번역 문단에).
  * @param {string[]} texts 화면 문단의 글
  * @param {string[]} paragraphs 번역 문단의 글
@@ -126,6 +130,7 @@ function nearest(keys, shown, from) {
  */
 export function alignTo(texts, paragraphs) {
     const keys = paragraphs.map(lettersOf);
+    let lines = null;   // 번역 문단마다 줄 글자들(처음 쓸 때 한 번 만든다)
     let from = 0;
     return texts.map(text => {
         const shown = lettersOf(text);
@@ -133,11 +138,26 @@ export function alignTo(texts, paragraphs) {
         let at = keys.indexOf(shown, from);
         if (at < 0) at = keys.indexOf(shown);
         if (at >= 0) { from = at + 1; return at; }
+        // 한 번역 문단이 화면에서 여러 요소(목록 항목, 제목 줄)로 그려졌다: 그 줄과 글자가 똑같은 줄이 든 문단. 여럿이면 지금 자리에 가까운 것
+        lines ??= paragraphs.map(p => new Set(String(p).split('\n').map(lineKey).filter(Boolean)));
+        at = closest(lines, shown, from);
+        if (at >= 0) { from = at; return at; }
         // 한 번역 문단이 화면에서 여러 요소로 그려지기도 한다(목록 항목들): 다음 요소도 같은 문단에서 찾을 수 있게 그 자리에 머문다
         at = nearest(keys, shown, from);
         if (at >= 0) from = at;
         return at;
     });
+}
+
+/** 줄 글자 모음들 가운데 shown 이 든 것의 번호. 여럿이면 from 에 가까운 것(같으면 from 뒤). 없으면 -1 */
+function closest(lines, shown, from) {
+    let best = -1;
+    lines.forEach((set, i) => {
+        if (!set.has(shown)) return;
+        const d = Math.abs(i - from), b = Math.abs(best - from);
+        if (best < 0 || d < b || (d === b && i >= from)) best = i;
+    });
+    return best;
 }
 
 const LIST_MARK = /^\s*(?:[*+-]|\d+[.)])\s+/;

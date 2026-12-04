@@ -66,4 +66,7 @@
 .btr-plan .pscreen .pspeechmore { width:26px; height:26px; border:0; background:none; color:var(--mute); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; }
 .btr-plan .pscreen .pspeechmore svg { width:14px; height:14px; transition:transform .15s; }
 .btr-plan .pscreen .pspeechmore.up svg { transform:rotate(180deg); }
-.btr-plan .pscreen .pspeechnote { text-align:right; }
+.btr-plan .pscreen .pspeechnote { text-align:right; text-wrap: balance; }   /* 오른쪽 맞춤 두 줄이 한쪽만 길면 끝 낱말만 떨어져 보였다 */
+
+/* 아이콘과 글 높이: 줄 상자 가운데로 맞추면 아이콘 글리프가 글보다 1~2px 떠 보여서 글과 같은 기준선에 둔다(줄이 넘쳐 두 줄이 되면 줄 묶음은 가운데로) */
+.btr-plan .ptone i { position: relative; top: -.5px; }

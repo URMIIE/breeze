@@ -12,6 +12,7 @@ import { mask, unmask } from '../core/protect.js';
 import { feed } from '../core/reply.js';
 import { sentBodies } from '../core/refusal.js';
 import { isKorean } from '../core/lang.js';
+import { replaceBanned } from '../core/banned.js';
 
 const listeners = new Set();
 
@@ -60,7 +61,8 @@ export function tellClosed(send, plan, idOf) {
             const id = idOf(), closed = id < 0 ? [] : feed(raw, bodies.length);
             for (; told < closed.length; told++) {
                 const at = places[told];
-                if (at >= 0) tell({ type: 'piece', id, at, text: unmask(closed[told].text, paragraphs[at].masked).text });
+                // 다 받은 뒤 붙일 때와 같은 낱말 바꾸기를 거쳐야 받는 동안 보이는 글과 끝난 뒤 글이 같다
+                if (at >= 0) tell({ type: 'piece', id, at, text: replaceBanned(unmask(closed[told].text, paragraphs[at].masked).text) });
             }
         };
         const id = idOf();

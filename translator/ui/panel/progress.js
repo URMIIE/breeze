@@ -1,6 +1,6 @@
 // 아래 한 줄: 번역하는 동안 "번역 중 21/38" + 멈추기, 끊겼을 때 "8문단을 못 받았어요" + 이어서.
 // 글을 가리지 않게 입력 칸 바로 위에 내용만큼의 작은 알 모양으로 뜬다. 휴대폰은 채팅 칸 가운데, PC 는 채팅 칸 오른쪽 안쪽(시안 가).
-// 다른 답을 읽으러 올라가도 그 자리에 있고, 알을 누르면 번역 중인 답으로 간다.
+// 다른 답을 읽으러 올라가도 그 자리에 있고, 알을 누르면 번역 중인 답으로 간다. 끊겼을 때는 누르면 닫힌다.
 // 자리는 보일 때와 창 크기가 바뀔 때만 잰다(잦은 신호에 걸지 않는다).
 
 const STORE_KEY = 'breeze.translator.progressPos';
@@ -38,7 +38,7 @@ function build() {
     bar = document.createElement('div');
     bar.className = 'btr-bar';
     bar.hidden = true;
-    bar.innerHTML = '<i class="btr-bar-dot"></i><i class="btr-bar-icon fa-solid fa-triangle-exclamation"></i><span class="btr-bar-text"></span>'
+    bar.innerHTML = '<i class="btr-bar-dot"></i><span class="btr-bar-label"><i class="btr-bar-icon fa-solid fa-triangle-exclamation"></i><span class="btr-bar-text"></span></span>'
         + '<button type="button" class="btr-bar-action"></button>';
     bar.addEventListener('click', event => {
         if (dragged) { dragged = false; return; }   // 끌고 난 뒤의 손 뗌은 누름이 아니다
@@ -68,8 +68,23 @@ function freeRange(size) {
     return { x0: top.x, x1: Math.max(top.x, bottom.x), y0: top.y, y1: Math.max(top.y, bottom.y) };
 }
 
+/** 놓을 자리가 채팅 밖의 작은 누르는 것(입력 칸을 여닫는 손잡이 등)의 가운데를 덮으면 그 위로 올린 좌표 */
+function clearOf(point, size) {
+    if (!point) return point;
+    const chat = document.getElementById('chat');
+    for (const part of [.1, .5, .9]) {
+        for (const el of document.elementsFromPoint(point.x + size.w / 2, point.y + size.h * part)) {
+            if (bar.contains(el) || chat.contains(el) || el.contains(chat)) continue;
+            const r = el.getBoundingClientRect(), mid = r.top + r.height / 2;
+            if (r.height > 60 || mid < point.y || mid > point.y + size.h) continue;
+            return { x: point.x, y: r.top - 8 - size.h };
+        }
+    }
+    return point;
+}
+
 function spotPoint(spot, size) {
-    if (typeof spot === 'string') return slotPoint(spot, size);
+    if (typeof spot === 'string') return spot.startsWith('bottom') ? clearOf(slotPoint(spot, size), size) : slotPoint(spot, size);
     const r = freeRange(size);
     if (!r) return null;
     return { x: r.x0 + (r.x1 - r.x0) * spot.fx, y: r.y0 + (r.y1 - r.y0) * spot.fy };
@@ -210,11 +225,11 @@ export function showRunning({ done, total, answers, onStop, onJump: jump }) {
 }
 
 /**
- * 끊겼거나 일부를 못 받았을 때. requests 가 있으면 '이어서', 없으면 '다시 번역'.
- * @param {{ text: string, requests?: number, onAction: () => void, onJump?: () => void }} o
+ * 끊겼거나 일부를 못 받았을 때. 표시를 누르면 닫힌다. requests 가 있으면 '이어서', 없으면 '다시 번역'.
+ * @param {{ text: string, requests?: number, onAction: () => void }} o
  */
-export function showProblem({ text, requests = 0, onAction: act, onJump: jump }) {
-    paint({ text, action: requests > 0 ? '이어서' : '재번역', warn: true, act, jump: jump ?? hide });
+export function showProblem({ text, requests = 0, onAction: act }) {
+    paint({ text, action: requests > 0 ? '이어서' : '재번역', warn: true, act, jump: hide });
 }
 
 export function hide() {

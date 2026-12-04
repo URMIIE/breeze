@@ -1,6 +1,8 @@
 // 조각 안에서 모델에게 보이지 않게 가릴 글을 자리표로 바꾸고, 답에서 되돌린다.
 // 자리표 번호는 조각 안 차례(0부터)다. 메시지 전체 번호로 매기면 앞 문단이 바뀔 때 뒤 문단의 글이 전부 달라진다.
 
+import { cutShort } from './reply.js';
+
 const VAR = /\[\[__VAR_(\d+)__\]\]/g;
 // 모델이 망가뜨린 꼴: [__VAR_1__] · [[ __VAR_1__ ]] · [[_VAR_1_]] · [[__var_1__]] · [[/__VAR_1__]]
 const VAR_VARIANT = /\[{1,2}[ \t]*\/?[ \t]*_{1,2}[ \t]*(?:VAR|VARIABLE|[Vv]ar|변수)[ \t]*_[ \t]*(\d+)[ \t]*_{1,2}[ \t]*\/?[ \t]*\]{1,2}/g;
@@ -104,30 +106,92 @@ function peelWraps(text) {
 
 /**
  * 답의 자리표를 원래 글로 되돌린다.
- * 빠진 자리표는 원문에서 조각 머리에 있었으면 앞에, 아니면 뒤에 되돌리고 patched 로 알린다(그림 · 블록이 사라지지 않게).
+ * 빠진 자리표는 원문에서 조각 머리에 있었으면 앞에, 아니면 원문에서 있던 줄에 되돌리고(lineUp) patched 로 알린다(그림 · 블록이 사라지지 않게).
  * 원문에 없던 번호의 자리표는 지운다.
  * @returns {{ text: string, patched: boolean }}
  */
 export function unmask(answer, masked) {
     const { body, vars } = masked;
     let text = restoreTags(String(answer ?? ''), body, masked.tags).replace(VAR_VARIANT, (m, n) => token(Number(n)));
-    const seen = new Set();
-    text = text.replace(VAR, (m, n) => {
-        const i = Number(n);
-        if (i >= vars.length) return '';
-        seen.add(i);
-        return m;
-    });
-    let patched = false;
-    for (let i = vars.length - 1; i >= 0; i--) {
-        if (seen.has(i)) continue;
-        patched = true;
-        const at = body.indexOf(token(i)), atHead = !body.slice(0, at).replace(VAR, '').trim();
-        // 원문에서 자리표가 제 줄에 있었으면 되돌릴 때도 줄을 바꾼다(닫는 태그 · 그림 블록이 앞 문장 끝에 붙지 않게)
-        const after = /^[ \t]*\n/.test(body.slice(at + token(i).length)) ? '\n' : ' ', before = /\n[ \t]*$/.test(body.slice(0, at)) ? '\n' : ' ';
-        text = atHead ? `${token(i)}${/^\s/.test(text) ? '' : after}${text}` : `${text.replace(/\s+$/, '')}${before}${token(i)}`;
+    text = text.replace(VAR, (m, n) => (Number(n) < vars.length ? m : ''));
+    const missing = absent(text, vars.length);
+    const tailward = missing.filter(i => !atHead(body, i));
+    if (tailward.length) text = lineUp(text, body, tailward);
+    // 머리에 있던 자리표: 줄 맞추기가 원문 줄을 대신 넣으며 같이 돌아온 것은 빼고
+    for (const i of absent(text, vars.length).reverse()) {
+        const at = body.indexOf(token(i));
+        const after = /^[ \t]*\n/.test(body.slice(at + token(i).length)) ? '\n' : ' ';
+        text = `${token(i)}${/^\s/.test(text) ? '' : after}${text}`;
     }
-    return { text: text.replace(VAR, (m, n) => vars[Number(n)]), patched };
+    return { text: text.replace(VAR, (m, n) => vars[Number(n)]), patched: missing.length > 0 };
+}
+
+const tokensIn = text => [...String(text).matchAll(VAR)].map(m => Number(m[1]));
+/** 글에 없는 자리표 번호(작은 것부터) */
+const absent = (text, count) => {
+    const seen = new Set(tokensIn(text));
+    return Array.from({ length: count }, (_, i) => i).filter(i => !seen.has(i));
+};
+/** 원문에서 조각 머리(앞에 자리표뿐)에 있던 자리표인가 */
+const atHead = (body, i) => !body.slice(0, body.indexOf(token(i))).replace(VAR, '').trim();
+/** 원문에서 자리표가 있던 줄 번호 */
+const lineOf = (body, i) => body.slice(0, body.indexOf(token(i))).split('\n').length - 1;
+const hasLetters = line => /\p{L}/u.test(line.replace(VAR, '').replace(/<[^>]*>/g, ''));
+
+/**
+ * 빠진 자리표를 원문에서 있던 줄에 되돌린다. 여러 줄 조각(번호 목록을 대괄호 표시로 감싼 덩이 같은)에서 빠진 자리표를
+ * 글 끝에 몰아 붙이면, 가운데 줄에 있던 표시가 닫는 표시 뒤로 가고 닫는 표시가 마지막 줄 끝에 붙는다.
+ * 모델이 줄을 차례대로 옮기므로 번역 줄 k 는 원문 줄 k 의 번역으로 본다(번역 줄이 모자라면 마지막 번역 줄까지로 줄인다).
+ * 답이 조각 중간에서 끊긴 꼴(cutAt)이면 못 온 줄을 원문 줄로 채운다: 번역된 줄은 번역, 못 온 줄은 원문, 닫는 표시는 제자리.
+ * @param {string} text 답(자리표 꼴)  @param {string} body 보낸 원문  @param {number[]} missing 되돌릴 자리표 번호(머리에 있던 것은 뺌)
+ */
+function lineUp(text, body, missing) {
+    const source = body.split('\n');
+    let lines = text.replace(/\s+$/, '').split('\n');
+    if (cutAt(lines, source, missing, body)) {
+        // 덜 쓴 마지막 번역 줄부터 원문 줄로
+        lines = [...lines.slice(0, -1), ...source.slice(lines.length - 1)];
+        // 끊긴 자리 앞 줄에서 빠진 것만 남는다(못 온 줄의 자리표는 원문 줄과 같이 돌아왔다)
+        const back = new Set(tokensIn(lines.join('\n')));
+        missing = missing.filter(i => !back.has(i));
+    }
+    return place(lines, source, missing, body).join('\n');
+}
+
+/**
+ * 조각 중간에서 끊긴 답인가: 번역 줄이 원문 줄보다 적고, 빠진 자리표가 마지막 번역 줄 자리부터 뒤에 있고, 마지막 번역 줄이 덜 쓴 꼴이다.
+ * 줄 수만으로는 모자라다: 모델이 두 줄을 한 줄로 합쳐 옮기기도 한다(실제 답 저장본의 여러 줄 조각 12개 가운데 3개).
+ * 합친 답을 끊긴 답으로 보면 이미 옮긴 줄의 원문이 한 번 더 붙는다. 그래서 마지막 번역 줄이 끊긴 꼴(끝 모양 · 그 줄 원문의 자리표가 빠짐 ·
+ * 원문 줄엔 글자가 있는데 번역 줄엔 없음)일 때만, 그리고 못 온 줄의 자리표가 앞 번역 줄에 없을 때만 끊긴 것으로 본다.
+ */
+function cutAt(lines, source, missing, body) {
+    const last = lines.length - 1;
+    if (lines.length >= source.length || !missing.some(i => lineOf(body, i) >= last)) return false;
+    const lost = new Set(missing), earlier = new Set(tokensIn(lines.slice(0, last).join('\n')));
+    if (tokensIn(source.slice(last).join('\n')).some(i => earlier.has(i))) return false;
+    if (tokensIn(source.slice(last + 1).join('\n')).some(i => !lost.has(i))) return false;
+    const ownLost = tokensIn(source[last]).some(i => lost.has(i));
+    return cutShort(source[last], lines[last]) || ownLost || (hasLetters(source[last]) && !hasLetters(lines[last]));
+}
+
+/**
+ * 빠진 자리표를 원문 줄 번호의 번역 줄에 넣는다. 원문 마지막 줄의 것은 번역 마지막 줄로(한 줄 조각은 전처럼 글 끝에).
+ * 원문에서 제 줄에 홀로 있던 자리표(닫는 표시 · 그림 블록)는 그 자리에 줄로 넣고, 문장 안에 있던 것은 그 줄 끝에 붙인다.
+ */
+function place(lines, source, missing, body) {
+    const out = [...lines], rows = [];
+    const lost = new Set(missing), byLine = new Map();
+    for (const i of missing) byLine.set(lineOf(body, i), [...(byLine.get(lineOf(body, i)) ?? []), i]);
+    for (const [k, ids] of [...byLine].sort((a, b) => b[0] - a[0])) {
+        const alone = !source[k].replace(VAR, '').trim() && tokensIn(source[k]).every(i => lost.has(i));
+        const lastLine = k === source.length - 1;
+        if (alone) { rows.push({ at: lastLine ? lines.length : Math.min(k, lines.length), row: source[k] }); continue; }
+        const at = lastLine ? lines.length - 1 : Math.min(k, lines.length - 1);
+        for (const i of [...ids].reverse()) out[at] = `${out[at].replace(/\s+$/, '')} ${token(i)}`;
+    }
+    // 아래 줄부터 넣어 위 줄 번호가 밀리지 않게(같은 자리면 원문 차례대로 남는다)
+    for (const { at, row } of rows) out.splice(at, 0, row);
+    return out;
 }
 
 /** 가린 뒤 보낼 글자가 남는가(자리표뿐이면 보낼 것이 없다) */

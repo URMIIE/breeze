@@ -1,5 +1,5 @@
 <div class="etk-pg-settings">
-<div class="etk-pg-help-intro"><button type="button" class="etk-pg-help-close" title="설명 닫기" aria-label="설명 닫기"><i class="fa-solid fa-xmark"></i></button><small class="etk-pg-help">프롬프트 관리자 토글을 그룹으로 묶어요. 프롬프트 목록 위 도구 줄에서 그룹 만들기, ⋯ 메뉴에서 자동으로 묶기·그룹 배치·내보내기/가져오기를 해요. 토글이나 그룹 머리를 끌어서 옮기고, 그룹 머리 위에 놓으면 그 그룹 안으로 들어가요.</small></div>
+<div class="etk-pg-help-intro"><button type="button" class="etk-pg-help-close" title="설명 닫기" aria-label="설명 닫기"><i class="fa-solid fa-xmark"></i></button><small class="etk-pg-help">프롬프트 관리자 토글을 그룹으로 묶어요. 프롬프트 목록 위 도구 줄에서 그룹 만들기, ⋯ 메뉴에서 자동으로 묶기, 그룹 배치, 내보내기/가져오기를 해요. 토글이나 그룹 머리를 끌어서 옮기고, 그룹 머리 위에 놓으면 그 그룹 안으로 들어가요.</small></div>
 <label class="etk-pg-set-row" for="etk_pg_layout">
     <span>그룹 배치</span>
     <select id="etk_pg_layout" class="text_pole">
@@ -40,7 +40,7 @@
 <div class="etk-pg-set-row etk-pg-set-ai">
     <span>AI로 묶기 연결</span>
     <div id="etk_pg_ai_host"></div>
-    <small class="etk-pg-help">자동 그룹 미리보기의 "AI로 다시 묶기"가 쓸 연결이에요. 지금 채팅 연결 · 실리태번 연결 프로필(모델만 바꿀 수 있음) · 공급자 직접(실리태번에 저장된 키로, 모델을 골라서) 중에서 골라요. 토글 이름만 보내요.</small>
+    <small class="etk-pg-help">자동 그룹 미리보기의 "AI로 다시 묶기"가 쓸 연결이에요. 지금 채팅 연결, 실리태번 연결 프로필(모델만 바꿀 수 있음), 공급자 직접(실리태번에 저장된 키로, 모델을 골라서) 중에서 골라요. 토글 이름만 보내요.</small>
 </div>
 <div class="inline-drawer etk-pg-set-prompts">
     <div class="inline-drawer-toggle inline-drawer-header">
@@ -49,7 +49,7 @@
     </div>
     <div class="inline-drawer-content">
         <div id="etk_pg_promptSets" class="etk-pg-ps">
-            <small class="etk-pg-help">AI에게 보내는 지시문을 묶음으로 여러 개 저장해 두고 골라 쓸 수 있어요. 고른 묶음이 "AI로 다시 묶기"와 "그룹 이름 한국어로(AI)"에 쓰여요. 답 형식(JSON · "번호 | 이름")은 확장이 알아서 붙여요.</small>
+            <small class="etk-pg-help">AI에게 보내는 지시문을 묶음으로 여러 개 저장해 두고 골라 쓸 수 있어요. 고른 묶음이 "AI로 다시 묶기"와 "그룹 이름 한국어로(AI)"에 쓰여요. 답 형식(JSON, "번호 | 이름")은 확장이 알아서 붙여요.</small>
             <div class="etk-pg-ps-pills" role="radiogroup" aria-label="지시문 묶음"></div>
             <small class="etk-pg-help etk-pg-ps-default-note">기본 지시문은 고칠 수 없어요. "새 지시문"을 누르면 지금 내용을 복사한 새 지시문이 생겨요.</small>
             <div class="etk-pg-ps-namerow">

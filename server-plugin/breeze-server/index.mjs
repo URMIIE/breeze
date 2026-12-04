@@ -18,11 +18,12 @@ export const info = {
     description: 'Faster startup and lists for SillyTavern, plus hooks used by the Everyday Toolkit extension. Changes nothing on disk.',
 };
 
-const HERE = path.dirname(new URL(import.meta.url).pathname);
+// 주소(file:///…)의 pathname 을 그대로 쓰면 한글 · 띄어쓰기가 %XX 로 남고 윈도우는 앞에 /C: 가 붙어 파일을 못 찾음 → fileURLToPath 로 바꿈
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
 const TAG = '[breeze]';
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 같게 둠(둘이 다른 이름을 쓰면 헷갈려서). 배포할 때 manifest 버전과 함께 올림
-const PLUGIN_VERSION = '1.2.9';
+const PLUGIN_VERSION = '1.2.10';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
 const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'package.json'];
@@ -45,6 +46,9 @@ const newVersionOnDisk = () => String(versionOf(path.join(HERE, 'index.mjs'))) !
 // 그 표시가 없던 판이 띄운 서버도 알아보게, 입력은 끊기고(stdio 'ignore') 출력은 창에 그대로인 모양도 같이 봄(창에서 바로 켜면 입력 · 출력이 다 창)
 const RESTARTED_ENV = 'BREEZE_RESTARTED';
 const RESTARTED_BY_BREEZE = process.env[RESTARTED_ENV] === '1' || (!!process.stdout.isTTY && !process.stdin.isTTY);
+// 안드로이드 앱이 자기 안에 든 node 로 직접 띄운 서버인지. 앱에 넣는 실행 파일은 lib….so 꼴이라야 하고, 이름은 앱마다 달라 node 가 든 것을 봄. 이런 앱은 자기가 띄운 프로세스 하나만 지켜봐서,
+// 새로 띄운 서버는 앱에서 끌 수 없고 앱에서 다시 시작하면 포트가 겹침 → 다시 켜기를 받아도 끄기만 하고, 켜는 건 앱에 맡김
+const STOP_ONLY = /^lib\w*node\w*\.so$/.test(path.basename(process.execPath)) && (process.platform === 'android' || !!process.env.ANDROID_ROOT);
 // 처리 중인 요청 수: 서버를 다시 켜면 실리태번 끄기 처리가 process.exit 로 끝나 받는 중인 답 · 저장이 그 자리에서 끊김
 // → 화면이 보낸 쓰기 요청(GET · HEAD 아닌 /api/ 요청, 우리 주소 빼고)을 세어 두고 다시 켜기는 이게 0 이 될 때 함
 let busy = 0;
@@ -349,6 +353,33 @@ function lastMessage(file) {
             const at = text.lastIndexOf('\n');
             if (at >= 0 || len === size) { try { return JSON.parse(text.slice(at + 1)); } catch { return null; } }
             if (want >= 64 * 1024 * 1024) return null;
+            want *= 4;
+        }
+    } catch { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
+}
+
+// 파일 끝 조각에서 거꾸로 올라가며 캐릭터가 한 마지막 메시지(내 말 · 시스템 글이 아닌 것)를 얻음.
+// 캐릭터 목록 창 미리보기가 '그 캐릭터의 마지막 대사'를 보여 주는데, 맨 끝 줄이 내 말이면 내 말이 떴음.
+// 조각 맨 앞 줄은 잘렸을 수 있어(파일 처음부터 읽은 게 아니면) 건너뛰고, 못 찾으면 조각을 넓혀 다시 읽음
+function lastCharacterMessage(file) {
+    let fd;
+    try {
+        fd = fs.openSync(file, 'r');
+        const size = fs.fstatSync(fd).size;
+        let want = 256 * 1024;
+        while (true) {
+            const len = Math.min(size, want);
+            const buf = Buffer.alloc(len);
+            fs.readSync(fd, buf, 0, len, size - len);
+            const lines = buf.toString('utf8').split('\n');
+            const from = len === size ? 0 : 1;
+            for (let i = lines.length - 1; i >= from; i--) {
+                if (!lines[i].trim()) continue;
+                let m;
+                try { m = JSON.parse(lines[i]); } catch { continue; }
+                if (m && typeof m.mes === 'string' && !m.is_user && !m.is_system && !('chat_metadata' in m)) return m;
+            }
+            if (len === size || want >= 64 * 1024 * 1024) return null;
             want *= 4;
         }
     } catch { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
@@ -736,7 +767,8 @@ export async function init(router) {
             const parse = (lines) => lines.map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(x => x && typeof x === 'object');
             // 마지막 글 하나만(채팅 목록 미리보기가 비었을 때): 스와이프 기록까지 보내면 한 번에 MB 단위라 보일 글만
             if (request.body?.lastOnly) {
-                const m = lastMessage(file);
+                // characterOnly: 내 말 · 시스템 글은 건너뛰고 캐릭터의 마지막 메시지(캐릭터 목록 창 미리보기)
+                const m = request.body?.characterOnly ? lastCharacterMessage(file) : lastMessage(file);
                 if (!m || typeof m.mes !== 'string') return response.send({ last: null });
                 const shown = typeof m.extra?.display_text === 'string' && m.extra.display_text ? m.extra.display_text : m.mes;
                 return response.send({ last: { text: shown, is_user: !!m.is_user, preset: typeof m.extra?.regex_preset === 'string' ? m.extra.regex_preset : '' } });
@@ -761,10 +793,11 @@ export async function init(router) {
     const wantedAll = () => Object.fromEntries(FEATURES.map(f => [f, wanted(f)]));
     // codeChanged · codeStamp: 디스크의 플러그인 파일이 이 서버가 읽은 것과 다른지(화면이 새로고침 때 서버를 저절로 다시 켤지 정함), busy: 처리 중인 요청 수
     // canShutdown: POST /shutdown 이 있는 판, restartedByBreeze: 이 서버가 다시 켜기로 뜬 것(켰던 창에서 Ctrl+C 로 안 꺼짐, 화면이 안내 한 줄)
+    // stopOnly: 다시 켜기를 받아도 끄기만 하는 서버. 이때 codeChanged 는 늘 거짓(저절로 다시 켜기를 모르고 시키는 예전 화면이 서버를 꺼 버리지 않게)
     router.get('/status', (req, res) => {
         withApp(req.app);
         const disk = codeStamp();
-        res.send({ version: 2, ...updateInfo(), features: status, wanted: wantedAll(), paused, boot: BOOT, codeChanged: newVersionOnDisk(), codeStamp: disk, busy, busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE });
+        res.send({ version: 2, ...updateInfo(), features: status, wanted: wantedAll(), paused, boot: BOOT, codeChanged: !STOP_ONLY && newVersionOnDisk(), codeStamp: disk, busy, busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE, stopOnly: STOP_ONLY });
     });
     // 월드인포 폴더 화면: 월드인포마다 항목 수 · 켜진 수 · 상시 수 · 수정 시각(화면 쪽이 토큰 수를 다시 셀지 정함).
     // 화면 쪽에서 월드인포를 하나씩 다 받아 세면 월드인포가 많을 때 열 때마다 수십 번 요청 → 서버가 파일을 읽어 한 번에(파일이 그대로면 지난번 값)
@@ -807,14 +840,26 @@ export async function init(router) {
     // 서버 다시 켜기 · 끄기(화면의 버튼). 실리태번에는 다시 켜는 기능이 없어서 서버 창에 가서 껐다 켜야 했음.
     //   다시 켜기 순서: 응답을 보냄 → 실리태번의 끄기 처리(플러그인 정리 포함)를 그대로 부름 → 꺼지는 순간 새 서버를 띄움(이 서버가 포트를 놓은 뒤라 겹치지 않음).
     //   새 서버는 같은 창에 기록을 계속 찍지만 그 창의 앞 프로세스가 아니게 된다(창에서 Ctrl+C 로는 안 꺼짐) → 끄기는 화면의 '서버 끄기'(POST /shutdown):
+    //   윈도우는 새 서버를 새 창에 띄움(기록은 그 새 창에 보임). 새 창도 처음 창도 Ctrl+C 로는 안 꺼짐(detached 로 띄운 프로세스의 자식은 Ctrl+C 를 무시함). 까닭은 spawnInNewWindow
     //   같은 끄기 처리를 부르고 새 서버를 띄우지 않음.
     //   처리 중인 요청(busy)이 있으면 그것들이 끝날 때까지 기다렸다가 끔. 기다림 상한 RESTART_WAIT_MS 는 안 잰 값(긴 답 한 번이 몇 분 걸릴 수 있어 넉넉히 둠),
     //   상한이 지나면 남은 요청이 있어도 끔(끝나지 않는 요청 하나 때문에 영영 안 켜지지 않게). 화면은 waitLimit 만큼 더 기다림
     let stopping = null;   // null · 'restart' · 'shutdown'. 다시 켜기를 기다리는 동안 끄기가 오면 끄기로 바뀜(새 서버를 띄우지 않음). boot 는 화면이 '새 서버로 바뀌었는지' 알아보는 데 씀
     const RESTART_WAIT_MS = 5 * 60 * 1000;
+    // 윈도우: detached 로 띄운 프로세스는 콘솔 창이 없는데 옛 창의 출력을 물려받으면 첫 기록에서 EBADF 로 바로 꺼짐.
+    //   detached 를 빼면 옛 서버가 꺼질 때 같이 꺼짐 → cmd 의 start 로 새 창을 열어 그 창에서 돌게 함
+    const spawnInNewWindow = (args, env) => {
+        const quoted = [process.execPath, ...args].map(a => `"${a}"`);
+        spawn('cmd.exe', ['/d', '/c', 'start', '"SillyTavern"', ...quoted], { cwd: process.cwd(), env, stdio: 'ignore', detached: true, windowsVerbatimArguments: true }).unref();
+    };
     const spawnNext = () => {
         if (stopping !== 'restart') return;
-        try { spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { cwd: process.cwd(), env: { ...process.env, [RESTARTED_ENV]: '1' }, stdio: ['ignore', 'inherit', 'inherit'], detached: true }).unref(); }
+        const args = [...process.execArgv, ...process.argv.slice(1)];
+        const env = { ...process.env, [RESTARTED_ENV]: '1' };
+        try {
+            if (process.platform === 'win32') spawnInNewWindow(args, env);
+            else spawn(process.execPath, args, { cwd: process.cwd(), env, stdio: ['ignore', 'inherit', 'inherit'], detached: true }).unref();
+        }
         catch (e) { console.error('[breeze-server] 새 서버를 띄우지 못했어요. 직접 다시 켜 주세요.', e?.message || e); }
     };
     const stopWhenIdle = () => {
@@ -839,7 +884,7 @@ export async function init(router) {
         if (busy > 0) console.log(`[breeze-server] 처리 중인 요청 ${busy}개가 끝나면 ${kind === 'restart' ? '다시 켜요' : '꺼요'}.`);
         if (first) stopWhenIdle();
     };
-    router.post('/restart', stopRoute('restart'));
+    router.post('/restart', stopRoute(STOP_ONLY ? 'shutdown' : 'restart'));
     router.post('/shutdown', stopRoute('shutdown'));
     // 잠시 끄기 · 다시 켜기: 바로 바뀜(화면은 새로고침해야 원본 파일을 받아 감). config.json 에도 적어 서버를 다시 켜도 그대로
     router.post('/pause', (req, res) => {

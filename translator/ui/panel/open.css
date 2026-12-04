@@ -21,6 +21,20 @@
 /* 실제 말투 글은 몇 문장씩이라 첫 화면 사람 줄이 서너 줄로 늘었다: 시안처럼 한 줄만 보이고 나머지는 사람 화면에서 본다 */
 .btr-plan .btr-home .person > div { min-width: 0; }
 .btr-plan .btr-home .person .tone { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* 나온 사람들의 빼기 · 되돌리기. 누르는 자리는 40px, 줄 높이는 그대로(위아래로 4px 씩 넘친다) */
+.btr-plan .btr-home-people { display: contents; }
+.btr-plan.fix .btr-home .person { grid-template-columns: 32px minmax(0, 1fr) auto 16px; }
+.btr-plan.fix .lcol .btr-home .person, .btr-plan.fix .btr-home .person.left-out { grid-template-columns: 32px minmax(0, 1fr) auto; }
+.btr-plan .btr-home-act { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; margin: -4px 0; font-size: 14px; color: var(--mute); white-space: nowrap; cursor: pointer; }
+.btr-plan .btr-home-act.back { color: var(--rose); }
+.btr-plan .btr-home-gone { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 56px; box-sizing: border-box; padding: 4px 12px 4px 16px; font-size: 13px; color: var(--mute); }
+.btr-plan .btr-home-gone > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.btr-plan .btr-home :is(.person, .btr-home-gone) + :is(.person, .btr-home-gone, .line) { border-top: 1px solid var(--hair); }
+.btr-plan .btr-home :is(.btr-home-hidden-line, .btr-home-people-hidden):not(:first-child) { border-top: 1px solid var(--hair); }
+/* 구분선은 묶음의 다른 줄처럼 양옆 16px 을 띄운다 */
+.btr-plan.fix .btr-home-people-hidden > :not(:first-child) { border-image: linear-gradient(90deg, transparent 16px, var(--hair) 16px, var(--hair) calc(100% - 16px), transparent calc(100% - 16px)) 1 / 1px 0 0 0 / 0 stretch; }
+.btr-plan .btr-home .person.left-out { cursor: default; }
+.btr-plan .btr-home .person.left-out > :is(.face, div) { opacity: .6; }
 
 /* 왼쪽 칸 아래 두 줄: 양옆 여백을 위쪽 묶음의 줄과 같게(16px · 12px). 바탕 폭은 위 묶음과 같고, 고른 줄의 바탕이 아이콘에 붙지 않는다 */
 .btr-plan.fix .lcol .frows .line { padding-left: 16px; padding-right: 12px; }

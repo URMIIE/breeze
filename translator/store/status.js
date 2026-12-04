@@ -37,6 +37,8 @@ const squash = text => String(text ?? '').replace(/\s+/g, ' ').trim();
 const lineId = line => `l:${line.key}#${line.nodes.length}`;
 const stringId = text => `s:${text}`;
 const isTemplate = id => id.startsWith('s:') && /\{\d\}/.test(id);
+/** 원문이 적혀 있는가(조각이 여럿인 줄은 조각이 다 비어 있으면 없는 것이다) */
+const hasSrc = row => [row.src].flat().some(Boolean);
 const srcOf = line => (line.nodes.length > 1 ? line.nodes.map(n => squash(n.nodeValue)) : line.text);
 
 /** 받은 자료 → 줄 모음(Map). 옛 꼴이면 바꿔 읽는다 */
@@ -131,6 +133,14 @@ export function open(data, { limit = LIMIT, today = () => Math.floor(Date.now() 
         /** 손으로 고친 번역. 늘 이긴다 */
         fix: (line, record) => put(lineId(line), clean({ ...rows.get(lineId(line)), t: record, src: srcOf(line), seen: today(), hand: 1, redo: undefined })),
         fixString: (text, value) => put(stringId(text), clean({ ...rows.get(stringId(text)), t: value, src: text, seen: today(), hand: 1, redo: undefined })),
+        /** 화면에 나온 줄(번역을 입히기 전)로 빈 원문을 채운다. 열쇠가 이 줄의 글에서 나온 것이라 다른 줄에는 닿지 않고, 있는 원문은 두고 번역도 그대로다 → 채웠나 */
+        fillSource(line) {
+            const row = rows.get(lineId(line));
+            if (!row || hasSrc(row)) return false;
+            row.src = srcOf(line);
+            dirty = true;
+            return true;
+        },
         /** 보냈는데 원문 그대로 돌아온 것. 다시 보내지 않는다 */
         gaveUp: (line, from) => giveUp(lineId(line), srcOf(line), from),
         gaveUpString: (text, from) => giveUp(stringId(text), text, from),
@@ -204,7 +214,7 @@ function placeName(at) {
 
 function item(id, row, isNow) {
     const pieces = Array.isArray(row.t);
-    const src = Array.isArray(row.src) ? row.src.join(PIECE_GAP) : row.src || (id.startsWith('l:') ? id.slice(2).replace(/#\d+$/, '') : '');
+    const src = Array.isArray(row.src) ? (hasSrc(row) ? row.src.join(PIECE_GAP) : '') : row.src || (id.startsWith('l:') ? id.slice(2).replace(/#\d+$/, '') : '');
     return clean({
         id, text: pieces ? row.t.join(PIECE_GAP) : row.t, src, ...placeName(row.at),
         regex: row.at?.kind === 'message' ? row.at.regex : undefined, character: row.at?.character,
@@ -215,6 +225,7 @@ function item(id, row, isNow) {
 
 /** 다시 번역받을 때 모델에 보낼 글(조각이 여럿이면 ⟪n⟫ 번호표: screen/lines.js 의 ask 와 같은 꼴) */
 function askText(id, row) {
+    if (!hasSrc(row)) return '';
     if (Array.isArray(row.src)) return row.src.map((p, i) => `⟪${i + 1}⟫${p}`).join('');
     return row.src || '';
 }

@@ -6,7 +6,7 @@
 //     그래서 예전에 쓰던 프롬프트는 옮기지 않아도 목록에 그대로 보이고 번역에 쓰인다. 이 자리는 고치지도 지우지도 않는다.
 //   새 번역기에 든 기본 글(store/prompt-default.js, 원래 번역 확장의 기본값 한 줄): 옛 자리의 기본 칸에 글이 없는 사람에게만
 //     기본 칸('채팅 번역 프롬프트')의 글로 쓰이고 보인다. 옛 자리에 글이 있으면 그 글이 기본 칸이라 목록에 같은 것이 두 번 나오지 않는다.
-//   새 자리(쓰는 곳 '모든 채팅', 고칠 때만 적는다): 고른 것 settings.prompt, 언어마다 정한 것 promptByLanguage,
+//   새 자리(쓰는 곳 '모든 채팅', 고칠 때만 적는다): 고른 것 settings.prompt, 하나로 쓸 때 고른 것 settings.promptOne(언어마다로 바꿔도 남는다), 언어마다 정한 것 promptByLanguage,
 //     prompts[id] = { text 고친 글, title 바꾼 이름, made 새로 만든 것, removed 목록에서 뺀 것, use 쓰임('prefill' | 'redo', 없으면 번역) }.
 //     쓰임은 새 자리에만 적는다: 옛 자리의 꼴은 그대로라 옛 확장으로 돌아가도 프롬프트가 그대로 보인다.
 //     옛 자리에서 온 프롬프트를 지우면 옛 자리는 그대로 두고 removed 만 적는다(기본 칸도 같다: 옛 자리의 글은 그대로).
@@ -32,6 +32,7 @@
 //   keepUnsaved(es, layers, use, text, now?) → 남긴 id | ''.  그 쓰임의 목록에 없는 글이면 '저장 안 된 글 월.일 시:분'으로 남긴다(목록에서 골라 칸을 덮기 전에)
 //   chosenPrompt(es, layers)               → { id, from }  id 'auto' 또는 프롬프트 id · from 그 값이 적힌 쓰는 곳 'chat' | 'card' | 'all' | null(적힌 적 없음)
 //   promptInUse(es, layers, lang)          → { id, title, text }  이 언어의 답에 지금 실제로 쓰이는 프롬프트
+//   onePrompt(es, layers)                  → 하나로 쓸 때 마지막에 고른 프롬프트 id | ''(고른 적 없음 · 목록에 없음)
 //   languagePrompts(es, layers)            → [{ lang, id, from, used: { id, title } }]  언어마다 하나씩(LANGUAGES 차례)
 //                                             id 정해 둔 프롬프트('' = 정하지 않음) · from 'new' 새 자리 | 'old' 옛 자리 | ''
 //                                             used 언어에 맞춰 고를 때 이 언어에 쓰일 프롬프트
@@ -154,9 +155,18 @@ export function languagePrompts(es, layers) {
     });
 }
 
+/** 하나로 쓸 때 고른 것은 따로 적어 둔다: 고른 것 칸 하나뿐이면 언어마다로 바꿀 때 덮여, 다시 하나로 바꾸면 언어 쪽 프롬프트로 바뀌었다 */
 export function choosePrompt(es, layers, id) {
     if (!isAuto(id) && !findBody(es, layers, id)) return null;
-    return layers.setSetting('prompt', isAuto(id) ? AUTO : String(id));
+    const before = layers.view().settings.prompt, one = isAuto(id) ? before : id;
+    const place = layers.setSetting('prompt', isAuto(id) ? AUTO : String(id));
+    if (!isAuto(one)) layers.edit(place, data => { data.settings.promptOne = String(one); });
+    return place;
+}
+
+export function onePrompt(es, layers) {
+    const id = layers.view().settings.promptOne;
+    return id && findBody(es, layers, id) ? id : '';
 }
 
 export function setLanguagePrompt(es, layers, lang, id) {

@@ -93,6 +93,7 @@
 .btr-status-root .skept > .input { margin-top: 8px; }
 .btr-status-root .skept-list { margin-top: 8px; }
 .btr-status-root .skept-list .line .k { flex: 1; max-width: none; overflow-wrap: anywhere; }
+.btr-status-root .skept-away .line .k small { white-space: normal; }
 
 /* 지우기 확인: 화면 안에서 아래에서 올라오는 작은 판 */
 .btr-status-root .slayer { position: absolute; inset: 0 -16px -16px; z-index: 2; }
@@ -111,3 +112,7 @@
 .btr-status-root .kfold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .18s ease, opacity .18s ease; }
 .btr-status-root .kfold.on { grid-template-rows: 1fr; opacity: 1; }
 .btr-status-root .kfold > div { min-height: 0; overflow: hidden; }
+
+/* 아이콘과 글 높이: 줄 상자 가운데로 맞추면 아이콘 글리프가 글보다 1~2px 떠 보여서 글과 같은 기준선에 둔다(줄이 넘쳐 두 줄이 되면 줄 묶음은 가운데로) */
+.btr-plan .stitle { flex-wrap: wrap !important; align-items: baseline !important; align-content: center !important; }
+.btr-plan .stitle > i { position: relative; top: -.75px; }

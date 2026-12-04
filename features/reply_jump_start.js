@@ -3,11 +3,12 @@
 // 하는 일: 답 받기(보내기 · 다시 만들기 · 스와이프)가 시작될 때 채팅이 맨 아래에 있었으면 적어 두고, 답이 끝나면
 //          새 답 메시지의 첫머리가 화면 위쪽에 오게 한 번 옮긴다. 메시지가 통째로 보이면 옮기지 않는다.
 //          받는 동안 사람이 채팅을 굴렸거나, 멈춤을 눌렀거나, 고치는 칸을 열었으면 손대지 않는다.
-// 답이 끝난 직후 실리태번 · 다른 코드가 맨 아래로 한 번 더 내리면 잠깐 동안 한 번 더 첫머리로 돌린다(사람이 만지면 그만).
+// 답이 끝난 직후 실리태번 · 다른 코드가 맨 아래로 다시 내리면 잠깐 동안은 내릴 때마다 첫머리로 돌린다(사람이 만지거나 새로 보내면 그만).
+// 그 사이 스크립트가 앞 메시지를 지우면 메시지 번호가 당겨지므로, 답은 번호가 아니라 채팅 배열의 메시지 자체로 기억한다.
 // 굴림은 scrollTop 에 값을 넣는 것만 쓴다(부드럽게 굴리기는 안 씀).
 const TYPES = new Set(['normal', 'regenerate', 'swipe']);
 const AT_BOTTOM = 5;        // 실리태번이 '맨 아래'로 보는 거리(채팅 스크롤 처리와 같은 값)
-const HOLD_MS = 1000;       // 끝난 뒤 맨 아래로 다시 내리는 것을 되돌리는 한도(안 잰 값)
+const HOLD_MS = 3000;       // 끝난 뒤 맨 아래로 다시 내리는 것을 되돌리는 한도. 스크립트 끝의 메시지 지우기가 내린 것이 끝난 뒤 0.95초(PC에서 잼, 휴대폰은 안 잼)
 const GESTURES = ['wheel', 'touchmove', 'pointerdown'];
 const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/;
 
@@ -19,6 +20,7 @@ const atBottom = () => chat.scrollHeight - chat.scrollTop - chat.clientHeight < 
 // 다른 확장의 조용한 요청(quiet) · 이어 쓰기 · 대신 쓰기는 보지 않음(받던 답의 표시를 덮어쓰지 않게)
 function onStarted(type, _opts, dryRun) {
     if (dryRun || !TYPES.has(type)) return;
+    endHold();
     armed = atBottom() ? { from: api.ctx().chat.length, type } : null;
 }
 
@@ -30,14 +32,16 @@ function onGesture(e) {
 }
 
 // 이번에 받은 답 메시지: 보내기는 시작 뒤 새로 붙은 첫 AI 메시지, 다시 만들기 · 스와이프는 마지막 메시지
-function replyId(run) {
+function replyOf(run) {
     const list = api.ctx().chat;
-    if (run.type !== 'normal') return list.length - 1;
-    for (let i = Math.max(0, run.from); i < list.length; i++) if (!list[i].is_user && !list[i].is_system) return i;
-    return -1;
+    if (run.type !== 'normal') return list[list.length - 1] ?? null;
+    for (let i = Math.max(0, run.from); i < list.length; i++) if (!list[i].is_user && !list[i].is_system) return list[i];
+    return null;
 }
 
-function jump(id) {
+function jump(message) {
+    const id = api.ctx().chat.indexOf(message);
+    if (id < 0) return;
     const mes = chat.querySelector(`:scope > .mes[mesid="${id}"]`);
     if (!mes) return;
     const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top;
@@ -63,11 +67,11 @@ function onEnded() {
     requestAnimationFrame(() => requestAnimationFrame(() => {
         if (armed !== run) return;
         armed = null;
-        const id = replyId(run);
-        if (id < 0 || chat.querySelector('#curEditTextarea')) return;
-        jump(id);
+        const message = replyOf(run);
+        if (!message || chat.querySelector('#curEditTextarea')) return;
+        jump(message);
         endHold();
-        const onScroll = () => { if (atBottom()) { jump(id); endHold(); } };
+        const onScroll = () => { if (atBottom()) jump(message); };
         hold = { timer: setTimeout(endHold, HOLD_MS), onScroll };
         chat.addEventListener('scroll', onScroll, { passive: true });
     }));

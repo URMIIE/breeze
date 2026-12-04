@@ -84,6 +84,23 @@ export function valuesOf(json) {
     return [...out];
 }
 
+// 이름|내용 한 줄: 칸이 둘뿐이고 이름은 글자로 시작한다(# @ ! 같은 표시로 시작하는 줄과 칸이 여럿인 표 · 상태값은 아니다)
+const TALK = /^[\p{L}\p{N}\p{Extended_Pictographic}][^|｜<>{}=;]{0,15}[|｜]([^|｜]+)$/u;
+const MARK = /^[[【［][^\]】］]*[\]】］]\s*/;   // 내용 맨 앞의 [图片] 같은 표시. 화면 스크립트가 읽고 글과 따로 그린다
+
+/**
+ * 숨긴 자료 칸의 이름|내용 대화에서 번역할 내용. 이름과 맨 앞의 표시는 뺀다: 화면 스크립트가 그것으로 말한 사람과 그릴 모양을 가린다.
+ * 자료 칸에는 답 전체가 들어가기도 해서, 줄의 절반 넘게 이 꼴이고 같은 이름이 되풀이되고 태그로 시작하는 줄이 없을 때만 대화로 본다.
+ * 절반: 실제 답에서 대화 칸은 77%, 답 전체가 든 칸은 47% 이하였다.
+ */
+export function talkOf(text) {
+    const rows = String(text ?? '').split(/\r?\n/).map(row => row.trim()).filter(Boolean);
+    const talks = rows.map(row => TALK.exec(row)).filter(Boolean);
+    if (talks.length * 2 <= rows.length || rows.some(row => /^<\/?[a-z]/i.test(row))) return [];
+    if (new Set(talks.map(m => m[0].split(/[|｜]/)[0].trim())).size === talks.length) return [];
+    return [...new Set(talks.map(m => squash(m[1]).replace(MARK, '')))].filter(readable);
+}
+
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const shapes = new Map();   // 틀 → 그 틀에 맞는지 보는 식
 const shapeOf = key => {

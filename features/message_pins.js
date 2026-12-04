@@ -1,8 +1,10 @@
 // 메시지 버튼 관리: 자주 쓰는 버튼은 이름 옆에 꺼내 두고(⋯ 메뉴 안의 진짜 버튼을 이름 줄로 옮김), 안 쓰는 버튼은 숨긴다(CSS 로만 — 기능은 그대로).
 // 복제하지 않고 옮기므로 실리태번 · 확장이 건 클릭 처리와 켜짐 표시가 그대로 따라온다. 옮긴 자리에 주석 노드를 남겨 두었다가 풀면 제자리로.
 // 다른 확장이 숨긴 버튼(display: none)는 목록에도 안 넣고 꺼내지도 않는다.
-// 다른 확장 · 테마가 이미 같은 일을 하고 있으면 쉰다: 원래 ⋯ 메뉴 안에만 있는 실리태번 버튼이 우리가 옮기지 않았는데 이름 줄에 나와 있으면 그쪽이 꺼낸 것.
+// 다른 확장 · 테마가 꺼내 둔 버튼은 그쪽에 맡긴다: 원래 ⋯ 메뉴 안에만 있는 실리태번 버튼이 우리가 옮기지 않았는데 이름 줄에 나와 있으면 그쪽이 꺼낸 것.
 // 메시지를 배치할 때 그 메시지 줄만 한 번 보므로 따로 감시하지 않는다.
+import { shouldRest } from '../translator/overlap.js';
+
 const GENERIC = new Set(['mes_button', 'interactable', 'etk-pinned', 'extraMesButtonsHint', 'mes_edit_cancel', 'mes_edit_done']);
 // 메시지 상태에 따라 둘 중 하나만 보이는 짝 버튼 — 늘 앞 버튼 자리에 붙여 자리가 바뀌지 않게
 const PAIRS = { mes_hide: ['mes_unhide'], mes_media_gallery: ['mes_media_list'] };
@@ -14,20 +16,35 @@ const HINT = 'extraMesButtonsHint';
 const slots = new WeakMap();
 let api = null, observer = null, timer = 0, listeners = [], hideStyle = null;
 
-const hidden = () => (api.options().hidden ??= []).filter(k => /^[\w-]+$/.test(k));
+// breeze 번역의 맨 앞 버튼은 하나인데 번역이 있으면 종류 이름만 바뀐다 → 목록에서 한 줄로 보이고 두 종류를 함께 다룬다.
+// 같은 종류 이름을 쓰는 다른 번역 확장은 실제로 버튼이 둘이라, breeze 번역을 켰고 그런 확장에 밀려 쉬지 않을 때만
+const TRANSLATE = 'mes_llm_translate', TOGGLE = 'mes_toggle_original';
+const oneButton = (a = api) => Boolean(a.ctx().extensionSettings.breeze?.enabled?.translator) && !shouldRest();
+const isFirst = key => key === TRANSLATE || key === TOGGLE;
+/** 두 종류 → 앞 종류 하나(줄을 세고 옮길 때) */
+export const foldFirst = list => [...new Set(list.map(key => (isFirst(key) ? TRANSLATE : key)))];
+/** 앞 종류 하나 → 두 종류(저장할 때). 둘은 늘 붙어 있다 */
+export const unfoldFirst = list => foldFirst(list).flatMap(key => (key === TRANSLATE ? [TRANSLATE, TOGGLE] : [key]));
+/** 숨김 목록: 둘 다 숨겼을 때만 숨긴 것, 한쪽만이면 보이는 쪽으로 */
+export const tidyHidden = list => (list.includes(TRANSLATE) === list.includes(TOGGLE) ? list : list.filter(key => !isFirst(key)));
+
+const hiddenIn = list => (oneButton() ? tidyHidden(list) : list);
+const orderIn = list => (oneButton() ? unfoldFirst(list) : list);
+const hidden = () => hiddenIn((api.options().hidden ??= []).filter(k => /^[\w-]+$/.test(k)));
 const ownHidden = hidden;
 function applyHidden() {
     hideStyle ??= Object.assign(document.createElement('style'), { id: 'etk-mes-hide' });
     if (!hideStyle.isConnected) document.head.append(hideStyle);
     const keys = hidden();
-    const order = (api.options().menuOrder ??= []).filter(k => /^[\w-]+$/.test(k));
+    const order = menuOrder();
     hideStyle.textContent = (keys.length ? `#chat .mes :is(.mes_buttons, .extraMesButtons) :is(${keys.map(k => '.' + k).join(', ')}) { display: none !important; }` : '')
         // ⋯ 메뉴는 flex 라 order 로 순서만 바꿈(버튼을 옮기지 않아 다른 확장이 건 처리는 그대로), 짝 버튼은 앞 버튼과 같은 자리
         + (order.length ? `#chat .mes .extraMesButtons > * { order: ${order.length + 1}; }` + order.map((k, i) => `#chat .mes .extraMesButtons > :is(${[k, ...(PAIRS[k] || [])].map(x => '.' + x).join(', ')}) { order: ${i + 1}; }`).join('') : '');
     document.dispatchEvent(new Event('breeze-message-buttons-hidden'));   // 숨긴 버튼이 바뀐 것을 알린다(버튼을 따로 그리는 쪽이 다시 맞추게)
 }
 
-const pins = () => (api.options().pins ??= []).filter(k => /^[\w-]+$/.test(k));
+const pins = () => orderIn((api.options().pins ??= []).filter(k => /^[\w-]+$/.test(k)));
+const menuOrder = () => orderIn((api.options().menuOrder ??= []).filter(k => /^[\w-]+$/.test(k)));
 // 버튼 종류 이름: 실리태번 · 확장이 붙인 첫 클래스. 한 확장이 버튼 여러 개에 같은 클래스를 붙이면(아이콘 · data 값으로만 다름)
 //   모두 한 종류로 묶여 하나만 목록에 뜨고 숨기기 · 꺼내기가 함께 움직였음 → 같은 메시지 안에 같은 클래스 버튼이 또 있으면 아이콘(없으면 data 값)까지 붙여 가름
 const ICON_STYLE = /^fa-(solid|regular|brands|light|thin|duotone|fw|lg|xs|sm)$/;
@@ -59,6 +76,12 @@ function maskOf(btn) {
     return '';
 }
 
+// ⋯ 메뉴를 접어 두는 쪽이 있으면 안의 기본 버튼이 하나도 안 보인다: 그때는 버튼 하나하나를 숨긴 것이 아니다
+function menuFolded(root) {
+    const found = MENU_ONLY.map(key => root.querySelector(`.extraMesButtons .${key}`)).filter(Boolean);
+    return found.length > 0 && found.every(hiddenByOthers);
+}
+
 function collectButtons() {
     const seen = new Map();
     // 우리가 숨긴 버튼도 목록에는 나와야 하므로, 모으는 동안만 우리 숨김 규칙을 잠깐 끔(다른 확장이 숨긴 것만 빠지게)
@@ -66,9 +89,12 @@ function collectButtons() {
     try {
         for (const root of [...document.querySelectorAll('#chat .mes'), document.querySelector('#message_template')]) {   // 실제 메시지 먼저(테마가 그린 아이콘은 메시지 안에서만 보임)
             if (!root) continue;
+            const folded = menuFolded(root), template = document.querySelector('#message_template');
             for (const btn of root.querySelectorAll('.mes_buttons .mes_button, .extraMesButtons .mes_button, .extraMesButtons > div[title]')) {
                 const key = keyOf(btn);
-                if (!key || seen.has(key) || hiddenByOthers(btn)) continue;
+                if (!key || seen.has(key)) continue;
+                // 접힌 메뉴에서는 실리태번 버튼은 견본(#message_template)에서 보고, 견본에 없는 확장 버튼은 목록에 넣는다
+                if (hiddenByOthers(btn) && (!folded || template?.querySelector(`.${CSS.escape(key.split(/[.[]/)[0])}`))) continue;
                 seen.set(key, { key, label: labelOf(btn), mask: maskOf(btn), html: [...btn.classList].some(c => c.startsWith('fa-')) ? '' : (btn.querySelector('svg, img, i[class*="fa-"]')?.outerHTML || ''), icon: btn.classList.contains('etk_swipe_dup') ? 'fa-solid fa-angles-right' : [...btn.classList].filter(c => c.startsWith('fa-')).join(' ') });   // 목록은 모두 글꼴 아이콘이라, 직접 그린 화살표 버튼도 같은 꼴의 글꼴 아이콘으로   // 글꼴 아이콘이 없는 breeze 버튼(가는 선 화살표)는 그 버튼 모양 이름을 그대로 써서 아이콘이 보이게
             }
         }
@@ -114,7 +140,12 @@ function hiddenKinds(keys) {
     return hidden;
 }
 
-function placeOne(mes, list, hidden) {
+// 다른 쪽이 이름 줄에 꺼내 둔 버튼 종류(짝 버튼은 앞 버튼 이름으로): 원래 ⋯ 메뉴 안에만 있는 실리태번 버튼이 우리 표시 없이 줄에 나와 있는 것
+function takenKinds(row, lead) {
+    return new Set(row ? [...row.querySelectorAll(TAKEN)].map(btn => lead(keyOf(btn))) : []);
+}
+
+function placeOne(mes, list, hidden, taken) {
     const row = mes.querySelector('.mes_buttons');
     const extra = row?.querySelector('.extraMesButtons');
     const hint = row?.querySelector('.extraMesButtonsHint');
@@ -123,7 +154,8 @@ function placeOne(mes, list, hidden) {
     // 우리가 숨긴 버튼은 꺼내지 않음(⋯ 메뉴 안에 둠): 숨긴 채 줄 맨 앞에 꺼내 두면, '앞에 버튼이 있으면 사이에 세로줄'을 긋는 테마에서
     // 보이는 첫 버튼 앞에도 줄이 그어졌음
     const mine = new Set(ownHidden());
-    const wanted = [...new Set(list.map(lead).flatMap(k => [k, ...(PAIRS[k] || [])]))].filter(k => !mine.has(k));
+    // 다른 쪽이 꺼내 둔 종류는 그쪽 것이라 찾지도 옮기지도 않음(우리가 다시 옮기면 둘이 같은 버튼을 번갈아 옮김)
+    const wanted = [...new Set(list.map(lead).flatMap(k => [k, ...(PAIRS[k] || [])]))].filter(k => !mine.has(k) && !taken.has(lead(k)));
     unplace(row, extra, wanted);
     // ⋯ 뒤에 붙일 버튼은 ⋯ 다음에 원래 있던 버튼(편집 등) 앞에 차례로
     let after = false, anchor = hint.nextElementSibling;
@@ -151,18 +183,17 @@ function placeAll(mesList = document.querySelectorAll('#chat .mes')) {
     const list = pins();
     const lead = k => Object.keys(PAIRS).find(l => PAIRS[l].includes(k)) || k;
     const hidden = hiddenKinds([...new Set(list.filter(k => k !== HINT).map(lead).flatMap(k => [k, ...(PAIRS[k] || [])]))]);
+    let taken = false;
     for (const mes of mesList) {
         if (!mes.isConnected) continue;
-        const row = mes.querySelector('.mes_buttons');
-        if (row?.querySelector(TAKEN)) {
-            // 다른 쪽이 꺼내 놓음 → 우리가 꺼낸 것은 제자리로 돌려놓고 쉼(다음에 다시 봄 — 그쪽이 꺼지면 다시 함)
-            if (!takenByOther) { takenByOther = true; api?.rest?.('same', { saw: '원래 ⋯ 메뉴 안에만 있는 버튼이, breeze가 꺼내지 않았는데 이름 줄에 나와 있어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' }); for (const r of document.querySelectorAll('#chat .mes_buttons')) { const ex = r.querySelector('.extraMesButtons'); if (ex) unplace(r, ex); } }
-            return;
-        }
-        placeOne(mes, list, hidden);
+        const others = takenKinds(mes.querySelector('.mes_buttons'), lead);
+        if (others.size) taken = true;
+        placeOne(mes, list, hidden, others);
     }
-    if (takenByOther) api?.rest?.(null);
-    takenByOther = false;
+    // 다른 쪽이 버튼 몇 개를 꺼내 두면 그 버튼만 맡기고 나머지 꺼내기 · 숨기기 · 순서는 그대로 함
+    if (taken) api?.rest?.('part', { saw: '원래 ⋯ 메뉴 안에만 있는 버튼 몇 개가, breeze가 꺼내지 않았는데 이름 줄에 나와 있어요', who: { kind: 'unknown' }, back: '그쪽에서 그 버튼을 메뉴로 돌려놓으면 다음에 채팅을 열 때 breeze가 맡아요.' });
+    else if (takenByOther) api?.rest?.(null);
+    takenByOther = taken;
 }
 
 // 기다리지 않고 지금 하던 일이 끝나는 대로(화면에 나가기 전) 한 번 — 신호가 여러 번 와도 한 번만.
@@ -218,7 +249,7 @@ export function setHidden(key, on) {
     return true;
 }
 // 다른 기능(번역 설정의 버튼 순서)이 같은 순서 목록을 고칠 때: 두 목록(바로 표시 pins, ⋯ 메뉴 menuOrder)을 읽고 쓴다. 이 기능이 꺼져 있으면 null · false
-export const getOrder = () => (api ? { pins: [...pins()], menuOrder: [...((api.options().menuOrder ??= []).filter(k => /^[\w-]+$/.test(k)))] } : null);
+export const getOrder = () => (api ? { pins: [...pins()], menuOrder: [...menuOrder()] } : null);
 export function setOrder({ pins: nextPins, menuOrder } = {}) {
     if (!api) return false;
     const clean = list => (Array.isArray(list) ? list.filter(k => typeof k === 'string' && /^[\w-]+$/.test(k)) : null);
@@ -244,15 +275,35 @@ export function stop() {
     document.dispatchEvent(new Event('breeze-message-buttons-hidden'));   // 꺼서 숨김이 풀린 것도 알린다
 }
 
+/** 저장된 목록을 한 버튼에 맞게 고친다(바뀐 것이 있으면 true) */
+export function tidyLists(o) {
+    const next = { pins: unfoldFirst(o.pins), menuOrder: unfoldFirst(o.menuOrder), hidden: tidyHidden(o.hidden) };
+    const changed = Object.keys(next).filter(name => next[name].join(' ') !== o[name].join(' '));
+    for (const name of changed) o[name] = next[name];
+    return changed.length > 0;
+}
+
+/** 버튼 목록에서 두 종류를 한 줄로(첫 자리에, 번역 쪽 그림으로) */
+export function mergeFirst(list) {
+    const first = list.find(b => b.key === TRANSLATE) ?? list.find(b => b.key === TOGGLE);
+    if (!first) return list;
+    const row = { ...first, key: TRANSLATE, label: '번역과 원문 전환' };
+    return list.map(b => (isFirst(b.key) ? row : b)).filter((b, i, all) => all.indexOf(b) === i);
+}
+
 export function options(box, a) {
+    const fold = list => (oneButton(a) ? foldFirst(list) : list);
+    const unfold = list => (oneButton(a) ? unfoldFirst(list) : list);
+    const keysOf = key => unfold([key]);
     // 순서 바꾸기: 화살표로 한 칸씩 옮기던 것을 손잡이(⠿)를 끌어서 한 번에. 휴대폰도 손잡이를 눌러 끌면 됨(손잡이 위에선 화면이 스크롤되지 않음)
     // 목록은 '메시지에 바로 표시' · '⋯ 메뉴' · '숨김' 세 칸으로 나눠 켜진 것 순서대로 보이게(숨긴 것은 맨 아래). 칸 사이로 끌면 바로 표시 ↔ 메뉴가 바뀜
     const render = () => {
         const o = a.options(); o.pins ??= []; o.hidden ??= []; o.menuOrder ??= [];
+        if (oneButton(a) && tidyLists(o)) { a.save(); if (api) { applyHidden(); placeAll(); } }
         const keepTop = box.querySelector('.etk-pin-list')?.scrollTop || 0;   // 다시 그려도 보던 자리 그대로
         const sort = o.listSort === 'name' ? 'name' : 'base';
-        box.innerHTML = '<div class="etk-flex etk-pin-head"><small class="etk-pin-legend"><span>끌어서 순서 바꾸기 · ↑↓ 한 칸씩</span><span><i class="fa-solid fa-thumbtack"></i>바로 표시</span><span><i class="fa-solid fa-eye-slash"></i>숨기기</span></small><select class="text_pole etk-pin-sort"><option value="base">켜진 순서</option><option value="name">이름순</option></select></div>'
-            + (takenByOther ? '<small class="etk-rest">다른 확장이나 테마가 버튼을 꺼내 두고 있어서 고정은 쉬고 있어요</small>' : '');
+        box.innerHTML = '<div class="etk-flex etk-pin-head"><small class="etk-pin-legend"><span>끌어서 순서 바꾸기, ↑↓ 한 칸씩</span><span><i class="fa-solid fa-thumbtack"></i>바로 표시</span><span><i class="fa-solid fa-eye-slash"></i>숨기기</span></small><select class="text_pole etk-pin-sort"><option value="base">켜진 순서</option><option value="name">이름순</option></select></div>'
+            + (takenByOther ? '<small class="etk-rest">다른 확장이나 테마가 꺼내 둔 버튼은 그쪽에 맡기고, 나머지 버튼만 꺼내요</small>' : '');
         // 목록은 지금 화면에 있는 버튼만이 아니라 한 번이라도 본 버튼까지(번역 · QuickActions 처럼 확장이 메시지에 붙이는 버튼은 채팅을 열어야만 화면에 있어서,
         // 채팅을 안 열면 고정해 둔 버튼이 목록에서 빠져 고정이 풀린 것처럼 보였음) — 본 버튼의 이름 · 아이콘을 적어 두고 없을 땐 그걸로
         o.known ??= {};
@@ -260,10 +311,11 @@ export function options(box, a) {
         let knownChanged = false;
         for (const b of seenNow) { const k = o.known[b.key]; if (!k || k.label !== b.label || k.icon !== b.icon || (k.html || '') !== (b.html || '')) { o.known[b.key] = { label: b.label, icon: b.icon, html: b.html || '' }; knownChanged = true; } }
         if (knownChanged) a.save();
-        const all = [...seenNow];
+        let all = [...seenNow];
         for (const key of new Set([...o.pins, ...o.menuOrder, ...o.hidden])) if (!all.some(b => b.key === key) && o.known[key]) all.push({ key, ...o.known[key], mask: '' });
+        if (oneButton(a)) all = mergeFirst(all);
         const hintRow = { key: HINT, label: '⋯ 메뉴 버튼 (나머지 버튼이 든 메뉴)', icon: 'fa-solid fa-ellipsis', mask: '', html: '' };
-        const pinnedList = (o.pins.includes(HINT) ? o.pins : [...o.pins, HINT]).map(k => (k === HINT ? hintRow : all.find(b => b.key === k))).filter(Boolean);
+        const pinnedList = fold(o.pins.includes(HINT) ? o.pins : [...o.pins, HINT]).map(k => (k === HINT ? hintRow : all.find(b => b.key === k))).filter(Boolean);
         const rank = k => { const i = o.menuOrder.indexOf(k); return i < 0 ? Infinity : i; };
         const menuList = all.filter(b => !o.pins.includes(b.key)).map((b, i) => [b, i]).sort((x, y) => rank(x[0].key) - rank(y[0].key) || x[1] - y[1]).map(x => x[0]);
         const sel = box.querySelector('.etk-pin-sort');
@@ -296,12 +348,12 @@ export function options(box, a) {
         eye.title = off ? '누르면 다시 보이기' : '누르면 숨기기';
         pin.classList.toggle('etk-on', o.pins.includes(b.key));
         row.classList.toggle('etk-off', off);
-        eye.addEventListener('click', () => { o.hidden = off ? o.hidden.filter(k => k !== b.key) : [...o.hidden, b.key]; a.save(); applyHidden(); placeAll(); render(); });
-        pin.addEventListener('click', () => { if (o.pins.includes(b.key)) o.pins = o.pins.filter(k => k !== b.key); else { const l = [...o.pins], at = l.indexOf(HINT); l.splice(at < 0 ? l.length : at, 0, b.key); o.pins = l; } a.save(); placeAll(); render(); });
+        eye.addEventListener('click', () => { o.hidden = off ? o.hidden.filter(k => !keysOf(b.key).includes(k)) : [...o.hidden, ...keysOf(b.key)]; a.save(); applyHidden(); placeAll(); render(); });
+        pin.addEventListener('click', () => { if (o.pins.includes(b.key)) o.pins = o.pins.filter(k => !keysOf(b.key).includes(k)); else { const l = [...o.pins], at = l.indexOf(HINT); l.splice(at < 0 ? l.length : at, 0, ...keysOf(b.key)); o.pins = l; } a.save(); placeAll(); render(); });
         // 한 칸씩은 ↑↓ 버튼으로, 멀리 옮길 땐 줄을 끌어서(둘 다 됨)
         const step = (d) => {
-            if (secId === 'pin') { const l = o.pins.includes(HINT) ? [...o.pins] : [...o.pins, HINT], i = l.indexOf(b.key), j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; o.pins = l; placeAll(); }
-            else { const shown = [...row.parentElement.querySelectorAll('.etk-pin-row')].filter(r => r.dataset.sec === 'menu').map(r => r.dataset.key); const i = shown.indexOf(b.key), j = i + d; if (j < 0 || j >= shown.length) return; [shown[i], shown[j]] = [shown[j], shown[i]]; o.menuOrder = [...shown, ...o.menuOrder.filter(k => !shown.includes(k))]; applyHidden(); }
+            if (secId === 'pin') { const l = fold(o.pins.includes(HINT) ? [...o.pins] : [...o.pins, HINT]), i = l.indexOf(b.key), j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; o.pins = unfold(l); placeAll(); }
+            else { const shown = [...row.parentElement.querySelectorAll('.etk-pin-row')].filter(r => r.dataset.sec === 'menu').map(r => r.dataset.key); const i = shown.indexOf(b.key), j = i + d; if (j < 0 || j >= shown.length) return; [shown[i], shown[j]] = [shown[j], shown[i]]; const moved = unfold(shown); o.menuOrder = [...moved, ...o.menuOrder.filter(k => !moved.includes(k))]; applyHidden(); }
             a.save(); render();
         };
         if (canDrag) { row.querySelector('.fa-chevron-up').addEventListener('click', () => step(-1)); row.querySelector('.fa-chevron-down').addEventListener('click', () => step(1)); }
@@ -359,7 +411,7 @@ export function options(box, a) {
             const pins = [], menu = [];
             for (const c of list.children) {
                 if (c.classList.contains('etk-pin-sec')) { sec = c.dataset.sec; continue; }
-                if (sec === 'pin') pins.push(c.dataset.key); else if (sec === 'menu') menu.push(c.dataset.key);
+                if (sec === 'pin') pins.push(...keysOf(c.dataset.key)); else if (sec === 'menu') menu.push(...keysOf(c.dataset.key));
             }
             const hiddenKeys = o.menuOrder.filter(k => o.hidden.includes(k) && !pins.includes(k));
             const pinsChanged = pins.join('|') !== o.pins.join('|'), secOld = row.dataset.sec, secNew = pins.includes(row.dataset.key) ? 'pin' : 'menu';

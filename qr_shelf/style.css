@@ -198,6 +198,9 @@ body[data-qrs-fav-rows="0"] #qrs_favstrip,
     gap: 6px;
     padding: 0 10px 8px;
     overflow-x: auto;
+    /* 옆으로만 굴린다: overflow-x 만 주면 위아래도 굴릴 수 있게 되고, 탭이 아래 줄 위로 1px 넘쳐 있어 위아래로 끌렸다 */
+    overflow-y: hidden;
+    touch-action: pan-x;
     scrollbar-width: none;
     flex-shrink: 0;
 }
@@ -683,21 +686,6 @@ body[data-qrs-handle-pos="right"] #qrs_handle { left: 78%; }
 }
 .qrs-btn-danger { color: #d9534f; border-color: color-mix(in srgb, #d9534f 50%, transparent); }
 
-/* delete mode: every card shows an ✕ and a tap deletes */
-#qrs_drawer.qrs-delmode .qrs-card { border-style: dashed; }
-#qrs_drawer.qrs-delmode .qrs-card::after {
-    content: "\f00d";
-    font-family: "Font Awesome 6 Free";
-    font-weight: 900;
-    position: absolute;
-    top: 3px;
-    left: 5px;
-    font-size: 0.7em;
-    color: #d9534f;
-}
-#qrs_drawer.qrs-delmode .qrs-fav-dot { display: none; }
-.qrs-top .qrs-icon-btn[data-act="delmode"].on { color: #d9534f; }
-.qrs-delbanner { color: #d9534f; }
 
 /* when the name is just the button label, the description takes the subtitle line */
 .qrs-card-name.qrs-card-sub {
@@ -846,7 +834,8 @@ body.salty #qsp_line {
 #qsp_line .qln-nav button { border: 0 !important; width: 28px; height: 28px; color: var(--qln-ink); }
 #qsp_line .qln-nav button:hover { background: var(--qln-hover); }
 #qsp_line .qln-mes { background: var(--qln-field); border-radius: 10px; padding: 12px 14px; }
-#qsp_line .qln-mes-name { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+#qsp_line .qln-mes-name { font-weight: 700; font-size: 13px; margin-bottom: 4px; width: fit-content; }
+#qsp_line .qln-mes-name[data-act] { cursor: pointer; }
 #qsp_line .qln-mes .mes_text { padding: 0; color: var(--qln-ink); font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
 #qsp_line .qln-orig { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--qln-rail); color: var(--qln-sub); }
 #qsp_line .qln-orig > small { display: block; font-size: 11.5px; margin-bottom: 2px; }
@@ -856,6 +845,8 @@ body.salty #qsp_line {
 #qsp_line .qln-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 24px 18px; border-top: 1px solid var(--qln-line); }
 #qsp_line .qln-actions.in { padding: 10px 0 0; border-top: 0; }
 #qsp_line .qln-b { border: 1px solid transparent !important; padding: 7px 12px; font-size: 13px; color: var(--qln-ink); white-space: nowrap; }
+/* 아이콘과 글자 사이는 띄어쓰기 폭(글꼴마다 다름) 대신 정한 값으로. 아이콘만 있는 summary 는 빼둠 */
+#qsp_line :where(button).qln-b { display: inline-flex; align-items: center; gap: 6px; }
 #qsp_line .qln-b:hover { background: var(--qln-hover); }
 #qsp_line .qln-b.p { background: var(--qln-btn-bg); color: var(--qln-btn-ink); border-color: var(--qln-btn-bg) !important; font-weight: 600; }
 #qsp_line .qln-b.p:hover { filter: brightness(1.08); }
@@ -865,6 +856,7 @@ body.salty #qsp_line {
 
 #qsp_line .qln-foot { display: flex; align-items: center; gap: 7px; padding: 10px 20px; border-top: 1px solid var(--qln-line); font-size: 13px; color: var(--qln-sub); flex-wrap: wrap; }
 #qsp_line .qln-foot > span { margin-right: auto; }
+#qsp_line .qln-foot .qln-b { padding: 7px 6px; }   /* 버튼 안쪽 여백이 양옆으로 겹쳐 두 버튼이 30px 넘게 벌어져 보였다 */
 #qsp_line .qln-sel { background: var(--qln-field); border: 1px solid var(--qln-line); border-radius: 6px; padding: 5px 8px; font-size: 12.5px; color: var(--qln-ink); }
 #qsp_line select option { background: var(--qln-panel); color: var(--qln-ink); }
 
@@ -926,7 +918,7 @@ body.salty #qsp_line {
 #qsp_line .qln-group { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 
 #qsp_line .qln-ctx { border-left: 3px solid var(--qln-rail); padding: 2px 0 2px 12px; }
-#qsp_line .qln-ctx small { display: block; font-size: 11.5px; color: var(--qln-sub); margin-bottom: 2px; }
+#qsp_line .qln-ctx small { font-size: 11.5px; color: var(--qln-sub); margin-bottom: 2px; }
 #qsp_line .qln-ctx div { font-size: 13px; line-height: 1.6; color: var(--qln-sub); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 #qsp_line .qln-head { padding: 22px 24px 16px; }
 #qsp_line .qln-head h2 { font-size: 22px; }
@@ -985,7 +977,8 @@ body.salty #qsp_line {
 #qsp_line .qln-title-pen { font-size: 12px; opacity: 0; margin-left: 4px; vertical-align: middle; transition: opacity .15s; }
 #qsp_line .qln-title:hover .qln-title-pen { opacity: .45; }
 @media (hover: none) { #qsp_line .qln-title-pen { opacity: .35; } }
-#qsp_line .qln-title-in { width: 100%; font: inherit; color: inherit; background: transparent; border: 0; border-bottom: 1px solid var(--qln-line); padding: 0 0 2px; outline: none; box-shadow: none; }
+/* 이름 바꾸기 칸은 제목 자리에 그대로 들어가므로 글자 꼴도 제목 그대로: 입력칸에 걸리는 다른 글자 규칙에 밀려 작아졌다 */
+#qsp_line .qln-title-in { width: 100%; font: inherit !important; letter-spacing: inherit !important; line-height: inherit !important; color: inherit; background: transparent; border: 0; border-bottom: 1px solid var(--qln-line); padding: 0 0 2px; outline: none; box-shadow: none; }
 #qsp_line .qln-nav .qln-delone { margin-left: 4px; opacity: .55; }
 #qsp_line .qln-nav .qln-delone:hover { opacity: 1; color: #d9534f; }
 
@@ -997,9 +990,9 @@ body.salty #qsp_line {
 #qsp_line .qln-mes-foot { display: flex; justify-content: flex-end; margin-top: 6px; }
 
 /* what was typed into /input for this QR run: a small chip, the text opens under the bar */
-.qrs-runbar-input { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--qrs-border); background: transparent; color: inherit; font: inherit; font-size: 0.92em; opacity: 0.75; cursor: pointer; white-space: nowrap; margin-right: auto; }
+.qrs-runbar-input { display: inline-flex; align-items: baseline; gap: 4px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--qrs-border); background: transparent; color: inherit; font: inherit; font-size: 0.92em; opacity: 0.75; cursor: pointer; white-space: nowrap; margin-right: auto; }
 .qrs-runbar-input:hover { opacity: 1; }
-.qrs-runbar-input i { font-size: 0.85em; opacity: 0.7; }
+.qrs-runbar-input i { font-size: 0.85em; opacity: 0.7; }   /* 가운데 맞춤은 아이콘 글리프가 글보다 1~2px 떠 보여서 글과 같은 기준선에 둔다 */
 .qrs-runbar-full { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 6px 2px 2px; border-top: 1px dashed var(--qrs-border); }
 .qrs-runbar-full[hidden] { display: none; }
 .qrs-runbar-full small { display: block; opacity: 0.6; font-size: 0.9em; }
@@ -1027,7 +1020,7 @@ body.salty #qsp_line {
 
 /* QR answers left in the chat: QR name (and the /input text) above the answer */
 .qrs-keptbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px; font-size: 0.82em; opacity: 0.75; }
-.qrs-keptbar-name i { font-size: 0.85em; opacity: 0.7; }
+.qrs-keptbar-name i { margin-right: 4px; vertical-align: 0.06em; font-size: 0.85em; opacity: 0.7; }
 .qrs-keptbar .qrs-runbar-input { margin-right: 0; }
 
 /* QR 이 /send 로 올린 내 메시지: 답을 받는 동안 숨김(답이 오면 지움) */
@@ -1140,6 +1133,8 @@ body.salty #qsp_line {
 #qsp_line .qln-head-row h2 { flex: 0 1 auto; min-width: 0; font-size: 19px; }
 #qsp_line .qln-head-acts { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
 #qsp_line .qln-head-acts .qln-b.d { margin-left: 0; }
+#qsp_line .qln-head-acts .qln-wide { padding-inline: 8px; }   /* 두 버튼 안쪽 여백 12px 이 맞붙어 글자 사이가 28px 로 벌어져 보였다 */
+#qsp_line .qln-head-acts .qln-x { display: none; margin-left: 0; }   /* 답 머리의 닫기는 머리 줄을 숨기는 휴대폰에서만 */
 #qsp_line .qln-more { position: relative; }
 #qsp_line .qln-more > summary { list-style: none; cursor: pointer; }
 #qsp_line .qln-more > summary::-webkit-details-marker { display: none; }
@@ -1169,14 +1164,19 @@ body.salty #qsp_line {
     #qsp_line .qln-top { flex-wrap: wrap; padding: 10px 12px; row-gap: 8px; }
     #qsp_line .qln-top .qln-search { order: 5; flex: 1 1 100%; }
     #qsp_line .qln-top .qln-cur { order: 4; flex: 1 1 100%; max-width: none; }   /* 휴대폰: 캐릭터 이름 · 개수는 찾기 칸 바로 위 한 줄 */
-    #qsp_line .qln-top .qln-x { margin-left: auto; }
     #qsp_line .qln-back { display: inline-flex; padding: 4px 6px 4px 0; font-size: 16px; color: var(--qln-ink); }
     /* 상세가 목록 위를 덮는데 판 색(--qln-panel)이 반투명이라 아래 연표가 비쳐 보였다 → 창 바탕색 위에 판 색 */
     #qsp_line .qln-detail { background: linear-gradient(var(--qln-panel), var(--qln-panel)), var(--qln-bg); }
     #qsp_line .qln-head { padding: 12px 14px 8px; }
     #qsp_line .qln-body { padding: 8px 14px 16px; }
     #qsp_line .qln-wide { display: none; }
-    #qsp_line .qln-narrow { display: block; }
+    #qsp_line .qln-narrow { display: flex; }
+    /* 머리 줄: 여러 개 지우기는 그림만, 닫기는 첫 줄 끝. 답을 여는 동안은 머리 줄과 거르기 줄을 숨기고 답 머리의 닫기를 씀 */
+    #qsp_line .qln-pickbtn > span { display: none; }
+    #qsp_line .qln-pickbtn i { font-size: 15px; }
+    #qsp_line .qln-top .qln-x { margin-left: 0; }
+    #qsp_line .qln-head-acts .qln-x { display: block; }
+    #qsp_line .qln-pop:has(.show-detail .qln-head) :is(.qln-top, .qln-filters) { display: none; }
 }
 
 /* ---------- 책장 크기: 넓은 화면은 옆 · 위 가장자리를 끌어서(index.js shelfResize) ---------- */
@@ -1196,8 +1196,8 @@ body.salty #qsp_line {
 /* 다른 확장의 떠 있는 버튼(z-index 190만 · 200만)이 책장 · 판 · 기록 창 위에 떠서 글을 가렸다.
    책장은 #sheld(z-index 30, 쌓임 맥락) 안이라 책장만 올려서는 못 넘음 → 책장이 열린 동안 #sheld 를 그 위로 */
 body:has(#qrs_root.qrs-open) #sheld { z-index: 2147481000; }
-/* 알림은 그보다 위 */
-body:has(#qrs_root.qrs-open) #toast-container { z-index: 2147483647; }
+/* 알림은 그보다 위. 기록 창 · 모달만 열려 있을 때도 그 층(아래 줄)이 실리태번 알림 층보다 높아 알림이 뒤에 가려졌다 */
+body:has(#qrs_root.qrs-open, #qsp_line, .qrs-modal) #toast-container { z-index: 2147483647; }
 #qsp_line, .qrs-modal { z-index: 2147481100; }
 /* 여러 개 지우기: 체크 자리에서 손가락을 대고 끌면 목록이 넘어가지 않고 지나간 카드를 고른다(넓게 잡히게 자리를 키움) */
 #qsp_line .qln-main.is-picking .qln-pick { touch-action: none; padding: 6px 8px 6px 2px; margin: -6px -4px -6px -2px; }
@@ -1263,5 +1263,63 @@ body:has(#qrs_root.qrs-open) #toast-container { z-index: 2147483647; }
 /* 닫기는 카드 오른쪽 끝 세로 가운데에 그림만(돌리기 · 다시 뽑기 버튼 줄 끝에 테두리 버튼으로 붙어 있어 버튼 셋째로 보였음) */
 .qrs-pick .qrs-pick-close { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); border: 0 !important; background: none !important; box-shadow: none !important; padding: 2px 5px; opacity: 0.55; }
 
+/* 뽑기에서 뺄 카테고리 목록: 뽑힌 칸 아래에 펼침. 낮은 책장에선 뽑힌 칸이 줄어 그 안에서 굴림 */
+.qrs-pick-open { flex-shrink: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.qrs-pick-open ~ .qrs-list { flex-basis: 0 !important; }
+.qrs-pick [data-act="pick-exclude"][aria-expanded="true"] { background: color-mix(in srgb, var(--qrs-fg) 12%, transparent); }
+.qrs-pick-list { flex: 1 0 100%; min-width: 0; border-top: 1px solid var(--qrs-border); padding-top: 8px; }
+.qrs-pick-help { font-size: 0.85em; opacity: 0.75; margin-bottom: 6px; }
+.qrs-pick-scroll { height: 250px; overflow-y: auto; }
+.qrs-pick-group + .qrs-pick-group { margin-top: 4px; }
+.qrs-pick-row { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; cursor: pointer; }
+/* 실리태번 체크 칸은 꺼져도 글자색으로 칠해져 켜짐과 구별이 어려움 */
+#qrs_drawer .qrs-pick-row input[type="checkbox"] { flex: none; width: 17px; height: 17px; margin: 0; background: transparent; border: 1px solid color-mix(in srgb, var(--qrs-fg) 45%, transparent); border-radius: 4px; filter: none; }
+#qrs_drawer .qrs-pick-row input[type="checkbox"]:checked { background: color-mix(in srgb, var(--qrs-fg) 14%, transparent); }
+#qrs_drawer .qrs-pick-row input[type="checkbox"]::before { box-shadow: inset 1em 1em var(--qrs-fg); }
+.qrs-pick-row > span { min-width: 0; overflow-wrap: anywhere; }
+.qrs-pick-row small { margin-left: auto; padding-right: 4px; opacity: 0.6; font-variant-numeric: tabular-nums; }
+.qrs-pick-row.is-off > span { opacity: 0.5; }
+.qrs-pick-title { font-weight: 600; }
+.qrs-pick-group.has-title .qrs-pick-spots { margin-left: 25px; }
+@media (min-width: 700px) {
+    .qrs-pick-scroll { height: auto; max-height: 250px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 20px; align-items: start; }
+    .qrs-pick-group + .qrs-pick-group { margin-top: 0; }
+    .qrs-pick-group.has-title .qrs-pick-spots { margin-left: 0; }
+    .qrs-pick-row { min-height: 30px; }
+    .qrs-pick-row small { margin-left: 0; }
+    .qrs-pick-title { border-bottom: 1px solid color-mix(in srgb, var(--qrs-border) 70%, transparent); margin-bottom: 3px; }
+}
+
+/* 넣기 칸: 낮은 책장에선 칸이 줄어 그 안에서 굴림. 카드를 누르는 동안은 목록이 먼저 자리를 갖고, 글 칸이 열리면 칸이 먼저 */
+.qrs-manage { flex: 0 1 auto; min-height: 48px; overflow-x: hidden; overflow-y: auto; margin: 0 10px 8px; padding: 9px 10px; border-radius: 8px; background: color-mix(in srgb, var(--qrs-fg) 6%, transparent); }
+#qrs_drawer .qrs-manage ~ .qrs-list { flex-basis: 0; min-height: 72px; }
+#qrs_drawer .qrs-manage.is-tall ~ .qrs-list { min-height: 0; }
+.qrs-manage-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.qrs-manage-end { margin-left: auto; }
+.qrs-manage-right { justify-content: flex-end; }
+.qrs-manage .qrs-mini.on { background: color-mix(in srgb, var(--qrs-fg) 12%, transparent); }
+.qrs-manage .qrs-mini:disabled { opacity: 0.4; }
+/* 넣을 카테고리: 고른 것만 강조색으로 칠한 둥근 버튼들, 묶음은 줄마다 흐린 이름을 앞에 */
+.qrs-addcat { margin-top: 9px; border-top: 1px solid var(--qrs-border); padding-top: 8px; }
+.qrs-addcat-title { font-size: 0.8em; opacity: 0.7; margin-bottom: 6px; }
+.qrs-addcat-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.qrs-addcat-row + .qrs-addcat-row { margin-top: 5px; }
+.qrs-addcat-group { font-size: 0.75em; opacity: 0.6; margin-right: 2px; white-space: nowrap; }
+.qrs-addcat button { margin: 0; padding: 3px 10px; border: 1px solid var(--qrs-border); border-radius: 999px; background: transparent; color: var(--qrs-fg); font: inherit; font-size: 0.8em; line-height: 1.4; white-space: nowrap; cursor: pointer; }
+.qrs-addcat button.on { background: var(--qrs-accent); border-color: var(--qrs-accent); color: var(--qrs-on-accent); }
+.qrs-manage-help { font-size: 0.83em; opacity: 0.7; margin-top: 6px; overflow-wrap: anywhere; }
+.qrs-manage-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 9px; border-top: 1px solid var(--qrs-border); padding-top: 9px; overflow-wrap: anywhere; }
+.qrs-manage-form .qrs-manage-help { margin-top: 0; }
+.qrs-manage-form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; font-size: 0.86em; }
+.qrs-manage-form label[hidden] { display: none; }
+.qrs-manage-form .qrs-in { margin: 0; width: 100%; box-sizing: border-box; }
+.qrs-manage-form textarea.qrs-in { resize: vertical; }
+/* 숨긴 카드: 넣기가 켜진 동안만 제자리에 흐리게. 오른쪽 아래는 내용 보기 버튼 자리라 글은 왼쪽 아래 */
+
 /* QR 보기 머리 줄: 세트(실리태번 QR 세트)와 칸(책장 분류)은 따로인 것이라 세로줄로 나눔 */
 .qrs-detail-sep { opacity: 0.4; }
+
+/* 아이콘과 글 높이: 줄 상자 가운데로 맞추면 아이콘 글리프가 글보다 1~2px 떠 보여서 글과 같은 기준선에 둔다(줄이 넘쳐 두 줄이 되면 줄 묶음은 가운데로) */
+#qsp_line .qln-b { flex-wrap: wrap !important; align-items: baseline !important; align-content: center !important; }
+.qrs-mini i, .qrs-btn i { top: 0 !important; }
+.qrs-runbar .qrs-mini i, .qrs-view-src .qrs-mini i { top: -.5px !important; }

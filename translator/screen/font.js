@@ -3,13 +3,13 @@
 // 카드가 정한 글꼴 줄은 그대로 두고, 그 줄의 기본 계열(serif 등) 바로 앞에 분위기가 맞는 한글 글꼴을 끼운다:
 //   앞 글꼴에 있는 글자(영문, 숫자)는 앞 글꼴 그대로, 없는 한글만 끼운 글꼴로. 이미 한글 글꼴이 든 줄은 건드리지 않는다.
 //   iframe 카드는 그 안 전부, 본문에 바로 그려진 카드(custom- 클래스)는 본문 칸과 다른 글꼴을 쓴 곳만.
-// 자리(명조, 손글씨, 고딕, 코딩체)마다 고른 글꼴은 옛 설정 칸(koFonts)에서 읽기만 한다.
+// 자리(명조, 필기체, 고딕, 코딩체)마다 고른 글꼴은 옛 설정 칸(koFonts)에서 읽기만 한다.
 
-import { SETTINGS_KEY } from '../store/settings.js';
+const SETTINGS_KEY = 'llmt';   // 글꼴 고르기 화면(ui/panel/status-options.js)이 적는 칸
 
 const KO_FONT = {
     serif: { stack: '"Diphylleia", "Gowun Batang", "Nanum Myeongjo", "AppleMyungjo"', css: 'https://fonts.googleapis.com/css2?family=Diphylleia&family=Gowun+Batang:wght@400;700&display=swap' },
-    // 손글씨 자리의 기본은 손글씨 글꼴이다(명조를 두면 꾸밈 글씨 자리가 명조로 보였다). 받지 못하면 명조로 떨어진다
+    // 필기체 자리의 기본은 필기체 글꼴이다(명조를 두면 꾸밈 글씨 자리가 명조로 보였다). 받지 못하면 명조로 떨어진다
     script: { stack: '"Nanum Pen Script", "Gowun Batang", "AppleMyungjo"', css: 'https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&display=swap' },
     sans: { stack: '"Pretendard Variable", "Pretendard", "Apple SD Gothic Neo"', css: 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css' },
     mono: { stack: '"Nanum Gothic Coding", "D2Coding", "Apple SD Gothic Neo"', css: 'https://fonts.googleapis.com/css2?family=Nanum+Gothic+Coding&display=swap' },
@@ -78,12 +78,16 @@ function loadFonts(doc, kinds, picks) {
 
 /**
  * @param {() => object} context 실리태번 getContext
- * @returns {{ scan: (ids?: number[]) => void }} scan: 그 메시지들(없으면 전부)의 카드에 한글 글꼴을 끼운다
+ * @returns {{ scan: (ids?: number[]) => void, dress: (box: Element) => void, refresh: () => void }}
+ *   scan     그 메시지들(없으면 전부)의 카드에 한글 글꼴을 끼운다
+ *   dress    채팅 밖에 그린 답(box 안의 .mes_text)의 카드에 끼운다. 뒤에 refresh 도 따라온다
+ *   refresh  끼운 글꼴을 걷어 내고 지금 고른 글꼴로 다시 끼운다
  */
 export function createFonts(context) {
     const picks = () => context().extensionSettings?.[SETTINGS_KEY]?.koFonts;
-    const done = new WeakSet(), hooked = new WeakSet(), looks = new Map();
-    let near = null;
+    const hooked = new WeakSet(), looks = new Map(), originals = new WeakMap();
+    let done = new WeakSet(), near = null;
+    let boxes = [];   // dress 로 꾸민 상자들(WeakRef): 다시 그려져 떼어진 상자를 붙잡지 않는다
 
     /** root 안에서 글이 든 요소의 글꼴을 읽어 끼울 것을 todo 에 모은다(base 와 같은 글꼴은 테마 글꼴이라 둔다) */
     function read(root, base, todo) {
@@ -105,8 +109,28 @@ export function createFonts(context) {
     // 글꼴을 다 읽은 뒤 한꺼번에 입힌다: 칸마다 읽고 바로 입히면 입힐 때마다 다음 읽기에서 화면 전체 스타일을 다시 계산한다
     function apply(todo, doc) {
         const kinds = new Set();
-        for (const [el, fit] of todo) { el.style.setProperty('font-family', fit.value, 'important'); el.dataset.btrKo = fit.kind; kinds.add(fit.kind); }
+        for (const [el, fit] of todo) {
+            originals.set(el, { value: el.style.getPropertyValue('font-family'), priority: el.style.getPropertyPriority('font-family') });
+            el.style.setProperty('font-family', fit.value, 'important');
+            originals.get(el).put = el.style.getPropertyValue('font-family');
+            el.dataset.btrKo = fit.kind;
+            kinds.add(fit.kind);
+        }
         if (kinds.size) loadFonts(doc, kinds, picks());
+    }
+
+    /** root 안에서 끼운 글꼴을 원래 인라인 값으로 되돌린다. 그 뒤에 카드가 글꼴을 바꿔 쓴 곳은 카드 값을 그대로 둔다 */
+    function restore(root) {
+        for (const el of root.querySelectorAll('[data-btr-ko]')) {
+            const was = originals.get(el);
+            if (!was) continue;
+            if (el.style.getPropertyValue('font-family') === was.put) {
+                if (was.value) el.style.setProperty('font-family', was.value, was.priority);
+                else el.style.removeProperty('font-family');
+            }
+            originals.delete(el);
+            delete el.dataset.btrKo;
+        }
     }
 
     /** iframe 카드: 다 불러온 문서 전부에 끼우고, 나중에 생기는 글도 따라 끼운다 */
@@ -114,8 +138,8 @@ export function createFonts(context) {
         let doc = null;
         try { doc = frame.contentDocument; } catch { return; /* 다른 출처 */ }
         if (!doc?.body || doc.readyState !== 'complete' || doc.btrFonts) return;
-        doc.btrFonts = true;
         const run = () => { const todo = []; read(doc.body, null, todo); apply(todo, doc); };
+        doc.btrFonts = { run, restore: () => restore(doc) };
         run();
         let timer = 0;
         new doc.defaultView.MutationObserver(() => { clearTimeout(timer); timer = setTimeout(run, 300); })
@@ -143,17 +167,62 @@ export function createFonts(context) {
         return looks.get(key);
     }
 
-    function scan(ids = null) {
-        const texts = ids ? ids.map(id => document.querySelector(`#chat .mes[mesid="${id}"] .mes_text`)).filter(Boolean) : [...document.querySelectorAll('#chat .mes_text')];
+    /** 본문 칸들에 바로 그려진 카드에 끼운다. look: 본문 칸 → 그 칸의 글꼴 */
+    function dressTexts(texts, look) {
         const todo = [];
         for (const text of texts) {
             for (const card of text.querySelectorAll('[class*="custom-"]')) {
                 if (card.parentElement?.closest('[class*="custom-"]')) continue;   // 맨 바깥 칸만(안쪽은 같이 읽힌다)
-                read(card, lookOf(text), todo);
+                read(card, look(text), todo);
             }
         }
         apply(todo, document);
+    }
+
+    function scan(ids = null) {
+        const texts = ids ? ids.map(id => document.querySelector(`#chat .mes[mesid="${id}"] .mes_text`)).filter(Boolean) : [...document.querySelectorAll('#chat .mes_text')];
+        dressTexts(texts, lookOf);
         for (const text of texts) text.querySelectorAll('iframe').forEach(watchFrame);
     }
-    return { scan };
+
+    // 채팅 밖의 본문 칸은 자리마다 글꼴이 달라 그 칸에서 바로 읽는다
+    function dressBox(box) {
+        const texts = [...box.querySelectorAll('.mes_text')], known = new Map();
+        dressTexts(texts, text => {
+            if (!known.has(text)) known.set(text, getComputedStyle(text).fontFamily);
+            return known.get(text);
+        });
+        for (const text of texts) {
+            for (const frame of text.querySelectorAll('iframe')) {
+                // 채팅 밖이라 #chat 을 기준으로 한 거리 재기가 안 걸린다: 불러와지는 때(load)에 바로 끼운다
+                if (!hooked.has(frame)) { hooked.add(frame); frame.addEventListener('load', () => dressFrame(frame)); }
+                dressFrame(frame);
+            }
+        }
+    }
+    const liveBoxes = () => boxes.map(ref => ref.deref()).filter(box => box?.isConnected);
+    function dress(box) {
+        if (!box?.isConnected) return;
+        const live = liveBoxes();
+        if (!live.includes(box)) live.push(box);
+        boxes = live.map(item => new WeakRef(item));
+        dressBox(box);
+    }
+
+    function refresh() {
+        const roots = [document.getElementById('chat'), ...liveBoxes()].filter(Boolean), frames = [];
+        for (const root of roots) {
+            restore(root);
+            for (const frame of root.querySelectorAll('.mes_text iframe')) {
+                try { if (frame.contentDocument?.btrFonts) frames.push(frame.contentDocument.btrFonts); } catch { /* 다른 출처 */ }
+            }
+        }
+        frames.forEach(fonts => fonts.restore());
+        // 감시는 이미 걸려 있으므로 '읽었음' 표시만 비우고 같은 문서에서 다시 읽는다
+        done = new WeakSet();
+        scan();
+        liveBoxes().forEach(dressBox);
+        frames.forEach(fonts => fonts.run());
+    }
+    return { scan, dress, refresh };
 }

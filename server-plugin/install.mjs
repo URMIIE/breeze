@@ -112,8 +112,8 @@ const FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'style-guard.m
 const got = {};
 for (const f of FILES) {
     let res;
-    try { res = await fetch(new URL(`breeze-server/${f}`, base)); } catch (e) { fail(`실리태번 주소에서 설치 파일을 못 받았어요(로그인 · 주소 확인): ${e.message}`); }
-    if (!res.ok) fail(`실리태번 주소에서 설치 파일을 못 받았어요(로그인 · 주소 확인): ${res.status}`);
+    try { res = await fetch(new URL(`breeze-server/${f}`, base)); } catch (e) { fail(`실리태번 주소에서 설치 파일을 못 받았어요(로그인과 주소 확인): ${e.message}`); }
+    if (!res.ok) fail(`실리태번 주소에서 설치 파일을 못 받았어요(로그인과 주소 확인): ${res.status}`);
     got[f] = await res.text();
 }
 const target = path.join(dir, 'plugins', 'breeze-server');

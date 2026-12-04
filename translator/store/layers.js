@@ -6,7 +6,7 @@
 // 찾는 차례는 chat → card → all. 같은 사람은 위 쓰는 곳의 값이 이기고, 빈 칸만 아래에서 채운다.
 //
 // 한 쓰는 곳의 꼴: { v: 1, people: 사람[](core/people.js 꼴), names: [{ id, src, dst }], rules: [{ id, text }],
-//                   settings: { prompt?, model?, view? }, ignore: [사람이 아니라고 뺀 이름], prompts: { 프롬프트 id: { text?, title?, made?, removed? } }(all 에만. 고친 글 · 바꾼 이름 · 새로 만든 것 · 목록에서 뺀 것),
+//                   settings: { prompt?, model?, view? }, ignore: [목록에서 뺀 이름, 저장된 사람은 '@id'], prompts: { 프롬프트 id: { text?, title?, made?, removed? } }(all 에만. 고친 글 · 바꾼 이름 · 새로 만든 것 · 목록에서 뺀 것),
 //                   promptByLanguage: { en?, zh?, ja?: 프롬프트 id }(all 에만. 칸이 없는 언어는 옛 자리 것, 빈 글 = 정하지 않음) }
 //
 // 새 자리에 아직 아무것도 없으면 옛 번역기 자료로 만든 처음 값(store/old-layers.js)을 보여 주기만 한다.
@@ -17,6 +17,7 @@
 
 import { emptyLayer, oldLayer, skipsCardTerms, withoutTerms } from './old-layers.js';
 import { fold } from '../core/find.js';
+import { ID_MARK } from '../core/people.js';
 
 export const SLOT = 'story_translation';
 export const PLACES = ['chat', 'card', 'all'];
@@ -44,6 +45,18 @@ export function samePerson(a, b) {
     const mine = keysOf(a);
     return [...keysOf(b)].some(key => mine.has(key));
 }
+
+/**
+ * 사람을 뺐다고 적을 것('@id')들. 이름으로 적으면 이름이 같은 다른 사람까지 빠진다.
+ * 같은 사람이 쓰는 곳마다 다른 id 로 저장돼 있으면 합친 사람에는 위 쓰는 곳의 id 만 남으므로 전부 적는다.
+ */
+export function marksOf(view, person) {
+    const ids = PLACES.flatMap(place => view.byPlace?.[place]?.people ?? []).filter(p => samePerson(p, person)).map(p => p.id);
+    return [...new Set([person.id, ...ids].filter(Boolean))].map(id => `${ID_MARK}${id}`);
+}
+
+/** 목록에서 뺀 사람인가 */
+export const isHidden = (view, person) => Boolean(view.ignore?.size) && marksOf(view, person).some(mark => view.ignore.has(fold(mark)));
 
 /** 위 쓰는 곳의 사람에 아래 사람의 빈 칸을 채운다 */
 function mergeInto(top, low) {
@@ -82,7 +95,7 @@ function mergeNames(byPlace) {
 /** 설정은 칸마다 가장 위 쓰는 곳의 값. from 은 그 값이 있던 쓰는 곳 */
 function mergeSettings(byPlace) {
     const settings = {}, from = {};
-    for (const key of ['prompt', 'model', 'view', 'redoPrompt']) {
+    for (const key of ['prompt', 'promptOne', 'model', 'view', 'redoPrompt']) {
         const place = PLACES.find(p => byPlace[p].settings[key] !== undefined && byPlace[p].settings[key] !== '');
         if (place) { settings[key] = byPlace[place].settings[key]; from[key] = place; }
     }
@@ -282,5 +295,10 @@ function actions(edit, view) {
         },
         /** 새 이름을 '이름이 아니에요'로 뺀다 */
         ignoreName(place, name) { edit(place, data => { if (!data.ignore.some(n => fold(n) === fold(name))) data.ignore.push(String(name)); }); },
+        /** 뺀 것(이름이나 '@id')을 되돌린다: 적혀 있는 쓰는 곳 전부에서 */
+        unignore(marks) {
+            const keys = new Set(marks.map(fold)), listed = name => keys.has(fold(name)), { byPlace } = view();
+            for (const place of PLACES) if (byPlace[place].ignore.some(listed)) edit(place, data => { data.ignore = data.ignore.filter(name => !listed(name)); });
+        },
     };
 }

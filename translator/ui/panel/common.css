@@ -9,6 +9,9 @@
 .btr-plan .phone {--page:#E2E7EE; --paper:#F8F5EF; --ink:#30394B; --mute:#5E5D70; --rose:#875467; --line:#CDD1DB; --field:#FFFFFF; --edge:#8F9DB5; --on:#FFFFFF;
   --wash: color-mix(in srgb, var(--rose) 10%, var(--paper)); --hair: color-mix(in srgb, var(--line) 70%, transparent); }
 .btr-plan .phone.dark {--page:#16181D; --paper:#22252C; --ink:#E4E7EE; --mute:#A4A9B8; --rose:#D9A0B6; --line:#3A3F4B; --field:#2B2F38; --edge:#6C7486; --on:#1B1D22; }
+/* 한국어 설명이 낱말 한가운데서 끊기지 않게('그 줄은'이 '그 줄 / 은'으로 갈렸다). 긴 영어 이름은 넘치지 않게 아무 데서나 끊는다 */
+.btr-plan { word-break: keep-all; overflow-wrap: anywhere; }
+.btr-plan .note { text-wrap: pretty; }
 .btr-plan {--ui:"Noto Sans","Apple SD Gothic Neo",sans-serif; --story:Georgia,"Noto Serif KR","Nanum Myeongjo","AppleMyungjo",serif; }
 .btr-plan * {box-sizing:border-box; margin:0; }
 .btr-plan .board {display:grid; grid-template-columns:repeat(2, 390px); gap:30px 32px; }
@@ -1206,3 +1209,8 @@
     :is(.btr-frame, .btr-inline, .btr-more, .btr-open, .btr-status, .btr-batch, .btr-redo) :is(*, *::before, *::after) { transition: none !important; }
     .btr-fold-opening, .btr-fold-closing, .btr-turn-open, .btr-turn-close { animation: none !important; }
 }
+
+/* 아이콘과 글 높이: 줄 상자 가운데로 맞추면 아이콘 글리프가 글보다 1~2px 떠 보여서 글과 같은 기준선에 둔다(줄이 넘쳐 두 줄이 되면 줄 묶음은 가운데로) */
+:is(.btr-plan .gh, .btr-plan .nm) { flex-wrap: wrap !important; align-items: baseline !important; align-content: center !important; }
+.btr-plan .gh > svg { align-self: center; }
+.btr-plan .nm > i { position: relative; top: -.75px; }

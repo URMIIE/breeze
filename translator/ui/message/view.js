@@ -32,6 +32,7 @@
 //   여러 메시지는 떼기 전부 → 읽기 전부 → 붙이기 전부(번갈아 하면 읽을 때마다 화면 전체의 모양을 다시 계산한다).
 
 import { proseIn, proseOf, wrapLoose, alignTo, originalFor, ownText, isDialogue, lightHtml, richHtml, lettersOf, SKIP } from './paragraphs.js';
+import { groupedIn, maybeGroup, endsWithLine, withoutLabel, placeIn, placeOf } from './grouped-lines.js';
 
 const BOX = 'btr-view-box', ACTS = 'btr-view-acts', FIXED = 'btr-view-fixed', BUBBLE = 'btr-view-bubble';
 const MARKS = `.${FIXED}, [data-btr-swapped]`;
@@ -46,6 +47,7 @@ const isFixedWhen = (view, text) => view.when === 'every' || (view.when === 'sai
 
 /** 문단에 늘 붙어 있는 칸. 목록 항목의 칸은 항목 안에, 그 밖에는 문단 바로 아래에 붙는다 */
 function fixedOf(el) {
+    if (placeOf(el)) return placeOf(el).querySelector(`:scope > .${FIXED}`);
     if (el.tagName === 'LI') return el.querySelector(`:scope > .${FIXED}`);
     return el.nextElementSibling?.classList.contains(FIXED) ? el.nextElementSibling : null;
 }
@@ -76,6 +78,12 @@ function unswap(v, state) {
     state.kept.clear();
 }
 
+/** 바탕과 테두리 색을 요소에 직접 건다: 본문 안 모든 요소의 바탕을 !important 로 지우는 꾸밈이 있어도 남게. 색은 view.css 의 두 변수가 정한다 */
+function holdColors(el) {
+    el.style.setProperty('background-color', 'var(--btr-box-fill)', 'important');
+    el.style.setProperty('border-color', 'var(--btr-box-line)', 'important');
+}
+
 /**
  * 다른 쪽 글이 든 칸. kind: 'peek' 눌러서 아래에 뜬 것, 'bubble' 말풍선, 'fixed' 늘 붙어 있는 것.
  * 문단(p)이나 div 가 아닌 요소로 만든다: 메시지 글의 대사 줄을 찾아 꾸미는 기능들이 문단과 div 를 대사 한 줄로 세어,
@@ -86,12 +94,14 @@ function makeBox(v, state, el, slot, kind, sign = '') {
     box.className = `${BOX} btr-view-${kind}${swapped ? ' btr-view-tr' : ''}`;
     if (swapped) box.append(...swapped.map(node => node.cloneNode(true)));
     else if (slot.orig == null) box.textContent = NO_PAIR;
-    else box.innerHTML = lightHtml(slot.orig);
+    else box.innerHTML = lightHtml(slot.line ? withoutLabel(slot.orig) : slot.orig);
+    holdColors(box);
     v.made.set(box, { el, slot, state, sign });
     return box;
 }
 
 function put(v, el, box, align = getComputedStyle(el).textAlign) {
+    if (v.lines.has(el)) { placeIn(el)?.append(box); v.dirty = true; return; }
     if (align && align !== 'start' && align !== 'left') box.style.textAlign = align;
     if (box.classList.contains(BUBBLE) || el.tagName === 'LI') el.append(box); else el.after(box);
     v.dirty = true;
@@ -109,11 +119,86 @@ function fix(v, job, state, el, slot, align) {
     put(v, el, makeBox(v, state, el, slot, 'fixed', sign), align);
 }
 
-/** 화면 문단마다 자리를 찾는다. 원문으로 바꿔 둔 문단은 들고 있는 번역 마디의 글로 */
-function slotsOf(data, els, texts) {
-    const ats = alignTo(texts, data.translation), slots = new Map();
-    els.forEach((el, i) => slots.set(el, slotFor(data, ats[i], texts[i], el)));
+const inOrder = (a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+
+/**
+ * 화면 문단마다 자리를 찾는다. 원문으로 바꿔 둔 문단은 들고 있는 번역 마디의 글로.
+ * 묶인 대사(lines)는 문단들 사이 제 차례에 끼워 같이 찾는다: 똑같은 대사가 두 번 나오면 차례로 가려야 한다
+ */
+function slotsOf(data, els, texts, lines = []) {
+    const all = els.map((el, i) => ({ el, text: texts[i], line: false }));
+    if (lines.length) { all.push(...lines.map(each => ({ ...each, line: true }))); all.sort(inOrder); }
+    const ats = alignTo(all.map(each => each.text), data.translation), slots = new Map(), taken = new Set();
+    all.forEach(({ el, text, line }, i) => {
+        const at = ats[i];
+        if (!line) { slots.set(el, slotFor(data, at, text, el)); return; }
+        if (at < 0 || taken.has(at) || !endsWithLine(data.translation[at], el)) return;
+        taken.add(at);
+        slots.set(el, { ...slotFor(data, at, text, el), line: true });
+    });
     return slots;
+}
+
+/** 묶인 대사들. 원문을 먼저 보는 보기에서는 문단의 글을 바꿔 그리는데, 묶음은 바꿔 그릴 수 없어 건드리지 않는다 */
+const linesFor = (v, body, view) => (view.main === 'src' ? [] : groupedIn(body, v.skip));
+
+/** 앞서 그 대사의 칸이 들어 있던 자리 → 새로 그려진 대사 칸으로 옮긴다(늘 붙는 칸, 눌러서 뜬 칸, 버튼 줄). 옮긴 칸이 가리키는 대사도 바꾼다 */
+function moveBoxes(v, state, from, el, slot) {
+    const old = from && placeOf(from);
+    if (!old?.firstChild) return;
+    const place = placeIn(el);
+    if (!place) return;
+    place.append(...old.childNodes);
+    for (const box of place.querySelectorAll(`.${BOX}`)) Object.assign(v.made.get(box), { el, slot, state });
+    if (v.open?.el === from) { v.open.el = el; el.dataset.btrView = 'picked'; }
+}
+
+/** 묶인 대사마다 자리를 적고 늘 붙는 칸을 넣는다. slots 는 slotsOf 가 준 것, 묶음이 새로 그려졌으면 앞 대사 칸의 것을 옮긴다 */
+function dressLines(v, body, state, view) {
+    const before = new Map();
+    for (const [el, slot] of state.lines) before.set(slot.at, el);
+    state.lines = new Map([...state.slots].filter(([, slot]) => slot.line));
+    for (const [el, slot] of state.lines) {
+        v.lines.add(el);
+        const from = before.get(slot.at);
+        if (from !== el) moveBoxes(v, state, from, el, slot);
+        if (slot.orig != null && !fixedOf(el) && isFixedWhen(view, slot.own)) put(v, el, makeBox(v, state, el, slot, 'fixed'));
+    }
+}
+
+/** 묶음이 새로 그려진 본문들: 묶인 대사의 칸만 다시 넣는다. shadow root 안만 바꾸므로 본문을 지켜보는 쪽을 다시 부르지 않는다 */
+function relight(v, bodies) {
+    const view = v.api.view(), mode = `${view.main}/${view.when}`;
+    const atBottom = v.host.scrollHeight - v.host.scrollTop - v.host.clientHeight < 5;
+    v.dirty = false;
+    for (const body of bodies) {
+        const state = v.painted.get(body), lines = linesFor(v, body, view);
+        if (!state || state.mode !== mode || !lines.length || v.api.busy?.(body)) continue;
+        const els = proseIn(body, v.skip);
+        state.slots = slotsOf(state.data, els, els.map(el => textOf(state, el)), lines);
+        dressLines(v, body, state, view);
+    }
+    if (v.dirty && atBottom) v.host.scrollTop = v.host.scrollHeight;
+}
+
+/** 본문에 새 묶음이 붙은 것만 가려낸다 */
+function regrouped(v, records) {
+    const bodies = new Set();
+    for (const { target, addedNodes } of records) {
+        if (![...addedNodes].some(maybeGroup)) continue;
+        let body = target;
+        while (body && body !== v.host && !v.painted.has(body)) body = body.parentElement;
+        if (v.painted.has(body)) bodies.add(body);
+    }
+    if (bodies.size) relight(v, bodies);
+}
+
+function clearLines(v, state) {
+    for (const el of state?.lines.keys() ?? []) {
+        v.lines.delete(el);
+        if (placeOf(el)?.firstChild) { placeOf(el).replaceChildren(); v.dirty = true; }
+    }
+    state?.lines.clear();
 }
 
 /**
@@ -153,9 +238,18 @@ function closeActs(v) {
     v.acts = null;
 }
 
+/** 말풍선이 떠 있는 동안 메시지와 메시지 안쪽 칸이 밖으로 나간 부분을 자르지 않게 한다(그리기를 건너뛰는 메시지와 overflow 가 숨김인 칸은 자른다). 닫으면 원래대로 */
+function clipOutside(el, on) {
+    for (const [node, name] of [[el.closest('.mes'), 'content-visibility'], [el.closest('.mes_block'), 'overflow']]) {
+        if (on) node?.style.setProperty(name, 'visible', 'important');
+        else node?.style.removeProperty(name);
+    }
+}
+
 function closeOpen(v) {
     closeActs(v);
     if (!v.open) return;
+    if (v.open.box.classList.contains(BUBBLE)) clipOutside(v.open.el, false);
     v.open.box.remove();
     delete v.open.el.dataset.btrView;
     v.open = null;
@@ -198,8 +292,9 @@ function fresh(v, { body, data }, mode) {
 function strip(v, job) {
     const { body } = job, state = v.painted.get(body);
     if (v.open && body.contains(v.open.el)) closeOpen(v);
-    if (v.acts && body.contains(v.acts.row)) closeActs(v);
+    if (v.acts && body.contains(v.made.get(v.acts.box).el)) closeActs(v);
     if (state) unswap(v, state);
+    clearLines(v, state);
     job.old = new Set(body.querySelectorAll(`.${FIXED}`));
     if (job.data) wrapLoose(body, v.skip);
 }
@@ -208,6 +303,7 @@ function strip(v, job) {
 function measure(v, job, view) {
     job.els = proseIn(job.body, v.skip);
     job.texts = job.els.map(ownText);
+    job.lines = linesFor(v, job.body, view);
     job.aligns = view.when === 'every' || view.when === 'said' ? job.els.map(el => getComputedStyle(el).textAlign) : [];
 }
 
@@ -220,7 +316,7 @@ function dress(v, job, view, mode) {
     const { body, data } = job;
     if (!data) { dropOld(v, job); v.painted.delete(body); return; }
     const drawnSource = Boolean(job.slots);
-    const state = { key: data.key, mode, data, kept: new Map(), slots: job.slots ?? slotsOf(data, job.els, job.texts), marks: 0 };
+    const state = { key: data.key, mode, data, kept: new Map(), slots: job.slots ?? slotsOf(data, job.els, job.texts, job.lines), lines: new Map(), marks: 0 };
     job.els.forEach((el, i) => {
         const slot = state.slots.get(el);
         if (slot.orig == null) return;
@@ -228,6 +324,7 @@ function dress(v, job, view, mode) {
         else if (view.main === 'src') swap(v, state, el, slot.orig);
         if (isFixedWhen(view, slot.own)) fix(v, job, state, el, slot, job.aligns[i]);
     });
+    dressLines(v, body, state, view);
     dropOld(v, job);
     state.marks = marksIn(body);
     v.painted.set(body, state);
@@ -278,6 +375,7 @@ function paintDrawn(v, body, data) {
     job.aligns = view.when === 'every' || view.when === 'said' ? els.map(el => getComputedStyle(el).textAlign) : [];
     const state = v.painted.get(body);
     if (state) unswap(v, state);
+    clearLines(v, state);
     v.dirty = false;
     const keep = placeKeeper(v.host);
     dress(v, job, view, `${view.main}/${view.when}`);
@@ -290,16 +388,23 @@ function queue(v, body, data, { still = false } = {}) {
     v.frame ||= requestAnimationFrame(() => flush(v));
 }
 
+/** 누른 곳이 든 묶인 대사 */
+function lineOf(v, target) {
+    let el = target;
+    while (el && el !== v.host && !v.lines.has(el)) el = el.parentElement;
+    return v.lines.has(el) ? el : null;
+}
+
 /** 누른 곳의 문단. 메시지가 다시 그려져 요소가 새것이면 자리를 다시 찾는다 */
 function paragraphAt(v, target) {
-    const el = proseOf(target);
+    const el = lineOf(v, target) ?? proseOf(target);
     let body = el;
     while (body && body !== v.host && !v.painted.has(body)) body = body.parentElement;
     const state = v.painted.get(body);
     if (!state || v.api.busy?.(body)) return null;
     if (!state.slots.has(el)) {
         const els = proseIn(body, v.skip);
-        state.slots = slotsOf(state.data, els, els.map(each => textOf(state, each)));
+        state.slots = slotsOf(state.data, els, els.map(each => textOf(state, each)), linesFor(v, body, v.api.view()));
     }
     const slot = state.slots.get(el);
     return slot && lettersOf(slot.own) ? { el, state, slot } : null;
@@ -314,20 +419,23 @@ function toggle(v, { el, state, slot }) {
     put(v, el, box);
     el.dataset.btrView = 'picked';
     v.open = { el, box };
+    if (box.classList.contains(BUBBLE)) clipOutside(el, true);
 }
 
 /**
  * 칸을 누름: 버튼 줄을 그 아래에 띄운다. 문단을 누르는 것만으로는 뜨지 않는다(원문만 보고 싶은 사람에게 버튼이 끼어들지 않게).
- * 이미 떠 있으면 그대로 둔다(한 번 더 누를 때 거두면 눌렀는데 아무것도 안 뜨는 때가 생긴다). 거두는 것은 칸 밖을 누를 때.
+ * 이미 떠 있으면 버튼 줄만 거둔다. 칸은 남는다.
  */
-function showActs(v, box) {
+function toggleActs(v, box) {
     const { slot } = v.made.get(box);
-    if (v.acts?.box === box || slot.at < 0) return;
+    if (v.acts?.box === box) { closeActs(v); return; }
+    if (slot.at < 0) return;
     closeActs(v);
     if (v.open && v.open.box !== box) closeOpen(v);
     const row = document.createElement('aside');
     row.className = ACTS;
     row.innerHTML = EDIT + (v.api.onRedo && isDialogue(slot.own) ? REDO : '');
+    row.querySelectorAll('.btr-view-act').forEach(holdColors);
     box.dataset.on = '';
     if (box.classList.contains(BUBBLE)) box.append(row); else box.after(row);
     v.acts = { box, row };
@@ -343,14 +451,17 @@ function act(v, button) {
 }
 
 function click(v, event) {
-    const target = event.target instanceof Element ? event.target : null;
+    // 묶인 대사의 칸은 shadow root 안이라 누른 곳이 대사 칸으로 알려진다: 안에서 실제로 누른 요소를 본다
+    const outer = event.target instanceof Element ? event.target : null;
+    const target = outer && v.lines.has(outer) && placeOf(outer) ? event.composedPath()[0] : outer;
     // 글자를 끌어 고른 뒤의 누름은 고른 글을 쓰는 쪽의 몫이다
     if (!target || event.defaultPrevented || !getSelection()?.isCollapsed) return;
     const button = target.closest(`.${ACTS} button`);
     if (button && v.acts) { act(v, button); return; }
     const box = target.closest(`.${BOX}`);
-    if (box && v.made.has(box)) { if (!target.closest(BUSY)) showActs(v, box); return; }
-    const hit = target.closest(BUSY) ? null : paragraphAt(v, target);
+    // 말풍선에서는 버튼 줄이 칸 안에 든다: 버튼 사이 빈 곳을 누른 것은 칸을 누른 것으로 세지 않는다
+    if (box && v.made.has(box)) { if (!target.closest(`${BUSY}, .${ACTS}`)) toggleActs(v, box); return; }
+    const hit = target.closest(BUSY) ? null : paragraphAt(v, outer);
     if (hit) toggle(v, hit); else closeOpen(v);
 }
 
@@ -358,16 +469,19 @@ function clearAll(v) {
     closeOpen(v);
     for (const [body, state] of v.painted) {
         unswap(v, state);
+        clearLines(v, state);
         body.querySelectorAll(`.${FIXED}`).forEach(box => box.remove());
     }
     v.painted.clear();
 }
 
 export function mount(host, api) {
-    const v = { host, api, skip: api.skip || SKIP, painted: new Map(), waiting: new Map(), made: new WeakMap(), open: null, acts: null, frame: 0, dirty: false };
+    const v = { host, api, skip: api.skip || SKIP, painted: new Map(), waiting: new Map(), made: new WeakMap(), lines: new WeakSet(), open: null, acts: null, frame: 0, dirty: false };
     const onClick = event => click(v, event);
     host.classList.add('btr-view');
     host.addEventListener('click', onClick);
+    const groups = new MutationObserver(records => regrouped(v, records));
+    groups.observe(host, { childList: true, subtree: true });
     return {
         paint: (body, data, options) => queue(v, body, data, options),
         paintDrawn: (body, data) => paintDrawn(v, body, data),
@@ -379,6 +493,7 @@ export function mount(host, api) {
         close() {
             cancelAnimationFrame(v.frame);
             v.waiting.clear();
+            groups.disconnect();
             clearAll(v);
             host.removeEventListener('click', onClick);
             host.classList.remove('btr-view');

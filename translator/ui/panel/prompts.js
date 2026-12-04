@@ -9,7 +9,7 @@
 
 import { registerScreen } from './screens.js';
 import { esc, SV, IC } from './text.js';
-import { foldHtml, selHtml, picksHtml, wire, openFolds, setFold } from './motion.js';
+import { foldHtml, wire, openFolds, setFold } from './motion.js';
 import { langNow, hasChat } from './open-data.js';
 import * as P from '../../store/prompts.js';
 import { readRedoPrompt, setRedoPrompt } from '../../store/redo-prompts.js';
@@ -26,6 +26,10 @@ const areaHtml = (field, label, text) => `<div class="btr-full-wrap"><textarea c
 
 const pen = id => `<div class="sel penb" data-t="${esc(id)}" role="button" tabindex="0" aria-label="프롬프트 고치기"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></div>`;
 
+/** 프롬프트를 고르는 칸(브라우저의 고르는 칸: 줄 아래로 긴 목록을 펴지 않는다) */
+const pickHtml = (id, choices, cur, label) => `<span class="btr-prompts-pick"><select class="sel" data-prompt-pick="${esc(id)}" aria-label="${esc(label)}">${choices.map(c =>
+    `<option value="${esc(c.value)}"${c.value === cur ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select>${SV('down')}</span>`;
+
 /** 프롬프트 하나를 고치는 자리: 이름, 글, 버튼들. 펼 때 채운다(목록이 길어도 글을 미리 넣어 두지 않는다) */
 function editorHtml(p, draft) {
     return `<div class="ed" data-edit="${esc(p.id)}">
@@ -38,15 +42,15 @@ function editorHtml(p, draft) {
 const modeRow = ([mode, name, note], on) =>
     `<div class="rule" data-mode="${mode}" role="button" tabindex="0"><span>${name}<small>${note}</small></span><i class="radio${on ? ' on' : ''}"></i></div>`;
 
-/** 하나로일 때 고른 줄 아래: 사용 프롬프트 고르는 칸 + 고치기, 그 아래로 펴지는 프롬프트 이름들 */
-const oneHtml = (s, choices) => `<div class="kids"><div class="two in"><span>사용 프롬프트</span><div class="prow">${selHtml('prompt', nameOf(s.list.find(p => p.id === s.chosen.id)))}${pen('etop')}</div></div>
-${foldHtml('prompt', false, picksHtml('prompt', choices, s.chosen.id))}${foldHtml('etop', false, '')}</div>`;
+/** 하나로일 때 고른 줄 아래: 사용 프롬프트 고르는 칸 + 고치기 */
+const oneHtml = (s, choices) => `<div class="kids"><div class="two in"><span>사용 프롬프트</span><div class="prow">${pickHtml('prompt', choices, s.chosen.id, '사용 프롬프트')}${pen('etop')}</div></div>
+${foldHtml('etop', false, '')}</div>`;
 
 function html(s, { label, list }, redoList) {
     const auto = s.chosen.id === P.AUTO;
     const choices = s.list.map(p => ({ value: p.id, label: nameOf(p) }));
-    const langs = s.langs.map(l => `<div class="two in"><span>${LANG_NAME[l.lang]}${l.lang === s.lang ? '<b class="bdg now">지금 채팅</b>' : ''}</span><div class="prow">${selHtml(`p-${l.lang}`, nameOf(l.used))}${pen(`e-${l.lang}`)}</div></div>
-${foldHtml(`p-${l.lang}`, false, picksHtml(`p-${l.lang}`, choices, l.used.id))}${foldHtml(`e-${l.lang}`, false, '')}`).join('');
+    const langs = s.langs.map(l => `<div class="two in"><span>${LANG_NAME[l.lang]}${l.lang === s.lang ? '<b class="bdg now">지금 채팅</b>' : ''}</span><div class="prow">${pickHtml(`p-${l.lang}`, choices, l.used.id, LANG_NAME[l.lang])}${pen(`e-${l.lang}`)}</div></div>
+${foldHtml(`e-${l.lang}`, false, '')}`).join('');
     const usedBy = id => (auto ? s.langs.filter(l => l.used.id === id).map(l => `<b class="bdg">${LANG_NAME[l.lang]}</b>`).join('') : '');
     const rows = s.list.map(p => `<div class="rule"><span>${esc(nameOf(p))}${usedBy(p.id)}</span><i class="fa-solid fa-pen-to-square" data-t="el-${esc(p.id)}" role="button" tabindex="0" aria-label="${esc(nameOf(p))} 고치기"></i></div>${foldHtml(`el-${p.id}`, false, '')}`).join('');
     const fresh = `<div class="ed"><div class="lab">이름</div><input type="text" class="input" data-field="new" placeholder="새 프롬프트 이름" enterkeyhint="done" aria-label="새 프롬프트 이름">
@@ -103,11 +107,11 @@ export function drawPrompts(box, api, options = {}) {
         else if (id.startsWith('p-')) P.setLanguagePrompt(es(), layers, id.slice(2), value);
         api.refresh();
     }
-    /** 맨 위 고르는 줄: 하나로 처음 바꿀 때는 지금 채팅 언어(채팅이 없으면 첫 언어)에 쓰이던 프롬프트를 고른다 */
+    /** 맨 위 고르는 줄: 하나로 바꾸면 전에 하나로 쓰던 프롬프트, 처음이면 지금 채팅 언어(채팅이 없으면 첫 언어)에 쓰이던 프롬프트를 고른다 */
     function chooseMode(mode) {
         const auto = P.chosenPrompt(es(), layers).id === P.AUTO;
         if (mode === 'auto' && !auto) P.choosePrompt(es(), layers, P.AUTO);
-        else if (mode === 'one' && auto) { P.choosePrompt(es(), layers, P.promptInUse(es(), layers, lang() || P.LANGUAGES[0]).id); }
+        else if (mode === 'one' && auto) { P.choosePrompt(es(), layers, P.onePrompt(es(), layers) || P.promptInUse(es(), layers, lang() || P.LANGUAGES[0]).id); }
         else return;
         api.refresh();
     }
@@ -165,7 +169,9 @@ export function drawPrompts(box, api, options = {}) {
         if (useListKey(event, redoList())) return;
         if (event.key === 'Enter' && !event.isComposing && event.target.dataset?.field === 'new') { event.preventDefault(); make(event.target); }
     }
-    const off = wire(root, onPick, onFold);
+    const onChange = event => { const id = event.target.dataset?.promptPick; if (id) onPick(id, event.target.value); };
+    const off = wire(root, null, onFold);
+    root.addEventListener('change', onChange);
     root.addEventListener('click', onClick);
     root.addEventListener('input', onInput);
     root.addEventListener('keydown', onKey);
@@ -174,7 +180,7 @@ export function drawPrompts(box, api, options = {}) {
     paint();
     return {
         refresh() { if (!typing()) paint(); },
-        close() { off(); root.removeEventListener('click', onClick); root.removeEventListener('input', onInput); root.removeEventListener('keydown', onKey); root.remove(); },
+        close() { off(); root.removeEventListener('change', onChange); root.removeEventListener('click', onClick); root.removeEventListener('input', onInput); root.removeEventListener('keydown', onKey); root.remove(); },
     };
 }
 

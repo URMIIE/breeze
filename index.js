@@ -973,11 +973,13 @@ async function showVersion(el) {
 }
 
 // 업데이트 내역(CHANGELOG.json: 판마다 날짜와 바뀐 것)
+// 피드백 포럼 주소: 저장소에서 파일을 보거나 검색할 때 주소가 그대로 드러나지 않게 base64 로 적어 두고 창을 그릴 때 되돌림
+const FEEDBACK_URL = atob('aHR0cHM6Ly9ra2FuZ3RvbmcueHl6L2ZvcnVtcy90aHJlYWQvMTk2MzYzYTUtYmUxMi00MzFjLThkMzEtZjJhOGNhOGRhMzVk');
 async function showChangelog() {
     let log = [];
     try { log = await (await fetch(`${BASE}CHANGELOG.json`, { cache: 'no-cache' })).json(); } catch { /* 아래에서 알림 */ }
     if (!Array.isArray(log) || !log.length) return toastr.info('업데이트 내역을 읽지 못했어요.', 'breeze');
-    // 판마다 items(한 목록) 또는 groups(기능별로 접는 묶음: {title, items})
+    // 판마다 items(한 목록) 또는 groups(기능별로 접는 묶음: {title, items}), headline 은 판 번호 아래 한 줄 제목
     const list = items => `<ul>${(items || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
     const body = v => Array.isArray(v.groups)
         ? v.groups.map(g => `<details class="etk-cl-group"><summary>${esc(g.title)}<small>${(g.items || []).length}</small></summary><div class="etk-cl-body">${list(g.items)}</div></details>`).join('')
@@ -988,7 +990,7 @@ async function showChangelog() {
     showChangelog.base ??= settings().seenLog || '';
     const missed = showChangelog.base ? log.filter(x => verNum(x.version) > verNum(showChangelog.base)) : [];
     const shown = missed.length ? missed : [log[0]];
-    const html = `<div class="etk-changelog"><h3>breeze 업데이트 내역</h3>${shown.length > 1 ? `<div class="etk-cl-note">${esc(showChangelog.base)} 뒤에 나온 ${shown.length}개 판의 내역이에요.</div>` : ''}<div class="etk-cl-scroll">${shown.map(v => `<section class="etk-cl-ver"><div class="etk-cl-head"><b>${esc(v.version)}</b><small>${esc(v.date || '')}</small></div>${body(v)}</section>`).join('')}</div><a class="etk-cl-all" href="https://github.com/URMIIE/breeze/blob/main/CHANGELOG.md" target="_blank" rel="noopener">지난 내역 전체 보기</a></div>`;
+    const html = `<div class="etk-changelog"><h3>breeze 업데이트 내역</h3>${shown.length > 1 ? `<div class="etk-cl-note">${esc(showChangelog.base)} 뒤에 나온 ${shown.length}개 판의 내역이에요.</div>` : ''}<div class="etk-cl-scroll">${shown.map(v => `<section class="etk-cl-ver"><div class="etk-cl-head"><b>${esc(v.version)}</b><small>${esc(v.date || '')}</small></div>${v.headline ? `<div class="etk-cl-headline">${esc(v.headline)}</div>` : ''}${body(v)}</section>`).join('')}</div><div class="etk-cl-all">기타 문의: <a href="${FEEDBACK_URL}" target="_blank" rel="noopener">피드백 포럼</a></div><a class="etk-cl-all" href="https://github.com/URMIIE/breeze/blob/main/CHANGELOG.md" target="_blank" rel="noopener">지난 내역 전체 보기</a></div>`;
     if (version && settings().seenLog !== version) { settings().seenLog = version; save(); }
     if (!showChangelog.wired) {
         showChangelog.wired = true;
@@ -1138,9 +1140,9 @@ async function wireTabIcon(el) {
 //   명령에 다 적으면 열 줄이 넘어 붙여 넣기 겁났음 → 한 줄. 스크립트가 실리태번 폴더를 스스로 찾아서 터미널을 어느 폴더에서 열었든 됨
 const INSTALL_BASE = new URL('./server-plugin/', import.meta.url).href;
 // 윈도우도 같은 한 줄(node 는 실리태번이 도는 곳이면 늘 있음): PowerShell 스크립트는 .bat 로 켠 경우만 폴더를 찾았음
-const NODE_INSTALL = () => `node -e "fetch(process.argv[1]+'install.mjs').then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>import('data:text/javascript,'+encodeURIComponent(t)),e=>console.log('실리태번 주소에서 설치 파일을 못 받았어요(로그인 · 주소 확인)',e))" ${INSTALL_BASE} ${Number(location.port) || 8000}`;
+const NODE_INSTALL = () => `node -e "fetch(process.argv[1]+'install.mjs').then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>import('data:text/javascript,'+encodeURIComponent(t)),e=>console.log('실리태번 주소에서 설치 파일을 못 받았어요(로그인과 주소 확인)',e))" ${INSTALL_BASE} ${Number(location.port) || 8000}`;
 // 터미널 여는 법(처음 하는 사람용). 명령은 기기마다 같아서 칸을 나누지 않고 기기별 여는 법만 나란히(어느 기기도 앞세우지 않게)
-const INSTALL_HOW = ['윈도우: 시작 버튼 오른쪽 클릭 › ‘터미널’ (윈도우 10 은 ‘Windows PowerShell’)', '맥 · 리눅스: ‘터미널’ 앱', '안드로이드: Termux, 또는 실리태번을 켜 주는 앱의 명령 창', '폴더는 아무 데나. 실리태번 서버는 켜 둔 채로.'];
+const INSTALL_HOW = ['윈도우: 시작 버튼 오른쪽 클릭 › ‘터미널’ (윈도우 10 은 ‘Windows PowerShell’)', '맥/리눅스: ‘터미널’ 앱', '안드로이드: Termux, 또는 실리태번을 켜 주는 앱의 명령 창', '폴더는 아무 데나. 실리태번 서버는 켜 둔 채로.'];
 // 명령어를 못 쓰는 사람(터미널이 낯설거나 막힌 곳)을 위한 다른 길: 폴더를 손으로 옮기기. 자주 쓰는 길이 아니라 한 줄로 접어 두고 누르면 그 자리에서 펼침
 const FOLDER_HOW = `<details class="etk-fold"><summary>다른 방법: 폴더 직접 옮기기<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
     <div class="etk-step"><i>1</i><div>breeze 확장 폴더 안의 <code>server-plugin/breeze-server</code> 폴더를 실리태번 폴더의 <code>plugins</code> 폴더 안에 복사<small>같은 이름의 폴더가 이미 있으면 덮어쓰기</small></div></div>
@@ -1167,7 +1169,7 @@ const pv = (v) => (typeof v === 'number' ? v : verNum(v));
 const pvText = (v) => (typeof v === 'string' && v.includes('.') ? v : '예전 버전');
 const newPlugin = (d) => !!d && (!d.plugin || pv(d.available) > Math.max(pv(d.plugin), pv(d.updated || 0)));
 // 서버 플러그인 판마다 달라진 것(… 의 N 을 보고 들어왔을 때 무엇이 새로운지 보이게: 기능 줄이 늘지 않는 판은 목록만 봐서는 알 수 없었음)
-const SERVER_NOTES = { '1.2.3': '‘전부 잠시 끄기’를 누르면 서버 플러그인 기능도 같이 쉬어요.', '1.2.4': '서버 플러그인 화면의 ‘서버 다시 켜기’ 버튼으로 실리태번 서버를 다시 켤 수 있어요.' , '1.2.5': '화면 전체를 자주 다시 계산하게 하는 CSS 규칙을 가볍게 바꿔서 버벅임이 줄었어요(CSS 규칙 가볍게 바꾸기).', '1.2.6': '캐릭터를 바꾸거나 스와이프 · 수정한 뒤 새 메시지를 먼저 그려서 화면이 덜 멈춰요(메시지를 먼저 그리기).', '1.2.7': '자동 업데이트를 켜 두면, 새로고침할 때 서버 플러그인이 바뀌었으면 실리태번 서버를 저절로 다시 켜요.', '1.2.8': '서버 플러그인 화면에 서버 끄기 버튼이 생겼고, 서버를 다시 켤 때 받는 중인 답과 저장이 끝나길 기다려요.', '1.2.9': '로딩 화면 · 확장 창 · 추론 칸이 테마나 다른 확장과 부딪히지 않고 breeze 에서 고른 모양으로 보여요.' };
+const SERVER_NOTES = { '1.2.3': '‘전부 잠시 끄기’를 누르면 서버 플러그인 기능도 같이 쉬어요.', '1.2.4': '서버 플러그인 화면의 ‘서버 다시 켜기’ 버튼으로 실리태번 서버를 다시 켤 수 있어요.' , '1.2.5': '화면 전체를 자주 다시 계산하게 하는 CSS 규칙을 가볍게 바꿔서 버벅임이 줄었어요(CSS 규칙 가볍게 바꾸기).', '1.2.6': '캐릭터를 바꾸거나, 스와이프하거나, 수정한 뒤 새 메시지를 먼저 그려서 화면이 덜 멈춰요(메시지를 먼저 그리기).', '1.2.7': '자동 업데이트를 켜 두면, 새로고침할 때 서버 플러그인이 바뀌었으면 실리태번 서버를 저절로 다시 켜요.', '1.2.8': '서버 플러그인 화면에 서버 끄기 버튼이 생겼고, 서버를 다시 켤 때 받는 중인 답과 저장이 끝나길 기다려요.', '1.2.9': '로딩 화면, 확장 창, 추론 칸이 테마나 다른 확장과 부딪히지 않고 breeze 에서 고른 모양으로 보여요.', '1.2.10': '윈도우에서 실리태번 폴더 경로에 한글이나 띄어쓰기가 있어도 서버 플러그인이 켜지고, 안드로이드 앱이 띄운 서버도 서버 플러그인 화면에서 끌 수 있어요.' };
 const notesBetween = (from, to) => Object.entries(SERVER_NOTES).filter(([v]) => pv(v) > pv(from) && pv(v) <= pv(to)).map(([, t]) => t);
 const SERVER_NAMES = Object.fromEntries(SERVER_FEATURES.flatMap(f => f.server.map(k => [k, f.name])));
 // 다시 켜면 달라지는 것: 바꿔 둔 새 판의 바뀐 내용 + 켜고 끈 서버 기능(목록 줄 이름으로, 같은 줄은 한 번)
@@ -1192,7 +1194,9 @@ const STAT_ICON = { ok: 'check', new: 'arrow-up', again: 'rotate', no: 'plug' };
 const statHtml = (kind, text, note = '', button = '') => `<div class="etk-stat"><i class="etk-stat-dot etk-stat-${kind} fa-solid fa-${STAT_ICON[kind]}" aria-hidden="true"></i><span class="etk-stat-text"><b>${text}</b>${note ? `<small>${note}</small>` : ''}</span>${button}</div>`;
 const sbtn = (cls, text) => `<div class="etk-sbtn ${cls} interactable" role="button" tabindex="0">${text}</div>`;
 const whatHtml = (title, ver, lines) => (lines.length ? `<div class="etk-what"><b>${title}${ver ? `<small>${ver}</small>` : ''}</b>${lines.length > 1 ? `<ul>${lines.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : `<div>${esc(lines[0])}</div>`}</div>` : '');
-const autoHtml = (d) => `<label class="checkbox_label etk-update-auto"><input type="checkbox"${d.autoUpdate ? ' checked' : ''}><span>자동 업데이트 (실리태번 서버를 켤 때)</span></label>`;
+// 앱이 직접 띄운 서버는 저절로 다시 켜지 않고 알림만 띄운다
+const autoNote = (d) => (d.stopOnly ? '실리태번 서버를 켤 때' : '필요하면 서버도 다시 켜요');
+const autoHtml = (d) => `<label class="checkbox_label etk-update-auto"><input type="checkbox"${d.autoUpdate ? ' checked' : ''}><span>자동 업데이트 (${autoNote(d)})</span></label>`;
 const verStep = (from, to) => `${esc(pvText(from))} → ${esc(pvText(to))}`;
 // 맨 위 상태 한 줄(+ 그 아래 상자). 서버 다시 켜기 버튼은 다시 켜야 적용되는 게 있을 때만, 그 주소가 있는 판(1.2.4)부터
 function serverTopHtml(d) {
@@ -1219,7 +1223,11 @@ const SHUTDOWN_TEXT = {
     confirm: '끄기',
     waiting: '받는 중인 답과 저장이 끝나면 서버를 끕니다.',
     done: '실리태번 서버를 껐어요. 다시 쓰려면 평소처럼 실리태번을 실행한 뒤 이 화면을 새로고침해 주세요.',
-    detached: '‘자동 업데이트’로 다시 실행된 서버는 처음 실행한 터미널과 따로 돌아가요. 그 터미널에서 Ctrl+C 를 누르거나 창을 닫아도 꺼지지 않으니, 끌 때는 여기 ‘서버 끄기’를 눌러 주세요.',
+    appAsk: '이 앱에서는 서버를 끄기만 할 수 있어요. 끌까요?',
+    appAskNote: '받는 중인 답과 저장이 끝난 뒤에 서버를 끕니다. 꺼지면 앱에서 시작을 눌러 주세요.',
+    appDone: '실리태번 서버를 껐어요. 앱에서 시작을 눌러 주세요.',
+    appUpdated: '서버 플러그인의 새 버전을 받아 두었어요. 다음에 앱에서 서버를 시작하면 적용돼요.',
+    detached: '지금 서버는 breeze가 다시 켠 서버예요. 터미널에서는 꺼지지 않으니 서버 끄기로 꺼 주세요.',
 };
 // 다시 켜기로 뜬 서버(서버가 /status 의 restartedByBreeze 로 알려 줌)일 때만 버튼 아래 한 줄
 const offNoteHtml = (d) => (d.canShutdown && d.restartedByBreeze ? `<div class="etk-card-desc etk-note etk-off-note">${esc(SHUTDOWN_TEXT.detached)}</div>` : '');
@@ -1249,9 +1257,9 @@ async function shutdownServer(el) {
     toastr.error('서버가 아직 꺼지지 않았어요. 서버 창을 확인해 주세요.', 'breeze', { timeOut: 0 });
 }
 function shutdownDone(el) {
-    if (el.isConnected) el.innerHTML = statHtml('no', '서버를 껐어요', '다시 쓰려면 실리태번을 켜던 방법으로 켜 주세요');
+    if (el.isConnected) el.innerHTML = statHtml('no', '서버를 껐어요', serverData?.stopOnly ? '앱에서 시작을 눌러 주세요' : '다시 쓰려면 실리태번을 켜던 방법으로 켜 주세요');
     toastr.clear();
-    toastr.info(SHUTDOWN_TEXT.done, 'breeze', { timeOut: 0, extendedTimeOut: 0 });
+    toastr.info(serverData?.stopOnly ? SHUTDOWN_TEXT.appDone : SHUTDOWN_TEXT.done, 'breeze', { timeOut: 0, extendedTimeOut: 0 });
 }
 // '서버 플러그인이 하는 일' 줄: 줄을 누르면 그 기능이 있는 갈래로. onlyResting = 쉴 때만 보이는 받침 기능
 const SERVER_USES = [
@@ -1265,7 +1273,7 @@ const SERVER_USES = [
 ];
 const REST_NOTE = '‘휴식’으로 보이는 기능은 실리태번이 업데이트되면서 기능이 들어갈 자리가 바뀌어 멈춘 상태예요. 그 기능만 빠지고 실리태번과 나머지 기능은 그대로 돌아가요.';
 // 묶음 안에 든 서버 기능 하나하나의 이름(펼친 안쪽 줄에 보임). 여기 없는 기능은 서버가 알려 준 이름 그대로
-const SERVER_PART_NAMES = { light_has: 'CSS 규칙 가볍게 바꾸기', paint_first: '메시지를 먼저 그리기', regex_hook: '메시지별 정규식 유지', tab_icon: '브라우저 탭 그림', loading_screen: '로딩 화면', own_splash: '로딩 화면', own_extensions: '확장 창', own_reasoning: '추론 칸', lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 컴퓨터에서는 압축 없이 보내기',
+const SERVER_PART_NAMES = { light_has: 'CSS 규칙 가볍게 바꾸기', paint_first: '메시지를 먼저 그리기', regex_hook: '메시지별 정규식 유지', tab_icon: '브라우저 탭 그림', loading_screen: '로딩 화면', own_splash: '로딩 화면', own_extensions: '확장 창', own_reasoning: '추론 칸', lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 기기에서는 압축 없이 보내기',
     light_chat_open: '채팅을 열 때 캐릭터 칸 가볍게 채우기', early_message_frames: '상태창 먼저 띄우기', near_message_frames: '먼 상태창은 가까워질 때 그리기', chat_cache: '바뀌지 않은 채팅은 다시 읽지 않기' };
 const REST_WHY = '실리태번이 업데이트되면서 기능이 들어갈 자리가 바뀌어 멈춘 상태예요.';
 const ST_TEXT = { ok: '작동 중', on: '켜짐', rest: '휴식', off: '꺼짐' };
@@ -1380,11 +1388,19 @@ async function switchAllServer(on) {
 // 서버 다시 켜기: 묻고 → 서버에 시킴 → 새 서버가 대답할 때까지 기다렸다가 화면을 새로고침(다시 켜진 서버는 이 화면의 로그인 표를 모름)
 async function restartServer() {
     const c = ctx();
+    if (serverData?.stopOnly) return stopForApp(c);
     // 처리 중인 요청을 기다렸다 끄는 서버(status 에 busy 가 있음)면 끊기지 않음
     const waits = !!serverData && 'busy' in serverData;
     const ok = await c.callGenericPopup(`실리태번 서버를 다시 켤까요?<br><small>${waits ? '받는 중인 답과 저장이 끝난 뒤에 다시 켜요.' : '답을 받는 중이면 끊겨요.'} 다시 실행된 서버는 처음 실행한 터미널에서 Ctrl+C 를 누르거나 창을 닫아도 꺼지지 않아요. 끌 때는 breeze 설정 › 서버 플러그인의 ‘서버 끄기’를 눌러 주세요. 서버가 다시 실행되면 이 화면은 저절로 새로고침돼요.</small>`, c.POPUP_TYPE.CONFIRM, '', { okButton: '다시 켜기', cancelButton: '취소' });
     if (!ok) return;
     await restartNow('서버를 다시 켜는 중이에요. 켜지면 새로고침할게요.');
+}
+// 앱이 직접 띄운 서버(status 의 stopOnly)는 다시 켜기 대신 끄기만: 꺼지면 앱에서 시작하라고 알림(새 서버를 기다리거나 새로고침하지 않음)
+async function stopForApp(c) {
+    const el = dialog()?.querySelector('.etk-server');
+    if (!el) return;
+    const ok = await c.callGenericPopup(`${SHUTDOWN_TEXT.appAsk}<br><small>${SHUTDOWN_TEXT.appAskNote}</small>`, c.POPUP_TYPE.CONFIRM, '', { okButton: SHUTDOWN_TEXT.confirm, cancelButton: '취소' });
+    if (ok) await shutdownServer(el);
 }
 // 다시 켜기를 기다리는 알림 글: 서버가 끝나길 기다리는 요청의 주소를 보여 줌(옛 서버는 주소를 안 알려 줘서 개수만)
 function restartWaitText(note, busy, list, waitMin) {
@@ -1447,9 +1463,20 @@ function autoRestartReason(d) {
 }
 // 실리태번은 답을 받는 동안 멈춤 버튼(#mes_stop)을 인라인 display 로 보임(읽어도 화면 계산이 없음)
 const generatingNow = () => { const d = document.getElementById('mes_stop')?.style.display; return !!d && d !== 'none'; };
+// 앱이 직접 띄운 서버는 저절로 다시 켜지 않고, 받아 둔 새 판이 언제 적용되는지만 알림(이 탭에서 판마다 한 번)
+function showAppUpdateNotice(d) {
+    if (d.autoUpdate !== true || !(pv(d.updated || 0) > pv(d.plugin || 0))) return;
+    const reason = `app:${d.updated}`;
+    try {
+        if (sessionStorage.getItem(AUTO_RESTART_KEY) === reason) return;
+        sessionStorage.setItem(AUTO_RESTART_KEY, reason);
+    } catch { /* 못 적음: 새로고침마다 알림 */ }
+    toastr.info(SHUTDOWN_TEXT.appUpdated, 'breeze');
+}
 async function autoRestartServer() {
     let d = null;
     try { const res = await fetch('/api/plugins/breeze-server/status', { headers: ctx().getRequestHeaders(), cache: 'no-store' }); d = res.ok ? await res.json() : null; } catch { return; }
+    if (d?.stopOnly) { showAppUpdateNotice(d); return; }
     const reason = autoRestartReason(d);
     if (!reason) return;
     let tried = null;
@@ -1524,6 +1551,7 @@ jQuery(async () => {
     const s = settings();
     await Promise.all(FEATURES.filter(f => s.enabled[f.id]).map(f => startFeature(f.id)));
     import(`${BASE}lib/chat_jump_resume.js`).then(m => m.start()).catch(e => console.warn('[Breeze] 메시지로 이동 고침', e));   // 목록에 없는 고침: /chat-jump 가 중간에 멈추지 않게
+    import(`${BASE}lib/edit_bottom_buttons.js`).then(m => m.start({ ctx })).catch(e => console.warn('[Breeze] 수정 칸 아래 버튼', e));   // 목록에 없는 기본 동작: 수정 칸 아래 취소, 확인
     // 브라우저 탭 그림: 다른 확장 · 테마가 탭 아이콘을 바꿔도 고른 그림이 이기게(서버가 그 그림을 내주는 중일 때만).
     // 전부 잠시 끈 동안은 서버가 실리태번 기본 그림을 내주므로 되돌리지 않음(되돌리면 다른 확장 아이콘을 기본 그림으로 덮음)
     import(`${BASE}lib/tab-icon.js`).then(m => m.keepTabIcon(async () => {

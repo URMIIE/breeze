@@ -28,6 +28,7 @@ import { modelOf } from './send/profile.js';
 import { prefillSender } from './send/prefill.js';
 import { mountButtons } from './ui/message/buttons.js';
 import { mountShow } from './ui/message/show.js';
+import { install as installUnderscore } from './ui/message/underscore.js';
 import * as bar from './ui/panel/progress.js';
 import * as panels from './ui/panel/open.js';
 import { saveHeard } from './store/speech.js';
@@ -223,9 +224,15 @@ function holdWithPrior(message, guard) {
     return other => (other === guard.target() ? offerPrior(holdFor(other), prior) : holdFor(other));
 }
 
+/** 채팅 칸만 굴린다(scrollIntoView 는 채팅을 감싼 칸까지 굴려 화면이 밀린다) */
+function scrollChatTo(mes) {
+    const chat = document.getElementById('chat');
+    if (mes) chat.scrollTo({ top: chat.scrollTop + mes.getBoundingClientRect().top - chat.getBoundingClientRect().top, behavior: 'smooth' });
+}
+
 function jumpTo(job) {
     const id = job.guard.index();
-    document.querySelector(`#chat > .mes[mesid="${id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    scrollChatTo(document.querySelector(`#chat > .mes[mesid="${id}"]`));
 }
 
 /**
@@ -240,7 +247,7 @@ const again = job => () => {
 
 /** 끊겼거나 일부만 받은 것을 아래 한 줄에 보인다. 다시 번역은 '이어서'가 없다(판을 다시 연다) */
 function showProblem(job, text, requests = 0) {
-    bar.showProblem({ text, requests: job.redo ? 0 : requests, onAction: again(job), onJump: () => jumpTo(job) });
+    bar.showProblem({ text, requests: job.redo ? 0 : requests, onAction: again(job) });
 }
 
 function onEnd(job, { result, error }) {
@@ -337,7 +344,7 @@ function onBatch(event) {
     if (event.type === 'start') batchLabel = context().groupId ? '' : context().name2 || '';
     if (event.type === 'end') { batchShown = null; batchEnded(event, batchLabel); return; }
     if (event.type !== 'message') return;
-    const jump = () => document.querySelector(`#chat > .mes[mesid="${context().chat.indexOf(event.message)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const jump = () => scrollChatTo(document.querySelector(`#chat > .mes[mesid="${context().chat.indexOf(event.message)}"]`));
     batchShown = { answers: { at: event.at, total: event.total }, onStop: () => batch.stop({ now: true }), onJump: jump };
     bar.showRunning(batchShown);
 }
@@ -518,6 +525,17 @@ const readView = () => { viewSetting = layers.view().settings.view ?? DEFAULT_VI
 /** 쓰는 곳 셋을 다 읽은 뒤: 보기 설정을 읽고 메시지들을 다시 그린다 */
 const showAgain = () => { readView(); paintAll(); };
 
+/**
+ * 채팅이 바뀌면 다른 확장들보다 먼저 한 번 그린다: 실리태번은 채팅이 바뀐 알림의 처리기를 하나씩 끝날 때까지 기다리며 돌려서,
+ * 뒤에 서면 앞 처리기들이 다 끝나고 캐릭터 파일까지 받은 뒤에야 원문 칸이 붙었다.
+ * 보기 설정은 캐릭터 파일을 받기 전 값으로 읽는다. 원래 자리(onChatChanged)에서 파일을 받은 뒤 한 번 더 부르지만,
+ * 붙인 칸이 그대로면 건너뛰고(ui/message/view.js fresh) 그 사이 지워졌거나 보기가 바뀌었을 때만 다시 그린다.
+ */
+function onChatChangedFirst() {
+    show?.closeEdit();
+    showAgain();
+}
+
 function onChatChanged() {
     show?.closeEdit();
     // 쓰는 곳 셋(이 채팅의 보기 설정)을 다 읽은 뒤에 보기 방식을 그린다
@@ -553,6 +571,7 @@ const attachReturned = createReturn({
 function listen() {
     const { eventSource, eventTypes } = context();
     const repaint = id => paintMessage(Number(id));
+    if (eventSource.makeFirst) eventSource.makeFirst(eventTypes.CHAT_CHANGED, onChatChangedFirst);
     eventSource.on(eventTypes.CHAT_CHANGED, onChatChanged);
     eventSource.on(eventTypes.MESSAGE_EDITED, id => { guards.messageChanged(id); repaint(id); });
     // 스와이프로 넘긴 것은 번역을 끊지 않는다: 번역하던 스와이프의 글이 그대로인지는 붙잡은 쪽이 스스로 본다(job/guard.js otherSwipe)
@@ -580,6 +599,7 @@ async function start() {
     loadStyle();
     store.startFromOrigin();   // 원작 확장의 설정만 있는 설치본이면 그 설정으로 시작한다(store/migrate.js)
     installWordReplacements(context());   // 번역문에서 바꿀 낱말 목록을 번역문 붙이는 길에 잇는다(store/word-replacements.js). 목록은 쓸 때마다 설정에서 읽는다
+    installUnderscore(context);   // 번역문의 낱말 사이 밑줄을 글자로 보이기(ui/message/underscore.js)
     panels.usePanels({ layers, memory, status: store.status, books: store.books, batch, redo: redoFor, clearAll, onView: () => { readView(); show?.refresh(); } });
     mountMessages();
     queue.listen(onQueue);

@@ -5,6 +5,8 @@
 // 한글 글꼴 파일은 하나에 1~3MB 라 화면 가까이 온 줄의 글꼴만 그때 불러온다.
 
 import { scriptKey } from '../../rules/kept.js';
+import { refreshFonts } from '../../api.js';
+import { loadPresetRegex, presetRegexOf, wouldBlock } from '../../../lib/preset-regex.js';
 
 const OPTIONS_KEY = 'llmt';
 const NOON = 'https://fastly.jsdelivr.net/gh/projectnoonnu/';
@@ -12,10 +14,10 @@ const GOOGLE = 'https://fonts.googleapis.com/css2?family=';
 const SAMPLE = '오늘은 비가 온다. ABC 123';
 
 export const FONT_KINDS = [
-    { kind: 'serif', label: '명조 자리 (제목 · 문구 등)', short: '명조', icon: 'heading', fallback: 'serif' },
-    { kind: 'script', label: '손글씨 자리 (장 번호 등 꾸밈 글씨)', short: '손글씨', icon: 'feather', fallback: 'cursive' },
+    { kind: 'serif', label: '명조 자리 (제목, 문구 등)', short: '명조', icon: 'heading', fallback: 'serif' },
+    { kind: 'script', label: '필기체 자리 (장 번호 등 꾸밈 글씨)', short: '필기체', icon: 'feather', fallback: 'cursive' },
     { kind: 'sans', label: '고딕 자리', short: '고딕', icon: 't', fallback: 'sans-serif' },
-    { kind: 'mono', label: '코딩체 자리 (코드 · 터미널처럼 꾸민 칸)', short: '코딩체', icon: 'code', fallback: 'monospace' },
+    { kind: 'mono', label: '코딩체 자리 (코드나 터미널처럼 꾸민 칸)', short: '코딩체', icon: 'code', fallback: 'monospace' },
 ];
 // 고르지 않은 자리에 쓰이는 글꼴(카드에 글꼴을 끼우는 screen/font.js 의 자리별 첫 글꼴과 같다)
 const DEFAULT_NAME = { serif: 'Diphylleia', script: 'Nanum Pen Script', sans: 'Pretendard Variable', mono: 'Nanum Gothic Coding' };
@@ -123,7 +125,9 @@ export function optionTools(context) {
             if (pick?.name) fonts[kind] = { name: pick.name, url: pick.url || '' }; else delete fonts[kind];
             own().koFonts = fonts;
             save();
+            refreshFonts();   // 글꼴은 위에서 바꾼 설정 값을 바로 읽는다(파일에 적히기를 기다리지 않는다)
         },
+        context,
         keptKeys: () => (Array.isArray(own().keepScripts) ? own().keepScripts.filter(key => typeof key === 'string' && key) : []),
         setKept(key, on) {
             const keys = new Set(this.keptKeys());
@@ -142,7 +146,7 @@ export function fontSample(tools, kind, text = '가나다') {
 }
 
 // 한글 글꼴 줄의 값: 네 자리를 그 자리 글꼴로 쓴 자리 이름(어느 자리가 어떤 모양인지 한눈에. '가나다'만 둘 늘어놓으면 무엇인지 알 수 없었다)
-const ROW_NAMES = { serif: '명조', script: '손글씨', sans: '고딕', mono: '코딩' };
+const ROW_NAMES = { serif: '명조', script: '필기체', sans: '고딕', mono: '코딩' };
 export function fontRowSamples(tools) {
     const out = [];
     for (const slot of FONT_KINDS) {
@@ -157,14 +161,14 @@ export function fontRowSamples(tools) {
 // 묶음의 줄마다 글꼴 이름, 그 글꼴로 쓴 견본, 자리 버튼 넷. 자리 버튼을 누르면 그 글꼴이 그 자리에 들어가고, 한 번 더 누르면 기본으로.
 // 따로 고르지 않아 기본으로 쓰이는 글꼴도 그 자리 버튼이 켜진 모양이다(꺼져 보이면 아무것도 안 쓰이는 줄 알았다).
 
-// 손글씨 자리는 어디서나 '손글씨' 한 이름으로 부른다
-const SLOT_BUTTON = { serif: '명조', script: '손글씨', sans: '고딕', mono: '코딩' };
-const SLOT_NAME = { serif: '명조', script: '손글씨', sans: '고딕', mono: '코딩체' };
-const GROUP_NAME = { serif: '명조', script: '손글씨', sans: '고딕', mono: '코딩체' };
+// 필기체 자리는 어디서나 '필기체' 한 이름으로 부른다
+const SLOT_BUTTON = { serif: '명조', script: '필기체', sans: '고딕', mono: '코딩' };
+const SLOT_NAME = { serif: '명조', script: '필기체', sans: '고딕', mono: '코딩체' };
+const GROUP_NAME = { serif: '명조', script: '필기체', sans: '고딕', mono: '코딩체' };
 // 이 화면이 하는 일(screen/font.js): 카드가 정한 글꼴 줄에 한글 글꼴이 없으면 한글만 브라우저 기본 글꼴로 떨어진다 → 그 줄에 한글 글꼴을 끼운다
 const FONT_WHY = '상태창은 카드가 정한 글꼴로 그려져요. 그 글꼴이 한글 글꼴이 아니면 한글만 브라우저 기본 글꼴로 떨어져 상태창 모양과 따로 놀아요. 그래서 한글만 카드 글꼴과 어울리는 글꼴로 바꿔 보여 줘요.';
-// 어느 자리의 글꼴이 쓰이나(screen/font.js kindOf): 카드 글꼴 이름이 명조 · 손글씨 · 코드용 쪽이면 그 자리, 그 밖은 고딕
-const SLOT_RULE = '카드 글꼴이 명조 계열이면 명조, 손글씨 계열이면 손글씨, 코드용이면 코딩체, 그 밖은 고딕 자리의 글꼴이 쓰여요. 바꾸려면 아래 글꼴 줄에서 자리 버튼을 누르고, 한 번 더 누르면 기본으로 돌아가요.';
+// 어느 자리의 글꼴이 쓰이나(screen/font.js kindOf): 카드 글꼴 이름이 명조 · 필기체 · 코드용 쪽이면 그 자리, 그 밖은 고딕
+const SLOT_RULE = '카드 글꼴이 명조 계열이면 명조, 필기체 계열이면 필기체, 코드용이면 코딩체, 그 밖은 고딕 자리의 글꼴이 쓰여요. 바꾸려면 아래 글꼴 줄에서 자리 버튼을 누르고, 한 번 더 누르면 기본으로 돌아가요.';
 
 /**
  * @param {HTMLElement} box 그릴 자리  @param {ReturnType<typeof optionTools>} tools
@@ -263,7 +267,7 @@ function customGroup(ctx) {
     const mine = FONT_KINDS.map(({ kind }) => ctx.tools.fontOf(kind)).find(font => font.picked && !FONTS.some(item => item.name === font.name));
     const body = el('div', { class: 'kcustom' },
         el('input', { class: 'input', type: 'text', 'data-role': 'font-name', placeholder: '글꼴 이름 (font-family)', value: ctx.state.customName ?? mine?.name ?? '' }),
-        el('input', { class: 'input', type: 'text', 'data-role': 'font-url', placeholder: '글꼴 CSS 주소 또는 woff · ttf 파일 주소', value: ctx.state.customUrl ?? mine?.url ?? '' }),
+        el('input', { class: 'input', type: 'text', 'data-role': 'font-url', placeholder: '글꼴 CSS 주소 또는 woff/ttf 파일 주소', value: ctx.state.customUrl ?? mine?.url ?? '' }),
         el('div', { class: 'khead' }, el('small', { text: '넣을 자리' }), slotButtons(ctx, ctx.state.customName ?? mine?.name ?? '\u0000')));
     return el('div', { class: 'group kgroup', 'data-group': 'custom' }, head, slideBox(body));
 }
@@ -354,25 +358,57 @@ async function screenScripts() {
 }
 
 /**
+ * 지금 목록에 없는 고른 정규식을 다른 곳에서 찾는다: 저장된 프리셋들, 이미 읽어 온 캐릭터들, 답의 화면을 안 그리는 지금 정규식.
+ * 캐릭터를 다 읽어 오지 않는 설정이면 못 읽은 캐릭터가 있어, 어디에도 없는 것이 지워진 것인지 그 캐릭터들 것인지 가릴 수 없다.
+ * @param {string[]} keys  @returns {Promise<{ key: string, name: string, from: string }[]>}
+ */
+async function findAway(keys, context) {
+    const wanted = new Set(keys), found = new Map();
+    const note = (script, from) => {
+        const key = scriptKey(script);
+        if (!wanted.has(key)) return;
+        if (!found.has(key)) found.set(key, { name: script.scriptName || '이름 없는 정규식', from: new Set() });
+        found.get(key).from.add(from);
+    };
+    await loadPresetRegex();
+    const engine = await import('/scripts/extensions/regex/engine.js').catch(() => null);
+    for (const [type, from] of SOURCES) {
+        try { for (const script of engine.getScriptsByType(engine.SCRIPT_TYPES[type], { allowedOnly: false }) ?? []) note(script, from); } catch { /* 그 갈래를 못 읽으면 뺀다 */ }
+    }
+    const c = context(), presets = c.getPresetManager?.('openai');
+    let unread = false;
+    for (const preset of Object.keys(presets?.getPresetList('openai')?.preset_names ?? {})) {
+        if (wouldBlock(presets, preset)) { unread = true; continue; }   // 읽으면 화면이 멈춘다
+        for (const script of presetRegexOf(presets, preset) ?? []) note(script, preset);
+    }
+    for (const character of c.characters ?? []) {
+        if (character?.shallow) unread = true;
+        for (const script of character?.data?.extensions?.regex_scripts ?? []) note(script, character.name);
+    }
+    const lost = unread ? '없어졌거나 다른 캐릭터의 정규식' : '없어진 정규식';
+    return keys.map(key => ({ key, name: found.get(key)?.name ?? lost, from: [...(found.get(key)?.from ?? [])].join(', ') }));
+}
+
+/**
  * @param {HTMLElement} box 그릴 자리  @param {ReturnType<typeof optionTools>} tools  @param {() => void} [changed] 고른 것이 바뀌었을 때
  * @returns {() => void} 정리 함수
  */
 export function mountKept(box, tools, changed) {
-    const state = { scripts: null, query: '' };
+    const state = { scripts: null, away: [], query: '' };
     const search = el('input', { class: 'input', type: 'search', 'data-role': 'kept-search', placeholder: '정규식 이름으로 찾기', 'aria-label': '정규식 이름으로 찾기' });
-    const list = el('div', { class: 'group skept-list' }), away = el('div', { class: 'note' });
+    const list = el('div', { class: 'group skept-list' });
+    const awayNote = el('div', { class: 'note', text: '지금 쓰지 않는 정규식도 골라져 있어요. 누르면 빠져요.' }), away = el('div', { class: 'group skept-list skept-away' });
     const root = el('div', { class: 'skept' },
         el('div', { class: 'note', text: '고른 정규식이 그린 부분은 번역된 답에서도 원문으로 보여요.' }),
-        search, list, away);
+        search, list, awayNote, away);
     const paint = () => {
         const keys = new Set(tools.keptKeys()), query = state.query.toLowerCase();
         const shown = (state.scripts ?? []).filter(script => !query || script.name.toLowerCase().includes(query));
         list.replaceChildren(...shown.map(script => keptRow(script, keys.has(script.key))));
         if (!shown.length) list.replaceChildren(el('div', { class: 'sempty', text: state.scripts ? '찾는 정규식이 없어요' : '정규식을 읽는 중이에요' }));
-        // 지금 목록에 없는 정규식(다른 캐릭터 · 다른 프리셋의 것)을 골라 둔 수: 지우지 않고 남겨 둔다
-        const here = new Set((state.scripts ?? []).map(script => script.key)), gone = [...keys].filter(key => !here.has(key)).length;
-        away.hidden = !gone || !state.scripts;
-        away.textContent = `다른 캐릭터나 프리셋의 정규식 ${gone}개도 골라져 있어요.`;
+        // 지금 목록에 없는데 골라져 있던 것: 뺀 줄도 이 화면을 닫을 때까지 남겨 잘못 누른 것을 되돌릴 수 있게 한다
+        awayNote.hidden = away.hidden = !state.away.length;
+        away.replaceChildren(...state.away.map(script => awayRow(script, keys.has(script.key))));
     };
     root.addEventListener('click', event => {
         const row = event.target.closest('[data-act="kept"]');
@@ -384,7 +420,14 @@ export function mountKept(box, tools, changed) {
     search.addEventListener('input', () => { state.query = search.value.trim(); paint(); });
     box.replaceChildren(root);
     paint();
-    screenScripts().then(scripts => { state.scripts = scripts; if (root.isConnected) paint(); });
+    screenScripts().then(async scripts => {
+        state.scripts = scripts;
+        if (root.isConnected) paint();
+        const here = new Set(scripts.map(script => script.key)), gone = tools.keptKeys().filter(key => !here.has(key));
+        if (!gone.length) return;
+        state.away = await findAway(gone, tools.context);
+        if (root.isConnected) paint();
+    }).catch(error => console.warn('[번역] 골라 둔 정규식을 찾지 못했어요', error));
     return () => root.remove();
 }
 
@@ -392,4 +435,11 @@ function keptRow(script, on) {
     return el('button', { type: 'button', class: 'line', role: 'checkbox', 'aria-checked': String(on), 'data-act': 'kept', 'data-key': script.key },
         el('span', { class: `chk${on ? '' : ' off'}` }, on ? icon('check') : null),
         el('div', { class: 'k', text: script.name }), el('span', { class: 'v', text: script.from }));
+}
+
+/** 지금 목록에 없는 고른 정규식 한 줄: 이름 아래에 들어 있는 프리셋(여럿이면 전부). 길 수 있어 오른쪽이 아니라 아래에 둔다 */
+function awayRow(script, on) {
+    return el('button', { type: 'button', class: 'line', role: 'checkbox', 'aria-checked': String(on), 'data-act': 'kept', 'data-key': script.key },
+        el('span', { class: `chk${on ? '' : ' off'}` }, on ? icon('check') : null),
+        el('div', { class: 'k' }, script.name, script.from ? el('small', { text: script.from }) : null));
 }

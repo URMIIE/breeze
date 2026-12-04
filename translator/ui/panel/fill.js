@@ -90,13 +90,13 @@ ${groupHtml('user-group', '사람', people, view)}${groupHtml('book', '용어', 
 function bodyHtml(api) {
     const context = contextOf(api);
     if (!ownerOf(context) || !context.getCurrentChatId?.()) return '<div class="note">채팅을 열면 채울 수 있어요.</div>';
-    if (job.step === 'busy') return `<div class="fwait"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>카드 · 월드인포 · 번역된 답에서 사람과 용어를 찾는 중이에요</span><button type="button" class="go sm line" data-act="stop">멈추기</button></div>`;
+    if (job.step === 'busy') return `<div class="fwait"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>카드, 월드인포, 번역된 답에서 사람과 용어를 찾는 중이에요</span><button type="button" class="go sm line" data-act="stop">멈추기</button></div>`;
     if (job.step === 'done') return doneHtml(api.layers.view());
     if (!hasConnection(context, api.layers)) return '<div class="note">연결을 먼저 골라 주세요. 채우기는 번역과 같은 연결로 한 번 요청해요.</div>';
     // 이미 넣어 둔 것이 있으면 빈 첫 모습 대신 지금 있는 수와, 새로 나온 것만 더 찾는다는 것을 보인다
     const view = api.layers.view(), have = view.people.length + view.names.length;
     // 수는 저장해 둔 것만 센다(첫 화면 '나온 사람들'은 아직 저장하지 않은 새 이름까지 보여 수가 다르다)
-    const idle = have ? `지금 저장된 사람은 ${view.people.length}명, 용어는 ${view.names.length}개예요. 새로 나온 것만 더 찾아요.` : '카드 · 월드인포 · 번역된 답에서 사람과 용어를 한 번에 찾아요.';
+    const idle = have ? `지금 저장된 사람은 ${view.people.length}명, 용어는 ${view.names.length}개예요. 새로 나온 것만 더 찾아요.` : '카드, 월드인포, 번역된 답에서 사람과 용어를 한 번에 찾아요.';
     const said = { stopped: '멈췄어요. 넣은 것은 없어요.', error: job.error, idle }[job.step];
     return `<div class="fnote"><span>${esc(said)}</span></div>${startButton(have ? '더 찾기' : '채우기')}`;
 }

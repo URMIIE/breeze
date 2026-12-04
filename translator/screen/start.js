@@ -2,13 +2,16 @@
 // 엔진은 옆의 screen/live.js 그대로다. 여기는 그 엔진에 새 구조의 손을 넘겨준다:
 //   보내기 send/profile.js(최대 출력 토큰은 실어 보내는 줄의 길이로 정해진다), 저장 store/status.js(새 파일), 사람 · 이름 store/layers.js.
 // 흐름: 메시지 번역을 시작할 때 그 메시지의 아직 번역 없는 상태창 글을 모아 본문 요청에 같이 실어 보낸다(extrasFor: 답 하나에 요청 한 번).
-//       답이 흘러오는 대로 본문 문단 뒤에 상태창 글이 차례로 입혀진다. 같이 보낸 답 뒤에는 따로 묻지 않는다.
+//       상태창이 화면에서 본문 위에 있으면 요청에도 본문 앞에, 아니면 본문 뒤에 싣는다(답은 요청 차례로 온다).
+//       상태창 글은 답이 흘러오는 대로 입히고, 번호가 어긋난 답이면 받는 중에 입힌 것을 되돌려 메시지를 다시 그린다. 저장은 답이 끝난 뒤 한 번.
+//       정규식이 본문 조각을 화면 틀(iframe 등)에 옮겨 그린 줄도 그 조각의 번역을 받는 대로 입힌다(본문 문단이 아니라 받는 중 미리 보기가 못 그린다).
+//       같이 보낸 답 뒤에는 따로 묻지 않는다.
 //       같이 보내지 못한 메시지(본문이 전부 번역 기억에서 붙은 답 등)만 번역이 끝난 뒤 화면이 다 그려지기를 기다려 번역이 없는 줄을 한 번에 묻는다.
 //       그 밖에 메시지가 다시 그려질 때는 저장된 번역만 입힌다(요청 없음). 번역이 보이는 메시지에만 입힌다:
 //       원문으로 바꿔 보는 중이거나 번역을 지운 메시지는 다시 그려진 그대로 둔다.
 
 import * as live from './live.js';
-import { toOld, takeBack, noteSources, oldSources, markUnanswered, shared, putRedone } from './bridge.js';
+import { toOld, takeBack, noteSources, noteBodies, oldSources, markUnanswered, shared, putRedone } from './bridge.js';
 import { redoLines } from './redo.js';
 import { createFonts } from './font.js';
 import { viewOf } from '../store/message.js';
@@ -16,9 +19,11 @@ import { open as openStatus, saver, statusFile, oldStatusFile, placer } from '..
 import { readSettings } from '../store/settings.js';
 import { gatherNow, castOf } from '../job/sources.js';
 import { characterKey } from '../rules/hold.js';
+import { keptKeys, scriptKey } from '../rules/kept.js';
+import { blocksOf } from './kept.js';
 import { profileSender } from '../send/profile.js';
 import { prefillSender } from '../send/prefill.js';
-import { screenWork } from '../api.js';
+import { screenWork, useFonts } from '../api.js';
 
 const BUSY = 'btr-screen-busy';
 const textOf = id => document.querySelector(`#chat .mes[mesid="${id}"] .mes_text`);
@@ -148,6 +153,16 @@ export function createHost({ context, layers, status, textOf: text, busy, progre
             entry.sources.clear();
             if (count) entry.save();
         },
+        /** 화면에 나온 줄의 원문이 저장에 비어 있으면 채운다. 채운 것이 있을 때만, 모아서 한 번에 저장한다 */
+        fillSource(name, line) {
+            const entry = opened.get(name);
+            if (entry?.rec.fillSource(line)) entry.save();
+        },
+        /** 보낼 상태창 글들의 원문을 적어 둘 함수를 준다(이 함수를 부른 때의 캐릭터 저장에 적는다: 답이 올 때는 다른 캐릭터의 채팅일 수 있다) */
+        sourceNoter() {
+            const entry = opened.get(statusFile(key()));
+            return bodies => { if (entry) noteBodies(bodies, entry.sources); };
+        },
         // 옛 번역기의 채팅별 기록은 여기서 받아 오지 않는다: 저장을 여는 손(store/hands.js)이 저장 기록에 보태고, 그것이 load 와 sync 로 넘어온다
         oldRecords: () => ({}),
         /** 엔진이 지금 캐릭터의 기록을 읽어 갔는가 */
@@ -211,24 +226,38 @@ export function startScreen({ context, queue, layers, status }) {
     const fonts = createFonts(context), scripts = new Map(), matched = new Map();
     let engine = null;
 
-    /** 화면에 그려지는 정규식 가운데 이 메시지 글에 맞은 것 [{ name, text }](메시지 글이 그대로면 다시 견주지 않는다) */
+    /**
+     * 화면에 그려지는 정규식 가운데 이 메시지 글에 맞은 것 { list: [{ name, text }], kept }(메시지 글과 고른 정규식이 그대로면 다시 견주지 않는다).
+     * list 에는 원문으로 볼 정규식이 없다. kept 는 그 정규식(live.js rendered 의 kept)
+     */
     async function regexesOf(id) {
         const message = context().chat?.[id];
-        if (!message) return [];
-        const sources = [message.mes, message.extra?.display_text].filter(s => typeof s === 'string' && s), sig = sources.join('\u0000');
-        if (matched.get(id)?.sig === sig) return matched.get(id).list;
+        if (!message) return { list: [], kept: null };
+        const picked = new Set(keptKeys(context().extensionSettings).keep);
+        const sources = [message.mes, message.extra?.display_text].filter(s => typeof s === 'string' && s), sig = [...sources, ...picked].join('\u0000');
+        if (matched.get(id)?.sig === sig) return matched.get(id);
         engine ??= await import('/scripts/extensions/regex/engine.js').catch(() => null);
         let all = [];
         try { all = engine?.getRegexScripts({ allowedOnly: true }) ?? []; } catch { /* 정규식 확장을 못 읽으면 틀 없이 */ }
-        const place = message.is_user ? 1 : 2, list = [];
+        const place = message.is_user ? 1 : 2, list = [], keptScripts = [];
         for (const sc of all) {
             const drawn = sc && !sc.disabled && (!sc.promptOnly || sc.markdownOnly) && sc.placement?.includes(place);
-            if (!drawn || !String(sc.findRegex ?? '').trim() || !/[^\P{L}\p{Script=Hangul}]/u.test(sc.replaceString || '')) continue;
+            const keep = drawn && picked.has(scriptKey(sc));
+            if (!drawn || !String(sc.findRegex ?? '').trim() || !keep && !/[^\P{L}\p{Script=Hangul}]/u.test(sc.replaceString || '')) continue;
             if (!scripts.has(sc.findRegex)) { try { scripts.set(sc.findRegex, regexOf(sc.findRegex)); } catch { scripts.set(sc.findRegex, null); } }
-            if (sources.some(s => scripts.get(sc.findRegex)?.test(s))) list.push({ name: sc.scriptName ?? '', text: sc.replaceString });
+            if (!sources.some(s => scripts.get(sc.findRegex)?.test(s))) continue;
+            if (keep) keptScripts.push(sc); else list.push({ name: sc.scriptName ?? '', text: sc.replaceString });
         }
-        matched.set(id, { sig, list });
-        return list;
+        const found = { sig, list, kept: keptOf(keptScripts, list, sources) };
+        matched.set(id, found);
+        return found;
+    }
+
+    /** 원문으로 볼 정규식이 이 메시지에 걸렸을 때 live.js 에 넘길 것(없으면 null) */
+    function keptOf(keptScripts, list, sources) {
+        if (!keptScripts.length) return null;
+        const templates = keptScripts.map(sc => sc.replaceString ?? '');
+        return { all: [...templates, ...list.map(r => r.text)], templates, blocks: keptScripts.flatMap(sc => blocksOf(sc, sources, engine.runRegexScript)) };
     }
 
     const host = createHost({
@@ -244,11 +273,11 @@ export function startScreen({ context, queue, layers, status }) {
         await layers?.ready();
         if (fresh) await waitForFrames(id);
         if (context().chat?.[id] !== message || viewOf(message) !== 'shown') return;
-        const templates = (await regexesOf(id)).map(r => r.text);
+        const { list, kept } = await regexesOf(id), templates = list.map(r => r.text);
         watchFrames(id);
         // 방금 본문 요청에 같이 실어 보낸 메시지는 입히기만 한다(따로 묻지 않는다)
         const ask = fresh && !together.delete(message);
-        const result = await live.rendered({ id, fresh: ask, pressed: true, templates, host });
+        const result = await live.rendered({ id, fresh: ask, pressed: true, templates, kept, host });
         if (result.asked) console.info(`[번역] 메시지 ${id}: 상태창 글 ${result.asked}개를 물어 ${result.learned}개 받았어요`);
         return result;
     }
@@ -260,14 +289,19 @@ export function startScreen({ context, queue, layers, status }) {
         const message = context().chat?.[id];
         if (!message || !textOf(id)) return null;
         await layers?.ready();
-        const templates = (await regexesOf(id)).map(r => r.text);
-        const extras = await live.collect({ id, templates, host });
+        const { list, kept } = await regexesOf(id), templates = list.map(r => r.text);
+        const extras = await live.collect({ id, templates, kept, host });
         if (!extras) return null;
         host.progress(id)();   // 원문이 있던 곳을 적을 준비만 한다(요청 중 표시는 본문 번역의 진행 표시가 맡는다)
-        const finish = extras.finish;
-        extras.finish = () => { together.add(message); finish(); };
+        // 원문을 두 번 적는다: 답을 기다리는 사이 다른 줄이 저장되면 적어 둔 원문이 지워진다(createHost 의 save)
+        const finish = extras.finish, note = host.sourceNoter();
+        note(extras.bodies);
+        extras.finish = () => { together.add(message); note(extras.bodies); finish(); };
         const records = live.recordsFor(host);   // 보낼 때의 캐릭터 기록에 적는다(답이 올 때는 다른 캐릭터의 채팅일 수 있다)
-        extras.onAnswer = (prompt, raw, from) => markUnanswered(records, prompt, raw, from);
+        extras.onAnswer = (prompt, raw, from, to) => markUnanswered(records, prompt, raw, from, to);
+        // 받는 중에 iframe 안 글자를 바로 바꿔 둔 것은 기록을 되돌려도 화면에 남는다: 메시지를 다시 그려 원문으로 돌린다
+        const undo = extras.undo;
+        extras.undo = mark => { if (undo(mark) && context().chat?.[id] === message) redraw(id); };
         return extras;
     }
     const together = new WeakSet();   // 본문 요청에 상태창 글을 같이 실어 보낸 메시지
@@ -285,7 +319,7 @@ export function startScreen({ context, queue, layers, status }) {
         return -1;
     }
     /** 지금 답에 상태창이 있는가: 그 답에 걸린 화면용 정규식 틀이 있거나 iframe 이 그려져 있다 */
-    const hasStatusNow = () => { const id = lastAnswerId(); return id >= 0 && (!!matched.get(id)?.list.length || !!textOf(id).querySelector('iframe')); };
+    const hasStatusNow = () => { const id = lastAnswerId(); return id >= 0 && (!!matched.get(id)?.list.length || !!matched.get(id)?.kept || !!textOf(id).querySelector('iframe')); };
     /** 요청 줄(line)에 세워 차례대로 돌리고 그 결과를 돌려준다 */
     const inLine = work => { const run = line.then(work); line = run.catch(() => {}); return run; };
 
@@ -393,10 +427,11 @@ export function startScreen({ context, queue, layers, status }) {
         return host.sync();
     });
 
-    tools = { redo, askNow, hasStatusNow };
+    tools = { redo, askNow, hasStatusNow, dressFonts: fonts.dress, refreshFonts: fonts.refresh };
+    useFonts(fonts);
     return { extrasFor, takeChat, ...tools };
 }
 
 let tools = null;
-/** 상태창 번역 목록이 쓸 것 { redo(), askNow(), hasStatusNow() }. 상태창 번역을 켜지 못했으면 null */
+/** 상태창 번역 목록이 쓸 것 { redo(), askNow(), hasStatusNow(), dressFonts(상자), refreshFonts() }. 상태창 번역을 켜지 못했으면 null */
 export const screenTools = () => tools;

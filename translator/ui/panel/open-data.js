@@ -2,11 +2,12 @@
 // 실리태번 getContext() 의 값만 읽는다(저장하지 않는다).
 
 import { ownerOf, castOf } from '../../job/sources.js';
-import { seenSpeakers, spellingOwners } from '../../store/seen.js';
+import { seenSpeakers, recentSpeakers, spellingOwners } from '../../store/seen.js';
 import { sourceLanguage } from '../../core/lang.js';
 import { fold } from '../../core/find.js';
 import { ID_MARK } from '../../core/people.js';
 import { isMultiCast } from '../../store/multi-cast.js';
+import { marksOf, isHidden } from '../../store/layers.js';
 
 
 const isAnswer = m => m && !m.is_user && !m.is_system && String(m.mes ?? '').trim();
@@ -36,11 +37,17 @@ function personRow(person, people, spoken) {
     };
 }
 
+/** 저장되지 않은 새 이름의 줄 */
+const newRow = entry => ({ id: `new:${entry.name}`, src: '', name: entry.name, isNew: true, lines: entry.lines, scope: 'card', kind: 'person', seen: [{ text: entry.name, times: entry.lines, paras: entry.lines }] });
+const byLines = (a, b) => b.lines - a.lines;
+
 /**
  * 나온 사람들: 저장된 사람 + 캐릭터 · 페르소나 + 이 채팅의 번역 기록에서 말한 이름(사람 목록에 없으면 '새 이름'). 대사 많은 차례
  * @returns {object[]} settings.js 의 people 꼴에 person.js 가 쓰는 칸(alts, scope, kind, lines, seen)을 더한 것
  */
-export function peopleOf(context, view) {
+export const peopleOf = (context, view) => gatherPeople(context, view).rows;
+
+function gatherPeople(context, view) {
     const spoken = seenSpeakers(context.chat);
     // 여러 인물 카드는 카드 이름이 사람이 아니다: 전에 그 이름으로 저장한 사람도 목록에서 뺀다
     const title = isMultiCast(context) ? fold(context.name2 ?? '') : '';
@@ -54,9 +61,31 @@ export function peopleOf(context, view) {
     for (const [key, entry] of fresh) {
         const owner = rows.find(row => row.id === owners.get(key));
         if (owner) { joinSpelling(owner, entry); continue; }
-        rows.push({ id: `new:${entry.name}`, src: '', name: entry.name, isNew: true, lines: entry.lines, scope: 'card', kind: 'person', seen: [{ text: entry.name, times: entry.lines, paras: entry.lines }] });
+        rows.push(newRow(entry));
     }
-    return rows.sort((a, b) => b.lines - a.lines).map(({ used, guessLines, ...row }) => row);
+    return { rows: rows.sort(byLines).map(({ used, guessLines, ...row }) => row), people, spoken, taken };
+}
+
+/**
+ * 첫 화면의 나온 사람들: 보이는 사람과 사용자가 뺀 사람. 새 이름은 최근 답에서 거듭 말한 이름만(store/seen.js recentSpeakers).
+ * 줄의 marks 는 빼기 · 되돌리기에 적을 것(이름이나 '@id')
+ * @returns {{ shown: object[], hidden: object[] }}
+ */
+export function homePeople(context, view) {
+    const { rows, people, spoken, taken } = gatherPeople(context, view), recent = recentSpeakers(context.chat);
+    const byId = new Map(people.map(p => [p.id, p])), shown = [], hidden = [];
+    for (const row of rows) {
+        if (row.isNew) { if (recent.has(fold(row.name))) shown.push({ ...row, marks: [row.name] }); continue; }
+        const person = byId.get(row.id);
+        (isHidden(view, person) ? hidden : shown).push({ ...row, marks: marksOf(view, person) });
+    }
+    // 용어집에 넣은 이름은 사람이 아니라고 정한 것이라 뺀 사람으로 세지 않는다(사람 화면의 '사람이 아니에요'도 숨김 목록에 이름을 적는다)
+    const terms = new Set(view.names.flatMap(n => [n.src, n.dst]).map(fold).filter(Boolean));
+    for (const [key, entry] of spoken) {
+        if (taken.has(key) || key.startsWith(ID_MARK) || terms.has(key) || !view.ignore.has(key) || !recent.has(key)) continue;
+        hidden.push({ ...newRow(entry), marks: [entry.name] });
+    }
+    return { shown, hidden: hidden.sort(byLines) };
 }
 
 /**

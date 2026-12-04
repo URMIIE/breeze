@@ -379,3 +379,6 @@
 .cpm-bar.cpm-inpf-switch .cpm-text { top: .09em; }
 .cpm-bar.cpm-inpf-switch .cpm-tail { white-space: nowrap; }
 .cpm-bar.cpm-inpf-switch .cpm-text .cpm-info-btn { display: inline-flex; vertical-align: middle; position: relative; top: -.085em; margin-left: 5px; font-size: 1.0625em; }
+
+/* 아이콘과 글 높이: 줄 상자 가운데로 맞추면 아이콘 글리프가 글보다 1~2px 떠 보여서 글과 같은 기준선에 둔다(줄이 넘쳐 두 줄이 되면 줄 묶음은 가운데로) */
+.cpm-pick-arrow { position: relative; top: -.75px; }

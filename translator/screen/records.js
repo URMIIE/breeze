@@ -28,6 +28,21 @@ export function open(data) {
         /** 번역을 요청해야 하는가 */
         wants: line => !lines.has(lineKey(line)) && !tried.has(lineKey(line)),
         wantsString: text => !strings.has(text) && !tried.has(`s:${text}`),
+        /**
+         * 줄(piece 가 붙은 것은 글 조각 하나)의 지금 기록을 꺼낸다. back 에 넘기면 그때로 되돌린다.
+         * 받는 중에 입힌 답이 나중에 번호가 어긋난 답으로 밝혀지면 그 답으로 적은 것을 지워야 해서 둔다
+         */
+        saved(line) {
+            const piece = Boolean(line.piece), k = piece ? `s:${line.text}` : lineKey(line), name = piece ? line.text : k;
+            return { piece, k, name, value: (piece ? strings : lines).get(name), tried: tried.has(k) };
+        },
+        back({ piece, k, name, value, tried: was }) {
+            if (hand.has(k)) return;   // 그사이 손으로 고친 것은 두고
+            const map = piece ? strings : lines;
+            if (value === undefined) map.delete(name); else map.set(name, value);
+            if (was) tried.add(k); else tried.delete(k);
+            dirty = true;
+        },
         /** 옛 기록(글 조각 → 번역)을 처음 한 번 읽어 온다. 이미 있는 것은 두고, 조각 하나짜리 줄과 글 조각 양쪽에 넣는다 */
         adopt(old) {
             for (const [text, value] of Object.entries(old || {})) {

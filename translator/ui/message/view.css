@@ -13,13 +13,14 @@
 .btr-view .btr-view-box {
     display: flow-root; position: relative; box-sizing: border-box;
     margin: 6px 0 16px; padding: 8px 0 8px 12px;
-    border-left: 2px solid color-mix(in srgb, var(--btr-rose) 55%, transparent);
+    --btr-box-fill: transparent; --btr-box-line: color-mix(in srgb, var(--btr-rose) 55%, transparent);
+    border-left: 2px solid var(--btr-box-line);
     /* 글자 크기는 고를 수 있다(prefs.js 가 <html> 에 건다). 두지 않으면 작게 */
     font-size: max(13px, var(--btr-orig-size, .88em)); line-height: 1.6; color: var(--btr-mute);
     /* 본문에 낱말 단위 줄바꿈이 걸려 있으면 띄어쓰기 없는 원문이 통째로 다음 줄로 넘어간다: 칸은 보통 줄바꿈 */
     white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; cursor: pointer;
 }
-.btr-view .btr-view-box[data-on] { background: color-mix(in srgb, var(--btr-rose) 5%, transparent); border-radius: 0 8px 8px 0; }
+.btr-view .btr-view-box[data-on] { --btr-box-fill: color-mix(in srgb, var(--btr-rose) 5%, transparent); background: var(--btr-box-fill); border-radius: 0 8px 8px 0; }
 .btr-view .btr-view-fixed { margin: 2px 0 10px; }
 /* 문단이 원문일 때 칸에는 번역이 든다: 읽는 글이라 덜 흐리게, 줄바꿈은 그려진 그대로 */
 .btr-view .btr-view-tr { color: color-mix(in srgb, var(--btr-ink) 88%, transparent); white-space: normal; }
@@ -29,8 +30,9 @@
 /* 말풍선: 문단 바로 아래에 글 위로 뜬다(아래 글을 밀지 않는다). 글 위에 뜨므로 바탕은 비치지 않게, 메시지 바탕과 가려지게 조금 짙게 */
 .btr-view .btr-view-bubble, .btr-view .btr-view-bubble[data-on] {
     position: absolute; left: 0; right: 0; top: 100%; z-index: 31;
-    margin: 4px 0 0; padding: 8px 12px; border: 1px solid var(--btr-line); border-radius: 10px;
-    background: var(--btr-paper); background: color-mix(in srgb, var(--btr-ink) 5%, rgb(from var(--btr-paper) r g b / 1));
+    --btr-box-fill: color-mix(in srgb, var(--btr-ink) 5%, rgb(from var(--btr-paper) r g b / 1)); --btr-box-line: var(--btr-line);
+    margin: 4px 0 0; padding: 8px 12px; border: 1px solid var(--btr-box-line); border-radius: 10px;
+    background: var(--btr-paper); background: var(--btr-box-fill);
     box-shadow: 0 4px 12px rgba(30, 36, 48, .16); cursor: pointer; text-align: start;
 }
 
@@ -44,7 +46,8 @@
 .btr-view .btr-view-act {
     /* 설정 판의 작은 버튼과 같은 급(40px · 13.5px 는 글 사이에서 너무 컸다). 버튼 사이 8px 는 그대로라 손가락으로 나눠 누를 수 있다 */
     display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; height: 28px; margin: 0; padding: 0 11px;
-    border: 1px solid var(--btr-line); border-radius: 999px; background: var(--btr-paper); color: var(--btr-ink);
+    --btr-box-fill: var(--btr-paper); --btr-box-line: var(--btr-line);
+    border: 1px solid var(--btr-box-line); border-radius: 999px; background: var(--btr-box-fill); color: var(--btr-ink);
     font-family: var(--mainFontFamily, inherit); font-size: 12.5px; font-style: normal; font-weight: 400; line-height: 1; white-space: nowrap; cursor: pointer;
 }
 .btr-view .btr-view-act i { font-size: 12px; color: var(--btr-rose); }

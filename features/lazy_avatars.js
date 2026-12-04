@@ -17,7 +17,7 @@ function report() {
     const back = /^data:/.test(otherSample?.getAttribute('src') || '') ? PLACEHOLDER_BACK : '그쪽을 끄면 다음에 목록을 열 때 breeze가 맡아요.';
     if (!others.length) api?.rest(null);
     else if (!ours) api?.rest('same', { saw: '새로 붙은 사진이 이미 다른 방식으로 늦게 불러와지고 있어요(loading="lazy"이거나 주소가 비어 있거나 자리만 잡는 빈 그림)', who: { kind: 'unknown' }, whoLater, back });
-    else api?.rest('part', { saw: `${others.join(' · ')} 사진은 다른 쪽이 이미 늦게 불러오고 있어서 그 목록만 맡겼어요(나머지 목록은 breeze가 해요)`, who: { kind: 'unknown' }, whoLater, back });
+    else api?.rest('part', { saw: `${others.join(', ')} 사진은 다른 쪽이 이미 늦게 불러오고 있어서 그 목록만 맡겼어요(나머지 목록은 breeze가 해요)`, who: { kind: 'unknown' }, whoLater, back });
 }
 let observers = [], viewer = null, api = null, clashed = false;
 // 사진 주소 대신 글자로 적은 그림(data:)을 먼저 넣어 두는 것 = 자리만 잡아 두고 나중에 진짜 사진을 붙이는 늦게 불러오기

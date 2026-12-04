@@ -87,7 +87,7 @@
 /* 왼쪽 칸(첫 화면)이 칸 높이보다 길면: 덩이들이 줄어들지 않고(flex 의 기본 줄어듦에 묶음의 overflow:hidden 이 겹쳐 용어집 줄들이 높이 0 으로
    눌려 머리만 보였다) 칸 안에서 굴러간다. 아래에 더 있으면 칸 바닥을 흐리게 덮어 굴릴 수 있다는 것을 보인다(맨 아래까지 굴리면 사라진다) */
 /* 용어집 덩이는 겉 상자가 없는 것으로 쳐져(display:contents) 그 안의 제목과 묶음이 바로 칸의 아이가 된다: 그 둘도 줄어들지 않게 */
-.btr-frame .btr-frame-scroll.lcol .btr-home > *, .btr-frame .btr-frame-scroll.lcol .btr-home-terms > * { flex-shrink: 0; }
+.btr-frame .btr-frame-scroll.lcol .btr-home > *, .btr-frame .btr-frame-scroll.lcol .btr-home-terms > *, .btr-frame .btr-frame-scroll.lcol .btr-home-people > * { flex-shrink: 0; }
 .btr-frame .btr-frame-scroll.lcol::after { content: ''; position: sticky; bottom: 0; flex: none; display: block; height: 24px; margin: 0 -20px -24px -24px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; opacity: 0; animation: btr-more-below linear both; animation-timeline: scroll(nearest block); }
 @keyframes btr-more-below { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
 /* 오른쪽 칸 이름 줄의 뒤로 버튼(안쪽 화면에 들어갔을 때): 이름 바로 앞, 머리의 뒤로 버튼과 같은 모양 */
@@ -97,3 +97,5 @@
 
 /* 나온 사람들을 다 편 목록: 사람이 많아도 첫 화면이 끝없이 길어지지 않게 다섯 줄 반 높이까지만 보이고 그 안에서 굴린다(반 줄이 걸쳐 보여 더 있는 것을 안다) */
 .btr-plan .btr-home-people-all { max-height: 300px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: 11px 11px 0 0; }
+/* 뺀 사람을 편 목록은 묶음의 맨 아래에 놓인다 */
+.btr-plan .btr-home-people-all.btr-home-people-hidden { border-radius: 0 0 11px 11px; }

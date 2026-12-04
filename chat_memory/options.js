@@ -10,7 +10,7 @@ const GROUPS = [['toggles', 'connection', 'regex'], ['world', 'persona', 'card']
 const kindChecks = pre => GROUPS.map(g => `<span class="cpm-kind-group">${g.map(k => `<label class="cpm-chip" for="${pre}${k}"><input type="checkbox" id="${pre}${k}"><span>${KIND_NAME[k]}</span></label>`).join('')}</span>`).join('');
 
 const HTML = `<div class="cpm-settings cpm-set">
-<small class="cpm-help">채팅마다 프롬프트 · 연결 · 정규식 · 월드인포<span class="cpm-au-word"> · AU</span> 상태를 기억했다가, 그 채팅을 다시 열면 그대로 맞춰요. 무엇을 기억할지는 ⓘ 에서 채팅마다 고르고 고쳐요.</small>
+<small class="cpm-help">채팅마다 프롬프트, 연결, 정규식, 월드인포<bdi class="cpm-au-word">, AU</bdi> 상태를 기억했다가, 그 채팅을 다시 열면 그대로 맞춰요. 무엇을 기억할지는 ⓘ 에서 채팅마다 고르고 고쳐요.</small>
 <section class="cpm-set-sec">
     <div class="cpm-set-head">지금 채팅</div>
     <div class="cpm-here-wrap"><div id="cpm_here"></div></div>
@@ -23,7 +23,7 @@ const HTML = `<div class="cpm-settings cpm-set">
     <details class="cpm-group cpm-chars" id="cpm_chars">
         <summary><span class="cpm-g-title">캐릭터별 마지막 설정</span><span class="cpm-count"></span></summary>
         <small class="cpm-help">캐릭터마다 마지막으로 쓴 설정이에요. 지워도 채팅마다 기억한 설정과 지금 설정은 그대로예요.</small>
-        <input type="search" class="text_pole cpm-search" placeholder="캐릭터 · 프리셋 검색">
+        <input type="search" class="text_pole cpm-search" placeholder="캐릭터/프리셋 검색">
         <ul class="cpm-char-list"></ul>
         <div class="cpm-char-foot"><button type="button" id="cpm_clear_chars" class="cpm-link">모두 지우기</button></div>
     </details>

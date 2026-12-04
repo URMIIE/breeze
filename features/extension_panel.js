@@ -144,7 +144,21 @@ function select(key, { fromUser = false } = {}) {
     if (!isOpen(u.drawer)) { openNow(u.drawer); opened.add(u.drawer); }
     side?.querySelectorAll('.etk-wip-book').forEach(r => r.classList.toggle('etk-on', r.dataset.key === key));
     const now = side?.querySelector('.etk-wip-now span'); if (now) now.textContent = u.title;
-    if (fromUser && narrow()) { ui.open = false; render(); u.holder.scrollIntoView({ block: 'nearest' }); }
+    if (!fromUser) return;
+    if (narrow()) { ui.open = false; render(); }
+    showStart(u);
+}
+const scrollPanel = (dy) => { const p = panel(); p.scrollTo({ top: p.scrollTop + dy, behavior: 'instant' }); };
+// 고른 확장의 처음이 보이게 위로만 굴림: 좁은 창은 맨 위에 붙어 있는 '지금 보는 확장' 줄 바로 아래, 넓은 창은 창 맨 위
+function showStart(u) {
+    const line = narrow() ? side.getBoundingClientRect().bottom + 8 : panel().getBoundingClientRect().top;
+    const over = line - u.holder.getBoundingClientRect().top;
+    if (over > 0) scrollPanel(-over);
+}
+// 펼친 목록은 붙어 있지 않으므로(길어서 설정 위에 겹침) 아래로 내려가 있었으면 목록 자리로 올라감
+function showList() {
+    const over = panel().getBoundingClientRect().top - side.getBoundingClientRect().top;
+    if (over > 0) scrollPanel(-over);
 }
 
 // 찾기 글: 이름 + 이 확장(breeze) 칸은 한글 이름도(영어 이름이라 '브리즈'로 못 찾았음)
@@ -316,7 +330,7 @@ function focusTagName() {
 async function onClick(e) {
     if (dragging && Date.now() < dragging.until) return;
     const o = opts();
-    if (e.target.closest('.etk-wip-now')) { ui.open = !ui.open; return render(); }
+    if (e.target.closest('.etk-wip-now')) { ui.open = !ui.open; render(); if (ui.open) showList(); return; }
     if (e.target.closest('.etk-xp-check')) return void updates.check(true);
     if (e.target.closest('.etk-xp-uppick')) return void updates.update(pickedOld().map(updates.extOf));
     if (e.target.closest('.etk-xp-upall')) return void updates.update(updates.pending().map(x => x.name));
@@ -670,7 +684,7 @@ export function stop() {
 }
 
 // breeze 설정 창: 확장 창에 무엇을 보일지 고르기(끄면 버튼만 숨기고 고른 모양 · 즐겨찾기는 지우지 않음)
-const PARTS = [['shape', '태그 모양과 색 고르기 버튼 (끄면 버튼만 숨기고 고른 모양은 그대로 보여요)'], ['tagedit', "태그 이름 바꾸기 · 지우기 버튼 늘 보이기 (끄면 '선택'을 눌렀을 때만 나와요)"], ['fav', '즐겨찾기 별'], ['hint', '목록 아래 끌기 안내 글'], ['count', '묶음 옆 확장 개수'], ['update', '새 버전 표시와 업데이트 버튼'], ['search', "'확장 관리' 창 검색칸"]];
+const PARTS = [['shape', '태그 모양과 색 고르기 버튼 (끄면 버튼만 숨기고 고른 모양은 그대로 보여요)'], ['tagedit', "태그 이름 바꾸기/지우기 버튼 늘 보이기 (끄면 '선택'을 눌렀을 때만 나와요)"], ['fav', '즐겨찾기 별'], ['hint', '목록 아래 끌기 안내 글'], ['count', '묶음 옆 확장 개수'], ['update', '새 버전 표시와 업데이트 버튼'], ['search', "'확장 관리' 창 검색칸"]];
 export function options(box, a) {
     const o = a.options(); o.off ??= [];
     box.innerHTML = `<div class="etk-xp-optlist"><small>확장 창에 보일 것</small>${PARTS.map(([k, t]) => `<label class="checkbox_label"><input type="checkbox" data-k="${k}"${o.off.includes(k) ? '' : ' checked'}><span>${t}</span></label>`).join('')}</div>`;

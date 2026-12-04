@@ -1,6 +1,7 @@
 // 다시 번역 판의 안쪽 화면.
-// 그 답의 대사 문단을 한 줄씩 보여 주고 무엇을 다시 번역할지 고르게 한다. 맨 앞 '글 전체'는 답을 처음부터 다시 번역하고,
-// '대사 전부'와 사람 버튼은 누를 때마다 그 대사를 더한다(다 들어 있으면 뺀다). 줄은 하나씩 넣고 뺀다.
+// 그 답의 문단을 한 줄씩(대사는 말한 사람, 서술은 '서술' 표시와 함께) 보여 주고 무엇을 다시 번역할지 고르게 한다.
+// 맨 앞 '글 전체'는 답을 처음부터 다시 번역하고, '대사 전부' · '서술 전부'와 사람 버튼은 누를 때마다 그 문단들을 더한다(다 들어 있으면 뺀다).
+// 줄은 하나씩 넣고 뺀다. 대사만 보여 주면 서술 문단은 고를 수 없는 줄 알았다(보내는 쪽 job/redo.js 는 문단 번호만 본다).
 // 줄의 밑줄 친 이름을 눌러 누구 말인지 바로잡고, 누구 말인지 모르는 대사 여러 개는 한 번에 한 사람 것으로 정한다.
 // 한 사람 것만 골랐으면 그 사람의 적어 둔 말투를 보여 주고, 이번에 적은 말투를 그 사람 말투로 적어 두게 한다.
 // 화면만 다룬다: 저장과 번역 요청은 api 를 넘겨준 쪽이 한다.
@@ -27,6 +28,7 @@ import { fold as foldName } from '../../core/find.js';
 
 const UNKNOWN = '누구 말인지 모름';
 const ALL = '*';          // '대사 전부' 묶음의 열쇠
+const NARRATION = '#';    // '서술 전부' 묶음의 열쇠
 const NAMES_AT_ONCE = 6;  // 이름 고르기에서 한 번에 보이는 사람 수. 넘으면 이 답에 나온 사람만 보이고 나머지는 '다른 사람 N명'으로 접는다
 
 /** 태그 하나를 만든다. 글은 textContent 로만 넣는다(넘겨받은 글을 HTML 로 읽지 않게) */
@@ -65,15 +67,15 @@ function nameJoiner(people = []) {
     return name => byKey.get(foldName(name)) ?? name;
 }
 
-/** 넘겨받은 문단에서 대사 문단만 읽기 좋은 꼴로. 한 사람의 여러 이름은 join 으로 한 이름에 모은다 */
-function saidRows(rows = [], join = name => name) {
-    return rows.filter(row => row.said).map(row => ({ at: Number(row.at), who: [...new Set(namesOf(row.who).map(join))], text: plain(row.text) }));
+/** 넘겨받은 문단을 읽기 좋은 꼴로. 한 사람의 여러 이름은 join 으로 한 이름에 모은다. 서술 문단은 말한 사람이 없다 */
+function listRows(rows = [], join = name => name) {
+    return rows.map(row => ({ at: Number(row.at), said: Boolean(row.said), who: row.said ? [...new Set(namesOf(row.who).map(join))] : [], text: plain(row.text) }));
 }
 
 /** 묶음: 사람마다(그 사람 대사 전부)와 누구 말인지 모르는 것을 대사 많은 차례로. 열쇠는 이름, 모름은 '' */
-function peopleGroups(said) {
+function peopleGroups(rows) {
     const byKey = new Map();
-    for (const row of said) {
+    for (const row of rows.filter(item => item.said)) {
         for (const key of row.who.length ? row.who : ['']) {
             if (!byKey.has(key)) byKey.set(key, []);
             byKey.get(key).push(row.at);
@@ -82,10 +84,13 @@ function peopleGroups(said) {
     return [...byKey].map(([key, ats]) => ({ key, label: key || UNKNOWN, ats })).sort((a, b) => b.ats.length - a.ats.length);
 }
 
-/** 위의 버튼 줄에 놓일 묶음: 사람이 둘 이상이면 맨 앞에 '대사 전부' */
-function setGroups(said) {
-    const people = peopleGroups(said);
-    return people.length > 1 ? [{ key: ALL, label: '대사 전부', ats: said.map(row => row.at) }, ...people] : people;
+/** 위의 버튼 줄에 놓일 묶음: 사람이 둘 이상이면 '대사 전부', 서술 문단이 있으면 '서술 전부', 그다음 사람마다 */
+function setGroups(rows) {
+    const people = peopleGroups(rows);
+    const said = rows.filter(row => row.said).map(row => row.at), told = rows.filter(row => !row.said).map(row => row.at);
+    const all = people.length > 1 ? [{ key: ALL, label: '대사 전부', ats: said }] : [];
+    const narration = told.length ? [{ key: NARRATION, label: '서술 전부', ats: told }] : [];
+    return [...all, ...narration, ...people];
 }
 
 /**
@@ -93,7 +98,7 @@ function setGroups(said) {
  * @param {object} api 맨 위 주석의 꼴
  */
 export function mount(host, api) {
-    const state = { said: [], data: {}, picked: new Set(), whole: false, asking: null, askingAll: false, keep: false, decide: null, decideName: '' };
+    const state = { rows: [], data: {}, picked: new Set(), whole: false, asking: null, askingAll: false, keep: false, decide: null, decideName: '' };
     // 공통 모습은 판의 뿌리(.btr-plan)에 걸려 있다. 다시 번역은 따로 여는 판이라 그 뿌리가 없으면 이 화면이 뿌리를 겸한다
     const root = el('div', { class: `btr-redo-root${host.closest('.btr-plan') ? '' : ' btr-plan phone fix'}` });
     const parts = buildShell(root);
@@ -102,17 +107,17 @@ export function mount(host, api) {
     function load(first) {
         state.data = api.data?.() ?? {};
         state.join = nameJoiner(api.people?.());
-        state.said = saidRows(state.data.rows, state.join);
-        const known = new Set(state.said.map(row => row.at));
+        state.rows = listRows(state.data.rows, state.join);
+        const known = new Set(state.rows.map(row => row.at));
         const keep = first ? (state.data.picked ?? []).map(Number) : [...state.picked];
         state.picked = new Set(keep.filter(at => known.has(at)));
         if (first) startPick();
     }
-    // 처음 열 때: 넘겨받은 대사를, 없으면 묶음이 하나뿐일 때 그것을 골라 둔다. 대사가 없는 답은 '글 전체'만 있다
+    // 처음 열 때: 넘겨받은 문단을, 없으면 말한 사람이 한 명뿐일 때 그 대사를 골라 둔다. 고를 문단이 없는 답은 '글 전체'만 있다
     function startPick() {
-        if (!state.said.length) { state.whole = true; return; }
-        const groups = setGroups(state.said);
-        if (!state.picked.size && groups.length === 1) groups[0].ats.forEach(at => state.picked.add(at));
+        if (!state.rows.length) { state.whole = true; return; }
+        const people = peopleGroups(state.rows);
+        if (!state.picked.size && people.length === 1) people[0].ats.forEach(at => state.picked.add(at));
     }
 
     const ctx = { state, parts, api, root };
@@ -152,7 +157,7 @@ function buildShell(root) {
         sets: el('div', { class: 'filters', role: 'group', 'aria-label': '한꺼번에 고르기' }),
         pickbar: el('div', { class: 'rpickbar' }),
         rows: el('div', { class: 'rrows' }),
-        empty: el('div', { class: 'rempty', text: '따옴표로 말한 줄이 없는 답이라 대사는 고를 것이 없어요.\n글 전체를 처음부터 재번역할 수 있어요.' }),
+        empty: el('div', { class: 'rempty', text: '이 번역에서 고를 문단을 찾지 못했어요.\n글 전체를 처음부터 재번역할 수 있어요.' }),
         note: el('div', { class: 'note' }),
         tone,
         before,
@@ -188,36 +193,36 @@ function paintAll(ctx) {
 }
 
 function paintHead({ state, api }) {
-    const count = state.said.length;
-    const people = peopleGroups(state.said).filter(group => group.key).length;
-    const sub = !count ? '이 답에는 대사가 없어요' : `이 답의 대사 ${count}개${people >= 3 ? `, 말한 사람 ${people}명` : ''}`;
+    const count = state.rows.length, said = state.rows.filter(row => row.said).length;
+    const people = peopleGroups(state.rows).filter(group => group.key).length;
+    const sub = !count ? '고를 문단이 없어요' : `이 답의 문단 ${count}개 (대사 ${said}, 서술 ${count - said})${people >= 3 ? `, 말한 사람 ${people}명` : ''}`;
     api.setHead?.({ title: '재번역', sub, back: null });
 }
 
 function paintSets({ state, parts }) {
     const list = [button(`set${state.whole ? ' on' : ''}`, 'whole', { 'aria-pressed': state.whole }, '글 전체')];
-    for (const group of setGroups(state.said)) list.push(setButton(state, group));
+    for (const group of setGroups(state.rows)) list.push(setButton(state, group));
     parts.sets.replaceChildren(...list);
 }
 
 /**
  * 묶음 버튼: 다 골랐으면 칠하고, 일부만 골랐으면 테두리와 '고른 수/전체'.
  * 일부만 고른 표시는 그 사람 혼자 말한 줄을 고른 때만 한다(다른 사람 버튼으로 같이 골라진 여럿이 말한 줄로는 켜지 않게).
- * '대사 전부'는 다 골랐는지만 보인다
+ * '대사 전부' · '서술 전부'는 다 골랐는지만 보인다
  */
 function setButton(state, group) {
     const picked = state.whole ? [] : group.ats.filter(at => state.picked.has(at));
     const all = picked.length === group.ats.length;
-    const sole = new Set(state.said.filter(row => row.who.length <= 1).map(row => row.at));
+    const sole = new Set(state.rows.filter(row => row.said && row.who.length <= 1).map(row => row.at));
     const inside = picked.filter(at => sole.has(at)).length;
-    const part = !all && group.key !== ALL && inside > 0;
+    const part = !all && group.key !== ALL && group.key !== NARRATION && inside > 0;
     const cls = `set${all ? ' on' : part ? ' part' : ''}`;
     const count = part ? `${inside}/${group.ats.length}` : String(group.ats.length);
     return button(cls, 'set', { 'data-key': group.key, 'aria-pressed': all ? 'true' : part ? 'mixed' : 'false' }, group.label, ' ', el('i', { text: count }));
 }
 
 /** 고른 대사 가운데 누구 말인지 모르는 것 */
-const unknownPicked = state => (state.whole ? [] : state.said.filter(row => !row.who.length && state.picked.has(row.at)));
+const unknownPicked = state => (state.whole ? [] : state.rows.filter(row => row.said && !row.who.length && state.picked.has(row.at)));
 
 /** 누구 말인지 모르는 대사만 둘 이상 골랐을 때: 한 번에 한 사람 것으로 정하는 줄 */
 function paintPickbar({ state, parts }) {
@@ -229,15 +234,15 @@ function paintPickbar({ state, parts }) {
 
 function paintRows(ctx) {
     const { state, parts } = ctx;
-    parts.rows.hidden = !state.said.length;
-    parts.empty.hidden = !!state.said.length;
-    if (!state.said.length) return;
+    parts.rows.hidden = !state.rows.length;
+    parts.empty.hidden = !!state.rows.length;
+    if (!state.rows.length) return;
     const top = parts.rows.scrollTop;
-    parts.rows.replaceChildren(...state.said.map(row => rowNode(ctx, row)));
+    parts.rows.replaceChildren(...state.rows.map(row => rowNode(ctx, row)));
     parts.rows.scrollTop = top;
 }
 
-/** 대사 한 줄: 동그라미, 밑줄 친 이름(누르면 이름 고르기가 펼쳐짐), 대사 글 */
+/** 문단 한 줄: 동그라미, 대사면 밑줄 친 이름(누르면 이름 고르기가 펼쳐짐) · 서술이면 '서술', 문단 글 */
 function rowNode(ctx, row) {
     const { state } = ctx;
     const on = !state.whole && state.picked.has(row.at), asking = state.asking === row.at;
@@ -245,14 +250,19 @@ function rowNode(ctx, row) {
     return el('div', { class: `rrow${on ? ' on' : ''}` },
         button('rtick', 'toggle', { 'data-at': row.at, 'aria-pressed': on, 'aria-label': on ? '빼기' : '고르기' }, el('span', { class: `chk${on ? '' : ' off'}` }, on ? icon('check') : null)),
         el('div', { class: 'rbody' },
-            button('nm', 'who', { 'data-at': row.at, 'aria-expanded': asking }, el('u', { text: name }), icon(asking ? 'chevron-up' : 'chevron-down')),
+            row.said ? whoButton(row, name, asking) : el('span', { class: 'rnarr', text: '서술' }),
             asking ? nameChoices(ctx, row) : null,
             button('rq', 'toggle', { 'data-at': row.at }, row.text)));
 }
 
+/** 대사 줄의 밑줄 친 이름: 누르면 그 줄 아래에 이름 고르기가 펼쳐진다 */
+function whoButton(row, name, asking) {
+    return button('nm', 'who', { 'data-at': row.at, 'aria-expanded': asking }, el('u', { text: name }), icon(asking ? 'chevron-up' : 'chevron-down'));
+}
+
 /** 이 답에 나온 사람(대사 많은 차례), 그다음 이 채팅에 나온 다른 사람 */
 function choiceNames(ctx) {
-    const here = peopleGroups(ctx.state.said).filter(group => group.key).map(group => group.key);
+    const here = peopleGroups(ctx.state.rows).filter(group => group.key).map(group => group.key);
     const join = ctx.state.join ?? (name => name);
     const others = (ctx.state.data.names ?? []).map(name => join(String(name))).filter(name => name && !here.includes(name));
     return { here, others: [...new Set(others)] };
@@ -274,21 +284,23 @@ function paintSum({ state, parts }) {
 
 function pickedSummary(state) {
     if (state.whole) return '글 전체 골랐어요';
-    if (!state.picked.size) return '고른 대사가 없어요';
+    if (!state.picked.size) return '고른 문단이 없어요';
     // 버튼 줄 차례로 세고, 여럿이 같이 말한 문단은 먼저 센 사람에게만 넣는다(더한 수가 고른 대사 수와 같게)
     const counted = new Set(), parts = [];
-    for (const group of peopleGroups(state.said)) {
+    for (const group of peopleGroups(state.rows)) {
         const fresh = group.ats.filter(at => state.picked.has(at) && !counted.has(at));
         fresh.forEach(at => counted.add(at));
         if (fresh.length) parts.push(`${group.label} ${fresh.length}`);
     }
+    const told = state.rows.filter(row => !row.said && state.picked.has(row.at)).length;
+    if (told) parts.push(`서술 ${told}`);
     return `${parts.join(', ')} 골랐어요`;
 }
 
 /** 고른 대사가 모두 한 사람 것이면 그 이름. 여럿이 같이 말한 문단은 그 사람이 들어 있으면 그 사람 것으로 친다 */
 function singlePerson(state) {
     if (state.whole || !state.picked.size) return null;
-    const rows = state.said.filter(item => state.picked.has(item.at));
+    const rows = state.rows.filter(item => state.picked.has(item.at));
     const common = rows[0].who.filter(name => rows.every(row => row.who.includes(name)));
     return common.length === 1 ? common[0] : null;
 }
@@ -307,8 +319,8 @@ function paintFoot({ state, parts }) {
 function paintGo(state, go) {
     const ready = state.whole || state.picked.size > 0;
     go.disabled = !ready;
-    if (!ready) { go.replaceChildren('재번역할 대사를 눌러 주세요'); return; }
-    const label = state.whole ? '글 전체 재번역' : `대사 ${state.picked.size}개 재번역`;
+    if (!ready) { go.replaceChildren('재번역할 문단을 눌러 주세요'); return; }
+    const label = state.whole ? '글 전체 재번역' : `문단 ${state.picked.size}개 재번역`;
     const requests = state.whole ? Number(state.data.wholeRequests) || 1 : 1;
     go.replaceChildren(label, el('small', { text: `요청 ${requests}번` }));
 }
@@ -318,7 +330,7 @@ function paintGo(state, go) {
 function paintDecide(ctx) {
     const { state, parts, api } = ctx;
     api.setHead?.({ title: '', sub: '', back: { label: '재번역', onBack: () => leaveDecide(ctx) } });
-    const rows = state.said.filter(row => state.decide.includes(row.at));
+    const rows = state.rows.filter(row => state.decide.includes(row.at));
     const { here, others } = choiceNames(ctx);
     const chips = names => el('div', { class: 'rnames' }, names.map(name => button(`rname${state.decideName === name ? ' cur' : ''}`, 'pick', { 'data-name': name, 'aria-pressed': state.decideName === name }, name)));
     parts.decideList.replaceChildren(el('div', {},
@@ -351,7 +363,7 @@ function applyDecide(ctx) {
     const { state, api } = ctx;
     const name = state.decideName;
     if (!name || !state.decide?.length) return;
-    for (const row of state.said) if (state.decide.includes(row.at)) row.who = [name];
+    for (const row of state.rows) if (state.decide.includes(row.at)) row.who = [name];
     api.onWho?.([...state.decide], name);
     leaveDecide(ctx);
 }
@@ -373,7 +385,7 @@ function toggleRow(state, at) {
 /** 줄의 이름 고르기에서 사람을 골랐을 때: 바로 알리고 접는다 */
 function setOwner(ctx, name) {
     const { state, api } = ctx;
-    const row = state.said.find(item => item.at === state.asking);
+    const row = state.rows.find(item => item.at === state.asking);
     if (row && !(row.who.length === 1 && row.who[0] === name)) {
         row.who = [name];
         api.onWho?.([row.at], name);
@@ -393,7 +405,7 @@ function go({ state, parts, api }) {
 const ACTS = {
     whole: ({ state }) => { state.whole = !state.whole; if (state.whole) state.picked.clear(); },
     set: ({ state }, target) => {
-        const group = setGroups(state.said).find(item => item.key === target.dataset.key);
+        const group = setGroups(state.rows).find(item => item.key === target.dataset.key);
         if (group) chooseGroup(state, group.ats);
     },
     toggle: ({ state }, target) => toggleRow(state, Number(target.dataset.at)),

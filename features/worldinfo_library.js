@@ -68,14 +68,25 @@ function queueBookTokens(names) {
     })();
 }
 const kTok = (n) => n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n);
-async function tokensOf(text) {
-    const t = String(text || '');
-    if (!t) return 0;
-    if (tokenCache.has(t)) return tokenCache.get(t);
+// 세는 중인 글 → 그 약속: 앞 꾸미기가 세는 동안 다시 꾸미면 같은 글을 또 세어 서버 요청이 두 번 갔음
+const tokenPending = new Map();
+async function countTokens(t) {
     let n = 0; try { n = await ctx().getTokenCountAsync(t); } catch { n = Math.ceil(t.length / 2); }
     if (tokenCache.size > 3000) tokenCache.clear();
     tokenCache.set(t, n);
     return n;
+}
+async function tokensOf(text) {
+    const t = String(text || '');
+    if (!t) return 0;
+    if (tokenCache.has(t)) return tokenCache.get(t);
+    if (!tokenPending.has(t)) tokenPending.set(t, countTokens(t).finally(() => tokenPending.delete(t)));
+    return tokenPending.get(t);
+}
+// 이미 센 글이면 그 수, 아직이면 null(빈 글은 0)
+function cachedTokens(text) {
+    const t = String(text || '');
+    return t ? (tokenCache.get(t) ?? null) : 0;
 }
 
 // ── ① 왼쪽 칸: 폴더 → 월드인포
@@ -287,7 +298,7 @@ function renderSide() {
     if (savedSide() !== ui.sideOpen) try { localStorage.setItem(SIDE_KEY, ui.sideOpen ? '1' : '0'); } catch { /* 이번만 */ }
     wi?.classList.toggle('etk-wip-moreon', !!ui.moreOpen);
     const mb = side.querySelector('.etk-wip-more');
-    if (mb) { mb.classList.toggle('etk-on', !!ui.moreOpen); mb.classList.toggle('fa-ellipsis', !ui.moreOpen); mb.classList.toggle('fa-xmark', !!ui.moreOpen); mb.title = ui.moreOpen ? '버튼 줄 닫기' : '실리태번 버튼 줄 · 정렬 · 다시 불러오기'; }
+    if (mb) { mb.classList.toggle('etk-on', !!ui.moreOpen); mb.classList.toggle('fa-ellipsis', !ui.moreOpen); mb.classList.toggle('fa-xmark', !!ui.moreOpen); mb.title = ui.moreOpen ? '버튼 줄 닫기' : '실리태번 버튼 줄, 정렬, 다시 불러오기'; }
     side.classList.toggle('etk-open', ui.sideOpen);
     const noServerNote = noServer ? '<div class="etk-wip-noserver"><i class="fa-solid fa-plug"></i>서버 플러그인을 넣으면 이름 아래에 <b>켜짐 41 / 99 · 1.2만 토큰</b>처럼 켜 둔 항목 수와 토큰 수가 보여요</div>' : '';
     side.querySelector('.etk-wip-tree').innerHTML = noServerNote + tree;
@@ -302,6 +313,41 @@ function problemsOf(e) {
 }
 
 function scheduleDecorate() { clearTimeout(decoTimer); decoTimer = setTimeout(decorate, 60); }
+// 묶음 제목 줄의 개수와 켜진 항목 토큰 합. 켜진 항목 중 아직 안 센 것이 있으면 합은 빼고 개수만(덜 센 합이 잠깐 작게 보이지 않게)
+function groupNote(members, toks) {
+    const on = members.filter(e => !e.disable);
+    if (on.some(e => toks.get(String(e.uid)) == null)) return `${members.length}개`;
+    return `${members.length}개 · ${fmt(on.reduce((a, e) => a + toks.get(String(e.uid)), 0))} 토큰`;
+}
+// 처음 보는 항목 글의 토큰을 다 센 뒤 줄의 숫자와 묶음 합만 채움. 그 사이 다시 꾸몄으면 새 꾸미기가 같은 셈을 이어받아 채움
+let decoSeq = 0;
+async function countLater(seq, book, uncounted, toks, noted) {
+    await Promise.all(uncounted.map(async e => { toks.set(String(e.uid), await tokensOf(e.content)); }));
+    if (seq !== decoSeq || currentBook() !== book) return;
+    const l = list();
+    for (const e of uncounted) {
+        const el = l?.querySelector(`:scope > .world_entry[uid="${CSS.escape(String(e.uid))}"] .etk-wip-tok`);
+        if (el) el.textContent = fmt(toks.get(String(e.uid)));
+    }
+    for (const [h, members] of noted) {
+        const small = h.querySelector(':scope > small');
+        if (small) small.textContent = groupNote(members, toks);
+    }
+}
+// 고르기만 바뀐 때: 바뀐 줄의 표시와 체크 칸, 개수 글자, 할 일 버튼 꺼짐만 고침
+// (꾸미기를 통째로 다시 돌리면 책 전체 복제와 줄마다 다시 쓰기를 해서 휴대폰에서 누를 때마다 버벅였음)
+function refreshPicks(rows) {
+    for (const row of rows) {
+        const on = ui.picked.has(row.getAttribute('uid'));
+        row.classList.toggle('etk-wip-picked', on);
+        const cb = row.querySelector('.world_entry_thin_controls > .etk-wip-check');
+        if (cb) cb.checked = on;
+    }
+    const n = ui.picked.size;
+    const count = bar?.querySelector('.etk-wip-count');
+    if (count) count.textContent = `${n}개 선택`;
+    list()?.parentElement?.querySelectorAll(':scope > .etk-wip-actfoot .etk-wip-act').forEach(b => b.classList.toggle('disabled', !n));
+}
 
 // 실리태번은 항목 편집 칸을 펼칠 때 만들어서, 꾸미기 때 없으면 펼친 직후에 붙임
 function addAdvButton(row) {
@@ -338,7 +384,7 @@ function judgeHeadBox() {
 }
 
 async function decorate() {
-    const l = list(), book = currentBook();
+    const l = list(), book = currentBook(), seq = ++decoSeq;
     if (!l || !bar) return;
     if (!book) { bar.hidden = true; l.classList.remove('etk-wip-list'); return; }
     bar.hidden = false;
@@ -350,7 +396,10 @@ async function decorate() {
         const o = opts(), entries = Object.values(data.entries || {});
         const g = (o.groups[book] ??= { list: [], of: {} });
         for (const uid of Object.keys(g.of)) if (!data.entries[uid]) delete g.of[uid];
-        const toks = new Map(await Promise.all(entries.map(async e => [String(e.uid), await tokensOf(e.content)])));
+        // 토큰 수는 센 적 있는 것으로 먼저 그리고 처음 보는 글만 뒤에 셈(다 셀 때까지 기다리면 항목마다 서버 요청이라 처음 열 때 막대와 표시가 한참 안 떴음)
+        const toks = new Map(entries.map(e => [String(e.uid), cachedTokens(e.content)]));
+        const uncounted = entries.filter(e => toks.get(String(e.uid)) == null);
+        const noted = [];
         const probs = new Map(entries.map(e => [String(e.uid), problemsOf(e)]));
         const isFired = (e) => fired.has(`${book}|${e.uid}`);
         const counts = { all: entries.length, on: entries.filter(e => !e.disable).length, off: entries.filter(e => e.disable).length, fired: entries.filter(isFired).length, problem: entries.filter(e => probs.get(String(e.uid)).length).length };
@@ -364,7 +413,7 @@ async function decorate() {
         const typingNow = document.activeElement?.matches?.('.etk-wip-search');
         if (!typingNow) {
             bar.innerHTML = ui.selecting
-                ? `<div class="etk-wip-row"><span class="etk-wip-count">${n}개 선택</span><span class="etk-wip-gap"></span><div class="menu_button etk-wip-pick">끝내기</div></div>`
+                ? `<div class="etk-wip-row"><span class="etk-wip-count">${n}개 선택</span><span class="etk-wip-gap"></span><div class="menu_button etk-wip-all">전체 선택</div><div class="menu_button etk-wip-pick">끝내기</div></div>`
                 : `<div class="etk-wip-row"><div class="etk-wip-row etk-wip-chips">${chip('all', '전체')}${chip('on', '켜짐')}${chip('off', '꺼짐')}${chip('fired', '방금 발동')}${chip('problem', '키워드 없음')}</div><span class="etk-wip-gap"></span><div class="menu_button etk-wip-pick">항목 선택</div></div>${legendSeen() ? '' : LEGEND}`;
             // 할 일 버튼은 목록 뒤 칸에 두고 화면 아래에 붙임(목록 위에 있으면 고르다 매번 올려야 했음)
             let foot = l.parentElement.querySelector(':scope > .etk-wip-actfoot');
@@ -385,16 +434,16 @@ async function decorate() {
             orderOf.set(grp.id, base);
             if (grp.name) {
                 const allOn = members.length && members.every(e => !e.disable);
-                const sum = members.filter(e => !e.disable).reduce((a, e) => a + (toks.get(String(e.uid)) || 0), 0);
                 const h = document.createElement('div');
                 h.className = 'etk-wip-ghead';
                 h.dataset.group = grp.id;
                 h.style.order = String(base);
                 h.hidden = filtering && !members.some(match);
-                h.innerHTML = `<i class="fa-solid fa-chevron-${grp.collapsed && !filtering ? 'right' : 'down'} etk-wip-gfold"></i><span>${esc(grp.name)}</span><small>${members.length}개 · ${fmt(sum)} 토큰</small>
-                    ${!ui.selecting && members.length ? `<label class="etk-wip-switch" title="묶음째 켜기 · 끄기"><input type="checkbox" class="etk-wip-gtoggle"${allOn ? ' checked' : ''}><span></span></label>` : ''}
+                h.innerHTML = `<i class="fa-solid fa-chevron-${grp.collapsed && !filtering ? 'right' : 'down'} etk-wip-gfold"></i><span>${esc(grp.name)}</span><small>${groupNote(members, toks)}</small>
+                    ${!ui.selecting && members.length ? `<label class="etk-wip-switch" title="묶음째 켜기/끄기"><input type="checkbox" class="etk-wip-gtoggle"${allOn ? ' checked' : ''}><span></span></label>` : ''}
                     ${grp.real && !ui.selecting ? '<i class="fa-solid fa-pencil etk-wip-grename" title="묶음 이름 바꾸기"></i><i class="fa-solid fa-trash-can etk-wip-gdel" title="묶음 지우기(항목은 그대로)"></i>' : ''}`;
                 l.append(h);
+                noted.push([h, members]);
             }
             base += 10000;
         }
@@ -417,7 +466,7 @@ async function decorate() {
             let bx = ts?.querySelector(':scope > .etk-wip-badges');
             if (ts && !bx) { bx = document.createElement('span'); bx.className = 'etk-wip-badges'; const sel = ts.querySelector(':scope > select'); if (sel) sel.before(bx); else ts.append(bx); }
             if (bx) { if (bx.innerHTML !== badges) bx.innerHTML = badges; } 
-            info.innerHTML = `${bx ? '' : badges}<small class="etk-wip-tok">${fmt(toks.get(uid) || 0)}</small>`;
+            info.innerHTML = `${bx ? '' : badges}<small class="etk-wip-tok">${toks.get(uid) == null ? '' : fmt(toks.get(uid))}</small>`;
             // 펼친 편집 칸: 자주 안 쓰는 칸은 '고급 설정' 아래로 접음(버튼은 내용 칸 바로 뒤)
             addAdvButton(row);
             let cb = head.querySelector(':scope > .etk-wip-check');
@@ -426,6 +475,7 @@ async function decorate() {
         });
         l.classList.toggle('etk-wip-selecting', ui.selecting);
         l.classList.toggle('etk-wip-adv', !!opts().advOpen);
+        if (uncounted.length) countLater(seq, book, uncounted, toks, noted);
     } finally { decorating = false; }
 }
 
@@ -564,9 +614,18 @@ async function onSideClick(e) {
         return pickBook(n);
     }
 }
+/** 전체 선택: 지금 보이는 항목만(거르기 · 검색 · 접힌 묶음으로 숨긴 것은 빼야 지우기 때 안 보이던 항목이 같이 지워지지 않음). 다 골라져 있으면 풂 */
+function pickAllShown() {
+    const rows = [...(list()?.querySelectorAll(':scope > .world_entry:not(.etk-wip-hide)') ?? [])];
+    const uids = rows.map(row => row.getAttribute('uid'));
+    const all = uids.every(uid => ui.picked.has(uid));
+    for (const uid of uids) all ? ui.picked.delete(uid) : ui.picked.add(uid);
+    refreshPicks(rows);
+}
 async function onBarClick(e) {
     const t = e.target, o = opts(), hit = (s) => t.closest(s), book = currentBook();
     if (hit('.etk-wip-legend-x')) { try { localStorage.setItem(LEGEND_KEY, '1'); } catch { /* 이번만 */ } hit('.etk-wip-legend')?.remove(); return; }
+    if (hit('.etk-wip-all')) { pickAllShown(); return; }
     if (hit('.etk-wip-pick')) { ui.selecting = !ui.selecting; ui.picked.clear(); document.activeElement?.blur?.(); return decorate(); }
     if (hit('.etk-wip-chip')) { ui.chip = hit('.etk-wip-chip').dataset.chip; document.activeElement?.blur?.(); return decorate(); }
     if (hit('.etk-wip-act')) { if (!hit('.disabled')) await act(hit('.etk-wip-act').dataset.act); return; }
@@ -591,7 +650,7 @@ async function onListClick(e) {
         e.preventDefault(); e.stopPropagation();
         const uid = row.getAttribute('uid');
         if (ui.picked.has(uid)) ui.picked.delete(uid); else ui.picked.add(uid);
-        return decorate();
+        return refreshPicks([row]);
     }
 }
 async function onListChange(e) {
@@ -656,7 +715,9 @@ export function start(a) {
     // (페이지를 열 때 바로 고르면 창을 안 열어도 그 월드인포 항목을 다 그려서 시작이 느려짐)
     let restored = false;
     $('#world_editor_select').on('change.etkwip', () => {
-        ui.chip = 'all'; ui.selecting = false; ui.picked.clear(); renderSide(); scheduleDecorate();
+        // 월드인포를 고르면 실리태번이 목록을 새로 그려 목록 감시가 꾸미기를 부름 → 여기서도 부르면 처음 열 때 두 번 돌고, 실리태번이 책을 받기 전에 돌면 같은 책을 한 번 더 받았음.
+        // 고르기를 풀면(빈 값) 목록을 다시 그리지 않을 수 있어 그때만 여기서 부름
+        ui.chip = 'all'; ui.selecting = false; ui.picked.clear(); renderSide(); if (!currentBook()) scheduleDecorate();
         if (!restored) return;
         const o = opts(), now = currentBook() || '';
         if ((o.lastBook || '') !== now) { if (now) o.lastBook = now; else delete o.lastBook; api.save(); }

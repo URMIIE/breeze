@@ -35,7 +35,7 @@ async function onReady() {
 export function options(box, a) {
     api ??= a;
     if (resting) { box.innerHTML = `<small>${resting.saw}. ${resting.back}</small>`; return; }
-    box.innerHTML = `<small>정리 · 분류 · QR 기록 같은 설정은 책장 위 톱니 버튼(설정)에 있어요.</small>
+    box.innerHTML = `<small>정리, 분류, QR 기록 같은 설정은 책장 위 톱니 버튼(설정)에 있어요.</small>
 <div><button class="menu_button bqs-open"><i class="fa-solid fa-gear"></i> 책장 설정 열기</button></div>`;
     box.querySelector('.bqs-open').addEventListener('click', () => {
         if (!shelf?.openShelfSettings()) toastr.info('책장이 아직 준비되지 않았어요. 채팅을 연 뒤 다시 눌러 주세요.', 'QR 책장');

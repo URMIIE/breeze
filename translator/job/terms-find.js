@@ -9,6 +9,8 @@
 // 저장은 store/layers.js 가 내주는 savePerson · addName · ignoreName 으로만 한다.
 
 import { fold, forms } from '../core/find.js';
+import { ID_MARK } from '../core/people.js';
+import { isHidden } from '../store/layers.js';
 import { translationOf } from '../store/message.js';
 import { ownerOf, castOf, gather } from './sources.js';
 import { readSettings } from '../store/settings.js';
@@ -202,6 +204,12 @@ export function parse(answer) {
 const keysOfPerson = person => new Set([...(person.names || []), person.ko].filter(Boolean).map(fold));
 const sameAs = (a, b) => [...keysOfPerson(b)].some(key => (a.names || []).some(n => fold(n) === key));
 
+/** 사용자가 목록에서 뺀 사람인가: 저장된 사람은 그 사람의 표시로, 아직 저장 안 된 사람은 이름으로(카드 · 페르소나는 접은 이름이 id 다) */
+function leftOut(view, person, have) {
+    if (have) return isHidden(view, have);
+    return [...keysOfPerson(person)].some(key => view.ignore?.has(key) || view.ignore?.has(fold(`${ID_MARK}${key}`)));
+}
+
 /** 같은 사람이 두 번 온 답은 하나로(앞의 것이 이기고 빈 칸만 뒤에서 채운다) */
 function mergeFound(people) {
     const out = [];
@@ -250,7 +258,8 @@ function termRow(found, view) {
 export function candidates(found, view) {
     const nameOf = id => { const p = view.people.find(x => x.id === id); return p ? (p.names?.[0] || p.ko || '') : String(id ?? ''); };
     const people = mergeFound(found.people);
-    const rows = people.map(person => personRow(person, view.people.find(p => sameAs(p, person)) ?? null, nameOf));
+    const haveOf = person => view.people.find(p => sameAs(p, person)) ?? null;
+    const rows = people.filter(person => !leftOut(view, person, haveOf(person))).map(person => personRow(person, haveOf(person), nameOf));
     const personKeys = new Set([...people, ...view.people].flatMap(p => [...keysOfPerson(p)]));
     const seen = new Set();
     for (const term of found.terms) {
@@ -366,7 +375,8 @@ export function oldSuggestions(context, view) {
         const box = all[scope], skip = new Set(Array.isArray(box?.skip) ? box.skip.map(fold) : []);
         for (const item of Array.isArray(box?.items) ? box.items : []) {
             const key = fold(item?.src);
-            if (!key || known.has(key) || skip.has(key) || view.ignore.has(key) || !(item.strong === true || Number(item.n) >= 2)) continue;
+            // 번역이 빈 후보는 보여 줄 값이 없다(번역을 못 받은 채 되풀이 횟수만 쌓인 낱말)
+            if (!key || !text(item?.dst) || known.has(key) || skip.has(key) || view.ignore.has(key) || !(item.strong === true || Number(item.n) >= 2)) continue;
             known.add(key);
             out.push({ src: text(item.src), dst: text(item.dst), everywhere: scope === 'global' });
         }

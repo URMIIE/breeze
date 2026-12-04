@@ -232,7 +232,7 @@ function homePage() {
         title: '번역 설정', sub: headSub(context()),
         open(view) {
             floating.home = mountHome(view.body, {
-                layers, open: openScreen, refresh: refreshAll,
+                layers, notice, open: openScreen, refresh: refreshAll,
                 wide: () => floating.frame?.isSplit() ?? false,
                 shown: () => floating.shown,
                 inside: (id, box) => renderScreen(id, undefined, box, false),

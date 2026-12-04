@@ -75,6 +75,7 @@ function render({ sheet = true } = {}) {
     if (!S.win) return;
     paintHead();
     S.win.classList.toggle('bw-editing', S.editing);
+    if (!S.editing) S.grid.style.flex = '';
     paintGrid(S.grid, S.o, S.items);
     edit.paintFolder(S, H);
     if (S.editing && sheet) edit.paintSheet(S, H);
@@ -173,17 +174,48 @@ function onViewport() { if (S.open) applyPlace(); }
 // 꾸미는 동안: 저장된 크기에서 아래 칸(펼친 내용)이 다 보이고 아이콘도 두 줄은 보이게 창을 키움(저장 안 함, 완료하면 저장된 크기로).
 //   작게 줄여 둔 창에서는 아래 칸이 아이콘을 다 가렸음. 화면이 더 작으면 화면 안까지만 키우고 아래 칸이 안에서 스크롤
 const EDIT_MIN_W = 228, HEAD_H = 30;
+/** 설정 칸이 눌리지 않고 다 펼쳐졌을 때 가장 긴 내용의 높이(content = 안여백 뺀 높이, outer = 안여백까지). 안 보이는 사본에서 잰다 */
+function sheetNatural(width) {
+    const savedWidth = S.win.style.width;
+    S.win.style.width = `${width}px`;
+    const probes = edit.heightSamples(S).map(html => {
+        const probe = document.createElement('div');
+        probe.className = 'bw-sheet';
+        probe.style.cssText = 'position:absolute;left:0;right:0;top:0;visibility:hidden;max-height:none';
+        probe.innerHTML = html;
+        return probe;
+    });
+    S.win.append(...probes);
+    const heights = probes.map(probe => {
+        const pane = probe.querySelector('.bw-pane');
+        const inside = pane ? pane.scrollHeight - pane.clientHeight : 0;
+        return {
+            content: Math.ceil(parseFloat(getComputedStyle(probe).height) + inside),
+            outer: Math.ceil(probe.getBoundingClientRect().height + inside),
+        };
+    });
+    for (const probe of probes) probe.remove();
+    S.win.style.width = savedWidth;
+    return heights.reduce((a, b) => (b.outer > a.outer ? b : a));
+}
 function fitEdit() {
     if (!S.editing || !S.open) return;
     const p = place(), d = defaultSize();
     const base = { w: p.w || d.w, h: p.h || d.h };
     const rows = (S.o.icon + 34) * 2;
-    const need = HEAD_H + rows + S.sheet.scrollHeight + 8;
+    S.grid.style.flex = '';
+    const natural = sheetNatural(Math.max(base.w, EDIT_MIN_W));
+    const need = HEAD_H + rows + natural.outer + 8;
     const r = S.win.getBoundingClientRect();
     const f = fit(r.left, r.top, Math.max(base.w, EDIT_MIN_W), Math.max(base.h, need), WIN_MIN);
     Object.assign(S.win.style, { left: `${f.left}px`, top: `${f.top}px`, width: `${f.w}px`, height: `${f.h}px` });
+    // 아이콘이 많으면 아래 칸이 아이콘 칸과 같이 눌렸다: 설정 높이를 지킨다(끌어서 정한 높이가 있으면 그 높이).
+    // 정한 높이가 없으면 꾸미는 중에 창을 늘린 만큼 설정 칸이 받는다(아이콘 칸은 그대로라 줄이 잘리지 않음)
+    S.sheet.style.flex = S.o.sheetH ? `0 0 ${S.o.sheetH}px` : `999 0 ${natural.content}px`;
     // 아래 칸을 다 보이게 키우고 남은 자리에 아이콘 줄이 반쯤 걸려 잘려 보였다: 들어가는 줄까지만 남기고 줄인다
     S.win.style.height = `${rowsHeight(f.h, Math.floor)}px`;
+    // 아이콘 칸은 모든 줄이 다 들어갈 높이를 바라서 창을 늘린 자리를 먼저 가져갔다: 정한 높이가 없으면 맞춘 줄 수 높이에 묶어 둔다
+    if (!S.o.sheetH) S.grid.style.flex = `0 1 ${S.grid.offsetHeight}px`;
 }
 
 // 꾸미기 아래 설정 칸 높이: 아이콘 칸과 설정 칸 사이 줄을 위아래로 끌어 바꾸고, 놓으면 저장(다음에 열 때도 그 높이)
@@ -192,6 +224,7 @@ function onSplitDown(e) {
     if (e.button > 0) return;
     e.preventDefault();
     const sy = e.clientY, start = S.sheet.getBoundingClientRect().height;
+    S.grid.style.flex = '';   // 줄로 높이를 정하면 남는 자리는 다시 아이콘 칸이 받음
     const most = () => S.win.getBoundingClientRect().height - HEAD_H - S.o.icon - 34;
     const heightAt = y => Math.round(Math.max(SHEET_MIN, Math.min(most(), start - (y - sy))));
     const move = ev => { S.sheet.style.flex = `0 0 ${heightAt(ev.clientY)}px`; };

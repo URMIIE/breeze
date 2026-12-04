@@ -3,14 +3,16 @@
 //
 // 견주는 동안은 옛 방식 옆에서 돈다: 이 브라우저에서 켰을 때만(localStorage llmt_screen2 = '1'), 옛 방식의 글자 모으기 · 입히기는 그때 한꺼번에 쉰다.
 
-import { scan, ask, answer, holes, isLetterRun } from './lines.js';
-import { stringsOf, valuesOf } from './strings.js';
+import { scan, ask, answer, holes, isLetterRun, keyOf, linePairs } from './lines.js';
+import { stringsOf, valuesOf, talkOf } from './strings.js';
 import { open } from './records.js';
 import { dress } from './dress.js';
+import { drawnBy, leaver } from './kept.js';
 import { ask as askModel, TOGETHER_NOTE } from './ask.js';
 import { fromOld } from '../store/carry.js';
 import * as people from '../core/people.js';
 import * as terms from '../core/terms.js';
+import { proseIn } from '../ui/message/paragraphs.js';
 
 export const enabled = () => {
     if (globalThis.SillyTavern?.getContext?.().extensionSettings?.['llm-translator-custom']?.screen2 === true) return true;
@@ -25,7 +27,7 @@ const watched = new WeakSet();   // 감시를 붙인 iframe 문서
 function book(host) {
     const name = host.recordName();
     if (!books.has(name)) {
-        const entry = { rec: open(null), ready: null };
+        const entry = { name, rec: open(null), ready: null };
         entry.ready = host.load(name)
             .then(data => { entry.rec = open(data); })
             .catch(() => { /* 파일이 없거나 못 읽음: 빈 기록으로 시작 */ })
@@ -40,17 +42,36 @@ function saveSoon(host, name, entry) {
     saveTimer = setTimeout(() => { if (entry.rec.dirty) host.save(name, entry.rec.data()).catch(() => {}); }, 1500);
 }
 
-/** 이 메시지의 화면들: 본문 칸과 그 안 iframe 의 문서 몸통 */
-function roots(host, id) {
+/** 이 메시지의 화면들: 본문 칸과 그 안 iframe 의 문서 몸통. 원문으로 볼 정규식이 그린 iframe 은 뺀다 */
+function roots(host, id, kept) {
     const text = host.textOf(id);
     if (!text) return [];
     const out = [{ root: text, frame: false }];
     for (const frame of text.querySelectorAll('iframe')) {
         let doc = null;
         try { doc = frame.contentDocument; } catch { /* 다른 출처 */ }
-        if (doc?.body) out.push({ root: doc.body, frame: true, doc });
+        if (doc?.body && !(kept && isKeptPage(doc, kept))) out.push({ root: doc.body, frame: true, doc });
     }
     return out;
+}
+
+const pages = new WeakMap();   // iframe 문서 → { templates, body, kept }
+/** 이 iframe 을 원문으로 볼 정규식이 그렸는가. 문서 하나에 한 번만 본다(코드를 훑는 데 시간이 든다) */
+function isKeptPage(doc, kept) {
+    const was = pages.get(doc);
+    if (was?.templates === kept.all && was.body === doc.body) return was.kept;
+    const code = [...doc.querySelectorAll('style, script:not([src])')].map(el => el.textContent).join('\n');
+    const result = kept.templates.includes(drawnBy(code, kept.all));
+    if (code && doc.readyState === 'complete') pages.set(doc, { templates: kept.all, body: doc.body, kept: result });
+    return result;
+}
+
+const parseHtml = html => new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
+
+/** 입힐 때 넘길 것: 원문 그대로 둘 줄을 고르는 함수와, 저장에 원문이 빈 줄을 채우는 함수 */
+function dressing(host, entry, tpl, kept) {
+    if (kept) kept.leave ??= leaver(kept.blocks, parseHtml, host.skip);
+    return { skip: host.skip, frames: tpl.frames, seen, leave: kept?.leave, onLine: line => host.fillSource?.(entry.name, line) };
 }
 
 /** 정규식 틀들을 읽어 줄 열쇠와 구멍 든 줄을 뽑는다(틀 글이 같으면 한 번만 읽는다) */
@@ -70,10 +91,10 @@ function readTemplates(templates) {
 }
 
 /** 기록만 입힌다(요청 없음). 본문 칸에서는 정규식 틀에서 나온 줄만 건드린다(본문 문단은 본문 번역의 몫) */
-function paint(host, id, entry, tpl) {
-    const missing = [];
-    for (const r of roots(host, id)) {
-        const result = dress(r.root, entry.rec, { skip: host.skip, frames: tpl.frames, seen });
+function paint(host, id, entry, tpl, kept) {
+    const missing = [], how = dressing(host, entry, tpl, kept);
+    for (const r of roots(host, id, kept)) {
+        const result = dress(r.root, entry.rec, how);
         for (const line of result.missing) if (r.frame || tpl.keys.has(line.key)) missing.push(line);
         if (r.frame && r.doc && !watched.has(r.doc)) {
             watched.add(r.doc);
@@ -84,7 +105,7 @@ function paint(host, id, entry, tpl) {
                 queued = true;
                 r.doc.defaultView.requestAnimationFrame(() => {
                     queued = false;
-                    if (enabled() && r.doc.body) dress(r.doc.body, entry.rec, { skip: host.skip, frames: tpl.frames, seen });
+                    if (enabled() && r.doc.body) dress(r.doc.body, entry.rec, how);
                 });
             }).observe(r.doc.body, { subtree: true, childList: true, characterData: true });
         }
@@ -92,12 +113,14 @@ function paint(host, id, entry, tpl) {
     return missing;
 }
 
-/** 화면(iframe 문서) 안에 숨어 있는 글: 숨긴 자료 칸의 값과 스크립트의 문자열. 눌러야 뜨는 화면의 글이 여기서 나온다 */
+/** 화면(iframe 문서) 안에 숨어 있는 글: 숨긴 자료 칸의 값 · 대화와 스크립트의 문자열. 눌러야 뜨는 화면의 글이 여기서 나온다 */
 function hiddenTexts(doc) {
     const out = [];
     doc.querySelectorAll('[style*="display"], [hidden], script[type*="json"]').forEach(el => {
         const hidden = el.hasAttribute('hidden') || /display\s*:\s*none/i.test(el.getAttribute('style') || '') || el.tagName === 'SCRIPT';
-        if (hidden) out.push(...valuesOf(el.textContent));
+        if (!hidden) return;
+        out.push(...valuesOf(el.textContent));
+        if (el.tagName !== 'SCRIPT' && !el.firstElementChild) out.push(...talkOf(el.textContent));
     });
     doc.querySelectorAll('script:not([src])').forEach(script => out.push(...stringsOf(script.textContent || '')));
     return out;
@@ -108,7 +131,7 @@ function hiddenTexts(doc) {
  * 숨은 글에 개수 상한은 없다: 글 하나가 평균 17자쯤이라 944개짜리 카드도 본문 답 반 개 분량이고, 기록이 캐릭터에 남아 한 번만 든다(11-24 잼)
  * @returns {{ lines: { line: object, text: string }[], strings: string[] }}
  */
-function gather(host, id, entry, tpl, missing) {
+function gather(host, id, entry, tpl, missing, kept) {
     const asked = new Set(), lines = [], strings = [];
     for (const line of missing) {
         if (isLetterRun(line)) continue;
@@ -123,7 +146,7 @@ function gather(host, id, entry, tpl, missing) {
         strings.push(text);
     };
     for (const frame of tpl.frames) frame.fixed.forEach(addString);
-    for (const r of roots(host, id)) if (r.frame) hiddenTexts(r.doc).forEach(addString);
+    for (const r of roots(host, id, kept)) if (r.frame) hiddenTexts(r.doc).forEach(addString);
     return { lines, strings };
 }
 
@@ -162,39 +185,49 @@ const NOTHING = Object.freeze({ put: 0, asked: 0, learned: 0 });
  * @param {boolean} p.fresh 방금 번역을 누른 메시지인가(이때만 요청을 보낸다)
  * @param {boolean} p.pressed 번역을 누른 적이 있는 메시지인가(아니면 입히지도 않는다)
  * @param {string[]} p.templates 이 메시지에 걸린 정규식 틀(replaceString)
+ * @param {{ all: string[], templates: string[], blocks: string[] } | null} [p.kept] 원문으로 볼 정규식: 걸린 틀 전부, 그중 고른 틀, 고른 것이 낸 블록. 없으면 null
  * @param {object} p.host 실리태번 쪽 도구: textOf(id) · skip(el) · busy() · engine()({ send, sources }) · recordName() · load(name) · save(name, data) · oldRecords() · progress(id)
  * @returns {Promise<{ put: number, asked: number, learned: number, tally?: object }>}
  */
-export async function rendered({ id, fresh, pressed, templates, host }) {
+export async function rendered({ id, fresh, pressed, templates, kept = null, host }) {
     if (!pressed) return NOTHING;
     const entry = book(host);
     await entry.ready;
     const tpl = readTemplates(templates);
-    const missing = paint(host, id, entry, tpl);
+    const missing = paint(host, id, entry, tpl, kept);
     if (!fresh) return NOTHING;
 
-    const { lines, strings } = gather(host, id, entry, tpl, missing);
+    const { lines, strings } = gather(host, id, entry, tpl, missing, kept);
     const units = [...lines.map(x => x.text), ...strings], engine = host.engine();
     if (!units.length || !engine) return NOTHING;
 
     // 저장 이름은 보내기 전에 구해 둔다: 답을 기다리는 사이 다른 캐릭터의 채팅으로 옮기면 그 캐릭터 이름으로 저장돼 기록이 섞인다
     const name = host.recordName();
-    const tally = await requestAll({ host, id, entry, tpl, engine, lines, strings, units });
-    paint(host, id, entry, tpl);
+    const tally = await requestAll({ host, id, entry, tpl, kept, engine, lines, strings, units });
+    paint(host, id, entry, tpl, kept);
     saveSoon(host, name, entry);
     return { put: 0, asked: units.length, learned: tally.lines[0] + tally.strings[0], tally };
 }
 
-/** 글 하나의 답을 기록에 적고 곧 다시 입히는 함수(요청을 따로 보낼 때도, 본문 요청에 실어 보낼 때도 같이 쓴다) */
-function learner({ host, id, entry, tpl, lines, strings, tally }) {
+/** 기록을 적은 뒤 다음 그리기 때 한 번 다시 입히는 함수 */
+function repainter(host, id, entry, tpl, kept) {
     let queued = false;
-    const repaintSoon = () => {
+    return () => {
         if (queued) return;
         queued = true;
-        requestAnimationFrame(() => { queued = false; paint(host, id, entry, tpl); });
+        requestAnimationFrame(() => { queued = false; paint(host, id, entry, tpl, kept); });
     };
+}
+
+/**
+ * 글 하나의 답을 기록에 적고 곧 다시 입히는 함수(요청을 따로 보낼 때도, 본문 요청에 실어 보낼 때도 같이 쓴다).
+ * journal 을 주면 적기 전의 기록을 거기 쌓는다(받는 중에 입힌 답을 되돌릴 수 있게)
+ */
+function learner({ host, id, entry, tpl, kept, lines, strings, tally, journal = null }) {
+    const repaintSoon = repainter(host, id, entry, tpl, kept);
     return (i, value) => {
         const isLine = i < lines.length;
+        journal?.push(entry.rec.saved(isLine ? lines[i].line : { piece: true, text: strings[i - lines.length] }));
         const result = isLine ? learnLine(entry.rec, lines[i], value) : learnString(entry.rec, strings[i - lines.length], value);
         if (result === 'unchanged') tally.unchanged++;
         if (result === 'learned' && isLine) { tally.lines[0]++; if (lines[i].line.nodes.length > 1) tally.pieced[0]++; }
@@ -207,30 +240,78 @@ function learner({ host, id, entry, tpl, lines, strings, tally }) {
  * 본문 번역을 보내기 전에 부른다: 이 메시지의 화면에서 아직 번역이 없는 글을 모아, 본문 요청에 같이 실을 수 있는 꼴로 돌려준다.
  * 모을 것이 없으면 null. 돌려준 것의 sent 가 true 가 되면 같이 보낸 것이다(따로 요청하지 않는다)
  */
-export async function collect({ id, templates, host }) {
+export async function collect({ id, templates, kept = null, host }) {
     const entry = book(host);
     await entry.ready;
     const tpl = readTemplates(templates);
-    const { lines, strings } = gather(host, id, entry, tpl, paint(host, id, entry, tpl));
+    const { lines, strings } = gather(host, id, entry, tpl, paint(host, id, entry, tpl, kept), kept);
     const units = [...lines.map(x => x.text), ...strings];
     if (!units.length) return null;
     const tally = tallyOf(lines, strings);
     const name = host.recordName();   // 모을 때의 캐릭터 이름으로 저장한다(위 run 의 주석과 같은 까닭)
+    // 받는 중에 적은 기록: 번호가 어긋난 답이면 그 답으로 적은 것만 되돌린다(run/translate.js dropRound). 저장은 finish 에서 하므로 그 전에는 파일에 없다
+    const journal = [];
     return {
         bodies: units.map(unit => unit.replace(/\s*\n\s*/g, ' ')), note: TOGETHER_NOTE, sent: false, tally,
-        onExtra: learner({ host, id, entry, tpl, lines, strings, tally }),
-        finish() { paint(host, id, entry, tpl); saveSoon(host, name, entry); },
+        above: aboveProse(host, id, lines),
+        onExtra: learner({ host, id, entry, tpl, kept, lines, strings, tally, journal }),
+        onBody: bodyLearner({ host, id, entry, tpl, kept, lines, journal }),
+        mark: () => journal.length,
+        undo(from = 0) {
+            const undone = journal.splice(from);
+            for (const was of undone.reverse()) entry.rec.back(was);
+            return undone.length;
+        },
+        finish() { paint(host, id, entry, tpl, kept); saveSoon(host, name, entry); },
+    };
+}
+
+/**
+ * 모은 줄 가운데 본문 첫 문단보다 위에 그려진 것이 있나(iframe 안 줄은 그 iframe 자리로 본다).
+ * 위에 있으면 요청에도 본문 앞에 싣는다: 답은 요청 차례로 오므로, 화면 위쪽 상태창이 본문보다 먼저 번역된다
+ */
+function aboveProse(host, id, lines) {
+    const text = host.textOf(id), first = text ? proseIn(text)[0] : null;
+    if (!first) return false;
+    return lines.some(({ line }) => {
+        const node = line.nodes[0], doc = node?.ownerDocument;
+        const at = doc === text.ownerDocument ? node : doc?.defaultView?.frameElement;
+        return Boolean(at && !at.contains?.(first) && at.compareDocumentPosition(first) & 4);   // 4: first 가 at 뒤에 있다
+    });
+}
+
+/**
+ * 본문 조각의 번역을 받을 때마다 부르는 함수: 그 조각을 정규식이 화면 틀(iframe 등)에 옮겨 그린 줄이 모은 줄에 있으면 바로 기록에 적어 입힌다.
+ * 그런 줄은 본문 문단이 아니라서 받는 중 미리 보기(ui/message/live.js)가 건드리지 않아, 답이 다 끝나 메시지를 다시 그릴 때까지 원문으로 남았다.
+ * 조각 하나짜리 줄만 적는다(여러 조각 줄은 번호표 답이 필요하다). 못 맞춘 줄은 그대로 두면 끝에서 메시지를 다시 그릴 때 바뀐다.
+ * 원문 그대로 온 답 · 안 맞는 답은 '못 받은 줄'로 적지 않는다(같이 실어 보낸 상태창 글의 답이 따로 온다)
+ */
+function bodyLearner({ host, id, entry, tpl, kept, lines, journal }) {
+    const repaintSoon = repainter(host, id, entry, tpl, kept);
+    const byKey = new Map();
+    for (const x of lines) if (x.line.nodes.length === 1 && x.line.key && !byKey.has(x.line.key)) byKey.set(x.line.key, x);
+    return (src, out) => {
+        if (!byKey.size) return;
+        let any = false;
+        for (const [key, value] of linePairs(src, out)) {
+            const x = byKey.get(key);
+            if (!x || keyOf(value) === key || answer(x.line, value) === null) continue;
+            journal.push(entry.rec.saved(x.line));
+            if (x.line.piece) entry.rec.learnString(x.line.text, value); else entry.rec.learn(x.line, value);
+            any = true;
+        }
+        if (any) repaintSoon();
     };
 }
 
 /** 모은 글을 번역해 달라고 보내고, 글 하나의 답이 닫힐 때마다 적고 입힌다(끊겨도 받은 것은 남는다) */
-async function requestAll({ host, id, entry, tpl, engine, lines, strings, units }) {
+async function requestAll({ host, id, entry, tpl, kept, engine, lines, strings, units }) {
     // 이름 · 말투 · 용어는 본문 번역과 같은 재료에서(틀에 박힌 이름이 본문과 다른 표기로 번역되지 않게)
     const sources = engine.sources(), old = fromOld(sources), joined = units.join('\n');
     const cast = people.pick(old.people, { always: old.always, texts: [joined] });
     const tally = tallyOf(lines, strings);
 
-    const onUnit = learner({ host, id, entry, tpl, lines, strings, tally });
+    const onUnit = learner({ host, id, entry, tpl, kept, lines, strings, tally });
 
     const end = host.progress(id);
     try {

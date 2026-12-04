@@ -17,6 +17,7 @@
 //        이어지는 일을 일 줄의 끝 알림 안에서 바로 적으면(나중에 적으면 안 된다) 듣는 차례와 상관없이 wait 가 그것을 기다린다.
 //   3. 메시지의 번역에 보내지 않는 글 규칙  holdOf(메시지) → 규칙 목록(번역기가 안 켜졌으면 [])
 //        번역기가 짝 기록을 적을 때 쓴 규칙(app.js holdFor) 그대로다. 짝 기록(store/pairs.js match)으로 짝을 되찾는 쪽이 같은 규칙으로 글을 나누게.
+//   4. 카드 한글 글꼴  dressFonts(상자) 채팅 밖에 그린 답에 끼운다, refreshFonts() 고른 글꼴이 바뀐 뒤 다시 끼운다(번역이 안 켜졌으면 아무 일도 하지 않는다)
 //
 // 내주지 않는 것: 옛 번역기의 기능 묶음(Symbol.for('llmt.api'))은 옛 번역기의 부분들만 썼고 밖에서 부르는 곳이 없어 만들지 않았다.
 
@@ -43,6 +44,14 @@ export function screenWork(id, promise) {
 async function waitScreen(id) {
     for (let job; (job = screenJobs.get(Number(id)));) await job;
 }
+
+// ── 카드 한글 글꼴 ──
+
+let fonts = null;   // 상태창 번역(screen/start.js)이 켜지며 넘긴 것. 그쪽을 여기서 불러오면 번역을 꺼 둔 때에도 번역 엔진까지 불러와진다
+
+export function useFonts(hands) { fonts = hands; }
+export function dressFonts(box) { fonts?.dress(box); }
+export function refreshFonts() { fonts?.refresh(); }
 
 // ── 번역 끝 신호 ──
 

@@ -39,6 +39,25 @@ export function isSaid(text) {
     return quoted > 0 && quoted >= letters(body) * 0.3;
 }
 
+// 영어 항목 이름이 붙은 줄. 이름 바로 뒤가 따옴표면 대사 앞의 이름표라서 뺀다
+const FIELD_LINE = /^\s*[A-Za-z_][\w ]{0,20}\s*[:：](?!\s*["“„「『«])/;
+
+/**
+ * 항목 이름과 값이 줄줄이 적힌 정보 칸인가. 빈 줄이 없어 통째로 한 문단이라, 값 하나에 인용한 말이 있으면 칸 전체가 대사로 잡혔다.
+ * 항목 이름이 붙은 줄이 3줄 이상이고 전체 줄의 40% 이상이면 정보 칸.
+ */
+function isFields(text) {
+    const lines = text.split('\n').filter(line => line.trim());
+    const fields = lines.filter(line => FIELD_LINE.test(line)).length;
+    return fields >= 3 && fields >= lines.length * 0.4;
+}
+
+/** 대사로 셀 문단인가. 정보 칸은 모델이 말한 사람을 적었어도 세지 않는다. sent = [원문, 번역] */
+function countsAsSaid(sent, hasSpeaker = false) {
+    if (sent.some(isFields)) return false;
+    return hasSpeaker || sent.some(isSaid);
+}
+
 /** 기록의 이름(원문 표기일 수 있음) → 보여 줄 이름: 사람 목록의 한글 표기 → 그 문단 번역의 이름표 → 그대로 */
 function shownName(name, people, label) {
     if (String(name).startsWith(ID_MARK)) return shownOf(people, name);
@@ -81,7 +100,7 @@ function fromRecord(saved, found, ctx) {
         const fixed = Boolean(info?.[2]), names = (info?.[0] || []).filter(Boolean);
         const label = names.length === 1 && !fixed ? labelOf(sent[1].split('\n').find(l => l.trim()) || '') : '';
         const who = names.map(name => (fixed ? name : shownName(name, ctx.people, label)));
-        return { at, unit, part, src, said: Boolean(info) || sent.some(isSaid), who, fixed, doubt: Boolean(saved.doubt?.includes(unit)), lead: sent[0].trim(), text: sent[1].trim() };
+        return { at, unit, part, src, said: countsAsSaid(sent, Boolean(info)), who, fixed, doubt: Boolean(saved.doubt?.includes(unit)), lead: sent[0].trim(), text: sent[1].trim() };
     }).filter(Boolean);
 }
 
@@ -91,7 +110,7 @@ function fromCount(source, translation, ctx) {
     if (!src.length || src.length !== out.length) return null;
     return out.map((part, at) => {
         const sent = [withoutHeld(src[at].body, ctx.hold), withoutHeld(part.body, ctx.hold)];
-        const said = sent.some(isSaid), who = said ? firstName(sent, ctx.names) : '';
+        const said = countsAsSaid(sent), who = said ? firstName(sent, ctx.names) : '';
         return { at, unit: -1, part, src: src[at], said, who: who ? [who] : [], fixed: false, lead: sent[0].trim(), text: sent[1].trim() };
     });
 }

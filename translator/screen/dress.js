@@ -7,18 +7,23 @@ import { fill, readable } from './strings.js';
 /**
  * @param {object} root 입힐 화면(요소)
  * @param {ReturnType<import('./records.js').open>} records
- * @param {{ skip?: (el: object) => boolean, frames?: { fixed: string[], pattern: RegExp }[], seen?: WeakMap<object, string> }} [options]
+ * @param {{ skip?: (el: object) => boolean, frames?: { fixed: string[], pattern: RegExp }[], seen?: WeakMap<object, string>,
+ *   leave?: (lines: object[]) => Set<object>, onLine?: (line: object) => void }} [options]
  *   frames: 이 화면에 걸린 정규식 틀의 구멍 든 줄들. seen: 조각 → 우리가 써 넣은 글(같은 글이면 다시 보지 않는다)
+ *   leave: 원문 그대로 둘 줄을 고른다. onLine: 저장된 번역이 있는 줄(번역을 입히기 전이라 원문이 들어 있다)
  * @returns {{ put: number, missing: object[] }} missing: 번역이 없어 그대로 둔 줄(piece 가 붙은 것은 줄이 아니라 글 조각 하나: 글 기록에 적는다)
  */
-export function dress(root, records, { skip, frames = [], seen = new WeakMap() } = {}) {
+export function dress(root, records, { skip, frames = [], seen = new WeakMap(), leave, onLine } = {}) {
     let count = 0;
     const missing = [];
     const mark = line => { for (const n of line.nodes) seen.set(n, n.nodeValue); };
-    for (const line of scan(root, { skip })) {
+    const lines = scan(root, { skip }), left = leave?.(lines);
+    for (const line of lines) {
+        if (left?.has(line)) continue;
         if (line.nodes.every(n => seen.get(n) === n.nodeValue)) continue;   // 이미 입힌 줄
         if (isLetterRun(line)) continue;
         const record = records.line(line);
+        if (record !== undefined) onLine?.(line);
         if (record !== undefined && put(line, record)) { mark(line); count++; continue; }
         const frame = frames.find(f => f.pattern.test(line.key));
         if (frame) {

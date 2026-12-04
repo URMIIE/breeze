@@ -53,6 +53,7 @@ const FILTERS = [
 const WINDOW = 40;          // 한 번에 그려 두는 줄 수(줄 하나 60px 쯤: 화면 세 개 치)
 const OVERSCAN = 400;       // 보이는 자리 위로 미리 그려 두는 높이(px)
 const ROW_GUESS = 58;       // 아직 잰 줄이 없을 때의 줄 높이
+const NO_SOURCE = '저장된 원문이 없어요';
 const SUB_PAGES = { font: '한글 글꼴', kept: '원문으로 볼 정규식' };
 
 /** 태그 하나를 만든다. 글은 textContent 로만 넣는다(넘겨받은 글을 HTML 로 읽지 않게) */
@@ -408,7 +409,7 @@ function lineRow(state, line) {
     const body = [
         el('span', { class: 'two2' },
             el('b', {}, line.text, line.manual ? el('span', { class: 'badge', text: '직접 고침' }) : null),
-            el('small', { text: line.src })),
+            el('small', { text: line.src || NO_SOURCE })),
         mark ? el('span', { class: 'mk2', text: mark }) : null];
     const cls = `srow${picking ? ' pick' : ''}${open ? ' cur' : ''}`;
     const tick = picking ? el('span', { class: `chk${on ? '' : ' off'}` }, on ? icon('check') : null) : null;
@@ -453,7 +454,7 @@ function paintEditor(ctx, line) {
     const where = whereRows(line);
     parts.editor.replaceChildren(...[
         el('div', { class: 'lab', text: '원문' }),
-        el('div', { class: 'srcbox', text: line.src }),
+        el('div', { class: 'srcbox', text: line.src || NO_SOURCE }),
         el('div', { class: 'lab two2' }, el('span', { text: '번역' }), el('span', { text: `지금 저장된 것: ${line.text}` })),
         parts.edit,
         line.pieces?.length > 1 ? el('div', { class: 'note', text: `${line.pieces.length}조각으로 나뉜 줄이에요. 조각 사이는 | 로 나눠 적어 주세요.` }) : null,

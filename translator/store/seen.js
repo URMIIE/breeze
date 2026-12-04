@@ -40,6 +40,27 @@ export function seenSpeakers(chat) {
     return out;
 }
 
+/** 새 이름을 사람 목록에 올리는 조건: 최근 AI 답 이만큼 안에서, 답 이만큼 이상에서 말했을 때 */
+const RECENT_ANSWERS = 20, MIN_SPOKEN_ANSWERS = 2;
+
+/**
+ * 최근 답에서 거듭 말한 이름들(접은 이름). 한 번만 나온 이름까지 올리면 채팅이 길어질수록 목록이 끝없이 길어진다.
+ * 번역하지 않은 답도 최근 답으로 센다.
+ * @param {object[]} chat 실리태번 채팅 배열
+ * @returns {Set<string>}
+ */
+export function recentSpeakers(chat) {
+    const answers = (chat ?? []).filter(m => m && !m.is_user && !m.is_system).slice(-RECENT_ANSWERS);
+    const counts = new Map();
+    for (const m of answers) {
+        const saved = m.extra?.llmt_pairs;
+        if (!saved) continue;
+        const names = new Set(told(saved, translationOf(m)).flatMap(row => row.who).map(fold));
+        for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return new Set([...counts].filter(([, count]) => count >= MIN_SPOKEN_ANSWERS).map(([name]) => name));
+}
+
 // ── 번역에 나온 한글 이름이 누구의 표기인가 ──
 // 한글 표기를 안 적어 둔 사람은 모델이 대사 주인을 글자(A) 대신 한글 이름({알렉스})으로 적는 일이 있다. 그 이름은 사람 목록의 어느 표기와도
 // 같지 않아 '새 이름'으로 따로 섰다(같은 사람이 두 번 보임). 소리가 비슷한지로는 묶지 않는다(틀리게 묶으면 다른 사람의 말투가 섞인다).

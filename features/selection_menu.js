@@ -173,7 +173,7 @@ const clickable = 'button, [role="button"], .interactable, .menu_button, a[href]
 // 떠 있는 버튼 · 작은 창으로 볼 것: 화면에 보이고, 위치가 떠 있고, 누를 것이 있고, 채팅 글 · 알림 · 우리 것이 아님
 // 떠 있고 화면에 보이는 요소면 그 자리 · 크기를, 아니면 null
 function shownRect(el) {
-    if (!(el instanceof HTMLElement) || !el.isConnected || el.closest(`.${OURS}-chip, .${OURS}-menu, #toast-container, #chat .mes_text, .mes_buttons`)) return null;
+    if (!(el instanceof HTMLElement) || !el.isConnected || el.closest(`.${OURS}-chip, .${OURS}-menu, #toast-container, .btr-bar, #chat .mes_text, .mes_buttons`)) return null;
     const cs = getComputedStyle(el);
     if (!/fixed|absolute/.test(cs.position) || cs.display === 'none' || cs.visibility === 'hidden') return null;
     const r = el.getBoundingClientRect();
@@ -507,9 +507,29 @@ function inChatView(range) {
     return last.bottom > box.top && last.top < box.bottom;
 }
 
+// 번역 진행 표시는 멈추기 버튼이 든 떠 있는 작은 칸이라 모을 버튼으로 잘못 보였고, 한번 기억되면 다음부터 처음부터 안 보였음 → 이미 기억된 것을 지움.
+// info 까지 지우는 까닭: 기억(info)에만 남은 이름은 skipped() 가 원래 자리에 두는 버튼으로 되살림
+function forgetProgressBar() {
+    const o = api.options();
+    const bar = 'div.btr-bar';
+    let changed = false;
+    for (const key of ['known', 'skip', 'gone']) {
+        const kept = o[key]?.filter(line => selectorOf(line) !== bar);
+        if (!kept || kept.length === o[key].length) continue;
+        o[key] = kept;
+        changed = true;
+    }
+    if (o.info && bar in o.info) {
+        delete o.info[bar];
+        changed = true;
+    }
+    if (changed) saveSoon();
+}
+
 export function start(a) {
     api = a;
     active = true;
+    forgetProgressBar();
     applyKnown();
     document.addEventListener('selectionchange', onSelection);
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -545,13 +565,13 @@ function takesName(sel, name) {
 }
 // 줄마다 있는 아이콘이 하는 일을 목록 위 한 군데에(마우스를 올려야 보이는 설명은 휴대폰에서 못 봄)
 function guide(o, anyName) {
-    const item = (icons, text) => `<span style="display: inline-block; margin-right: 1.2em;">${icons.map(c => `<i class="fa-solid ${c}"></i>`).join(' ')} ${text}</span>`;
+    const item = (icons, text) => `<bdi style="display: inline-block; margin-right: 1.2em;">${icons.map(c => `<i class="fa-solid ${c}"></i>`).join(' ')} ${text}</bdi>`;
     const items = [];
     if (o.known.length > 1) items.push(item(['fa-chevron-up', 'fa-chevron-down'], '순서 바꾸기'));
-    if (o.known.length || o.skip.length) items.push(item(['fa-eye-slash'], '메뉴에도 원래 자리에도 안 보이게 숨기기'));
-    if (o.known.length) items.push(item(['fa-xmark'], '모으지 않고 원래 자리에 두기'));
-    if (anyName) items.push(item([], '메뉴 이름 칸을 비워 두면 원래 이름으로 나와요'));
-    return items.length ? `<small class="etk-known-guide">${items.join('')}</small>` : '';
+    if (o.known.length || o.skip.length) items.push(item(['fa-eye-slash'], '아예 숨기기'));
+    if (o.known.length) items.push(item(['fa-xmark'], '원래 자리에 두기'));
+    if (anyName) items.push(item([], '이름을 비우면 원래 이름으로 나와요'));
+    return items.length ? `<small class="etk-known-guide" style="display: block;">${items.join('')}</small>` : '';
 }
 
 export function options(box, a) {
@@ -589,7 +609,7 @@ export function options(box, a) {
             row.className = 'etk-known-row';
             row.innerHTML = `<div class="etk-known-move">${iconButton('fa-chevron-up', '위로')}${iconButton('fa-chevron-down', '아래로')}</div>
                 <div class="etk-known-text"><div class="etk-known-does"></div><small class="etk-known-from"></small></div>
-                ${named[i] ? '<input class="text_pole" placeholder="메뉴 이름" aria-label="메뉴 이름" title="비워 두면 원래 이름으로 나와요">' : ''}${iconButton('fa-eye-slash etk-known-del etk-known-gone', '아예 숨기기')}${iconButton('fa-xmark etk-known-del etk-known-out', '모으지 않고 원래 자리에 두기')}`;
+                ${named[i] ? '<input class="text_pole" placeholder="메뉴 이름" aria-label="메뉴 이름" title="비워 두면 원래 이름으로 나와요">' : ''}${iconButton('fa-eye-slash etk-known-del etk-known-gone', '아예 숨기기')}${iconButton('fa-xmark etk-known-del etk-known-out', '원래 자리에 두기')}`;
             describe(row, sel);
             const input = row.querySelector('input');
             if (input) input.value = name.trim();

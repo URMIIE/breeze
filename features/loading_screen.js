@@ -243,11 +243,11 @@ function portraitOf(o) {
 }
 
 // 저장 파일 전체: 세로 화면 모양이 따로 있으면 화면 방향으로 나눠 둘 다 넣음(한쪽 규칙이 다른 쪽에 남지 않게)
-export function buildCss(o) {
+export function buildCss(o, one = buildOne) {
     const head = '/* breeze ‘로딩 화면’이 만든 파일. 설정 창에서 고쳐요 */';
     const p = portraitOf(o);
-    if (!p) return hoistImports(`${head}\n${buildOne(o)}`);
-    return hoistImports(`${head}\n@media not (orientation: portrait) {\n${buildOne(o)}\n}\n@media (orientation: portrait) {\n${buildOne(p)}\n}`);
+    if (!p) return hoistImports(`${head}\n${one(o)}`);
+    return hoistImports(`${head}\n@media not (orientation: portrait) {\n${one(o)}\n}\n@media (orientation: portrait) {\n${one(p)}\n}`);
 }
 
 async function linked() {
@@ -341,9 +341,46 @@ function pickThemeSplash(css) {
     return `${[...new Set(imports)].join('\n')}\n/* breeze 로딩 화면: 지금 테마의 로딩 화면 사본(테마를 바꾸면 다시 씀) */\n${missing.length ? `:root { ${missing.map(([k, x]) => `${k}: ${x}`).join('; ')}; }\n` : ''}${picked}`;
 }
 let staticSplash = false;
+// 내 로딩 화면을 쓰기로 한 테마에서만: 남의 CSS 가 로딩 팝업을 #loader 이름 없이(팝업에 단 속성 + :is(#아이디, *)) 꾸미면
+// 서버가 못 알아보고, 무게가 같거나 커서 창틀과 뒷막이 그쪽 것으로 남았음. 아이디 둘만큼 무게를 더해 이김
+const HEAVY_ON = `${ON}:not(#etk-none):not(#etk-none)`;
+// 고른 화면이 팝업을 안 꾸미면 남의 팝업 바탕과 뒷막이 남으므로 실리태번 기본값으로 되돌림
+const CORE_POPUP = `${ON} .popup:has(#loader.splash-screen) { background: transparent !important; box-shadow: none !important; border: 0 !important; }
+${ON} .popup:has(#loader.splash-screen)::backdrop { background: var(--black30a) !important; }
+${ON} body:not(.no-blur) .popup:has(#loader.splash-screen)::backdrop { backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2)) !important; -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2)) !important; }`;
+function ownOne(o) {
+    const css = buildOne(o);
+    return /\.popup|backdrop/.test(css) ? css : `${CORE_POPUP}\n${css}`;
+}
+const ownCss = (o) => buildCss(o, ownOne).replaceAll(ON, HEAVY_ON);
+// 내 로딩 화면을 쓰기로 했던 테마: 서버가 남의 로딩 화면 규칙을 끈 페이지에서는 그 규칙을 다시 찾을 수 없어서 적어 둠
+const ownSeen = new Set();
+// 지금 화면에 먹는 남의 로딩 화면 규칙이 있는지(확장 폴더의 style.css 도 봄). 설정 칸을 켤 수 있게 할지에만 씀
+function hasOtherSplash() {
+    const probe = document.createElement('div');
+    probe.id = 'etk-splash-probe'; probe.hidden = true;
+    document.body.prepend(probe);
+    const hits = (selector) => {
+        try { return probe.matches(selector.replace(/#preloader\b/g, '#etk-splash-probe')); } catch { return false; }
+    };
+    const isCore = (href) => /^\/(style|css\/(?!user\.css)[\w-]+)\.css$/.test(new URL(href, location.href).pathname);
+    const scan = (sheet) => {
+        if (sheet.href && (sheet.href.includes(FILE) || isCore(sheet.href))) return false;
+        if (['custom-style', 'dynamic-styles'].includes(sheet.ownerNode?.id)) return false;
+        let rules;
+        try { rules = sheet.cssRules; } catch { return false; }
+        return walk(rules);
+    };
+    const walk = (rules) => [...rules].some(rule => {
+        if (rule.styleSheet) return scan(rule.styleSheet);
+        if (rule.selectorText) return rule.selectorText.includes('#preloader') && hits(rule.selectorText);
+        return !!rule.cssRules && walk(rule.cssRules);
+    });
+    try { return [...document.styleSheets].some(scan); } finally { probe.remove(); }
+}
 // 서버 플러그인이 이 표시를 보고 남의 CSS 파일(css/user.css 로 읽는 것 포함)의 로딩 화면 규칙을 끔(내 화면을 쓰는 테마일 때만 붙음)
 const OWN_MARK = '/* breeze-own-splash */';
-const fileText = (o) => (ownHere(o) ? `${OWN_MARK}\n${buildCss(o)}` : staticSplash ? REST : themeSplash && lastThemeCss ? pickThemeSplash(lastThemeCss) : buildCss(o));
+const fileText = (o) => (ownHere(o) ? `${OWN_MARK}\n${ownCss(o)}` : staticSplash ? REST : themeSplash && lastThemeCss ? pickThemeSplash(lastThemeCss) : buildCss(o));
 let apiRef = null;
 async function syncFile(o = apiRef?.options()) {
     if (!o) return;
@@ -400,7 +437,7 @@ export function options(box, api) {
     const o = api.options();
     const cssId = `etk_splash_css_${Math.random().toString(36).slice(2, 8)}`;   // 설정 창 · 확장 칸 두 곳에 그려져도 ‘편집기 크게’가 제 칸을 찾게
     box.innerHTML = `
-        <div class="etk-sub etk-sub-io"><span>보기</span><div class="etk-sum-io"><i class="fa-solid fa-file-export etk-splash-export interactable" tabindex="0" title="로딩 화면 내보내기(지금 고른 것 · 꾸미기 · 내 세트)"></i><i class="fa-solid fa-file-import etk-splash-import interactable" tabindex="0" title="로딩 화면 불러오기"></i></div></div>
+        <div class="etk-sub etk-sub-io"><span>보기</span><div class="etk-sum-io"><i class="fa-solid fa-file-export etk-splash-export interactable" tabindex="0" title="로딩 화면 내보내기(지금 고른 것, 꾸미기, 내 세트)"></i><i class="fa-solid fa-file-import etk-splash-import interactable" tabindex="0" title="로딩 화면 불러오기"></i></div></div>
         <div class="etk-splash-looks">${Object.entries(LOOKS).filter(([k]) => k !== 'plain').map(([k, v]) => `<div class="etk-splash-look" data-look="${k}" tabindex="0" title="${v.note}"><div class="etk-splash-thumb etk-splash-thumb-${k}"><iframe tabindex="-1" sandbox="allow-same-origin" loading="lazy"></iframe><i class="fa-solid fa-xmark etk-set-del etk-look-del" title="목록에서 지우기"></i></div><span>${v.name}</span></div>`).join('')}<div class="etk-splash-sets"></div></div>
         <div class="etk-splash-previews">
             <div class="etk-splash-view"><iframe class="etk-splash-frame" title="로딩 화면 미리보기" sandbox="allow-same-origin"></iframe><i class="fa-solid fa-expand etk-splash-full" data-full="land" title="전체 화면으로 보기"></i></div>
@@ -409,15 +446,15 @@ export function options(box, api) {
         <details class="etk-advanced etk-splash-more"><summary>세부 설정</summary>
         <div class="etk-sub">테마에 로딩 화면이 있어도 내가 고른 로딩 화면 쓰기</div>
         <div class="etk-own-list etk-ignore-theme"></div>
-        <details class="etk-advanced etk-decor"><summary>배경 · 로고 꾸미기</summary>
+        <details class="etk-advanced etk-decor"><summary>배경과 로고 꾸미기</summary>
             <div class="etk-css-mode" role="radiogroup"><label><input type="radio" name="${cssId}-decor" data-k="decorMode" value="over"><span>고른 화면 위에 덧입히기</span></label><label><input type="radio" name="${cssId}-decor" data-k="decorMode" value="only"><span>화면 없이 꾸미기만</span></label></div>
             <div class="etk-form">
                 <label>배경색</label><div class="etk-flex etk-swatches">${BG_SWATCHES.map(([n, c]) => `<div class="etk-swatch" data-swatch="${c}" title="${n}" style="background:${c}" tabindex="0"></div>`).join('')}<label class="etk-swatch etk-swatch-custom" title="직접 고르기"><input type="color" data-k="bgColor"><i class="fa-solid fa-eye-dropper"></i></label><div class="menu_button" data-clear="bgColor">기본</div></div>
-                <label>배경 그림 · GIF</label><div class="etk-flex"><div class="menu_button" data-pick="bgImage"><i class="fa-solid fa-image"></i> 고르기</div><small data-show="bgImage"></small><div class="menu_button" data-clear="bgImage">지우기</div></div>
-                <label>로고 · GIF</label><div class="etk-flex"><div class="menu_button" data-pick="logo"><i class="fa-solid fa-image"></i> 고르기</div><small data-show="logo"></small><div class="menu_button" data-clear="logo">지우기</div></div>
+                <label>배경 그림/GIF</label><div class="etk-flex"><div class="menu_button" data-pick="bgImage"><i class="fa-solid fa-image"></i> 고르기</div><small data-show="bgImage"></small><div class="menu_button" data-clear="bgImage">지우기</div></div>
+                <label>로고/GIF</label><div class="etk-flex"><div class="menu_button" data-pick="logo"><i class="fa-solid fa-image"></i> 고르기</div><small data-show="logo"></small><div class="menu_button" data-clear="logo">지우기</div></div>
             </div>
         </details>
-        <details class="etk-advanced"><summary>CSS로 직접 꾸미기 (문구 · 글꼴 · 글자색 등)</summary><div class="etk-css-mode" role="radiogroup"><label><input type="radio" name="${cssId}-css" data-k="cssMode" value="over"><span>고른 화면 위에 덧입히기</span></label><label><input type="radio" name="${cssId}-css" data-k="cssMode" value="only"><span>화면 없이 이 CSS만</span></label></div><textarea id="${cssId}" class="text_pole monospace" rows="6" data-k="css" placeholder="예) 문구 바꾸기 · 자리 · 글꼴 · 색
+        <details class="etk-advanced"><summary>CSS로 직접 꾸미기 (문구, 글꼴, 글자색 등)</summary><div class="etk-css-mode" role="radiogroup"><label><input type="radio" name="${cssId}-css" data-k="cssMode" value="over"><span>고른 화면 위에 덧입히기</span></label><label><input type="radio" name="${cssId}-css" data-k="cssMode" value="only"><span>화면 없이 이 CSS만</span></label></div><textarea id="${cssId}" class="text_pole monospace" rows="6" data-k="css" placeholder="예) 문구 바꾸기, 자리, 글꼴, 색
 #loader.splash-screen .splash-message::before {
   content: &quot;잠시만요&quot; !important;
   font: 14px Pretendard !important; color: #333 !important;
@@ -425,7 +462,7 @@ export function options(box, api) {
         <div class="etk-sub">내 세트</div>
         <div class="etk-flex etk-splash-setrow"><input class="text_pole etk-set-name" placeholder="세트 이름"><div class="menu_button etk-set-add" title="지금 고른 화면과 꾸미기를 이름 붙여 세트로 저장"><i class="fa-solid fa-plus"></i>지금 화면을 세트로 추가</div></div>
         </details>
-        <div class="etk-flex etk-splash-bottom"><div class="menu_button etk-splash-save" title="고른 화면 · 꾸미기를 로딩 화면 파일에 씀"><i class="fa-solid fa-check"></i>로딩 화면에 적용</div><small class="etk-splash-hint">다음 새로고침부터 이 화면이 떠요</small></div>
+        <div class="etk-flex etk-splash-bottom"><div class="menu_button etk-splash-save" title="고른 화면과 꾸미기를 로딩 화면 파일에 씀"><i class="fa-solid fa-check"></i>로딩 화면에 적용</div><small class="etk-splash-hint">다음 새로고침부터 이 화면이 떠요</small></div>
         <small class="etk-splash-state"></small>`;
     // 모양 칸마다 그 모양을 실제 화면 크기로 그려 작게 보여 줌(고른 색 · 문구 · 그림은 빼고 모양만)
     // 화면 칸 작은 그림은 보일 때만 그림 — 세트가 많으면(100개) 미리보기 창 100개를 한꺼번에 띄워 설정 칸이 몇 초씩 멈췄음
@@ -433,6 +470,7 @@ export function options(box, api) {
     const lazyThumb = (fr, make) => { fr._etkHtml = make; fr.removeAttribute('srcdoc'); thumbs.observe(fr); };
     for (const el of box.querySelectorAll('.etk-splash-look[data-look]')) lazyThumb(el.querySelector('iframe'), () => previewHtml({ look: el.dataset.look }, true));
     const f = k => box.querySelector(`[data-k="${k}"]`);
+    const otherHere = hasOtherSplash();
     o.sets ??= [];
     o.hiddenLooks ??= [];
     // 지운 기본 보기는 목록에서 숨김(되살리기 없음). 지금 쓰는 보기를 지워도 로딩 화면은 그대로
@@ -446,7 +484,7 @@ export function options(box, api) {
         sets.innerHTML = o.sets.length ? o.sets.map(x => `<div class="etk-splash-look" data-set="${x.id}" tabindex="0" title="눌러서 불러오기"><div class="etk-splash-thumb"><iframe tabindex="-1" sandbox="allow-same-origin" loading="lazy"></iframe><i class="fa-solid fa-xmark etk-set-del" title="세트 지우기"></i><b class="etk-set-badge">내 세트</b></div><span></span></div>`).join('') : '';
         sets.querySelectorAll('[data-set]').forEach((el, i) => { const x = o.sets[i]; el.querySelector('span').textContent = x.name; lazyThumb(el.querySelector('iframe'), () => previewHtml(x, true)); });
         const opt = (v, t) => `<option value="${v}">${t.replace(/[<&]/g, '')}</option>`;
-        portrait.innerHTML = opt('', '가로 화면과 같게') + Object.entries(LOOKS).filter(([k]) => !o.hiddenLooks.includes(k) || o.portrait === `look:${k}`).map(([k, v]) => opt(`look:${k}`, v.name)).join('') + o.sets.map(x => opt(`set:${x.id}`, `내 세트 · ${x.name}`)).join('');
+        portrait.innerHTML = opt('', '가로 화면과 같게') + Object.entries(LOOKS).filter(([k]) => !o.hiddenLooks.includes(k) || o.portrait === `look:${k}`).map(([k, v]) => opt(`look:${k}`, v.name)).join('') + o.sets.map(x => opt(`set:${x.id}`, `내 세트: ${x.name}`)).join('');
         portrait.value = portraitOf(o) ? o.portrait : '';
         portraitFrame.srcdoc = previewHtml(portraitOf(o) || o);
     };
@@ -492,7 +530,7 @@ export function options(box, api) {
         const n = Array.isArray(data.sets) ? data.sets.length : 0;
         const r = await c.callGenericPopup(`<h3>로딩 화면을 불러올까요?</h3>지금 고른 로딩 화면이 파일의 것으로 바뀌고, 내 세트 ${n}개가 더해져요.`, c.POPUP_TYPE.CONFIRM, '', { okButton: '불러오기', cancelButton: '취소' });
         if (r !== c.POPUP_RESULT.AFFIRMATIVE) return;
-        try { data = await restoreFiles(data, { fresh: true }); } catch (e) { console.error('[Breeze] 로딩 화면 파일 올리기', e); return toastr.error('그림 · 글꼴 파일을 올리지 못했어요.', 'breeze'); }
+        try { data = await restoreFiles(data, { fresh: true }); } catch (e) { console.error('[Breeze] 로딩 화면 파일 올리기', e); return toastr.error('그림이나 글꼴 파일을 올리지 못했어요.', 'breeze'); }
         for (const k of SET_KEYS) delete o[k];
         Object.assign(o, pickSet(data.current || {}));
         o.ownThemes = Array.isArray(data.ownThemes) ? [...new Set([...(o.ownThemes || []), ...data.ownThemes.map(String)])] : (o.ownThemes || []);
@@ -514,12 +552,14 @@ export function options(box, api) {
         f('css').value = o.css || '';
         if (dropGoneThemes(o.ownThemes)) api.save();
         const now = appliedTheme(), list = o.ownThemes || [];
+        if (list.includes(now)) ownSeen.add(now);
+        const canChoose = themeSplash || otherHere || ownSeen.has(now);
         const own = box.querySelector('.etk-own-list');
         own.innerHTML = `<label class="checkbox_label"><input type="checkbox" data-own><span></span></label>`;
-        own.querySelector('span').textContent = `지금 테마(${now || '기본'})${themeSplash ? '' : '. 이 테마는 로딩 화면이 없어서 내가 고른 로딩 화면이 떠요'}`;
+        own.querySelector('span').textContent = `지금 테마(${now || '기본'})${canChoose ? '' : '. 이 테마는 로딩 화면이 없어서 내가 고른 로딩 화면이 떠요'}`;
         const cb = own.querySelector('input');
-        cb.checked = list.includes(now) || !themeSplash;
-        cb.disabled = !themeSplash;
+        cb.checked = list.includes(now) || !canChoose;
+        cb.disabled = !canChoose;
         const rows = document.createElement('div');
         rows.className = 'etk-theme-rows';
         own.append(rows);
@@ -578,7 +618,7 @@ export function options(box, api) {
         const isFont = pick.dataset.pick === 'fontFile';
         const file = await pickFile(isFont ? '.woff2,.woff,.ttf,.otf' : 'image/*,.gif');
         if (!file) return;
-        if (file.size > 8 * 1024 * 1024) return toastr.warning(isFont ? '8MB가 넘는 글꼴은 로딩이 늦어져요. woff2처럼 작은 파일을 골라 주세요.' : '8MB가 넘는 그림 · GIF는 로딩이 늦어져요. 더 작은 파일을 골라 주세요.');
+        if (file.size > 8 * 1024 * 1024) return toastr.warning(isFont ? '8MB가 넘는 글꼴은 로딩이 늦어져요. woff2처럼 작은 파일을 골라 주세요.' : '8MB가 넘는 그림이나 GIF는 로딩이 늦어져요. 더 작은 파일을 골라 주세요.');
         try { o[pick.dataset.pick] = await saveUserFile(`breeze-splash-${pick.dataset.pick}-${Date.now().toString(36)}.${extOf(file)}`, file)   /* 고를 때마다 새 이름 — 같은 이름에 덮으면 먼저 저장해 둔 세트의 그림까지 바뀌었음 */; show(); } catch (err) { toastr.error(String(err.message || err)); }
     });
     // 전체 화면 미리보기: 화면 전체에 실제 크기로 띄우고, 누르거나 Esc 로 닫음(세로 화면은 휴대폰 크기를 화면 높이에 맞춰 가운데)

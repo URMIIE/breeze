@@ -64,7 +64,7 @@ export function faceOf(person, context) {
 /** 파일을 user/files 에 올리고 주소를 돌려준다. 이름: 하는 일의 영어 이름 + 그 사람의 지문 */
 async function uploadFace(context, file, key) {
     const ext = FACE_TYPES[file.type];
-    if (!ext) throw new Error('png · jpg · webp · gif 그림만 올릴 수 있어요.');
+    if (!ext) throw new Error('png, jpg, webp, gif 그림만 올릴 수 있어요.');
     const data = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result).split(',')[1]);

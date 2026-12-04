@@ -103,8 +103,11 @@ export function takeBack(rec, now, before, { sources = new Map(), place = () => 
  * 조각이 여럿인 줄은 번호표(⟪n⟫)마다의 글 배열.
  * @param {string} prompt core/request.js build 의 글  @param {Map<string, string | string[]>} into
  */
-export function noteSources(prompt, into) {
-    for (const body of sentBodies(prompt)) {
+export const noteSources = (prompt, into) => noteBodies(sentBodies(prompt), into);
+
+/** 보내는 글들의 원문을 줄 id 로 모은다(본문 요청에 같이 실어 보내는 상태창 글: 실리기 전의 글 목록을 그대로 받는다) */
+export function noteBodies(bodies, into) {
+    for (const body of bodies) {
         const pieces = [...body.matchAll(/⟪\d+⟫([^⟪]*)/g)].map(m => m[1].trim());
         if (pieces.length > 1) into.set(`l:${keyOf(pieces.join(''))}#${pieces.length}`, pieces);
         else if (keyOf(body)) into.set(`l:${keyOf(body)}#1`, body);
@@ -144,14 +147,15 @@ export function oldSources({ people = [], names = [], cast = [] } = {}) {
  * 답에서 아예 빠진 글은 적지 않아서 그 글이 번역할 때마다 다시 나갔다). 나중에 번역이 오면 기록이 그 표시를 스스로 지운다.
  * 요청이 실패했을 때(답이 없음)는 부르지 않는다: 그때는 다음에 다시 묻는 것이 맞다.
  * @param {object} rec live.js 의 기록(screen/records.js 꼴)  @param {string} prompt 보낸 요청 글  @param {string} raw 받은 답
- * @param {number} [from] 요청의 몇째 조각부터 상태창 글인가(본문 요청에 같이 실어 보냈을 때: 앞쪽은 본문 문단이라 적지 않는다)
+ * @param {number} [from] 요청의 몇째 조각부터 상태창 글인가  @param {number} [to] 몇째 조각 앞까지 상태창 글인가
+ *   (본문 요청에 같이 실어 보냈을 때: 그 밖은 본문 문단이라 적지 않는다. 상태창 글은 본문 뒤에도, 본문 앞에도 실린다)
  * @returns {number} 적은 글 수
  */
-export function markUnanswered(rec, prompt, raw, from = 0) {
+export function markUnanswered(rec, prompt, raw, from = 0, to = Infinity) {
     const bodies = sentBodies(prompt), pieces = finish(raw, bodies.length).pieces;
     let count = 0;
     bodies.forEach((body, k) => {
-        if (k < from || pieces[k]) return;
+        if (k < from || k >= to || pieces[k]) return;
         const marks = (body.match(/⟪\d+⟫/g) || []).length;
         // 번호표가 없는 글은 줄인지 글 조각인지 여기서 알 수 없어 양쪽에 적는다
         if (marks > 1) rec.gaveUp({ key: keyOf(body.replace(/⟪\d+⟫/g, '')), nodes: { length: marks } });

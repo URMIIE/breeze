@@ -420,7 +420,7 @@ function apply() {
 
         // 그룹 보기 (그룹 안에 그룹 가능)
         const tree = makeTree(groups);
-        const ctx = { rowById, pos, tree, emoCell: hasEmo(groups) };
+        const ctx = { rowById, pos, tree };
         const topGroups = groups.filter(g => !tree.parentOf(g));
         // 내가 정한 순서: 큰 그룹을 정한 차례대로 목록 맨 위에, 그룹에 안 든 토글은 그 아래 실제 순서대로
         const custom = isCustomLayout();
@@ -998,15 +998,21 @@ function watchBar() {
 const spotLabel = s => ({ top: tr`above the list`, head: tr`next to the Prompts title`, side: tr`beside other extensions' rows`, bottom: tr`at the very bottom of the list` })[s] || s;
 
 /** 그룹 관계(상위/하위)를 다루는 도우미 */
-// 이름 앞 그림 문자(이모지)와 나머지. 그림 문자가 있는 이름 · 없는 이름이 섞이면 글자 시작 자리가 들쭉날쭉해서
+// 이름 앞 그림 문자(이모지 · 그림 기호)와 나머지. 그림 문자가 있는 이름 · 없는 이름이 섞이면 글자 시작 자리가 들쭉날쭉해서
 //   그림 문자를 고정 폭 칸에 따로 그려 맞춤(저장된 이름은 그대로). 칸에는 원래 띄움까지 넣어 글 전체(textContent)는 이름과 같게
-const EMO_HEAD = /^(\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*)(\s*)(\S[\s\S]*)$/u;
+const EMOJI_PART = /\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/u.source;
+// 기호 중에서 글로 읽는 것은 뺌: 자판 · 라틴 기호, ℃ 같은 글자꼴, ≪ ⌜ 같은 괄호꼴, 원문자, 따옴표꼴, 빈 점자, 한자 부수 · 한글 · 가나 원문자, 전각 기호
+const TEXT_SYMBOL = /[\u0000-\u00FF\u2100-\u214F\u226A\u226B\u2308-\u230F\u231C-\u231F\u249C-\u24E9\u275B-\u2760\u2800\u2E80-\u33FF\uFF00-\uFFEF\u{1F100}-\u{1F1FF}\p{Emoji_Modifier}]/u.source;
+const SYMBOL_PART = `(?!${TEXT_SYMBOL})[\\p{So}\\p{Sm}\\p{Sk}\\u203B][\\uFE0E\\uFE0F]?`;
+const HEAD_PART = `(?:${EMOJI_PART}|${SYMBOL_PART})`;
+// 하나나 둘까지 칸에 넣음. 셋 넘게 이어지면(줄 긋는 기호 등) 이모지 하나만. 합쳐진 이모지 가운데에서는 끊지 않음
+const EMO_HEAD = new RegExp(`^(${HEAD_PART}{1,2}(?!${HEAD_PART})|${EMOJI_PART})(?![\\uFE0E\\uFE0F\\u200D\\p{Emoji_Modifier}])(\\s*)(\\S[\\s\\S]*)$`, 'u');
 function splitName(name) {
     const text = String(name ?? ''), m = text.match(EMO_HEAD);
     return m ? { emo: m[1], sep: m[2], rest: m[3] } : { emo: '', sep: '', rest: text };
 }
 const hasEmo = groups => groups.some(g => splitName(g.name).emo);
-/** 프롬프트 목록 그룹 머리의 이름 칸 안쪽: 그림 문자 칸(어느 그룹에든 그림 문자가 있으면 없는 이름도 빈 칸) + 나머지 */
+/** 프롬프트 목록 그룹 머리의 이름 칸 안쪽: 그림 문자 칸(같은 부모 아래 하나라도 그림 문자가 있으면 없는 이름도 빈 칸) + 나머지 */
 function nameHtml(name, emoCell) {
     const { emo, sep, rest } = splitName(name);
     if (!emoCell) return escapeHtml(name);
@@ -1172,6 +1178,8 @@ function buildGroup(g, ctx, depth) {
     const { enabledCount, allOn, range } = headState(g, items, rowById, pos, tree);
     const exclusive = !!g.exclusive;
     const subCount = tree.childrenOf(g).length;
+    const parent = tree.parentOf(g);
+    const emoCell = hasEmo(parent ? tree.childrenOf(parent) : tree.tops);
 
     const head = document.createElement('div');
     head.className = 'etk-pg-group-head';
@@ -1181,9 +1189,9 @@ function buildGroup(g, ctx, depth) {
     head.innerHTML = `
         <span class="etk-pg-caret fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'}"></span>
         ${subCount ? '<span class="etk-pg-folder fa-solid fa-folder-tree"></span>' : ''}
-        <span class="etk-pg-name">${nameHtml(g.name, ctx.emoCell)}</span>
+        <span class="etk-pg-name">${nameHtml(g.name, emoCell)}</span>
         <span class="etk-pg-btn etk-pg-one${exclusive ? '' : ' etk-pg-one-off'}" role="button" tabindex="0" aria-pressed="${exclusive}" title="${escapeHtml(exclusive ? tr`Only one toggle in this group can be on. Click to turn off.` : tr`Click to allow only one toggle on in this group`)}">${escapeHtml(tr`Pick 1`)}</span>
-        ${groupSets(g).length ? `<span class="etk-pg-btn etk-pg-setchip" role="button" tabindex="0" title="${escapeHtml((activeSetOf(g)?.name || tr`All`) + ' · ' + tr`Toggle set to turn on. Click to change.`)}">${escapeHtml(activeSetOf(g)?.name || tr`All`)}<i class="fa-solid fa-caret-down"></i></span>` : ''}
+        ${groupSets(g).length ? `<span class="etk-pg-btn etk-pg-setchip" role="button" tabindex="0" title="${escapeHtml((activeSetOf(g)?.name || tr`All`) + ': ' + tr`Toggle set to turn on. Click to change.`)}">${escapeHtml(activeSetOf(g)?.name || tr`All`)}<i class="fa-solid fa-caret-down"></i></span>` : ''}
         <span class="etk-pg-count">${enabledCount}/${items.length}</span>
         ${exclusive
         ? `<span class="etk-pg-btn etk-pg-toggle-all fa-solid ${enabledCount ? 'fa-toggle-on' : 'fa-toggle-off etk-pg-btn-idle'}" role="button" title="${escapeHtml(enabledCount ? tr`Turn the whole group off` : tr`Turn one toggle on from inside the group`)}"></span>`
@@ -1335,7 +1343,7 @@ async function editSet(g, set = null, ids = null) {
     const one = !!g.exclusive;
     const box = document.createElement('div');
     box.className = 'etk-pg-set-edit';
-    box.innerHTML = `<h3>${e(set ? tr`Edit set` : tr`New set`)} · ${e(g.name)}</h3>
+    box.innerHTML = `<h3>${e(set ? tr`Edit set` : tr`New set`)}: ${e(g.name)}</h3>
         <input type="text" class="text_pole etk-pg-set-name" maxlength="30" placeholder="${e(tr`Set name (e.g. Daily, Serious)`)}" value="${e(set?.name || '')}">
         <small class="etk-pg-help">${e(one ? tr`Pick the one toggle this set turns on.` : tr`Check the toggles this set turns on. The rest of the group is turned off.`)}</small>
         <div class="etk-pg-set-list">${items.map(id => `<label class="etk-pg-set-row"><input type="${one ? 'radio' : 'checkbox'}" name="etk-pg-set-pick" value="${e(id)}"${checked.has(id) ? ' checked' : ''}><span>${e(promptNameOf(id))}</span></label>`).join('')}</div>`;
@@ -3236,6 +3244,17 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
         li.insertAdjacentHTML('afterend', actsHtml(g, scopeId ? draft.find(x => x.id === scopeId) : null, li.style.getPropertyValue('--etk-pg-depth') || 0));
         li.querySelector('.etk-pg-be-more').setAttribute('aria-expanded', 'true');
     }
+    // 그림 문자 칸: 같은 부모 아래 줄끼리, 하나라도 그림 문자로 시작할 때만. 한 그룹만 볼 때 그 그룹 줄은 혼자라 자기 이름만 봄
+    function paintEmoCells() {
+        const t = tree();
+        treeEl.querySelectorAll('.etk-pg-be-g[data-g]:not(.etk-pg-be-none)').forEach(li => {
+            const g = t.byId.get(li.dataset.g);
+            if (!g) return;   // 푼 그룹의 줄이 다시 그리기 전에 남아 있을 때
+            const parent = t.parentOf(g);
+            const row = g.id === scopeId ? [g] : parent ? t.childrenOf(parent) : t.tops;
+            li.classList.toggle('etk-pg-be-emo-on', hasEmo(row));
+        });
+    }
     function renderTree() {
         updateTrans();
         const t = tree();
@@ -3258,10 +3277,10 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
         };
         const free = order.filter(x => !groupOf(x.id)).length;
         const branch = (g, depth, seen = new Set()) => seen.has(g) ? '' : (seen.add(g), row(g, depth) + t.childrenOf(g).sort(bySpot).map(k => branch(k, depth + 1, seen)).join(''));
-        treeEl.classList.toggle('etk-pg-be-emo-on', hasEmo(draft));
         treeEl.innerHTML = tops.map(g => branch(g, 0)).join('')
             + `<li class="etk-pg-be-g etk-pg-be-none${sel === '' ? ' etk-pg-be-sel' : ''}" data-g="" role="option" aria-selected="${sel === ''}"><span class="etk-pg-be-grip etk-pg-be-grip-none"></span><span class="etk-pg-be-dot"></span><span class="etk-pg-be-label">${e(tr`Not in a group`)}</span><span class="etk-pg-be-n">${free}</span></li>`;
         if (!draft.length) treeEl.insertAdjacentHTML('afterbegin', `<li class="etk-pg-be-empty">${e(tr`No groups yet. Add one with + New group.`)}</li>`);
+        paintEmoCells();
         updateActions();
     }
     // 그룹 끌기: ☰ 손잡이를 잡고 같은 단계의 다른 그룹 위 · 아래로 (마우스 · 터치)
@@ -3313,7 +3332,7 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
         const { emo, rest } = splitName(g.name);
         box.querySelector('.etk-pg-be-emo').textContent = emo;
         inp.value = rest;
-        treeEl.classList.toggle('etk-pg-be-emo-on', hasEmo(draft));
+        paintEmoCells();
     });
     treeEl.addEventListener('input', ev => {
         const inp = ev.target.closest('.etk-pg-be-name'); if (!inp) return;
@@ -3890,7 +3909,7 @@ function lookSig() {
 }
 // 잰 값은 브라우저 저장소에도 둠 — 메모리에만 두면 새로고침할 때마다 창을 처음 열며 화면 전체 계산을 한 번 치렀음.
 // 휴대폰 폭에선 테마가 줄 모양을 따로 정할 수 있어서 폭 구분도 같이 맞춤
-const LOOK_KEY = 'promptFolders.rowLook.breeze.v1';   // 잰 값의 변수 이름이 예전 저장분과 달라 열쇠를 따로 둔다
+const LOOK_KEY = 'promptFolders.rowLook.breeze.v2';   // 잰 값을 고르는 기준이 예전 저장분과 달라(안 보이는 토글 값을 뺌) 열쇠를 따로 둔다
 const storedSig = () => lookSig() + '|' + (window.innerWidth <= 1000 ? 'narrow' : 'wide');
 function loadStoredLook() {
     if (rowLookCache) return;
@@ -3997,9 +4016,10 @@ function syncRowLook(list) {
     const icon = (state, sel, key) => {
         const e = pick(state + ':has(' + sel + ')')?.querySelector(sel);
         const k = e && getComputedStyle(e);
-        set(`--etk-pg-${key}-color`, k ? k.color : null);
-        set(`--etk-pg-${key}-op`, k ? k.opacity : null);
-        set(`--etk-pg-${key}-size`, k ? k.fontSize : null);
+        // 테마가 토글 글자를 투명 · 글자 크기 0 으로 숨기고 ::before 로 따로 그리면 잰 값을 따라간 그룹 스위치도 안 보여서, 그런 값은 따르지 않고 기본 모양으로 둠
+        set(`--etk-pg-${key}-color`, k && !clear(k.color) ? k.color : null);
+        set(`--etk-pg-${key}-op`, k && parseFloat(k.opacity) > 0 ? k.opacity : null);
+        set(`--etk-pg-${key}-size`, k && parseFloat(k.fontSize) > 0 ? k.fontSize : null);
         set(`--etk-pg-${key}-filter`, k && k.filter !== 'none' ? k.filter : null);
     };
     icon(':not(.completion_prompt_manager_prompt_disabled)', '.prompt-manager-toggle-action', 'tg-on');

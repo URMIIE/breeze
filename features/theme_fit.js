@@ -543,7 +543,7 @@ const NAMES = [
     ['.mes .avatar', '프로필 사진 틀'],
     ['.mesAvatarWrapper', '프로필 사진 묶음'],
     ['.mes_buttons, .extraMesButtons, .mes_button', '메시지 버튼'],
-    ['.mes_timer, .tokenCounterDisplay', '시간 · 토큰 수'],
+    ['.mes_timer, .tokenCounterDisplay', '시간과 토큰 수'],
     ['.mes .ch_name, .mes .name_text', '메시지 이름'],
     ['.mes .timestamp', '메시지 날짜'],
     ['.mes .mesIDDisplay', '메시지 번호'],
@@ -563,7 +563,7 @@ const NAMES = [
     ['.drawer-content', '설정 패널'],
     ['#send_form, #send_textarea', '입력창'],
     ['#bg1, #bg_custom', '배경'],
-    ['iframe', '상태창 · 꾸밈'],
+    ['iframe', '상태창/꾸밈'],
     ['#chat q', '대사'],
     ['p', '문단'],
     ['h1, h2, h3, h4, h5, h6', '제목'],
@@ -906,6 +906,17 @@ function paintBar() {
     mode.box.classList.toggle('etk-tf-zapping', !!mode.picking && !!mode.zap);
     mode.bar.querySelector('.etk-tf-areabtn')?.classList.toggle('etk-on', !!mode.area);
     mode.bar.querySelector('.etk-tf-name').textContent = themeName() || '기본 테마';
+    fitBar(mode.bar);
+}
+
+// 테마가 모든 버튼에 최소 크기 · 안쪽 여백 · 글자 크기를 더 센 규칙(더 구체적인 선택자 + !important)으로 걸면 막대 규칙이 져서,
+// 줄 바꿈 없는 막대가 폰 폭을 넘고 '끝' 버튼이 화면 밖으로 밀렸음 → 넘칠 때만 막대 버튼에 막대 크기를 직접 붙임(넘치지 않으면 손대지 않음)
+function fitBar(bar) {
+    if (bar.dataset.fit || bar.scrollWidth <= bar.clientWidth + 1) return;
+    bar.dataset.fit = '1';
+    for (const b of bar.querySelectorAll('.menu_button')) {
+        for (const [k, v] of [['min-width', '0'], ['min-height', '0'], ['padding', '4px 6px'], ['font-size', '12.5px']]) b.style.setProperty(k, v, 'important');
+    }
 }
 
 export function openFit() {
@@ -923,13 +934,13 @@ export function openFit() {
             <div class="menu_button etk-tf-undo" title="이전으로 (Cmd+Z)"><i class="fa-solid fa-rotate-left"></i></div>
             <div class="menu_button etk-tf-redo" title="앞으로 (Cmd+Shift+Z)"><i class="fa-solid fa-rotate-right"></i></div>
         </div>
-        <div class="menu_button etk-tf-snapbtn" title="자석: 켜면 옮길 때 가운데 · 가장자리에 착 붙어요. 끄면 자유롭게(PC는 Alt 를 누른 채 끄는 동안만 자유롭게)"><i class="fa-solid fa-magnet"></i></div>
+        <div class="menu_button etk-tf-snapbtn" title="자석: 켜면 옮길 때 가운데나 가장자리에 착 붙어요. 끄면 자유롭게(PC는 Alt 를 누른 채 끄는 동안만 자유롭게)"><i class="fa-solid fa-magnet"></i></div>
         <div class="menu_button etk-tf-peekbtn" title="누르고 있는 동안 맞춤을 끄고 원래 테마로 보여요"><i class="fa-solid fa-eye"></i></div>
-        <div class="menu_button etk-tf-areabtn" title="레이아웃: 목록 줄 간격 · 사진 크기처럼 결과만 고르면 테마에 맞춰 바꿔요"><i class="fa-solid fa-table-columns"></i><span class="etk-tf-lbl"> 레이아웃</span></div>
+        <div class="menu_button etk-tf-areabtn" title="레이아웃: 목록 줄 간격이나 사진 크기처럼 결과만 고르면 테마에 맞춰 바꿔요"><i class="fa-solid fa-table-columns"></i><span class="etk-tf-lbl"> 레이아웃</span></div>
         <div class="menu_button etk-tf-listbtn" title="이 테마에서 고친 것"><i class="fa-solid fa-list"></i> <span class="etk-tf-count">0</span></div>
         <div class="menu_button etk-tf-end" title="맞추기 끝">끝</div>`;
     const box = Object.assign(document.createElement('div'), { className: 'etk-tf-box' });
-    box.innerHTML = '<div class="etk-tf-mar"></div><div class="etk-tf-pad"></div>' + ['mt', 'mr', 'mb', 'ml', 'pt', 'pr', 'pb', 'pl'].map(k => `<div class="etk-tf-band etk-tf-band-${k[0]}" data-k="${k}" title="끌어서 ${SIDE_PLAIN[k[1]]} 공간 바꾸기"></div>`).join('') + '<div class="etk-tf-h etk-tf-hmove" title="끌어서 옮기기 (나란히 놓인 것들 사이에선 순서가 바뀌어요 · 겹쳐 놓기를 켜거나 Alt 를 누른 채 끌면 다른 것 위로 자유롭게)"><i class="fa-solid fa-up-down-left-right"></i></div><div class="etk-tf-h etk-tf-hw" title="끌어서 폭 바꾸기"></div><div class="etk-tf-h etk-tf-hh" title="끌어서 높이 바꾸기"></div>';
+    box.innerHTML = '<div class="etk-tf-mar"></div><div class="etk-tf-pad"></div>' + ['mt', 'mr', 'mb', 'ml', 'pt', 'pr', 'pb', 'pl'].map(k => `<div class="etk-tf-band etk-tf-band-${k[0]}" data-k="${k}" title="끌어서 ${SIDE_PLAIN[k[1]]} 공간 바꾸기"></div>`).join('') + '<div class="etk-tf-h etk-tf-hmove" title="끌어서 옮기기 (나란히 놓인 것들 사이에선 순서가 바뀌어요. 겹쳐 놓기를 켜거나 Alt 를 누른 채 끌면 다른 것 위로 자유롭게)"><i class="fa-solid fa-up-down-left-right"></i></div><div class="etk-tf-h etk-tf-hw" title="끌어서 폭 바꾸기"></div><div class="etk-tf-h etk-tf-hh" title="끌어서 높이 바꾸기"></div>';
     document.body.append(keepPanels(box), keepPanels(bar));
     wireHandles(box);
     mode = { bar, box, card: null, list: null, el: null, hover: null, picking: false, undo: [], redo: [], start: snapshot(), raf: 0 };
@@ -1012,7 +1023,7 @@ function startPicking(zap) {
     clearTimeout(swallowT);
     for (const t of SWALLOW) window.addEventListener(t, swallow, { capture: true, passive: false });
     window.addEventListener('pointermove', onPickMove, true);
-    mode.bar.querySelector('.etk-tf-title').title = zap ? '숨길 곳을 누르세요 · Esc 로 그만' : '고칠 곳을 누르세요 · Esc 로 그만';
+    mode.bar.querySelector('.etk-tf-title').title = zap ? '숨길 곳을 누르세요. Esc 로 그만' : '고칠 곳을 누르세요. Esc 로 그만';
     paintBar();
 }
 // 고른 바로 그 누름의 손 뗌(mouseup · click)까지 실리태번에 안 가게: 고르자마자 막기를 풀면 그 click 이 들어가 메뉴 항목이 실행됐음 → 잠깐 뒤에 풂
@@ -1146,7 +1157,7 @@ function hideName(el) {
 }
 function hideEl(el, x, y, sel) {
     if (!el || !mode) return;
-    if (isMesBody(el)) { zapChip({ x, y, msg: '메시지 글은 숨기지 않아요. 시간 · 버튼처럼 메시지 둘레에 붙은 것을 눌러 보세요.' }); return; }
+    if (isMesBody(el)) { zapChip({ x, y, msg: '메시지 글은 숨기지 않아요. 시간이나 버튼처럼 메시지 둘레에 붙은 것을 눌러 보세요.' }); return; }
     if (tooBig(el)) { zapChip({ x, y, msg: '화면 대부분을 차지하는 부분이라 숨기지 않았어요.' }); return; }
     remember();
     sel ??= oneSel(el);
@@ -1439,7 +1450,7 @@ function drawCard(card, el) {
         ${alike > 1 ? `<div class="etk-tf-alike"><span class="etk-tf-chip interactable ${mode.group === el ? '' : 'etk-on'}" data-g="0">이 부분만</span><span class="etk-tf-chip interactable ${mode.group === el ? 'etk-on' : ''}" data-g="1">같은 모양 ${alike}곳 모두</span></div>` : ''}
         ${same > 1 ? `<div class="etk-tf-same">${el.closest('#chat .mes') ? '모든 메시지의 같은 자리에 적용' : `같은 부분 ${same}곳에 함께 적용`}</div>` : ''}
 
-        <div class="etk-tf-sec">크기 · 공간 <small>화면에서 고른 부분의 띠나 손잡이를 끌어도 돼요</small></div>
+        <div class="etk-tf-sec">크기와 공간 <small>화면에서 고른 부분의 띠나 손잡이를 끌어도 돼요</small></div>
         ${wide ? `<div class="etk-tf-wide"></div>` : ''}
         ${list ? `<div class="etk-tf-row etk-tf-dense" title="이 목록에서 되풀이되는 줄들의 위아래 공간을 한꺼번에 줄이거나 늘려요"><span>목록 촘촘하게</span><small>촘촘</small><input type="range" min="-16" max="24" step="1" value="0"><small>넉넉</small></div>` : ''}
         ${spaceRow('v', '위아래 공간', sp.pt + sp.pb + sp.mt + sp.mb)}
@@ -1461,14 +1472,14 @@ function drawCard(card, el) {
 
         <div class="etk-tf-sec">색</div>
         <div class="etk-tf-color" data-c="color"><span>글자색</span><input type="color" value="${hexOf(own.color || cs.color)}"><i></i><div class="etk-tf-undo1 fa-solid fa-rotate-left interactable ${own.color ? '' : 'etk-off'}" title="원래대로"></div></div>
-        <div class="etk-tf-color" data-c="bg"><span>바탕색</span><input type="color" value="${hexOf(own.bg && own.bg !== 'none' ? own.bg : cs.backgroundColor, '#ffffff')}"><div class="menu_button etk-tf-cnone ${own.bg === 'none' ? 'etk-on' : ''}" title="바탕에 칠한 색 · 무늬를 지워요(형광펜 같은 것)">없애기</div><div class="etk-tf-undo1 fa-solid fa-rotate-left interactable ${own.bg ? '' : 'etk-off'}" title="원래대로"></div></div>
+        <div class="etk-tf-color" data-c="bg"><span>바탕색</span><input type="color" value="${hexOf(own.bg && own.bg !== 'none' ? own.bg : cs.backgroundColor, '#ffffff')}"><div class="menu_button etk-tf-cnone ${own.bg === 'none' ? 'etk-on' : ''}" title="바탕에 칠한 색이나 무늬를 지워요(형광펜 같은 것)">없애기</div><div class="etk-tf-undo1 fa-solid fa-rotate-left interactable ${own.bg ? '' : 'etk-off'}" title="원래대로"></div></div>
 
         <div class="etk-tf-acts">
             <div class="menu_button" data-how="hide" title="이 부분을 화면에서 숨겨요"><i class="fa-solid fa-eye-slash"></i> 숨기기</div>
             <div class="menu_button" data-how="pass" title="이 부분은 그대로 보이고, 누르면 그 뒤에 가려진 것이 눌려요(버튼을 덮고 있을 때)">뒤에 있는 것 누르기</div>
             <div class="menu_button etk-tf-copy" title="이 부분에 해 둔 조절을 고른 테마에도 똑같이 넣어요"><i class="fa-solid fa-layer-group"></i> 다른 테마에도</div>
         </div>
-        <details class="etk-tf-more"><summary>더 보기 (투명도 · 전체 배율 · 줄 간격 · 정확한 크기)</summary>
+        <details class="etk-tf-more"><summary>더 보기 (투명도, 전체 배율, 줄 간격, 정확한 크기)</summary>
             ${range('opacity', '투명도', Number(cs.opacity), 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)}
             ${range('zoom', '전체 배율', 1, 0.3, 2.5, 0.05, (v) => `${Math.round(v * 100)}%`)}
             <div class="etk-tf-row"><span>정확한 크기</span>${wide ? '' : num('width', Math.round(r.width), '', 1, '폭')}<span class="etk-tf-x2">×</span>${num('height', Math.round(r.height), 'px', 1, '높이')}</div>
@@ -1613,7 +1624,7 @@ function drawCard(card, el) {
     // 채팅 폭 · 패널 폭(실리태번 값)은 그 칸을 골랐을 때 크기 칸 위에
     if (wide) {
         const box = card.querySelector('.etk-tf-wide'), s = SLIDERS[wide], v = valOf(wide), g = shareOf(wide), others = (g?.themes || []).filter(n => n !== themeName()).length;
-        box.innerHTML = `<div class="etk-tf-row"><span>${s.label}</span><label class="etk-tf-n ${v ? 'etk-set' : ''}"><input type="number" step="${s.step}" value="${v || s.now(el)}"><small>${s.unit}</small>${v ? '<i class="etk-tf-nx" title="테마대로">×</i>' : ''}</label></div><div class="menu_button etk-tf-scope" title="다른 테마도 같은 값을 함께 쓰게 골라요. 기본은 지금 테마에만 적용돼요"><i class="fa-solid fa-layer-group"></i> ${others ? `테마 ${others + 1}개가 함께 씀` : '지금 테마만 · 같이 쓸 테마 고르기'}</div>`;
+        box.innerHTML = `<div class="etk-tf-row"><span>${s.label}</span><label class="etk-tf-n ${v ? 'etk-set' : ''}"><input type="number" step="${s.step}" value="${v || s.now(el)}"><small>${s.unit}</small>${v ? '<i class="etk-tf-nx" title="테마대로">×</i>' : ''}</label></div><div class="menu_button etk-tf-scope" title="다른 테마도 같은 값을 함께 쓰게 골라요. 기본은 지금 테마에만 적용돼요"><i class="fa-solid fa-layer-group"></i> ${others ? `테마 ${others + 1}개가 함께 씀` : '지금 테마만 (같이 쓸 테마 고르기)'}</div>`;
         const input = box.querySelector('input');
         input.addEventListener('focus', remember);
         input.addEventListener('input', () => { const n = Number(input.value); if (Number.isFinite(n) && n > 0) { setScreen(wide, n); commit(); paintBar(); } });
@@ -1726,7 +1737,7 @@ function fixItems() {
     if (t.noFont) whole('테마 글꼴', '끔', () => { delete t.noFont; delete t.font; }, 'noFont');
     if (t.area?.mg != null) items.push(offKey('mg', { area: 'chat', name: '메시지 사이 간격', text: `${t.area.mg > 0 ? '+' : ''}${t.area.mg}px`, drop: () => { delete t.area.mg; delete t.area.mgX; delete t.area.mgV0; } }));
     if (t.area?.av) items.push(offKey('av', { area: 'chat', name: '사진 크기', text: `${t.area.av}px`, drop: () => { t.area.av = t.area.avCss = t.area.avW0 = null; } }));
-    if (t.area?.d != null) items.push(offKey('d', { area: 'panel', name: '프롬프트 · 캐릭터 목록 줄 간격', text: `${t.area.d > 0 ? '+' : ''}${t.area.d}px`, drop: () => { delete t.area.d; delete t.area.rowH; } }));
+    if (t.area?.d != null) items.push(offKey('d', { area: 'panel', name: '프롬프트와 캐릭터 목록 줄 간격', text: `${t.area.d > 0 ? '+' : ''}${t.area.d}px`, drop: () => { delete t.area.d; delete t.area.rowH; } }));
     // 지금 기기에서 고친 것만 보이고, 지우면 이 기기 값만 지움(다른 기기 값이 남으면 항목은 둠)
     (t.styles || []).forEach((x, i) => { if (Object.keys(x.props).length) items.push({ area: areaOf(x.sel), name: x.label || x.sel, text: PROP_TEXT(x.props), sel: x.sel, at: x.at || 0, order: i, obj: x, drop: () => { delete x.dev[dev()]; if (!devCount(x)) t.styles = t.styles.filter(y => y !== x); } }); });
     (t.fixes || []).forEach((f, i) => items.push({ area: areaOf(f.sel), name: f.label || f.sel, text: f.how === 'hide' ? '숨김 · 이 테마만' : '뒤에 있는 것 누르기', sel: f.sel, at: f.at || 0, order: 1000 + i, obj: f, hide: f.how === 'hide' ? 'theme' : null, drop: () => { t.fixes = t.fixes.filter(x => x !== f); } }));
@@ -1772,7 +1783,7 @@ function toggleArea() {
         const mgOn = (v) => (v === 'tight' ? a.mg != null && a.mgV0 != null && a.mg === gapTight(a.mgV0) - a.mgV0 : v === 'loose' ? a.mg === GAP_LOOSE : a.mg == null);
         win.innerHTML = `<div class="etk-tf-list-head"><b>${themeName() || '기본 테마'} 레이아웃</b><div class="etk-tf-list-x fa-solid fa-xmark interactable" title="닫기"></div></div>
             <div class="etk-tf-list-body">
-                <div class="etk-tf-area-row"><span>프롬프트 · 캐릭터 목록 줄 간격</span><div class="etk-tf-seg" data-a="list">${[['tight', '좁게'], ['', '테마대로'], ['loose', '넓게']].map(([v, l]) => `<span class="interactable ${on(v) ? 'etk-on' : ''}" data-v="${v}">${l}</span>`).join('')}</div>
+                <div class="etk-tf-area-row"><span>프롬프트와 캐릭터 목록 줄 간격</span><div class="etk-tf-seg" data-a="list">${[['tight', '좁게'], ['', '테마대로'], ['loose', '넓게']].map(([v, l]) => `<span class="interactable ${on(v) ? 'etk-on' : ''}" data-v="${v}">${l}</span>`).join('')}</div>
                     <small>좁게 하면 한 화면에 더 많은 줄이 보여요. 테마대로는 테마 원래 간격이에요.</small></div>
                 <div class="etk-tf-row etk-tf-area-slide"><span>세세하게</span><input type="range" min="${min}" max="${max}" step="1" value="${d ?? 0}"><b>${d == null ? '테마대로' : `${d > 0 ? '+' : ''}${d}px`}</b></div>
                 <div class="etk-tf-area-row"><span>메시지 사이 간격</span><div class="etk-tf-seg" data-a="mg">${[['tight', '좁게'], ['', '테마대로'], ['loose', '넓게']].map(([v, l]) => `<span class="interactable ${mgOn(v) ? 'etk-on' : ''}" data-v="${v}">${l}</span>`).join('')}</div>
@@ -1784,7 +1795,7 @@ function toggleArea() {
                 <div class="etk-tf-row etk-tf-av-slide"><span>세세하게</span><input type="range" min="24" max="${Math.min(800, Math.max(400, Math.round((a.avW0 ?? avNow()) * 2)))}" step="2" value="${a.av ?? avNow()}"><b>${a.av ? `${a.av}px` : '테마대로'}</b></div>
                 ${avMsg ? `<small class="etk-tf-av-msg" data-why="${avWhy}">${avMsg}</small>` : ''}`}
                 <div class="etk-tf-area-row etk-tf-area-pick"><span>하나씩 손보기</span><div class="menu_button etk-tf-area-pickbtn"><i class="fa-solid fa-crosshairs"></i> 화면에서 고르기</div>
-                    <small>위 조절로 안 되는 곳은 화면에서 직접 눌러 골라요. 고른 곳 옆에 크기 · 자리 · 글자 · 색 조절이 떠요.</small></div>
+                    <small>위 조절로 안 되는 곳은 화면에서 직접 눌러 골라요. 고른 곳 옆에 크기, 자리, 글자, 색 조절이 떠요.</small></div>
             </div>`;
         win.querySelector('.etk-tf-list-x').addEventListener('click', toggleArea);
         win.querySelector('.etk-tf-area-pickbtn').addEventListener('click', () => startPicking());
@@ -2046,7 +2057,7 @@ export function stop() {
 export function options(box, a) {
     api ??= a;
     box.innerHTML = `
-        <div class="etk-sub">지팡이 메뉴의 '테마 맞추기'를 누르거나 아래 버튼으로 시작해요. 화면에 작은 막대와 레이아웃 창이 떠요. 줄 간격 · 메시지 사이 간격 · 사진 크기를 고르고, 그걸로 안 되는 곳은 '화면에서 고르기'로 눌러 직접 고쳐요</div>
+        <div class="etk-sub">지팡이 메뉴의 '테마 맞추기'를 누르거나 아래 버튼으로 시작해요. 화면에 작은 막대와 레이아웃 창이 떠요. 줄 간격, 메시지 사이 간격, 사진 크기를 고르고, 그걸로 안 되는 곳은 '화면에서 고르기'로 눌러 직접 고쳐요</div>
         <div class="menu_button etk-tf-open"><i class="fa-solid fa-wand-magic-sparkles"></i> 지금 테마 맞추기</div>
         <div class="etk-tf-saved"></div>`;
     box.querySelector('.etk-tf-open').addEventListener('click', openFit);

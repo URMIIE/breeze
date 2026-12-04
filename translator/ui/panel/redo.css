@@ -72,3 +72,5 @@
 .btr-redo-root .rprev { margin: 8px 0 0; padding: 8px 12px; border-radius: 14px; background: var(--field); font-family: var(--story); font-size: 14px; line-height: 1.6; color: var(--mute); }
 .btr-redo-root .rdecide .rnames { margin: 0; }
 .btr-redo-root .rdecide .go { margin-top: 16px; }
+/* 서술 문단 줄의 머리: 대사 줄의 이름 자리와 같은 높이로 '서술'만(누를 것이 없어 밑줄 · 화살표 없음) */
+.btr-redo-root .rnarr { display: flex; align-items: center; height: 36px; font-size: 13px; color: var(--mute); }

@@ -23,12 +23,17 @@
 .btr-plan.fix .btr-where .sel { justify-content: flex-start; }
 .btr-plan .btr-view .btr-view-when .rule, .btr-plan .btr-view .seg span { cursor: pointer; }
 .btr-plan .btr-view .demo { min-height: 112px; }
+/* common.css 의 .picked 가 여백을 !important 로 0 으로 만들어, 누른 문단의 위 간격이 사라지고 글이 올라갔다: 누르기 전 간격 그대로 */
+.btr-plan.fix .btr-view .demo .para + .para.picked, .btr-plan.fix .btr-view .demo .orig + .para.picked { margin-top: 8px !important; }
 /* 원문 글자 크기: 채팅의 원문 칸과 같은 비(작게 = 본문의 .88배, 본문과 같게 = 1배) */
 .btr-plan .btr-view .demo .orig, .btr-plan .btr-view .demo .bub { font-size: 1em; }
 .btr-plan .btr-view .demo .btr-view-small { font-size: .88em; }
 .btr-plan .btr-rules .btr-rules-new { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; margin-top: 12px; align-items: center; }
 .btr-plan .btr-rules .btr-rules-new button.go { border: 0; margin: 0; font-family: inherit; cursor: pointer; }
-.btr-plan .btr-rules .btr-rules-new .sel { min-width: 112px; }
+.btr-plan .btr-rules .btr-rules-where { position: relative; display: inline-flex; align-items: center; }
+.btr-plan .btr-rules .btr-rules-where select.sel { appearance: none; min-width: 112px; min-height: 36px; margin: 0; padding: 0 28px 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
+.btr-plan .btr-rules .btr-rules-where select.sel:focus-visible { border-color: var(--rose); }
+.btr-plan .btr-rules .btr-rules-where > svg { position: absolute; right: 10px; width: 12px; height: 12px; pointer-events: none; stroke: var(--mute); fill: none; stroke-width: 2; }
 .btr-plan .btr-rules input.input { display: block; width: 100%; min-width: 0; margin: 0; font-family: inherit; color: var(--ink); box-sizing: border-box; }
 .btr-plan .btr-rules input.input::placeholder { color: var(--mute); opacity: 1; }
 /* 지우기 표시는 줄의 글 칸처럼 늘어나지 않는다(공통 규칙이 줄 안의 span 을 전부 늘린다) */

@@ -22,9 +22,9 @@ const FIRST = {
     original: { kind: TOGGLE, icon: 'fa-language', label: '번역으로 바꾸기' },
 };
 const OTHERS = [
-    ['mes_edit_translation', 'btr-button-edit', 'fa-pen-to-square', '수정'],
+    ['mes_edit_translation', 'btr-button-edit', 'fa-pen-to-square', '번역 수정'],
     ['mes_delete_translation', 'btr-button-erase', 'fa-eraser', '번역 지우기'],
-    ['mes_llmt_settings', 'btr-button-settings', 'fa-sliders', '설정'],
+    ['mes_llmt_settings', 'btr-button-settings', 'fa-sliders', 'breeze 번역 설정'],
 ];
 const KINDS = [TRANSLATE, TOGGLE, ...OTHERS.map(other => other[0])];
 
@@ -39,7 +39,7 @@ const KINDS = [TRANSLATE, TOGGLE, ...OTHERS.map(other => other[0])];
 // 설정에서는 한 줄로 보이고, 숨기면 두 종류를 같이 적고 보이면 같이 지운다
 const FIRST_KEY = 'first';
 const HIDEABLE = [
-    { key: FIRST_KEY, name: '번역 · 원문 전환', hint: '' },
+    { key: FIRST_KEY, name: '번역과 원문 전환', hint: '' },
     ...OTHERS.map(other => ({ key: other[0], name: other[3], hint: '' })),
 ];
 const pinsOn = () => Boolean(allSettings().breeze?.enabled?.message_pins);

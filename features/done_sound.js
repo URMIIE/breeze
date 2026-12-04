@@ -512,7 +512,7 @@ function scanSignals() {
 }
 
 // 여러 확장이 같은 신호를 내면 이름을 함께(가운뎃점으로 이어서)
-const folderLabel = async (folders) => (await Promise.all(String(folders).split('|').filter(Boolean).map(extensionName))).join(' · ');
+const folderLabel = async (folders) => (await Promise.all(String(folders).split('|').filter(Boolean).map(extensionName))).join(', ');
 
 function extensionName(folder) {
     if (!folder) return Promise.resolve('');

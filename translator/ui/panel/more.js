@@ -76,12 +76,20 @@ ${talkHtml(o)}
 }
 
 // ── 텍스트 보호 ──
+// 정규식을 처음 쓰는 사람은 빈칸에 무엇을 어떤 꼴로 적는지 알기 어려워, 눌러서 빈칸에 옮겨 적는 예시를 둔다
+const HOLD_EXAMPLES = [
+    { text: 'Name:', note: 'Name: 은 번역하지 않아요' },
+    { text: String.raw`/\(OOC:.*?\)/`, note: '(OOC: 다음 장면으로) 같은 괄호 글은 번역하지 않아요' },
+];
+const holdExample = (example, i) => `<div class="rule btr-more-example" data-hold-example="${i}" role="button" tabindex="0"><span class="btr-more-code">${esc(example.text)}</span><span>${esc(example.note)}</span></div>`;
 function holdBody(rules) {
     return `<div class="ba btr-more-holdba"><div><small>원문</small><p><mark class="hold">Name:</mark> Alex<br>The rain has stopped. <mark class="hold">(OOC: next scene)</mark></p></div><div><small>번역</small><p><mark class="hold">Name:</mark> 알렉스<br>비가 그쳤다. <mark class="hold">(OOC: next scene)</mark></p></div></div>
 <div class="note">점선으로 두른 부분은 번역하지 않아요.</div>
 <div class="lab">보호할 텍스트 (번역 제외)</div>
 ${rules.map((rule, i) => `<div class="rule"><span class="btr-more-code">${esc(rule)}</span><span class="btr-more-del" data-del="hold:${i}" role="button" tabindex="0" aria-label="지우기">${SV('x')}</span></div>`).join('')}
-<div class="inrow btr-more-inrow"><input type="text" class="input" data-draft="hold" placeholder="글자 그대로 또는 /정규식/" enterkeyhint="done" aria-label="보호할 텍스트"><span class="go sm solid" data-add="hold" role="button" tabindex="0">넣기</span></div>`;
+<div class="inrow btr-more-inrow"><input type="text" class="input" data-draft="hold" placeholder="번역하지 않을 글자" enterkeyhint="done" aria-label="보호할 텍스트"><span class="go sm solid" data-add="hold" role="button" tabindex="0">넣기</span></div>
+<div class="note">예시를 눌러 보세요. 빈칸에 들어가면 고쳐서 쓸 수 있어요.</div>
+${HOLD_EXAMPLES.map(holdExample).join('')}`;
 }
 
 // ── 번역문 낱말 바꾸기 ──
@@ -192,7 +200,7 @@ function advancedBody(a, open) {
 // ── 데이터 ──
 // 지우기: 줄을 펴면 바로 확인 한 번(무엇이 몇 개 지워지는지와 지우기 · 취소)
 const clearBody = count => `<div class="note btr-more-top">번역된 답 ${count.messages}개의 번역을 지워요. 원문은 그대로고, 되돌릴 수 없어요.</div><div class="btns"><span class="go sm solid" data-act="clear-yes" role="button" tabindex="0">지우기</span><span class="go sm line" data-act="clear-no" role="button" tabindex="0">취소</span></div>`;
-const memoryBody = chat => `<div class="note btr-more-top">번역 기억은 같은 글을 다시 번역하지 않게 이 기기에 기억해 둔 번역이에요. 비워도 채팅의 번역은 그대로예요.</div><div class="btns">${chat ? '<span class="go sm line danger" data-act="memory-chat" role="button" tabindex="0">이 채팅 것만 비우기</span>' : ''}<span class="go sm line danger" data-act="memory-all" role="button" tabindex="0">${fi('trash')}&nbsp;전부 비우기</span></div>`;
+const memoryBody = chat => `<div class="note btr-more-top">같은 글을 다시 번역할 때 쓰려고 기억해 둔 번역을 비워요. 화면에 보이는 번역은 채팅에 저장돼 있어서 그대로예요.</div><div class="btns">${chat ? '<span class="go sm line danger" data-act="memory-chat" role="button" tabindex="0">이 채팅 것만 비우기</span>' : ''}<span class="go sm line danger" data-act="memory-all" role="button" tabindex="0">${fi('trash')}&nbsp;전부 비우기</span></div>`;
 
 /** 화면 전체. state.open: 펴 둔 줄('adv' 는 고급만, 'adv:paren' 은 고급 안의 그 줄), state.sub: 그 줄 안에서 펴 둔 것 */
 /** 프리필 글 칸 아래의 저장해 둔 프리필 목록(use-list.js)이 읽는 것. 누름 처리에 쓸 것은 renderMore 가 더한다 */
@@ -278,6 +286,12 @@ function renderMore(box, api) {
         const rules = readSettings(c().extensionSettings).userRules;
         if (!rules.includes(text)) change(() => write('user_defined_regexes', [...rules, text]));
     }
+    /** 예시를 빈칸에 옮겨 적는다(저장은 '넣기'를 눌러야 한다) */
+    function fillHold(i) {
+        const input = root.querySelector('[data-draft="hold"]');
+        input.value = HOLD_EXAMPLES[i].text;
+        input.focus();
+    }
     function addWordRow() {
         const find = root.querySelector('[data-draft="find"]').value, to = root.querySelector('[data-draft="to"]').value;
         const done = addWord(c(), find, to);
@@ -317,10 +331,12 @@ function renderMore(box, api) {
         if (useListClick(t, prefillList())) return;
         if (t.closest('input, textarea')) return;
         const ck = t.closest('[data-ck]'), del = t.closest('[data-del]'), add = t.closest('[data-add]'), act = t.closest('[data-act]');
+        const example = t.closest('[data-hold-example]');
         const pick = t.closest('[data-pk]'), sub = t.closest('[data-t2]'), line = t.closest('[data-t]');
         if (ck) check(ck.dataset.ck);
         else if (del) remove(del.dataset.del);
         else if (add) (add.dataset.add === 'hold' ? addHold : addWordRow)();
+        else if (example) fillHold(Number(example.dataset.holdExample));
         else if (act) ACTS[act.dataset.act]();
         else if (pick) change(() => setOutgoing(c(), 'display', pick.dataset.pk));
         else if (sub) toggleSub(sub.dataset.t2);

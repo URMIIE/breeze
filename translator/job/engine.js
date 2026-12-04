@@ -11,7 +11,7 @@
 //   fresh 면 기억을 읽지 않고 이 글의 문단 기억을 지운 뒤 새로 받는다: '다시 번역'은 늘 새로 받는다(기억이 남아 같은 번역이 다시 붙지 않게).
 //   새로 받은 것은 적는다. 그래서 도중에 끊겨 이어 받을 때는(fresh 없이) 이번에 받은 문단만 기억에 있다.
 //
-// 한글 표기를 안 적어 둔 사람의 이름: 그 이름이 이번 원문에 나오면 이름만 든 문단 하나를 본문 뒤에 같이 실어 보낸다(namePassages).
+// 한글 표기를 안 적어 둔 사람의 이름: 그 이름이 이번 원문에 나오면 이름만 든 문단 하나를 본문과 같은 요청에 실어 보낸다(namePassages: 보통 본문 뒤, 상태창 글이 본문 위면 함께 본문 앞).
 //   모델이 그 문단에 적은 한글이 본문 번역에도 실제로 나올 때만 그 사람의 표기로 돌려준다(report.names). 저장은 부르는 쪽이 한다.
 //   한 번 정해지면 사람 줄에 실려 다음 답부터 같은 표기로 나온다. 번역문만 보고 코드로 찾는 길은 재 보니 못 찾았다(이름이 '그'로 바뀌거나 빠진다).
 //
@@ -199,17 +199,22 @@ function unnamed(p, skip, kept) {
 }
 
 /**
- * 본문 뒤에 같이 실을 글에 이름 문단을 더한다. 이름 문단이 상태창 글보다 앞이다:
- * 상태창 글의 답을 알리는 쪽(job/run.js withExtras)이 요청의 맨 뒤 문단들이 상태창 글인지로 실렸는지를 본다.
+ * 본문과 같이 실을 글에 이름 문단을 더한다. 이름 문단이 상태창 글보다 앞이다(상태창 글은 이어서 한 덩이로 실린다:
+ * 상태창 글의 답을 알리는 쪽(job/run.js withExtras)이 요청 안에서 상태창 글이 이어진 자리를 찾는다).
+ * 상태창 글이 화면에서 본문 위에 있으면(above) 이름 문단도 함께 본문 앞에 실린다.
  * @param {object | undefined} extras 상태창 글(run/translate.js job.extras 꼴)  @param {object[]} asks 물을 사람  @param {Map<string, string>} answers 사람 id → 모델이 적은 글
  */
 function withNamePassages(extras, asks, answers) {
     if (!asks.length) return extras;
     const more = extras?.bodies ?? [];
     return {
-        bodies: [...asks.map(x => x.names[0]), ...more], optional: asks.length,
+        bodies: [...asks.map(x => x.names[0]), ...more], optional: asks.length, above: Boolean(extras?.above),
         note: (from, to) => [NAMES_NOTE(from, from + asks.length - 1), more.length ? extras.note(from + asks.length, to) : ''].filter(Boolean).join(' '),
         onExtra: (i, text) => (i < asks.length ? answers.set(asks[i].id, text) : extras.onExtra(i - asks.length, text)),
+        onBody: (src, text) => extras?.onBody?.(src, text),
+        mark: () => extras?.mark?.() ?? 0,
+        // 번호가 어긋난 답이면 받는 중에 적은 이름 답도 버린다(이름 문단은 마지막 묶음에만 실린다)
+        undo: mark => { answers.clear(); extras?.undo?.(mark); },
         set sent(value) { if (extras) extras.sent = value; },
         get sent() { return Boolean(extras?.sent); },
     };

@@ -267,20 +267,28 @@ export async function watched({ guard, signal, connection, stay = false }, work)
 }
 
 /**
- * 상태창 글을 실어 보낸 요청에 답이 오면 알린다(답에서 빠진 글을 못 받은 글로 적게: extras.onAnswer(요청 글, 답, 본문 조각 수)).
- * 실어 보낸 요청인지는 요청 글의 맨 뒤 조각들이 그 글들인지로 안다(이어 받기 · 고쳐 받기 요청에는 실리지 않는다).
+ * 상태창 글을 실어 보낸 요청에 답이 오면 알린다(답에서 빠진 글을 못 받은 글로 적게: extras.onAnswer(요청 글, 답, 상태창 글의 첫 자리, 끝 자리)).
+ * 실어 보낸 요청인지는 요청 글 안에 그 글들이 이어서 있는지로 안다(이어 받기 · 고쳐 받기 요청에는 실리지 않는다).
+ * 보통 맨 뒤에, 화면에서 본문 위에 있는 상태창이면 본문 앞에 실리므로(run/translate.js sendRound) 자리를 뒤에서부터 찾는다.
  * 답이 왔을 때 그 채팅이 열려 있지 않으면 알리지 않는다: 못 받은 글을 적는 기록은 지금 열린 채팅의 것이다.
  */
 function withExtras(send, extras, guard) {
     if (!extras?.onAnswer) return send;
     const count = extras.bodies.length;
     return async (prompt, o) => {
-        const bodies = sentBodies(prompt), tail = bodies.slice(-count);
-        const carried = tail.length === count && tail.every((body, i) => body === extras.bodies[i]);
+        const bodies = sentBodies(prompt), from = carriedAt(bodies, extras.bodies);
         const raw = await send(prompt, o);
-        if (carried && !guard.away?.()) extras.onAnswer(prompt, raw, bodies.length - count);
+        if (from >= 0 && !guard.away?.()) extras.onAnswer(prompt, raw, from, from + count);
         return raw;
     };
+}
+
+/** 요청의 조각들(bodies) 안에서 글들(wanted)이 이어서 놓인 자리(뒤에서부터 찾음). 없으면 -1 */
+function carriedAt(bodies, wanted) {
+    for (let at = bodies.length - wanted.length; at >= 0; at--) {
+        if (wanted.every((body, i) => bodies[at + i] === body)) return at;
+    }
+    return -1;
 }
 
 /**

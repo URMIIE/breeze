@@ -18,6 +18,10 @@ const placesFor = context => (chatOpen(context) ? PLACES : PLACES.slice(0, 1));
 const scopePicks = (context, cur) => `<div class="picks">${placesFor(context).map(place =>
     `<div class="rule" data-scope="${place}" role="button" tabindex="0"><span>${scopeName(place)}</span><i class="radio${place === cur ? ' on' : ''}"></i></div>`).join('')}</div>`;
 
+/** 새 규칙을 넣을 쓰는 곳: 접히는 목록 대신 고르는 칸 하나(용어집의 쓰는 곳 칸과 같은 꼴) */
+const scopeSelect = (context, cur) => `<span class="btr-rules-where"><select class="sel" data-new-scope aria-label="쓰는 곳">${placesFor(context).map(place =>
+    `<option value="${place}"${place === cur ? ' selected' : ''}>${scopeName(place)}</option>`).join('')}</select>${SV('down')}</span>`;
+
 /** 펼침을 켜고 끈다: 누른 것(data-t)과 같은 이름의 자리(data-f). 다른 자리는 접는다 */
 function toggleFold(root, id) {
     for (const each of root.querySelectorAll('[data-f]')) {
@@ -162,8 +166,7 @@ const RULE_EXAMPLE = `<div class="lab two2"><span>이렇게 반영돼요</span><
 function rulesHtml(context, rules, state) {
     return `<div class="rlist">${rules.map(rule => ruleRow(context, rule, state.open)).join('')}</div>
 <div class="btr-rules-new"><input type="text" class="input" data-new placeholder="규칙을 한 줄로 적어요" enterkeyhint="done" value="${esc(state.draft)}" aria-label="새 규칙">
-<div class="sel" data-t="rnew" role="button" tabindex="0"><span class="cutv">${scopeName(state.scope)}</span>${SV('down')}</div><button type="button" class="go sm solid" data-act="add">넣기</button></div>
-${foldHtml('rnew', false, `<div data-rule="">${scopePicks(context, state.scope)}</div>`)}
+${scopeSelect(context, state.scope)}<button type="button" class="go sm solid" data-act="add">넣기</button></div>
 ${RULE_EXAMPLE}`;
 }
 
@@ -192,12 +195,11 @@ function renderRules(box, api) {
         state.draft = '';
         change(() => api.layers.addRule(state.scope, text), true);
     }
-    /** 쓰는 곳 목록에서 골랐다: 규칙의 목록이면 그 규칙을 옮기고, 새 규칙 칸의 목록이면 넣을 곳만 바꾼다 */
+    /** 규칙의 쓰는 곳 목록에서 골랐다: 그 규칙을 옮긴다 */
     function pickScope(row) {
         const vid = row.closest('[data-rule]').dataset.rule, to = row.dataset.scope;
         state.open = '';
-        if (vid) change(() => api.layers.moveRule(vid, to));
-        else { state.scope = to; paint(); }
+        change(() => api.layers.moveRule(vid, to));
     }
 
     function onClick(event) {
@@ -206,12 +208,13 @@ function renderRules(box, api) {
         else if (del) change(() => api.layers.removeRule(del.dataset.del));
         else if (scope) pickScope(scope);
         else if (opener) {
-            state.open = opener.dataset.t === 'rnew' || state.open === opener.dataset.t ? '' : opener.dataset.t;
+            state.open = state.open === opener.dataset.t ? '' : opener.dataset.t;
             toggleFold(root, opener.dataset.t);
         }
     }
     function onInput(event) {
         if (event.target.matches('[data-new]')) state.draft = event.target.value;
+        else if (event.target.matches('[data-new-scope]')) state.scope = event.target.value;
     }
     function onKey(event) {
         if (event.key === 'Enter' && !event.isComposing && event.target.matches('[data-new]')) { event.preventDefault(); add(); }

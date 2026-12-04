@@ -78,7 +78,7 @@ function differences(backupText, currentText) {
         .filter(k => k !== 'prompts' && JSON.stringify(a?.[k]) !== JSON.stringify(b?.[k]));
     const lines = keys.length ? [`값이 다른 칸: ${keys.join(', ')}`] : [];
     lines.push(...promptChanges(a?.prompts, b?.prompts));
-    return lines.length ? lines : ['줄바꿈 · 띄어쓰기만 달라요.'];
+    return lines.length ? lines : ['줄바꿈이나 띄어쓰기만 달라요.'];
 }
 
 // ───────── 세부 설정 ─────────

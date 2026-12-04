@@ -11,7 +11,10 @@
 .btr-plan .btr-prompts .card .rule > i { cursor: pointer; }
 .btr-plan .btr-prompts .two.solo, .btr-plan .btr-connection .two.solo { grid-template-columns: minmax(0, 1fr); }
 .btr-plan .btr-prompts .prow { display: flex; gap: 8px; min-width: 0; }
-.btr-plan .btr-prompts .prow > .sel:first-child { flex: 1; min-width: 0; }
+.btr-plan .btr-prompts .btr-prompts-pick { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; }
+.btr-plan .btr-prompts .btr-prompts-pick > select.sel { box-sizing: border-box; appearance: none; -webkit-appearance: none; width: 100%; min-height: 32px; margin: 0; padding: 0 28px 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; text-overflow: ellipsis; }
+.btr-plan .btr-prompts .btr-prompts-pick > select.sel:focus-visible { border-color: var(--rose); }
+.btr-plan .btr-prompts .btr-prompts-pick > svg { position: absolute; right: 10px; width: 12px; height: 12px; pointer-events: none; stroke: var(--mute); fill: none; stroke-width: 2; }
 .btr-plan .cutv { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 맨 위 고르는 두 줄(답 언어마다 따로 | 하나로): 보기 화면의 고르는 목록과 같은 줄 여백(오른쪽 칸에서는 줄 여백이 0 이라 글과 동그라미가 묶음 가장자리에 붙는다) */
 .btr-plan .btr-prompts .btr-prompts-mode { overflow: visible; }

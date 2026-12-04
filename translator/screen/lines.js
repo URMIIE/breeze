@@ -148,3 +148,29 @@ export function putFixed(line, dict, fixed) {
     }
     return done;
 }
+
+/**
+ * 본문 조각 하나의 원문과 번역을 줄끼리 짝짓는다 → 원문 줄의 열쇠 → 번역 줄.
+ * 정규식이 본문 조각을 화면 틀(iframe 등)에 옮겨 그리면 그 자리는 본문 문단이 아니라서 받는 중에 번역을 그릴 곳이 없다.
+ * 그 줄들을 화면 글 기록에 바로 적어 입히려고 쓴다. 줄 수가 다르면 어느 줄이 어느 줄인지 알 수 없어 빈 것을 준다.
+ * 두 줄에 똑같이 있는 앞머리 · 꼬리(줄 번호 같은 자리 표시)는 정규식이 떼고 그리므로 떼고 견준다
+ * @returns {Map<string, string>}
+ */
+export function linePairs(src, out) {
+    const from = String(src ?? '').split('\n'), to = String(out ?? '').split('\n'), pairs = new Map();
+    if (from.length !== to.length) return pairs;
+    from.forEach((line, i) => {
+        const [a, b] = trimShared(line, to[i]), key = keyOf(a);
+        if (key && /\p{L}/u.test(a) && squash(b) && keyOf(b) !== key && !pairs.has(key)) pairs.set(key, squash(b));
+    });
+    return pairs;
+}
+
+/** 두 글에 똑같이 있는 앞머리 · 꼬리 가운데 빈칸 · 기호 · 숫자만 뗀다. 문장부호(마침표 · 따옴표)는 번역의 일부라 남긴다 */
+const KEEP = /[\p{L}\p{P}]/u;
+function trimShared(a, b) {
+    let head = 0, tail = 0;
+    while (head < a.length && head < b.length && a[head] === b[head] && !KEEP.test(a[head])) head++;
+    while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail] && !KEEP.test(a[a.length - 1 - tail])) tail++;
+    return [a.slice(head, a.length - tail), b.slice(head, b.length - tail)];
+}

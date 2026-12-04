@@ -50,6 +50,8 @@
     animation: btr-bar-spin 0.9s linear infinite;
 }
 @keyframes btr-bar-spin { to { transform: rotate(360deg); } }
+/* 아이콘을 글의 밑줄 높이(기준선)에 맞춘다: 줄 상자끼리 가운데를 맞추면 글꼴마다 글자가 상자 안에서 놓이는 높이가 달라 어긋난다 */
+.btr-bar-label { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .btr-bar-icon { display: none; flex: none; font-size: 13px; color: var(--btr-rose); }
 .btr-bar-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .btr-bar-count { margin-left: 8px; font-weight: 400; color: color-mix(in srgb, var(--btr-ink) 60%, transparent); }
@@ -126,7 +128,7 @@ html.btr-line-icons .btr-bar-stop > i::before {
 /* breeze 설정 창의 번역 칸(features/translator.js): '확장 창에도 보이기' 줄, 그 설명, 그 아래 번역 설정 칸.
    줄 높이와 설명 글 크기는 그 창의 다른 세부 설정 칸과 같은 리듬으로(줄 40px, 설명 13px, 칸 사이 12px) */
 .btr-sep.btr-sep { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0; }
-.btr-sep-note { display: block; margin: 0 0 12px; font-size: max(13px, .85em); line-height: 1.5; }
+.btr-sep-note { display: block; margin: 0 0 12px; font-size: max(13px, .85em); line-height: 1.5; word-break: keep-all; text-wrap: pretty; }
 .btr-sep-note + .etk-translator-box { margin-top: 0; }
 /* 확장 창의 '번역' 줄을 펼친 안 */
 .btr-drawer .inline-drawer-content > .btr-inline { margin: 6px 0 4px; }
