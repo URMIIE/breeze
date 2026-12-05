@@ -330,6 +330,8 @@ export function mount(host, api) {
         for (const entry of stack) if (!entry.view.hidden) entry.handle?.refresh?.();
     }
 
+    function stopBubble(event) { event.stopPropagation(); }
+
     function close() {
         clearTimeout(rectTimer);
         dropSheetDrag();
@@ -341,6 +343,8 @@ export function mount(host, api) {
         root.removeEventListener('pointermove', moveDrag);
         root.removeEventListener('pointerup', endDrag);
         root.removeEventListener('pointercancel', endDrag);
+        root.removeEventListener('mousedown', stopBubble);
+        root.removeEventListener('touchstart', stopBubble);
         // 흐려지며 사라진 뒤에 치운다(그동안은 눌리지 않는다). 움직임을 줄여 둔 기기에서는 바로
         const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         root.classList.add('btr-frame-out');
@@ -359,6 +363,9 @@ export function mount(host, api) {
     root.addEventListener('pointermove', moveDrag);
     root.addEventListener('pointerup', endDrag);
     root.addEventListener('pointercancel', endDrag);
+    // 판 안 누름이 실리태번까지 올라가면 열린 서랍(확장 창 등)이 밖을 누른 줄 알고 닫힌다
+    root.addEventListener('mousedown', stopBubble);
+    root.addEventListener('touchstart', stopBubble, { passive: true });
 
     const dropSheetDrag = sheetDrag(panel, {
         zone: '.btr-frame-grip, .btr-frame-head',

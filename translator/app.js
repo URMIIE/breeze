@@ -224,10 +224,18 @@ function holdWithPrior(message, guard) {
     return other => (other === guard.target() ? offerPrior(holdFor(other), prior) : holdFor(other));
 }
 
-/** 채팅 칸만 굴린다(scrollIntoView 는 채팅을 감싼 칸까지 굴려 화면이 밀린다) */
+/**
+ * 채팅 칸만 굴린다(scrollIntoView 는 채팅을 감싼 칸까지 굴려 화면이 밀린다).
+ * 아직 안 받은 첫 문단(live.js 의 btr-live-wait)이 그려져 있으면 그 문단으로 가고, 그 문단 머리가 이미 채팅 칸 안에 보이면 굴리지 않는다.
+ * 그런 문단이 없으면 답 머리로 간다.
+ */
 function scrollChatTo(mes) {
-    const chat = document.getElementById('chat');
-    if (mes) chat.scrollTo({ top: chat.scrollTop + mes.getBoundingClientRect().top - chat.getBoundingClientRect().top, behavior: 'smooth' });
+    if (!mes) return;
+    const chat = document.getElementById('chat'), box = chat.getBoundingClientRect();
+    const wait = mes.querySelector('.btr-live-wait');
+    const top = (wait ?? mes).getBoundingClientRect().top;
+    if (wait && top >= box.top && top < box.bottom) return;
+    chat.scrollTo({ top: chat.scrollTop + top - box.top, behavior: 'smooth' });
 }
 
 function jumpTo(job) {

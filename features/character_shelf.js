@@ -1,6 +1,7 @@
 // 캐릭터 목록 창: 맨 위 캐릭터 버튼을 누르면 실리태번 오른쪽 서랍 대신 떠 있는 창을 띄운다.
 // 본 화면 하나에서 보기 셋(선반 · 목록 · 격자)을 고른다(library.js). 폴더를 누르면 폴더 화면, 카드 · 줄의 정보 버튼은 정보 화면.
 // 머리 줄 폴더 버튼은 폴더 관리 화면(manage.js): 실리태번 태그 관리 창과 '태그를 폴더로 쓰기'를 이 창 안에서.
+// 채팅을 연 채 맨 위 캐릭터 버튼으로 열면 목록 대신 그 채팅의 캐릭터나 그룹 편집 화면부터 뜬다(실리태번 서랍처럼, openCurrentEditor).
 // 정보 화면의 카드 편집 · 그룹 편집은 실리태번 편집 칸을 창 안으로 옮겨 띄운다(editor.js). 지금 채팅이 아닌 캐릭터의 카드 편집은 채팅을 그대로 두고 연다(peek.js).
 // 실리태번 목록 화면을 꾸민 것이 아니라 실리태번 자료를 읽어 창을 새로 그리고, 실제 일은 실리태번 함수 · 원래 버튼에 넘긴다(data.js).
 // 창이 닫혀 있는 동안은 감시 · 타이머가 없다: 자료는 창을 열 때와 창에서 무엇을 바꾼 뒤에만 읽는다.
@@ -22,7 +23,7 @@ const S = {
     folderId: null, folderFrom: 'library', editing: false,
     lib: library.freshState(), info: null, manage: manage.freshState(), summaries: new Map(),
 };
-let style = null, backButton = null;
+let style = null, backButton = null, opening = 0;
 const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const save = () => S.api.save();
 
@@ -115,7 +116,8 @@ function onOutside(e) {
 }
 function onViewport() { if (S.open) applyPlace(S.win, S.o); }
 
-function openWin() {
+/** current = 맨 위 캐릭터 버튼으로 엶: 채팅을 열고 있으면 목록을 그리지 않고 그 편집 화면으로 */
+function openWin({ current = false } = {}) {
     if (!S.win) build();
     editor.restore();
     S.data = data.readAll();
@@ -125,7 +127,9 @@ function openWin() {
     applyPlace(S.win, S.o);
     S.win.hidden = false;
     S.open = true;
-    render();
+    const entry = current ? S.data.byKey.get(data.currentKey()) : null;
+    if (entry) openCurrentEditor(entry);
+    else render();
     if (!REDUCED()) S.win.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 140, easing: 'ease-out' });
     document.addEventListener('pointerdown', onOutside, true);
     addEventListener('resize', onViewport);
@@ -157,7 +161,7 @@ function onCharacterButton(e) {
     }
     e.stopPropagation();
     e.preventDefault();
-    S.open ? closeWin() : openWin();
+    S.open ? closeWin() : openWin({ current: true });
 }
 
 // ── 누르기 ──
@@ -236,6 +240,22 @@ async function openPeekEditor(entry) {
     S.view = 'editor';
     render();
     return true;
+}
+
+/**
+ * 캐릭터 버튼으로 열 때: 지금 채팅의 캐릭터나 그룹 편집 화면으로 바로(실리태번 서랍이 그 채팅의 편집 칸을 보여 주던 것처럼).
+ * 목록을 그리지 않고 편집 화면 틀부터 띄운 뒤 실리태번 편집 칸을 채워 옮김. S.info 가 없어서 뒤로 가기(leaveEditor)는 목록으로 감.
+ * 기다리는 동안 창을 닫았거나 다시 열었으면(opening 이 바뀜) 옮기지 않음. 편집 칸을 못 옮기면 openEditor 처럼 창을 닫고 서랍으로
+ */
+async function openCurrentEditor(entry) {
+    const turn = ++opening;
+    S.view = 'editor';
+    render();
+    const ready = await data.fillCurrentEditor(entry);
+    if (turn !== opening || !S.open || S.view !== 'editor') return;
+    if (ready && editor.show(S.editorBox, entry, { isCurrent: () => data.isOpenNow(entry), onLost: () => closeWin() })) return;
+    closeWin();
+    data.openDrawer();
 }
 
 /** 뒤로 가기: 편집 칸을 서랍 자리로 되돌리고 정보 화면으로. 편집하며 바꾼 이름 · 즐겨찾기 · 태그가 보이게 자료를 다시 읽음 */

@@ -181,7 +181,10 @@ async function show(page, options = {}, needChat = true) {
     close();
     listen();
     const [into] = await Promise.all([panelRoot(), layers.ready(), api.memory.ready()]);
-    floating.frame = mountFrame(into, { page: await page(), onClose: close, rect: savedRect(SMALL_RECT_KEY), onRect: keepRect(SMALL_RECT_KEY), ...options });
+    // 기다리는 사이 다른 누름이 판을 열었으면 닫는다(판이 둘 뜨지 않게)
+    const shownPage = await page();
+    close();
+    floating.frame = mountFrame(into, { page: shownPage, onClose: close, rect: savedRect(SMALL_RECT_KEY), onRect: keepRect(SMALL_RECT_KEY), ...options });
     markOpen(true);
     return true;
 }

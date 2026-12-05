@@ -148,6 +148,29 @@ function stampedPreset(m) {
 
 let guessCache = new Map(); // index → { sig, value }
 
+// 프리셋 기록(breeze 의 regex_preset, 다른 확장의 preset_stamp)이 없는 0번 AI 메시지 = 카드의 첫 인사말 그대로. 어느 프리셋도 그리지 않은 글이라
+// 다른 프리셋 꾸밈을 빌려 오지 않음: 허용 목록의 다른 프리셋 요약 정규식이 카드 글의 <summary> 를 잡아 카드 모양이 깨졌음
+// 번호는 글자('0')로 올 때가 있고, null 은 Number 로 0 이 되므로 따로 거름
+const bareGreeting = i => i !== null && i !== undefined && i !== '' && Number(i) === 0 && !!chat[0] && !chat[0].is_user && !chat[0].extra?.regex_preset && !stampedPreset(chat[0]);
+
+// 이 채팅에서 프리셋마다 그 프리셋 기록(regex_preset, preset_stamp)이 붙은 첫 AI 답 번호. looseRenders 가 다른 프리셋 정규식을 빌려 올 때
+// 이 채팅에서 한 번도 안 쓴 프리셋은 빌리지 않으려고(AI 가 옛 형식을 흉내 낼 일이 없음). 채팅마다 한 번 모으고,
+// 채팅이 바뀌거나, 메시지 수가 바뀌거나, 기록이 바뀔 때(답 받음, 스와이프)만 다시 모음
+let usedIndex = null;   // { len, ver, first: Map<이름(NFC), 첫 번호> }
+let usedVer = 0;
+function usedFirst() {
+    if (usedIndex && usedIndex.len === chat.length) return usedIndex;
+    const first = new Map();
+    for (let j = 0; j < chat.length; j++) {
+        const m = chat[j];
+        if (!m || m.is_user || isSystemNote(m)) continue;
+        const name = m.extra?.regex_preset || stampedPreset(m);
+        if (name && !first.has(nfc(name))) first.set(nfc(name), j);
+    }
+    usedIndex = { len: chat.length, ver: ++usedVer, first };
+    return usedIndex;
+}
+
 // 채팅 밖에 있는 답(QR 기록에 치운 답의 복사본)을 번호처럼 쓰는 자리. 이 파일의 판단은 다 번호로 메시지를 찾아서,
 // 채팅 밖 답에는 이 번호를 주고 그 동안만 outside 에 그 답을 둔다(messageForList)
 const OUTSIDE = -2;
@@ -215,7 +238,7 @@ function provider(list, raw, placement, { isMarkdown, isPrompt, isEdit, depth })
         const name = baseName(i);
         const snap = withSnapshot(i, base ?? list);
         const kept = withLooks(i, snap ?? base ?? list) ?? snap;
-        const extra = [...foreignRenders(raw, name, taken), ...looseRenders(raw, kept ?? base ?? list, name, depth, taken)];
+        const extra = [...foreignRenders(raw, name, taken), ...(bareGreeting(i) ? [] : looseRenders(raw, kept ?? base ?? list, name, depth, taken, i))];
         const result = extra.length ? [...extra, ...(kept ?? base ?? list)] : (kept ?? base);
         return inFocus(i) ? withoutDisplayDepth(result ?? list, i) : result;
     }
@@ -347,7 +370,7 @@ function displayScriptsFor(i) {
     const taken = [];
     if (tags.size) foreignRenders(m.mes, name, taken);
     // 번역기에는 빌려 온 원래 정규식을 그대로 — 빈 상자로 넘기면 번역기가 그 칸의 글 자리(그룹)를 몰라 블록 전체를 번역 안 할 칸으로 두었다(머리줄 · 상태창이 원문 그대로)
-    const loose = looseRenders(m.mes, list, name, chat.length - 1 - Number(i), taken).map(s => s.source ? { ...s.source, disabled: false, promptOnly: false, markdownOnly: true } : synthetic(s.findRegex, '<div></div>', { markdownOnly: true }));
+    const loose = (bareGreeting(i) ? [] : looseRenders(m.mes, list, name, chat.length - 1 - Number(i), taken, i)).map(s => s.source ? { ...s.source, disabled: false, promptOnly: false, markdownOnly: true } : synthetic(s.findRegex, '<div></div>', { markdownOnly: true }));
     if (!tags.size && !loose.length) return snap ?? base;
     const all = [...tags.values()].flat();
     return [...list, ...(all.length ? [synthetic(blockRegex(all), '<div></div>', { markdownOnly: true })] : []), ...loose];
@@ -371,7 +394,7 @@ function messageForList(m, text = m?.mes) {
         const list = snap ?? base ?? allowedScripts();
         const kept = withLooks(OUTSIDE, list) ?? list;
         const name = baseName(OUTSIDE), taken = [], raw = String(text ?? '');
-        const extra = [...foreignRenders(raw, name, taken), ...looseRenders(raw, kept, name, undefined, taken)];
+        const extra = [...foreignRenders(raw, name, taken), ...looseRenders(raw, kept, name, undefined, taken, OUTSIDE)];
         return noDepth([...extra, ...kept]);
     } finally { outside = null; }
 }
@@ -624,12 +647,27 @@ function mayMatch(s, text, lower) {
 
 const overlaps = (a, list) => list.some(b => a.start < b.end && a.end > b.start);
 
+// 흔한 꼴(아무 <summary>, HTML 주석, 보통 문단, 표 줄, 목록 줄)에만 걸리는 정규식: 찾는 글에 흔하지 않은 태그나 표시가 하나도 없음
+const genericMemo = new Map();
+function isGeneric(s) {
+    const src = String(s.findRegex);
+    let v = genericMemo.get(src);
+    if (v === undefined) {
+        v = !marksOf(src, SOURCE_MARK_RE).size && ![...src.matchAll(GROUP_MARK_RE)].some(m => m[1].split('|').some(t => !COMMON_TAGS.has(t.toLowerCase())));
+        genericMemo.set(src, v);
+    }
+    return v;
+}
+
 const looseCache = new Map();
-function looseRenders(text, baseList, baseNameValue, depth, taken) {
+// at: 그리는 메시지 번호(모르거나 채팅 밖 답이면 채팅 끝으로 봄)
+function looseRenders(text, baseList, baseNameValue, depth, taken, at) {
     const pm = manager();
     if (!pm || !text) return [];
     const allowed = (extension_settings?.preset_allowed_regex?.[API] ?? []).filter(Boolean);
-    const key = `${baseNameValue}\u0000${depth}\u0000${taken.map(t => t.start + '-' + t.end).join(',')}\u0000${text}`;
+    const used = usedFirst();
+    const pos = at === null || at === undefined || at === '' || at === OUTSIDE ? Infinity : Number(at);
+    const key = `${baseNameValue}\u0000${depth}\u0000${taken.map(t => t.start + '-' + t.end).join(',')}\u0000${used.ver}\u0000${pos}\u0000${text}`;
     if (looseCache.has(key)) return looseCache.get(key);
 
     let low = null;
@@ -642,11 +680,15 @@ function looseRenders(text, baseList, baseNameValue, depth, taken) {
     for (const name of allowed) {
         if (seenName0.has(nfc(name))) continue;
         seenName0.add(nfc(name));
+        // 이 채팅에서 그 프리셋으로 만든 답이 없으면 안 빌림. 흔한 꼴에만 걸리는 정규식은 그 프리셋으로 만든 첫 답 뒤의 메시지에만
+        const from = used.first.get(nfc(name));
+        if (from === undefined) continue;
         for (const s of presetScripts(name) ?? []) {
             const src = String(s?.findRegex ?? '');
             if (!shownOn(s, depth) || /\{\{/.test(src) || baseSrcAll.has(src) || seen0.has(src)) continue;
             const rep = String(s.replaceString ?? '');
             if (rep.length < DRAW_MIN || !rep.includes('<')) continue;
+            if (!(pos > from) && isGeneric(s)) continue;
             seen0.add(src);
             if (mayMatch(s, text, lower)) candidates.push(s);
         }
@@ -928,6 +970,7 @@ function record(id, type) {
         if (looks?.length) swipe.extra[LOOKS_KEY] = looks; else delete swipe.extra[LOOKS_KEY];
     }
     guessCache.delete(id);
+    usedIndex = null;
 }
 
 let already = false, started = false;
@@ -972,11 +1015,13 @@ if (!already) {
         delete m.extra[LOOKS_KEY];   // 새 스와이프는 받은 뒤 그 답의 꾸밈으로 다시 적음
         delete m.extra[ON_KEY];
         guessCache.delete(id);
+        usedIndex = null;
     });
-    eventSource.on(event_types.CHAT_CHANGED, () => { guessCache = new Map(); setCache.clear(); notePreset(); focus = null; lifted.clear(); });
+    eventSource.on(event_types.CHAT_CHANGED, () => { guessCache = new Map(); usedIndex = null; setCache.clear(); notePreset(); focus = null; lifted.clear(); });
     watchJump();
     // 다른 스와이프를 보고 있을 때 붙은 답은 ‘답 받음’ 신호가 없어 기록이 비었음 — 넘겨 볼 때 그 답의 생성 시각으로 채움
     eventSource.on(event_types.MESSAGE_SWIPED, (id) => {
+        usedIndex = null;   // 보이는 스와이프가 바뀌면 그 답의 기록도 바뀜
         const m = chat[Number(id)];
         const info = m?.swipe_info?.[m?.swipe_id ?? 0];
         if (!m || m.is_user || m.is_system || !info || info.extra?.regex_preset || !String(m.mes ?? '').trim()) return;
@@ -992,7 +1037,7 @@ if (!already) {
     eventSource.on(event_types.OAI_PRESET_CHANGED_AFTER, () => { signIndex = null; metaIndex = null; renderCache.clear(); looseCache.clear(); guessCache = new Map(); });
 }
 
-if (!already) globalThis[Symbol.for('preset-regex-keep')] = { originOf, claim, provider, scriptsFor: displayScriptsFor, foreignTags, messageForList, drawWith, rebuild: () => { signIndex = null; metaIndex = null; renderCache.clear(); looseCache.clear(); guessCache = new Map(); } };
+if (!already) globalThis[Symbol.for('preset-regex-keep')] = { originOf, claim, provider, scriptsFor: displayScriptsFor, foreignTags, messageForList, drawWith, rebuild: () => { signIndex = null; metaIndex = null; renderCache.clear(); looseCache.clear(); guessCache = new Map(); usedIndex = null; } };
 }
 
 // 설정: 이 채팅의 예전 답을 지금 정규식으로 다시 그리기(기억해 둔 켜짐 · 그린 꾸밈 기록을 지움). 프리셋 기록은 남김

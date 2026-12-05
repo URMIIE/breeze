@@ -536,7 +536,7 @@ function renderServerDetail(body, f) {
     wireTabIcon(body);
 }
 
-// … 버튼 목록: 전부 잠시 끄기(또는 다시 켜기) · 모두 켜기 · 서버 플러그인 · 업데이트 내역
+// … 버튼 목록: 전부 잠시 끄기(또는 다시 켜기) · 문제 보고 · 모두 켜기 · 서버 플러그인 · 업데이트 내역
 function serverMenuNote() {
     if (serverData === undefined) return '';
     if (!serverData) return '설치하는 법';
@@ -550,6 +550,7 @@ function menuHtml() {
     const paused = settings().paused?.length;
     const items = [
         paused ? { act: 'pause', icon: 'play', name: '다시 켜기' } : { act: 'pause', icon: 'pause', name: '전부 잠시 끄기', note: '문제가 breeze 때문인지 볼 때' },
+        { act: 'report', icon: 'bug', name: '문제 보고', note: reportOn() ? '기록 중이에요' : '문제를 기록해서 복사해 보낼 수 있어요' },
         !paused && onCount() < FEATURES.length && { act: 'all-on', icon: 'check-double', name: '모두 켜기' },
         { act: 'server', icon: 'server', name: '서버 플러그인', note: serverMenuNote(), isNew: serverHasNews() },
         { act: 'log', icon: 'clock-rotate-left', name: '업데이트 내역' },
@@ -572,9 +573,78 @@ function closeMenu() {
 async function menuAction(act) {
     closeMenu();
     if (act === 'pause') return togglePause();
+    if (act === 'report') return openReport();
     if (act === 'all-on') { await setManyEnabled(FEATURES.filter(f => !settings().enabled[f.id]).map(f => f.id), true); return renderDialog(); }
     if (act === 'server') return go(SERVER_TAB);
     if (act === 'log') return showChangelog();
+}
+
+// 문제 보고: … 목록 자리에 뜨는 작은 칸. 기록은 '기록 시작'을 누른 뒤부터만(lib/problem-report.js 가 그때 감시를 걸고 '기록 끝'에 모두 되돌림).
+//   그 파일은 이 칸을 처음 열 때 불러온다(평소엔 읽지도 않음). 칸이나 설정 창을 닫아도 기록은 이어지고, 새로고침하면 사라진다
+let reportMod = null, reportTimer = 0, reportCopied = null;
+const reportOn = () => !!reportMod?.recordingState().on;
+function reportTime(ms) {
+    return ms < 60000 ? `${Math.floor(ms / 1000)}초` : `${Math.floor(ms / 60000)}분`;
+}
+function reportStatus() {
+    const st = reportMod.recordingState();
+    if (st.on) return `기록 중 ${reportTime(st.ms)}, 신호 ${st.count}개`;
+    if (reportCopied === 'done') return '복사했어요. 그대로 붙여 넣어 보내 주세요';
+    if (st.has) return `기록 ${reportTime(st.ms)}, 신호 ${st.count}개. 복사해서 보내 주세요`;
+    return '기록 시작을 누르고 문제를 다시 일으킨 뒤 복사해요';
+}
+function paintReport(menu) {
+    const st = reportMod.recordingState();
+    const failed = typeof reportCopied === 'string' && reportCopied !== 'done' ? reportCopied : null;
+    menu.innerHTML = `<div class="etk-report" style="height: 200px; display: flex; flex-direction: column;">
+        <div class="etk-pane-head"><b class="etk-pane-title">문제 보고</b><div class="etk-pane-close fa-solid fa-xmark interactable" tabindex="0" title="닫기"></div></div>
+        <div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 10px 10px 4px;">
+            <div class="etk-report-status" style="margin-bottom: 4px;">${esc(reportStatus())}</div>
+            <div class="etk-detail-desc">채팅 글과 이름은 담지 않아요. 새로고침하면 기록이 사라져요</div>
+            <div style="display: flex; gap: 8px;">
+                <div class="menu_button etk-report-rec interactable" tabindex="0" style="flex: 1; gap: 6px; margin: 0; min-height: 32px; white-space: nowrap;"><i class="fa-solid fa-${st.on ? 'stop' : 'circle'}"></i>${st.on ? '기록 끝' : '기록 시작'}</div>
+                <div class="menu_button etk-report-copy interactable" tabindex="0"${st.has ? '' : ' disabled'} style="flex: 1; gap: 6px; margin: 0; min-height: 32px; white-space: nowrap;"><i class="fa-solid fa-copy"></i>복사</div>
+            </div>
+            ${failed ? '<div class="etk-detail-desc" style="margin: 10px 0 6px;">복사가 안 됐어요. 아래 글을 길게 눌러 전체 선택한 뒤 복사해 주세요</div><textarea class="text_pole etk-report-text" readonly style="width: 100%; flex: 1; min-height: 60px; box-sizing: border-box; margin: 0; font: 12px monospace; resize: none;"></textarea>' : ''}
+        </div>
+    </div>`;
+    const area = menu.querySelector('.etk-report-text');
+    if (area) { area.value = failed; area.focus({ preventScroll: true }); area.select(); }
+}
+async function openReport() {
+    reportMod ??= await import('./lib/problem-report.js');
+    const menu = dialog()?.querySelector('.etk-menu');
+    if (!menu) return;
+    reportCopied = null;
+    paintReport(menu);
+    menu.style.top = `${dialog().querySelector('.etk-top').offsetHeight - 4}px`;
+    menu.hidden = false;
+    // 기록 중엔 상태 줄의 시간 · 신호 수만 1초마다 고침. 칸이 닫히면 멈춤
+    clearInterval(reportTimer);
+    reportTimer = setInterval(() => {
+        const line = menu.querySelector('.etk-report-status');
+        if (!line || menu.hidden || !menu.isConnected) return clearInterval(reportTimer);
+        if (reportOn()) line.textContent = reportStatus();
+    }, 1000);
+}
+function onReportClick(t) {
+    const menu = t.closest('.etk-menu');
+    if (t.closest('.etk-pane-close')) return closeMenu();
+    if (t.closest('.etk-report-rec')) {
+        reportCopied = null;
+        if (reportOn()) reportMod.stopRecording();
+        else reportMod.startRecording({ translator: !!settings().enabled.translator, describe: () => ({ features: FEATURES.filter(f => settings().enabled[f.id]).map(f => f.id), paused: !!settings().paused?.length }) });
+        return paintReport(menu);
+    }
+    const copy = t.closest('.etk-report-copy');
+    if (!copy || copy.hasAttribute('disabled')) return;
+    // 누른 그 차례에 바로 복사(기다림이 끼면 사파리가 막음). 안 되면 칸 안에 글 상자를 띄움
+    const text = reportMod.reportText();
+    const fail = () => { reportCopied = text; paintReport(menu); };
+    try {
+        if (!navigator.clipboard?.writeText) return fail();
+        navigator.clipboard.writeText(text).then(() => { reportCopied = 'done'; paintReport(menu); }, fail);
+    } catch { fail(); }
 }
 
 function renderDialog({ keepList = false } = {}) {
@@ -738,6 +808,7 @@ function onStar(star) {
 }
 async function onDialogClick(e, close) {
     const t = e.target;
+    if (t.closest('.etk-report')) return onReportClick(t);
     if (!t.closest('.etk-menu, .etk-more')) closeMenu();
     if (t.closest('.etk-close')) return close();
     if (t.closest('.etk-back, .etk-pane-close')) return go(null);
@@ -817,7 +888,7 @@ function openDialog() {
     root.addEventListener('click', (e) => onDialogClick(e, close));
     root.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const el = e.target.closest('.etk-st-btn, .etk-row, .etk-tab, .etk-menu-item, .etk-back, .etk-pane-close, .etk-close, .etk-more, .etk-star');
+        const el = e.target.closest('.etk-st-btn, .etk-row, .etk-tab, .etk-menu-item, .etk-back, .etk-pane-close, .etk-close, .etk-more, .etk-star, .etk-report .menu_button');
         if (!el || e.target !== el) return;
         e.preventDefault();
         // 줄에서 Enter: 세부 설정은 '설정 ›' 을 눌러야만 열리므로, 키보드로는 그 줄의 '설정 ›' 을 대신 누른다(없으면 줄 그대로)

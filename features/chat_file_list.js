@@ -800,8 +800,23 @@ export function start(a) {
         if (trashOpen) { trashOpen = false; paintBars(); }
     });
     if (shade) closeWatch.observe(shade, { attributes: true, attributeFilter: ['style'] });
+    shade?.addEventListener('pointerdown', onShadeDown);
+    shade?.addEventListener('pointerup', onShadeUp);
+    shade?.addEventListener('click', onShadeClick);
     purgeOld().catch(e => console.warn('[Breeze] 보관함 비우기', e));
     if (l.firstElementChild) refresh();
+}
+
+// 창 바깥(어둡게 덮인 바탕)을 누르면 X 를 누른 것처럼 닫음. 바탕 자체에서 누르고 뗀 때만(창 안에서 끌어 바깥에서 뗀 것,
+//   실리태번 팝업 · 알림처럼 바탕 위에 뜬 것을 누른 것은 아님). 바탕은 창이 열려 있을 때만 보여서 그때만 불림.
+//   손을 뗄 때가 아니라 click 에서 닫음: 휴대폰은 뗀 뒤 click 이 따라오는데, 먼저 닫히면 그 click 이 아래 채팅 화면에 떨어짐
+let downOnShade = false, upOnShade = false;
+function onShadeDown(e) { downOnShade = e.target === e.currentTarget; upOnShade = false; }
+function onShadeUp(e) { upOnShade = downOnShade && e.target === e.currentTarget; }
+function onShadeClick(e) {
+    const out = e.target === e.currentTarget && downOnShade && upOnShade;
+    downOnShade = upOnShade = false;
+    if (out) document.getElementById('select_chat_cross')?.click();
 }
 
 // 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다
@@ -811,6 +826,10 @@ export function stop() {
     if (window.fetch === wrapped) { window.fetch = orig; wrapped = null; }
     observer?.disconnect(); observer = null;
     closeWatch?.disconnect(); closeWatch = null;
+    const shade = document.getElementById('shadow_select_chat_popup');
+    shade?.removeEventListener('pointerdown', onShadeDown);
+    shade?.removeEventListener('pointerup', onShadeUp);
+    shade?.removeEventListener('click', onShadeClick);
     const l = list();
     if (!l) return;
     l.removeEventListener('click', onListClick, true);
