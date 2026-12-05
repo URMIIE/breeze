@@ -118,6 +118,13 @@ function hiddenHtml(hidden, open, wide, faces) {
     return `<div class="line more btr-home-hidden-line${open ? ' up' : ''}" data-hidden-list role="button" tabindex="0" aria-expanded="${open}"><span style="color:var(--mute)">뺀 사람 ${hidden.length}명</span><span class="v"></span>${SV('down')}</div>${list}`;
 }
 
+/** 사람 넣기: 목록 맨 아래의 한 줄. 누르면 그 자리가 이름 칸으로 바뀐다(용어집의 '용어 넣기'와 같은 모양) */
+function addPersonHtml(adding) {
+    if (!adding) return `<div class="line more btr-home-addline" data-add-person role="button" tabindex="0"><span class="add" style="height:auto">${SV('plus')}사람 넣기</span><span class="v"></span></div>`;
+    return `<div class="btr-home-addrow"><input type="text" class="input" data-add-name placeholder="원문 이름" enterkeyhint="done" autocomplete="off" aria-label="넣을 사람의 원문 이름">
+<span class="go sm solid" data-add-ok role="button" tabindex="0">넣기</span><span class="btr-home-act" data-add-cancel role="button" tabindex="0" aria-label="취소" title="취소"><i class="fa-solid fa-xmark" aria-hidden="true"></i></span></div>`;
+}
+
 function peopleHtml({ people, hidden }, state, wide, faces, shown, multi) {
     const limit = state.allPeople ? people.length : PEOPLE_SHOWN[wide ? 'pc' : 'phone'], rest = people.length - limit;
     const rows = people.slice(0, limit).map(p => (state.justHidden.has(p.id) ? goneHtml(p) : personHtml(p, wide, faces, shown))).join('');
@@ -126,11 +133,12 @@ function peopleHtml({ people, hidden }, state, wide, faces, shown, multi) {
         : state.allPeople && people.length > shownFirst ? `<div class="line more up" data-less="people" role="button" tabindex="0"><span style="color:var(--mute)">접기</span><span class="v"></span>${SV('down')}</div>`
         : people.every(p => !p.lines) ? '<div class="hint">번역한 답에서 말한 사람이 여기에 모여요</div>' : '';
     return `<div class="sec"><span>나온 사람들</span><span class="go sm ${people.length ? 'line' : 'fill'} fillb${shown === 'fill' ? ' cur' : ''}" data-go="fill" role="button" tabindex="0"><i class="fa-solid fa-list-check" aria-hidden="true"></i>채우기</span></div>
-<div class="group" style="overflow:visible">${state.allPeople ? `<div class="btr-home-people-all">${rows}</div>` : rows}${tail}${multi ? MULTI_HINT : ''}${hiddenHtml(hidden, state.hiddenOpen, wide, faces)}</div>`;
+<div class="group" style="overflow:visible">${state.allPeople ? `<div class="btr-home-people-all">${rows}</div>` : rows}${tail}${addPersonHtml(state.adding)}${multi ? MULTI_HINT : ''}${hiddenHtml(hidden, state.hiddenOpen, wide, faces)}</div>`;
 }
 
 // 여러 인물 카드로 둔 캐릭터: 카드 이름이 목록에서 빠져 사람 화면으로 되돌릴 길이 없어 여기에 되돌리기를 둔다
-const MULTI_HINT = '<div class="hint"><span style="flex:1">카드 이름은 여러 인물 카드로 빼 뒀어요</span><span class="go sm line" data-unmulti role="button" tabindex="0">되돌리기</span></div>';
+// 작은 한 줄: 사람 줄만 한 높이에 버튼까지 있으면 폰에서 두 줄로 꺾여 사람보다 커 보였다(2026-12-05)
+const MULTI_HINT = '<div class="btr-home-multi"><span>여러 인물 카드라서 카드 이름을 뺐어요</span><span class="btr-home-undo" data-unmulti role="button" tabindex="0">되돌리기</span></div>';
 
 // 용어 줄을 눌러도 용어집 화면이 열린다(사람 줄을 누르면 그 사람 화면이 열리는 것과 같게)
 const termRow = n => `<div class="term" data-go="terms" role="button" tabindex="0" style="cursor:pointer"><span>${esc(n.src)}</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i><span>${esc(n.dst)}</span></div>`;
@@ -149,7 +157,7 @@ export function mountHome(box, api) {
     root.className = 'btr-home inst';
     box.append(root);
     const context = () => SillyTavern.getContext();
-    const state = { allPeople: false, wide: null, hiddenOpen: false, justHidden: new Map() };   // justHidden: 방금 뺀 사람 id → 그 줄의 차례(그 자리에 되돌리기를 보인다)
+    const state = { allPeople: false, wide: null, hiddenOpen: false, adding: false, justHidden: new Map() };   // justHidden: 방금 뺀 사람 id → 그 줄의 차례(그 자리에 되돌리기를 보인다)
     const inside = new Map();   // 휴대폰에서 그 자리에 펴 그린 화면: id → { refresh?, close? }
 
     function facesOf() {
@@ -203,6 +211,36 @@ export function mountHome(box, api) {
         focusOn(`[data-hide="${CSS.escape(id)}"]`, '[data-hidden-list]', '[data-more]');
     }
 
+    /** 사람 넣기 칸을 열거나 닫는다 */
+    function setAdding(on) {
+        state.adding = on;
+        paintPeople();
+        focusOn(on ? '[data-add-name]' : '[data-add-person]');
+    }
+    /** 적은 이름으로 사람을 넣고 그 사람 화면을 연다. 이미 있는 이름이면 넣지 않고 그 사람을 연다 */
+    function addPerson() {
+        const input = root.querySelector('[data-add-name]'), name = String(input?.value ?? '').trim();
+        if (!name) { api.notice?.('이름을 적어 주세요.'); input?.focus({ preventScroll: true }); return; }
+        const key = foldName(name), { people, hidden } = peopleNow();
+        const same = p => !p.isNew && [p.src, p.name, ...(p.alts ?? [])].some(n => n && foldName(n) === key);
+        const have = people.find(same);
+        if (hidden.some(same)) { api.notice?.(`'${name}'은(는) 뺀 사람에 있어요. 거기서 되돌릴 수 있어요.`); return; }
+        let id = have?.id;
+        if (!have) {
+            try { api.layers.savePerson({ id: key, names: [name], ko: '', gender: '', style: '', to: [] }, 'card'); } catch (error) { api.notice?.(error.message || '넣지 못했어요.', 'warning'); return; }
+            id = key;
+        }
+        state.adding = false;
+        state.allPeople = true;   // 새 사람은 목록 끝에 생긴다: 접힌 채면 넣은 것이 안 보인다
+        paintPeople();
+        api.open('person', id);
+    }
+    function onKey(event) {
+        if (!event.target.matches?.('[data-add-name]') || event.isComposing) return;
+        if (event.key === 'Enter') { event.preventDefault(); addPerson(); }
+        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setAdding(false); }
+    }
+
     function paint() {
         const wide = api.wide(), ctx = context(), chat = hasChat(ctx), view = api.layers.view(), shown = wide ? api.shown() : null;
         const open = wide ? [] : UNFOLDS.filter(id => inside.has(id) && root.querySelector(`.fold.on[data-f="${id}"]`));
@@ -237,6 +275,10 @@ export function mountHome(box, api) {
         const hiding = event.target.closest('[data-hide]'), restoring = event.target.closest('[data-restore]');
         if (hiding) { hide(hiding.dataset.hide); return; }
         if (restoring) { restore(restoring.dataset.restore); return; }
+        if (event.target.closest('[data-add-ok]')) { addPerson(); return; }
+        if (event.target.closest('[data-add-cancel]')) { setAdding(false); return; }
+        if (event.target.closest('[data-add-person]')) { setAdding(true); return; }
+        if (event.target.closest('[data-add-name]')) return;
         if (event.target.closest('[data-hidden-list]')) {
             state.hiddenOpen = !state.hiddenOpen;
             paintPeople();
@@ -252,6 +294,7 @@ export function mountHome(box, api) {
     }
     const off = wire(root, null, onFold);
     root.addEventListener('click', onClick);
+    root.addEventListener('keydown', onKey);
     paint();
     return {
         refresh() {
@@ -265,6 +308,6 @@ export function mountHome(box, api) {
             const target = id === 'person' ? [...root.querySelectorAll('[data-person]')].find(el => el.dataset.person === args) : root.querySelector(`[data-go="${id}"]`);
             if (state.wide) target?.classList.add('cur');
         },
-        close() { off(); root.removeEventListener('click', onClick); closeInside(); root.remove(); },
+        close() { off(); root.removeEventListener('click', onClick); root.removeEventListener('keydown', onKey); closeInside(); root.remove(); },
     };
 }

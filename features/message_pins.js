@@ -166,10 +166,14 @@ function hiddenKinds(keys) {
     // 채팅을 열기 전 첫 화면의 안내 메시지는 버튼이 통째로 숨겨져 있음 — 그걸 재어 기억해 두면 채팅을 연 뒤에도 '다른 쪽이 숨긴 버튼'으로 남아
     // 다음에 다시 잴 때(새 답이 올 때)까지 꺼내지 못했음 → 채팅이 열려 있을 때 잰 것만 기억
     if (!api?.ctx().getCurrentChatId?.()) return hidden;
+    // 짝 버튼(프롬프트에서 빼기/넣기 등)은 메시지 상태에 따라 실리태번이 하나를 늘 숨김, 첫 버튼 하나만 재면 숨은 쪽을
+    // '다른 쪽이 숨긴 버튼'으로 기억해 모든 메시지에서 꺼내지 않았음(2026-12-05) → 짝이 다 숨었을 때만 다른 쪽이 숨긴 것
+    const lead = k => Object.keys(PAIRS).find(l => PAIRS[l].includes(k)) || k;
     for (const key of keys) {
-        const btn = document.querySelector(`#chat .mes_buttons .${key}`);
-        if (btn) found = true;
-        if (btn && hiddenByOthers(btn)) hidden.add(key);
+        const group = [lead(key), ...(PAIRS[lead(key)] || [])];
+        const btns = group.map(k => document.querySelector(`#chat .mes_buttons .${k}`)).filter(Boolean);
+        if (btns.length) found = true;
+        if (btns.length && btns.every(hiddenByOthers)) hidden.add(key);
     }
     hiddenMemo = { at: Date.now(), keys: sig, value: hidden, found };   // 아직 버튼이 하나도 없을 때 잰 것은 기억하지 않음
     return hidden;

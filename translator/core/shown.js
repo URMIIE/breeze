@@ -103,10 +103,17 @@ export const shownText = (text, rules = []) => withoutBlocks(withoutComments(tex
 function hiddenSpans(whole, rules) {
     const finds = [COMMENT, ...rules.filter(rule => rule.hides).map(rule => rule.find)];
     const spans = [];
+    // 실리태번은 정규식을 차례로 적용한다: 앞 정규식이 지운 글은 뒤 정규식이 볼 수 없다. 그래서 이미 잡힌 자리는
+    // 같은 길이의 빈 글자(\u0000)로 가리고 다음 정규식을 댄다. 가리지 않으면 추론 안에 적힌 태그 이름(<UpdateVariable> 등)에서
+    // 진짜 닫는 태그까지가 한 덩이로 잡혀 이야기 본문이 통째로 '안 그려지는 앞 덩이'가 된다(2026-12-05)
+    let left = whole;
     for (const find of finds) {
-        for (const hit of whole.matchAll(new RegExp(find.source, [...new Set(find.flags + 'g')].join('')))) {
-            if (hit[0]) spans.push([hit.index, hit.index + hit[0].length]);
+        const found = [];
+        for (const hit of left.matchAll(new RegExp(find.source, [...new Set(find.flags + 'g')].join('')))) {
+            if (hit[0]) found.push([hit.index, hit.index + hit[0].length]);
         }
+        for (const [from, to] of found) left = left.slice(0, from) + '\u0000'.repeat(to - from) + left.slice(to);
+        spans.push(...found);
     }
     return spans;
 }

@@ -33,6 +33,42 @@ export function extras(message) {
     return out;
 }
 
+/** 우리 번역이 붙어 있나: 보이는 글(display_text)이 있고 번역한 원문의 해시가 적혀 있다(남의 번역 확장이 붙인 글에는 해시가 없다) */
+export function owned(message) {
+    const extra = message?.extra;
+    return !!extra && typeof extra.display_text === 'string' && !!extra.display_text && extra.original_text_hash != null;
+}
+
+/**
+ * 실리태번 기본 번역 확장(translate)이 지운 우리 번역을 되살린다. 그 확장은 자동 번역이 '없음'이면 '메시지 갱신' 알림을 받을 때마다
+ * extra.display_text 만 지운다(public/scripts/extensions/translate/index.js translateMessageEdit). 해시와 스와이프 사본은 남는다.
+ * 우리가 지운 번역(detach)은 해시도 같이 지우므로 여기 걸리지 않고, 원문이 바뀐 메시지(해시가 다름)도 건드리지 않는다.
+ * @param {object} message
+ * @param {() => string} hashNow 지금 원문의 해시를 주는 함수(되살릴 만할 때만 부른다)
+ * @returns {boolean} 되살렸나
+ */
+export function heal(message, hashNow) {
+    const extra = message?.extra;
+    if (!extra || typeof extra !== 'object' || extra.original_text_hash == null) return false;
+    if (typeof extra.display_text === 'string' && extra.display_text) return false;
+    const hash = String(extra.original_text_hash);
+    if (hash !== String(hashNow())) return false;
+    const copy = message.swipe_info?.[message.swipe_id ?? 0]?.extra;
+    if (copy && typeof copy.display_text === 'string' && copy.display_text && String(copy.original_text_hash) === hash) {
+        extra.display_text = copy.display_text;
+        if (typeof copy.original_translation_backup === 'string') extra.original_translation_backup = copy.original_translation_backup;
+        else delete extra.original_translation_backup;
+        return true;
+    }
+    // 사본이 없는 메시지: 원문을 보던 중이었으면 치워 둔 번역문이 남아 있다. 번역 보기로 되살린다
+    if (typeof extra.original_translation_backup === 'string' && extra.original_translation_backup) {
+        extra.display_text = extra.original_translation_backup;
+        delete extra.original_translation_backup;
+        return true;
+    }
+    return false;
+}
+
 /** 지금 상태: 'none' 번역 없음 · 'shown' 번역이 보임 · 'original' 원문이 보임 */
 export function viewOf(message) {
     const extra = message?.extra;

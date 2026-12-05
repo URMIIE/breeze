@@ -17,7 +17,7 @@ import { fillSlot } from './job/earlier.js';
 import { picturesOnly } from './core/picture.js';
 import { createHands } from './store/hands.js';
 import { readSettings, connectionMark } from './store/settings.js';
-import { viewOf, showOriginal, showTranslation, detach } from './store/message.js';
+import { viewOf, showOriginal, showTranslation, detach, owned, heal } from './store/message.js';
 import { install as installWordReplacements } from './store/word-replacements.js';
 import { noteAttached, sourceEdited, priorFor } from './store/edited.js';
 import { holdRules } from './rules/hold.js';
@@ -191,7 +191,50 @@ function drawPlaced(id, message, { fromSource }) {
 /** 다시 그린 메시지를 알린다: 실리태번의 메시지 다시 그리기는 알림을 내지 않아, 카드 상태창을 iframe 으로 그리는 쪽이 알림 전까지 스크립트를 글자로 둔다 */
 function announce(id) {
     const c = context();
+    guardCoreTranslate();
     c.eventSource.emit(c.eventTypes.MESSAGE_UPDATED, id);
+}
+
+// ── 실리태번 기본 번역 확장(translate)과 같이 켜 둔 경우 ──
+// 그 확장은 '메시지 갱신' 알림을 받으면 자동 번역이 '없음'일 때 그 메시지의 display_text 를 지우고 원문으로 다시 그린다
+// (public/scripts/extensions/translate/index.js:628 translateMessageEdit). 우리는 번역을 붙일 때마다 그 알림을 내므로
+// 번역이 끝나자마자 원문으로 돌아갔다(제보 2026-12-05). 그 확장의 알림 받는 함수를 한 겹 싸서, 우리 번역이 붙은 메시지는 건너뛰게 한다.
+// 남의 번역(해시 없는 display_text)과 번역 없는 메시지는 그 확장이 하던 대로 한다. 그 함수를 못 찾으면(꺼져 있거나 꼴이 바뀜) 아무것도 안 한다.
+let coreTranslateGuarded = false;
+function guardCoreTranslate() {
+    if (coreTranslateGuarded) return;
+    const { eventSource, eventTypes } = context();
+    const list = eventSource?.events?.[eventTypes.MESSAGE_UPDATED];
+    if (!Array.isArray(list)) return;
+    const at = list.findIndex((fn) => {
+        if (typeof fn !== 'function' || fn.breezeGuard) return false;
+        const text = Function.prototype.toString.call(fn);
+        return /shouldTranslateFunction\s*\(\s*\)/.test(text) && /translateFunction\s*\(/.test(text);
+    });
+    if (at < 0) return;
+    const inner = list[at];
+    const guard = function (id) {
+        if (owned(context().chat?.[Number(id)])) return undefined;
+        return inner.apply(this, arguments);
+    };
+    guard.breezeGuard = true;
+    list[at] = guard;
+    coreTranslateGuarded = true;
+}
+
+/** 이 채팅에서 기본 번역 확장이 지워 둔 우리 번역을 되살린다(store/message.js heal). 채팅을 열 때 한 번 */
+function healChat() {
+    const c = context();
+    const healed = [];
+    (c.chat || []).forEach((message, id) => { if (heal(message, () => String(getStringHash(sourceOf(message))))) healed.push(id); });
+    if (!healed.length) return;
+    for (const id of healed) {
+        if (!document.querySelector(`#chat .mes[mesid="${id}"]`)) continue;
+        c.updateMessageBlock(id, c.chat[id]);
+        show?.paintNow(id);
+        announce(id);
+    }
+    c.saveChat();
 }
 
 /**
@@ -546,6 +589,8 @@ function onChatChangedFirst() {
 
 function onChatChanged() {
     show?.closeEdit();
+    guardCoreTranslate();
+    try { healChat(); } catch (error) { console.warn('[번역] 지워진 번역을 되살리지 못했어요', error); }
     // 쓰는 곳 셋(이 채팅의 보기 설정)을 다 읽은 뒤에 보기 방식을 그린다
     layers.ready().then(showAgain);
     // 이 채팅에 남은 옛 상태창 번역을 캐릭터의 기록에 보태고(없는 줄만, 채팅 파일은 저장하지 않는다) 상태창 번역이 바로 쓰게 넘긴다
@@ -585,6 +630,7 @@ function listen() {
     // 스와이프로 넘긴 것은 번역을 끊지 않는다: 번역하던 스와이프의 글이 그대로인지는 붙잡은 쪽이 스스로 본다(job/guard.js otherSwipe)
     eventSource.on(eventTypes.MESSAGE_SWIPED, repaint);
     eventSource.on(eventTypes.MESSAGE_UPDATED, id => { onMessageUpdated(id); repaint(id); });
+    guardCoreTranslate();
     for (const type of [eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.USER_MESSAGE_RENDERED]) eventSource.on(type, repaint);
     for (const type of [eventTypes.MESSAGE_DELETED, eventTypes.MORE_MESSAGES_LOADED]) eventSource.on(type, paintAll);
     // 실리태번 메시지 수정(연필)에 들어가는 것: 잡는 단계에서 번호만 적는다(onMessageUpdated 가 읽는다)

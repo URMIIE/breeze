@@ -41,3 +41,18 @@
 
 /* 휴대폰: 맨 아래 두 줄(상태창 번역 · 그 밖의 설정)을 위 묶음에서 조금 더 띄운다 */
 .btr-plan.phone.fix:not(.pop) .frows.lfoot { margin-top: 20px; }
+
+/* 사람 넣기: 목록 맨 아래의 줄과, 누르면 그 자리에 열리는 이름 칸 */
+.btr-plan .btr-home .btr-home-addline, .btr-plan .btr-home .btr-home-addrow { border-top: 1px solid var(--hair); }
+.btr-plan .btr-home .group > :is(.btr-home-addline, .btr-home-addrow):first-child { border-top: 0; }
+/* 이름 칸은 사람 넣기 줄과 같은 높이로 열린다(갑자기 커 보이지 않게): 칸 30px, 글 14px */
+.btr-plan .btr-home .btr-home-addrow { display: flex; align-items: center; gap: 6px; min-height: 36px; box-sizing: border-box; padding: 3px 4px 3px 16px; }
+.btr-plan .btr-home .btr-home-addrow .input { flex: 1; min-width: 0; height: 30px; min-height: 0; padding: 0 10px; margin: 0; border-radius: 8px; color: var(--ink); font-size: 14px !important; line-height: 1; }
+.btr-plan.fix .btr-home .btr-home-addrow .go.sm { height: 28px !important; padding: 0 10px !important; font-size: 12.5px !important; }
+.btr-plan .btr-home .btr-home-addrow .btr-home-act { min-width: 32px; min-height: 30px; margin: 0; font-size: 13px; }
+/* 여러 인물 캐릭터 안내: 사람 줄보다 작게, 한 줄 */
+.btr-plan .btr-home-multi { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding: 4px 16px; border-top: 1px solid var(--hair); font-size: 12px; line-height: 1.3; color: var(--mute); }
+/* 글은 자르지 않는다: 좁으면 두 줄로 */
+.btr-plan .btr-home-multi > span:first-child { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.btr-plan .btr-home-undo { flex: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 2px; color: var(--rose); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.btr-plan .btr-home-undo:focus-visible { outline: 2px solid var(--rose); outline-offset: 1px; border-radius: 4px; }
