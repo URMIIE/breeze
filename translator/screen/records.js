@@ -25,6 +25,13 @@ export function open(data) {
         /** 보냈는데 원문 그대로 돌아온 것. 다시 보내지 않는다 */
         gaveUp(line) { tried.add(lineKey(line)); dirty = true; },
         gaveUpString(text) { tried.add(`s:${text}`); dirty = true; },
+        /** 줄(piece 면 글 조각)의 기록을 지운다: 번역, 손으로 고침 표시, 그대로 온 표시까지. 다음에 나오면 새로 묻는다 */
+        forget(line) {
+            const piece = Boolean(line.piece), k = piece ? `s:${line.text}` : lineKey(line);
+            (piece ? strings : lines).delete(piece ? line.text : k);
+            hand.delete(k); tried.delete(k);
+            dirty = true;
+        },
         /** 번역을 요청해야 하는가 */
         wants: line => !lines.has(lineKey(line)) && !tried.has(lineKey(line)),
         wantsString: text => !strings.has(text) && !tried.has(`s:${text}`),

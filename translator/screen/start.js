@@ -178,14 +178,62 @@ export function createHost({ context, layers, status, textOf: text, busy, progre
             if (wasDirty) entry.rec.keepDirty();   // data() 는 '저장했다'로 적는다: 읽으려고 부른 것이라 되돌린다
             return giveNew(recordsOf(host), entry.given, now);
         },
+        /**
+         * 저장 기록에서 손으로 고친 번역(상태창 번역 목록의 줄 고치기)을 엔진의 기록에도 적는다. 엔진은 기록을 한 번만 읽어 고친 것을 모른다.
+         * 지난번에 주고받은 자료(given)와 달라진 줄만 본다: 엔진이 막 받아 아직 저장에 안 적힌 번역은 건드리지 않는다. @returns {number} 적은 줄 수
+         */
+        syncEdited() {
+            const entry = opened.get(statusFile(key()));
+            if (!entry?.given) return 0;
+            const wasDirty = entry.rec.dirty, now = toOld(entry.rec.data());
+            if (wasDirty) entry.rec.keepDirty();
+            let count = 0;
+            for (const [k, t] of Object.entries(now.lines)) {
+                if (!Object.hasOwn(entry.given.lines, k) || JSON.stringify(entry.given.lines[k]) === JSON.stringify(t)) continue;
+                putRedone(recordsOf(host), entry.given, `l:${k}`, t); count++;
+            }
+            for (const [text, t] of Object.entries(now.strings)) {
+                if (!Object.hasOwn(entry.given.strings, text) || entry.given.strings[text] === t) continue;
+                putRedone(recordsOf(host), entry.given, `s:${text}`, t); count++;
+            }
+            return count;
+        },
+        /**
+         * 저장 기록에서 지운 줄(상태창 번역 목록의 줄 지우기, 전부 비우기)을 엔진의 기록에서도 지운다. 주고받은 자료(given)에 있던 줄만 본다:
+         * 엔진이 막 받아 아직 저장에 안 적힌 줄은 given 에 없어 건드리지 않는다. @returns {number} 지운 줄 수
+         */
+        syncRemoved() {
+            const entry = opened.get(statusFile(key()));
+            if (!entry?.given) return 0;
+            const wasDirty = entry.rec.dirty, now = toOld(entry.rec.data()), given = entry.given, liveRec = recordsOf(host);
+            if (wasDirty) entry.rec.keepDirty();
+            const tried = new Set(now.tried);
+            let count = 0;
+            for (const k of Object.keys(given.lines)) {
+                if (Object.hasOwn(now.lines, k) || tried.has(k)) continue;
+                liveRec.forget(lineOfKey(k)); delete given.lines[k]; count++;
+            }
+            for (const text of Object.keys(given.strings)) {
+                if (Object.hasOwn(now.strings, text) || tried.has(`s:${text}`)) continue;
+                liveRec.forget({ piece: true, text }); delete given.strings[text]; count++;
+            }
+            for (const k of given.tried ?? []) {
+                if (tried.has(k)) continue;
+                liveRec.forget(k.startsWith('s:') ? { piece: true, text: k.slice(2) } : lineOfKey(k)); count++;
+            }
+            given.tried = (given.tried ?? []).filter(k => tried.has(k));
+            given.hand = (given.hand ?? []).filter(k => Object.hasOwn(now.lines, k) || Object.hasOwn(now.strings, k.replace(/^s:/, '')));
+            return count;
+        },
         engine() {
             const c = context(), { settings, people, names } = picked(), send = sender(c, settings), entry = opened.get(statusFile(key()));
             return {
                 // 답이 온 요청에서 빠진 글은 못 받은 글로 적어, 번역할 때마다 같은 글을 다시 묻지 않게 한다
                 async send(prompt, o) {
                     if (entry) noteSources(prompt, entry.sources);
+                    const records = recordsOf(host);   // 보내기 전에 잡는다: 답을 기다리는 사이 캐릭터를 바꾸면 못 받은 글이 새 캐릭터 기록에 적힌다
                     const raw = await send(prompt, o);
-                    markUnanswered(recordsOf(host), prompt, raw);
+                    markUnanswered(records, prompt, raw);
                     return raw;
                 },
                 sources: () => oldSources({ people, names, cast: castOf(c) }),
@@ -234,11 +282,13 @@ export function startScreen({ context, queue, layers, status }) {
         const message = context().chat?.[id];
         if (!message) return { list: [], kept: null };
         const picked = new Set(keptKeys(context().extensionSettings).keep);
-        const sources = [message.mes, message.extra?.display_text].filter(s => typeof s === 'string' && s), sig = [...sources, ...picked].join('\u0000');
-        if (matched.get(id)?.sig === sig) return matched.get(id);
         engine ??= await import('/scripts/extensions/regex/engine.js').catch(() => null);
         let all = [];
         try { all = engine?.getRegexScripts({ allowedOnly: true }) ?? []; } catch { /* 정규식 확장을 못 읽으면 틀 없이 */ }
+        // 정규식을 켜고 끄거나 고친 것도 표에 넣는다: 메시지 글만 보면 새로고침 전까지 옛 틀로 본다
+        const shape = all.map(sc => `${scriptKey(sc)}:${sc?.disabled ? 0 : 1}:${String(sc?.findRegex ?? '').length}:${String(sc?.replaceString ?? '').length}`);
+        const sources = [message.mes, message.extra?.display_text].filter(s => typeof s === 'string' && s), sig = [...sources, ...picked, ...shape].join('\u0000');
+        if (matched.get(id)?.sig === sig) return matched.get(id);
         const place = message.is_user ? 1 : 2, list = [], keptScripts = [];
         for (const sc of all) {
             const drawn = sc && !sc.disabled && (!sc.promptOnly || sc.markdownOnly) && sc.placement?.includes(place);
@@ -427,7 +477,40 @@ export function startScreen({ context, queue, layers, status }) {
         return host.sync();
     });
 
-    tools = { redo, askNow, hasStatusNow, dressFonts: fonts.dress, refreshFonts: fonts.refresh };
+    /**
+     * 상태창 번역 목록에서 줄을 고치거나 지운 뒤 부른다: 고친 번역을 엔진의 기록에 넣고 지운 줄은 빼고, show 가 참이면 마지막 답을 다시 그려 바로 보이게 한다.
+     * 엔진이 이 캐릭터의 기록을 아직 읽지 않았으면 아무 일도 하지 않는다(읽을 때 고친 것까지 같이 읽는다). @returns {Promise<number>} 넣은 줄 수
+     */
+    const applyEdits = ({ show = false } = {}) => inLine(async () => {
+        if (!host.loaded()) return 0;
+        await live.rendered({ id: -1, fresh: false, pressed: true, templates: [], host });
+        const count = host.syncEdited() + host.syncRemoved();
+        if (count && show) redraw(lastAnswerId());
+        return count;
+    });
+
+    /** 그 메시지의 상태창에서 지금 보이는데 번역이 없는 줄(요청 없음). 번역을 보고 있는 메시지가 아니면 빈 목록 */
+    const missingFor = async id => {
+        const message = context().chat?.[id];
+        if (!message || viewOf(message) !== 'shown' || !textOf(id)) return [];
+        await layers?.ready();
+        const { list, kept } = await regexesOf(id);
+        return live.missingLines({ id, templates: list.map(r => r.text), kept, host });
+    };
+    /** 그 가운데 고른 줄만 요청 한 번으로 묻는다(재번역 창에서 고른 상태창 글). @returns {Promise<{ asked: number, learned: number }>} */
+    const askPicked = (id, texts) => inLine(async () => {
+        const message = context().chat?.[id];
+        if (!message || viewOf(message) !== 'shown' || !textOf(id)) return { asked: 0, learned: 0 };
+        await layers?.ready();
+        const { list, kept } = await regexesOf(id);
+        const result = await live.askPicked({ id, templates: list.map(r => r.text), kept, host, pick: new Set(texts) });
+        return { asked: result.asked, learned: result.learned };
+    });
+
+    /** 마지막 답을 다시 그린다(원문으로 볼 정규식을 고른 뒤: 다시 그려야 그 자리가 원문으로 돌아가거나 번역이 입혀진다) */
+    const redrawLast = () => redraw(lastAnswerId());
+
+    tools = { redo, askNow, hasStatusNow, applyEdits, redrawLast, missingFor, askPicked, dressFonts: fonts.dress, refreshFonts: fonts.refresh };
     useFonts(fonts);
     return { extrasFor, takeChat, ...tools };
 }

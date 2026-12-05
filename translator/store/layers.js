@@ -7,7 +7,8 @@
 //
 // 한 쓰는 곳의 꼴: { v: 1, people: 사람[](core/people.js 꼴), names: [{ id, src, dst }], rules: [{ id, text }],
 //                   settings: { prompt?, model?, view? }, ignore: [목록에서 뺀 이름, 저장된 사람은 '@id'], prompts: { 프롬프트 id: { text?, title?, made?, removed? } }(all 에만. 고친 글 · 바꾼 이름 · 새로 만든 것 · 목록에서 뺀 것),
-//                   promptByLanguage: { en?, zh?, ja?: 프롬프트 id }(all 에만. 칸이 없는 언어는 옛 자리 것, 빈 글 = 정하지 않음) }
+//                   promptByLanguage: { en?, zh?, ja?: 프롬프트 id }(all 에만. 칸이 없는 언어는 옛 자리 것, 빈 글 = 정하지 않음),
+//                   order: [사람 줄 id](card 에만. 첫 화면 나온 사람들에서 끌어 정한 차례, 없는 사람은 그 아래 대사 많은 차례) }
 //
 // 새 자리에 아직 아무것도 없으면 옛 번역기 자료로 만든 처음 값(store/old-layers.js)을 보여 주기만 한다.
 // 사용자가 그 쓰는 곳을 처음 고칠 때 처음 값을 바탕으로 새 자리에 적는다(옛 자리는 건드리지 않는다).
@@ -293,6 +294,8 @@ function actions(edit, view) {
         removePerson(person) {
             for (const place of PLACES) if (view().byPlace[place].people.some(p => samePerson(p, person))) edit(place, data => { data.people = data.people.filter(p => !samePerson(p, person)); });
         },
+        /** 첫 화면 나온 사람들의 차례(끌어서 바꾼 것): 이 캐릭터에 적는다 */
+        setOrder(ids) { edit('card', data => { data.order = ids.map(String); }); },
         /** 새 이름을 '이름이 아니에요'로 뺀다 */
         ignoreName(place, name) { edit(place, data => { if (!data.ignore.some(n => fold(n) === fold(name))) data.ignore.push(String(name)); }); },
         /** 뺀 것(이름이나 '@id')을 되돌린다: 적혀 있는 쓰는 곳 전부에서 */

@@ -24,6 +24,7 @@
     "Replace the groups of \"${0}\" with ${1} groups from the file? ${2} items match this preset.": "\"${0}\"의 그룹을 파일의 그룹 ${1}개로 바꿀까요? 이 프리셋과 맞는 항목은 ${2}개예요.",
     "Save": "저장",
     "Search toggles": "토글 검색",
+    "Search name, text, group": "이름, 내용, 그룹 찾기",
     "Show without groups": "그룹 없이 보기",
     "Show with groups": "그룹으로 보기",
     "The toggles inside are not deleted and stay where they are. Groups inside move up one level.": "안에 있는 토글은 지워지지 않고 원래 자리에 그대로 있어요. 안에 있던 그룹은 한 단계 위로 올라가요.",

@@ -6,7 +6,7 @@ const KEY = 'breeze.extUpdates', FRESH = 20 * 3600 * 1000;
 let active = false, wrapped = null, baseFetch = null, notify = null, exts = null, extsAsk = null, checking = false, checkTimer = 0;
 let items = {};   // 폴더 이름 → { up: 최신인지, at: 확인한 때 }
 const updating = new Set();
-const bare = (n) => String(n || '').replace(/^\/+/, '').replace(/^third-party\//, '');
+export const bare = (n) => String(n || '').replace(/^\/+/, '').replace(/^third-party\//, '');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const norm = (s) => String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 function read() { try { items = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { items = {}; } }
@@ -58,25 +58,27 @@ async function loadExts() {
 // 목록 줄 ↔ 확장 폴더 짝짓기(실리태번이 알려 주지 않아 이름으로): 같은 이름 → 한쪽이 다른 쪽을 품음 → 칸 id 에 폴더 이름 → 앞 네 글자가 같음.
 // 후보가 둘이면 짝짓지 않음(엉뚱한 확장을 업데이트하지 않게)
 const pairs = new Map();   // 줄 key → 폴더 이름 | ''
-export async function pair(units) {
-    const list = await loadExts();
+export async function pair(units) { matchInto(pairs, units, await loadExts()); }
+// 짝짓기 본체(켜고 끄기 스위치도 씀): list 항목 = { name: 짝으로 적을 이름, folder?: 견줄 폴더 이름(없으면 name), display }
+export function matchInto(map, units, list) {
     const taken = new Set(), left = [];
-    for (const u of units) { const had = pairs.get(u.key); if (had) taken.add(had); else left.push(u); }
+    for (const u of units) { const had = map.get(u.key); if (had) taken.add(had); else left.push(u); }
     const only = (c) => (c.length === 1 ? c[0] : null);
     const free = () => list.filter(e => !taken.has(e.name));
+    const folder = (e) => e.folder ?? e.name;
     const short = (n) => norm(n.replace(/^(sillytavern|extension|st)[-_.]/i, ''));
     const steps = [
-        (u, t) => only(free().filter(e => norm(e.display) === t || norm(e.name) === t)),
+        (u, t) => only(free().filter(e => norm(e.display) === t || norm(folder(e)) === t)),
         (u, t) => { if (t.length < 2) return null; const c = free().map(e => { const d = norm(e.display); return { e, n: d && (d.includes(t) || t.includes(d)) ? Math.min(d.length, t.length) : 0 }; }).filter(x => x.n >= 2).sort((a, b) => b.n - a.n); return c.length && (c.length === 1 || c[0].n > c[1].n) ? c[0].e : null; },
-        (u) => { const ids = norm(`${u.holder.id} ${u.drawer.id}`); return ids ? only(free().filter(e => short(e.name).length >= 5 && ids.includes(short(e.name)))) : null; },
+        (u) => { const ids = norm(`${u.holder.id} ${u.drawer.id}`); return ids ? only(free().filter(e => short(folder(e)).length >= 5 && ids.includes(short(folder(e))))) : null; },
         (u, t) => (t.length < 4 ? null : only(free().filter(e => norm(e.display).startsWith(t.slice(0, 4))))),
     ];
     for (const step of steps) for (const u of left) {
-        if (pairs.get(u.key)) continue;
+        if (map.get(u.key)) continue;
         const e = step(u, norm(u.title));
-        if (e) { pairs.set(u.key, e.name); taken.add(e.name); }
+        if (e) { map.set(u.key, e.name); taken.add(e.name); }
     }
-    for (const u of left) if (!pairs.has(u.key)) pairs.set(u.key, '');
+    for (const u of left) if (!map.has(u.key)) map.set(u.key, '');
 }
 export const extOf = (u) => pairs.get(u.key) || '';
 export const outdated = (u) => { const n = extOf(u); return !!n && items[n]?.up === false; };

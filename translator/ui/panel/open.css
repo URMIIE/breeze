@@ -34,6 +34,11 @@
 /* 구분선은 묶음의 다른 줄처럼 양옆 16px 을 띄운다 */
 .btr-plan.fix .btr-home-people-hidden > :not(:first-child) { border-image: linear-gradient(90deg, transparent 16px, var(--hair) 16px, var(--hair) calc(100% - 16px), transparent calc(100% - 16px)) 1 / 1px 0 0 0 / 0 stretch; }
 .btr-plan .btr-home .person.left-out { cursor: default; }
+/* 나온 사람들 순서 바꾸기(reorder.js): 꾹 누르면 줄이 떠서 따라오고 다른 줄은 비켜 선다. 꾹 누를 때 폰의 글 고르기 · 메뉴가 뜨지 않게 */
+.btr-plan .btr-home .person[data-person] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.btr-plan .btr-home .person.btr-lift { position: relative; z-index: 2; background: var(--field); box-shadow: 0 6px 18px color-mix(in srgb, var(--ink) 18%, transparent); cursor: grabbing; }
+.btr-plan .btr-home .person.btr-shift { position: relative; transition: transform .15s ease; }
+@media (prefers-reduced-motion: reduce) { .btr-plan .btr-home .person.btr-shift { transition: none; } }
 .btr-plan .btr-home .person.left-out > :is(.face, div) { opacity: .6; }
 
 /* 왼쪽 칸 아래 두 줄: 양옆 여백을 위쪽 묶음의 줄과 같게(16px · 12px). 바탕 폭은 위 묶음과 같고, 고른 줄의 바탕이 아이콘에 붙지 않는다 */

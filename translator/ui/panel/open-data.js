@@ -85,6 +85,12 @@ export function homePeople(context, view) {
         if (taken.has(key) || key.startsWith(ID_MARK) || terms.has(key) || !view.ignore.has(key) || !recent.has(key)) continue;
         hidden.push({ ...newRow(entry), marks: [entry.name] });
     }
+    // 끌어서 정한 차례가 있으면 그 차례로, 거기 없는 사람(새로 나온 사람)은 그 아래에 대사 많은 차례로
+    const order = Array.isArray(view.byPlace?.card?.order) ? view.byPlace.card.order : [];
+    if (order.length) {
+        const at = new Map(order.map((id, i) => [id, i])), rank = row => at.get(row.id) ?? order.length;
+        shown.sort((a, b) => rank(a) - rank(b));
+    }
     return { shown, hidden: hidden.sort(byLines) };
 }
 

@@ -1,7 +1,7 @@
 // 아래 한 줄: 번역하는 동안 "번역 중 21/38" + 멈추기, 끊겼을 때 "8문단을 못 받았어요" + 이어서.
 // 글을 가리지 않게 입력 칸 바로 위에 내용만큼의 작은 알 모양으로 뜬다. 휴대폰은 채팅 칸 가운데, PC 는 채팅 칸 오른쪽 안쪽(시안 가).
 // 다른 답을 읽으러 올라가도 그 자리에 있고, 알을 누르면 번역 중인 답으로 간다. 끊겼을 때는 누르면 닫힌다.
-// 자리는 보일 때와 창 크기가 바뀔 때만 잰다(잦은 신호에 걸지 않는다).
+// 자리는 글이 바뀔 때와 창 크기가 바뀔 때만 잰다(잦은 신호에 걸지 않는다).
 
 const STORE_KEY = 'breeze.translator.progressPos';
 const SLOTS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'];
@@ -54,10 +54,12 @@ function slotPoint(slot, size) {
     const chat = document.getElementById('chat')?.getBoundingClientRect();
     const form = document.getElementById('send_form')?.getBoundingClientRect();
     if (!chat || !form) return null;
+    // 위쪽 끝: 채팅 칸 위쪽과 위쪽 메뉴 줄 아래 중 아래쪽. 테마가 메뉴 줄을 숨기면(높이 0) 채팅 칸 위쪽만 본다(숨긴 줄은 0으로 재져 화면 맨 위로 나갔다)
     const topBar = document.getElementById('top-bar')?.getBoundingClientRect();
+    const top = topBar?.height > 0 ? Math.max(chat.top, topBar.bottom) : chat.top;
     const [v, h] = slot.split('-');
     const x = h === 'left' ? chat.left + EDGE : h === 'right' ? chat.right - EDGE - size.w : chat.left + (chat.width - size.w) / 2;
-    const y = v === 'top' ? (topBar?.bottom ?? chat.top) + 8 : form.top - 8 - size.h;
+    const y = v === 'top' ? top + 8 : form.top - 8 - size.h;
     return { x, y };
 }
 
@@ -99,22 +101,26 @@ function place(x, y) {
  * 기억된 자리에 놓는다. 테마가 html · body 에 transform 을 걸면 position: fixed 의 기준이 화면이 아니라 그 상자가 된다(휴대폰 테마에서 표시가 화면 위로 나갔다).
  * 그래서 0,0 에 놓아 실제로 어디 놓이는지 재고, 그 차이를 corr 로 두어 화면 기준 좌표에 더한다.
  */
+function measureNow() {
+    if (drag?.active) return;
+    const chat = document.getElementById('chat')?.getBoundingClientRect();
+    if (!chat) return;
+    // 붙는 움직임(0.18초)이 남아 있으면 끈다: 0,0 에서 재는 순간이 움직임의 시작점이 되어 구석에서 날아왔다
+    bar.style.transition = 'none';
+    // 내용만큼의 폭: 먼저 맨 왼쪽에 두고 크기를 잰다. 같은 차례 안에서 재고 놓으므로 0,0 은 화면에 그려지지 않는다
+    Object.assign(bar.style, { maxWidth: `${chat.width - 2 * EDGE}px`, left: '0px', top: '0px', bottom: 'auto', right: 'auto' });
+    const placed = bar.getBoundingClientRect();
+    corr = { x: -placed.left, y: -placed.top };
+    const size = { w: bar.offsetWidth, h: bar.offsetHeight };
+    const point = spotPoint(currentSpot(), size);
+    if (point) place(point.x, point.y);
+}
+
+/** 창 크기가 바뀔 때: 잦게 오므로 한 프레임에 한 번만 잰다 */
 function measure() {
     if (measuring) return;
     measuring = true;
-    requestAnimationFrame(() => {
-        measuring = false;
-        if (drag?.active) return;
-        const chat = document.getElementById('chat')?.getBoundingClientRect();
-        if (!chat) return;
-        // 내용만큼의 폭: 먼저 맨 왼쪽에 두고 크기를 잰다
-        Object.assign(bar.style, { maxWidth: `${chat.width - 2 * EDGE}px`, left: '0px', top: '0px', bottom: 'auto', right: 'auto' });
-        const placed = bar.getBoundingClientRect();
-        corr = { x: -placed.left, y: -placed.top };
-        const size = { w: bar.offsetWidth, h: bar.offsetHeight };
-        const point = spotPoint(currentSpot(), size);
-        if (point) place(point.x, point.y);
-    });
+    requestAnimationFrame(() => { measuring = false; measureNow(); });
 }
 
 /** 표시를 눌러 6px 넘게 끌면 손가락을 따라 움직이고, 놓으면 정해진 자리 가까이일 때만 그 자리에 붙는다. 멈춤 · 이어서 버튼은 끌기에서 뺀다. */
@@ -209,7 +215,7 @@ function paint({ text, count = '', action, warn, jump, act }) {
         bar.hidden = false;
         bar.addEventListener('pointerdown', onPointerDown);
     }
-    measure();   // 글이 바뀌면 폭이 달라지므로(번역 중 → 끊김) 보일 때마다 다시 놓는다
+    measureNow();   // 글이 바뀌면 폭이 달라지므로 바꾼 자리에서 바로 다시 놓는다(다음 프레임에 놓으면 한 프레임은 넓어진 채 옛 자리에 그려져 튀었다)
 }
 
 /**

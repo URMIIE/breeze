@@ -196,6 +196,8 @@ export function mountShow(api) {
         refresh: () => view.refresh(),
         /** 메시지의 수정 버튼 */
         edit: id => openEdit(id),
+        /** 번역 수정 창이 열린 메시지 번호(없으면 -1) */
+        editingId: () => editing?.id ?? -1,
         closeEdit,
     };
 }

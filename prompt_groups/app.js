@@ -9,6 +9,7 @@ import * as stScript from '../../../../../script.js';   // isGenerating 은 판�
 import { oai_settings, promptManager } from '../../../../openai.js';
 import { POPUP_TYPE, callGenericPopup } from '../../../../popup.js';
 import { popupDrag } from '../lib/sheet_drag.js';
+import { koPrepare, koMatchPrepared } from '../lib/ko-match.js';
 import { escapeHtml, download, getFileText } from '../../../../utils.js';
 import { getPresetManager } from '../../../../preset-manager.js';
 import { secret_state } from '../../../../secrets.js';
@@ -3065,7 +3066,7 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
             </section>
             <section class="etk-pg-be-items">
                 <div class="etk-pg-ed-bar">
-                    <label class="etk-pg-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="${e(tr`Search toggles`)}" aria-label="${e(tr`Search toggles`)}"></label>
+                    <label class="etk-pg-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="${e(tr`Search name, text, group`)}" aria-label="${e(tr`Search toggles`)}"></label>
                 </div>
                 <div class="etk-pg-ed-filter etk-pg-be-filter" role="radiogroup">
                     <button type="button" class="etk-pg-ed-chip" data-f="all" role="radio">${e(tr`All`)}</button>
@@ -3694,13 +3695,22 @@ async function openGroupEditor({ focusId = null, addNew = false, newParent = nul
     const gripHint = root.querySelector('.etk-pg-be-griphint');
     // ‘이 그룹 편집’은 그 그룹 토글만 보이게 시작 (다른 토글을 넣으려면 ‘전체’)
     let filter = scopeId ? 'mine' : 'all';
+    // 찾기: 토글 이름 · 내용 · 들어 있는 그룹(상위 그룹 포함) 이름, 한글은 초성 · 치는 중인 글자도
+    // 이름 · 내용은 창이 열린 동안 안 바뀌니 처음 찾을 때 한 번만 다듬어 둠(그룹 이름은 고칠 수 있어 그때그때)
+    const ownText = new Map();
+    const searchText = (i, t) => {
+        const id = order[i].id, gOf = groupOf(id);
+        if (!ownText.has(id)) ownText.set(id, [koPrepare(order[i].name), koPrepare(promptManager.getPromptById(id)?.content)]);
+        const groupNames = gOf ? t.path(gOf).map(x => koPrepare(x.name)) : [];
+        return [...ownText.get(id), ...groupNames];
+    };
     function refilter() {
-        const q = search.value.trim().toLowerCase();
-        const g = draft.find(x => x.id === sel), mine = new Set(g ? tree().allItems(g) : []);
+        const q = koPrepare(search.value);
+        const t = tree(), g = draft.find(x => x.id === sel), mine = new Set(g ? t.allItems(g) : []);
         rows.forEach((li, i) => {
             const id = order[i].id;
             const okF = filter === 'all' || (filter === 'changed' ? movedHere(id) : filter === 'mine' ? (sel === '' ? !groupOf(id) : mine.has(id)) : !groupOf(id));
-            li.hidden = !okF || (!!q && !order[i].name.toLowerCase().includes(q));
+            li.hidden = !okF || (!!q && !searchText(i, t).some(text => koMatchPrepared(text, q)));
         });
         // ‘고른 그룹’ 보기: 그 그룹 토글을 그룹 안 순서대로 · 끌어서 순서 바꾸기
         const reorder = filter === 'mine' && !!g && !q;

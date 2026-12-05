@@ -247,7 +247,7 @@ async function redoPerson(api, draft, row, notice) {
 // ── 화면 ──
 
 function render(box, api, args = api.args) {
-    const id = typeof args === 'object' && args ? args.id : args;
+    let id = typeof args === 'object' && args ? args.id : args;   // 새 이름을 사람으로 저장하면 저장된 id 로 바뀐다
     const root = Object.assign(document.createElement('div'), { className: 'pscreen' });
     const picker = Object.assign(document.createElement('input'), { type: 'file', accept: Object.keys(FACE_TYPES).join(','), hidden: true });
     box.append(root, picker);
@@ -269,6 +269,7 @@ function render(box, api, args = api.args) {
     function load() {
         state.person = rowsNow().find(p => p.id === id) ?? { id, src: '', name: '', tones: [] };
         state.draft = draftOf(state.person, storedNow());
+        state.nameWasEmpty = !String(state.draft.name ?? '').trim();
         state.draft.multi = isCardName() ? isMultiCast(context()) : null;
         Object.assign(state, { adding: false, picking: false });
     }
@@ -305,6 +306,8 @@ function render(box, api, args = api.args) {
     function personToSave() {
         const draft = { ...state.draft, tones: state.draft.tones.filter(t => t.how.trim()).map(t => ({ to: t.to, how: t.how.trim() })) };
         const person = personFrom(draft, storedNow(), layers.view().people);
+        // 화면을 열어 둔 사이 번역이 정해 저장한 한글 표기: 열 때부터 비어 있던 칸이 그것을 빈 값으로 덮지 않게 한다
+        if (!person.ko && state.nameWasEmpty && storedNow()?.ko) person.ko = storedNow().ko;
         if (state.draft.face) person.face = state.draft.face;
         if (state.draft.carry) person.carry = true;   // 말투 이어 가기: 켠 사람만 칸을 둔다(없으면 꺼짐)
         return person;
@@ -319,10 +322,12 @@ function render(box, api, args = api.args) {
                 if (!draft.src.trim()) { notice('원문 이름을 적어 주세요.'); return false; }
                 layers.addName(draft.place, draft.src, draft.name);
                 layers.ignoreName(draft.place, String(id).replace(/^new:/, ''));
+                state.savedAs = null;
             } else {
                 const person = personToSave();
                 if (!person.names.length && !person.ko) { notice('이름을 적어 주세요.'); return false; }
                 layers.savePerson(person, draft.place);
+                state.savedAs = person.id;
             }
         } catch (error) { notice(error.message || '저장하지 못했어요.', 'warning'); return false; }
         api.refresh?.();
@@ -382,7 +387,8 @@ function render(box, api, args = api.args) {
             notice('저장했어요.');
             if (api.back) api.back();
             else if (state.draft.multi) root.innerHTML = '<div class="note">카드 이름을 나온 사람들에서 뺐어요. 첫 화면의 되돌리기로 다시 넣을 수 있어요.</div>';   // 목록에서 빠진 사람의 화면에 머물지 않는다
-            else { load(); paint(); }
+            else if (state.person.isNew && state.savedAs == null) root.innerHTML = '<div class="note">사람이 아닌 이름으로 저장했어요. 첫 화면의 용어집에서 볼 수 있어요.</div>';
+            else { if (state.person.isNew) id = state.savedAs; load(); paint(); }   // 새 이름은 저장된 사람의 id 로 다시 읽는다(옛 id 로 읽으면 빈 화면이 된다)
         },
         // 다시 번역 판은 틀이 연다(요청은 그 판에서 눌렀을 때만 나간다)
         redo: () => { const row = state.person, draft = { ...state.draft }; if (save()) redoPerson(api, draft, row, notice); },

@@ -36,10 +36,10 @@ function book(host) {
     }
     return books.get(name);
 }
-let saveTimer = 0;
+const saveTimers = new Map();   // 저장 이름 → 타이머. 캐릭터마다 따로: 하나로 두면 곧바로 다른 캐릭터의 저장이 잡힐 때 앞 캐릭터 것이 취소된다
 function saveSoon(host, name, entry) {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { if (entry.rec.dirty) host.save(name, entry.rec.data()).catch(() => {}); }, 1500);
+    clearTimeout(saveTimers.get(name));
+    saveTimers.set(name, setTimeout(() => { saveTimers.delete(name); if (entry.rec.dirty) host.save(name, entry.rec.data()).catch(() => {}); }, 1500));
 }
 
 /** 이 메시지의 화면들: 본문 칸과 그 안 iframe 의 문서 몸통. 원문으로 볼 정규식이 그린 iframe 은 뺀다 */
@@ -91,8 +91,8 @@ function readTemplates(templates) {
 }
 
 /** 기록만 입힌다(요청 없음). 본문 칸에서는 정규식 틀에서 나온 줄만 건드린다(본문 문단은 본문 번역의 몫) */
-function paint(host, id, entry, tpl, kept) {
-    const missing = [], how = dressing(host, entry, tpl, kept);
+function paint(host, id, entry, tpl, kept, again = false) {
+    const missing = [], base = dressing(host, entry, tpl, kept), how = again ? { ...base, again } : base;
     for (const r of roots(host, id, kept)) {
         const result = dress(r.root, entry.rec, how);
         for (const line of result.missing) if (r.frame || tpl.keys.has(line.key)) missing.push(line);
@@ -105,7 +105,7 @@ function paint(host, id, entry, tpl, kept) {
                 queued = true;
                 r.doc.defaultView.requestAnimationFrame(() => {
                     queued = false;
-                    if (enabled() && r.doc.body) dress(r.doc.body, entry.rec, how);
+                    if (enabled() && r.doc.body) dress(r.doc.body, entry.rec, base);
                 });
             }).observe(r.doc.body, { subtree: true, childList: true, characterData: true });
         }
@@ -203,10 +203,63 @@ export async function rendered({ id, fresh, pressed, templates, kept = null, hos
 
     // 저장 이름은 보내기 전에 구해 둔다: 답을 기다리는 사이 다른 캐릭터의 채팅으로 옮기면 그 캐릭터 이름으로 저장돼 기록이 섞인다
     const name = host.recordName();
-    const tally = await requestAll({ host, id, entry, tpl, kept, engine, lines, strings, units });
-    paint(host, id, entry, tpl, kept);
-    saveSoon(host, name, entry);
+    // 요청이 실패해도 그 전에 받아 적은 줄은 입히고 저장한다
+    let tally;
+    try { tally = await requestAll({ host, id, entry, tpl, kept, engine, lines, strings, units }); }
+    finally { paint(host, id, entry, tpl, kept); saveSoon(host, name, entry); }
     return { put: 0, asked: units.length, learned: tally.lines[0] + tally.strings[0], tally };
+}
+
+/**
+ * 이 메시지 화면에서 지금 보이는데 번역이 없는 줄(요청 없음). 재번역 창이 문단과 같이 보여 주려고 쓴다. 전에 보냈다가 못 받은 줄도 들어간다.
+ * @returns {Promise<{ text: string, shown: string }[]>} text 는 묻는 글(조각이 여럿이면 번호표가 든 꼴), shown 은 보이는 글
+ */
+export async function missingLines({ id, templates, kept = null, host }) {
+    const entry = book(host);
+    await entry.ready;
+    const tpl = readTemplates(templates);
+    return gather(host, id, entry, tpl, paint(host, id, entry, tpl, kept, true), kept).lines.filter(x => x.line.nodes.some(drawn)).map(x => ({ text: x.text, shown: x.line.text, node: x.line.nodes[0] }));
+}
+
+const CLEAR = /^transparent$|^rgba\([^)]*,\s*0\)$/;
+const styleOf = el => el.ownerDocument.defaultView?.getComputedStyle(el);
+
+/** 그 글이 지금 눈에 보이나: 접힌 칸 안 · 숨긴 요소 · 투명도 0 · 투명한 글자색(꾸밈용 겹글자)은 안 보이는 것으로 친다 */
+export function onScreen(node) {
+    const el = node?.nodeType === 1 ? node : node?.parentElement;
+    if (!el?.isConnected) return false;
+    if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    return !CLEAR.test(styleOf(el)?.color ?? '');
+}
+
+/**
+ * 상태창 글이 그려지는 글인가: 투명한 글자색 · 투명도 0 · visibility 로 숨긴 것만 뺀다(꾸밈용 겹글자).
+ * 접어 둔 상태창 안의 글은 넣는다: 펴면 보이는 글이라 접힌 채로 재번역 창을 열어도 고를 수 있어야 한다(접힌 것까지 빼니 상태창 하나가 통째로 빠졌다)
+ */
+function drawn(node) {
+    const el = node?.parentElement;
+    if (!el?.isConnected) return false;
+    if (CLEAR.test(styleOf(el)?.color ?? '')) return false;
+    for (let up = el; up; up = up.parentElement) {
+        const style = styleOf(up);
+        if (style && (style.visibility === 'hidden' || Number(style.opacity) === 0)) return false;
+    }
+    return true;
+}
+
+/** 그 줄들 가운데 고른 것만 묻는다. pick: 묻는 글(missingLines 의 text)의 집합. 숨은 글과 틀의 이름표는 같이 묻지 않는다 */
+export async function askPicked({ id, templates, kept = null, host, pick }) {
+    const entry = book(host);
+    await entry.ready;
+    const tpl = readTemplates(templates);
+    const lines = gather(host, id, entry, tpl, paint(host, id, entry, tpl, kept, true), kept).lines.filter(x => pick.has(x.text));
+    const units = lines.map(x => x.text), engine = host.engine();
+    if (!units.length || !engine) return NOTHING;
+    const name = host.recordName();
+    let tally;
+    try { tally = await requestAll({ host, id, entry, tpl, kept, engine, lines, strings: [], units }); }
+    finally { paint(host, id, entry, tpl, kept); saveSoon(host, name, entry); }
+    return { put: 0, asked: units.length, learned: tally.lines[0], tally };
 }
 
 /** 기록을 적은 뒤 다음 그리기 때 한 번 다시 입히는 함수 */

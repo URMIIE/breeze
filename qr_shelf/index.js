@@ -59,7 +59,7 @@ const DEFAULTS = {
     favorites: [],             // ["set::id"]
     qrOverride: {},            // "set::id" -> { archive: 'never' | 'always' }
     lastTab: null,
-    lastScroll: null,          // 닫을 때 보던 목록 자리 { tab, q, top }, 마지막 한 자리만
+    lastScroll: null,          // 닫을 때 보던 목록 자리 { tab, q, top } — 마지막 한 자리만
 };
 
 let api = null;

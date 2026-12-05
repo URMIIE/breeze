@@ -143,10 +143,11 @@ export function openRedo(message, deps) {
 }
 
 /** 줄이 돌리는 일: 대상 · 연결이 바뀌는지 지켜보며(job/run.js watched) 글 전체나 고른 대사를 다시 받는다 */
-function runRedo(o) {
+async function runRedo(o) {
     const { deps, guard, choice, signal } = o;
+    // 말투 적어 두기는 지켜보기 전에: 사람을 저장하면 연결 지문이 바뀌어, 지켜보는 중에 하면 이 일 스스로 '연결이 바뀌어 멈췄어요'에 걸린다
+    if (choice.keepTone && choice.tone?.trim()) await keepTone(deps, choice.keepTone, choice.tone.trim());
     return watched({ guard, signal, connection: deps.connection ?? (() => '') }, async inner => {
-        if (choice.keepTone && choice.tone?.trim()) await keepTone(deps, choice.keepTone, choice.tone.trim());
         const work = { ...o, signal: inner };
         return choice.whole ? redoWhole(work) : redoPicked(work);
     });

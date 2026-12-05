@@ -15,11 +15,14 @@
 //     tones?: { [name]: string }   사람마다 적어 둔 말투
 //     guessed?: boolean            누가 말했는지 적어 두기 전에 번역한 답이라 이름으로 짐작했으면 true
 //     wholeRequests?: number       글 전체 다시 번역이 드는 요청 수(없으면 1)
+//     status?: { key: string, text: string, before?: number | null }[]   이 답의 상태창에서 번역이 없는 글('상태창'으로 보인다). key 는 보낼 때 돌려줄 값,
+//                                  before 는 화면에서 그 글 바로 뒤에 오는 문단 번호(그 문단 앞에 놓는다. 없으면 맨 아래)
 //   }
 //   setHead?({ title: string, sub: string, back: { label: string, onBack: () => void } | null })
 //           판 머리의 글. back 이 있으면 머리의 뒤로 가기를 이 화면이 맡고, null 이면 틀이 하던 대로 둔다
 //   onWho(ats: number[], who: string)   누구 말인지 바로잡았을 때(바로 저장할 것)
-//   onGo({ whole: boolean, ats: number[], tone: string, keepTone: string | null, withBefore: boolean })
+//   onGo({ whole: boolean, ats: number[], tone: string, keepTone: string | null, withBefore: boolean, status: string[] })
+//           status = 고른 상태창 글의 key(글 전체일 때는 빈 목록: 글 전체 번역이 상태창 글도 같이 묻는다)
 //           다시 번역. whole = 글 전체, ats = 고른 문단 번호, tone = 이번에 지킬 말투나 부탁(두 갈래 모두에 실린다),
 //           keepTone = 이번 말투를 적어 둘 사람(없으면 null), withBefore = 앞 번역문을 모델에게 같이 보낼지(기본은 안 보냄)
 // 돌려주는 값: { refresh(), close() }. refresh 는 data() 를 다시 읽어 그리고(고른 것은 남긴다), close 는 듣기를 떼고 비운다.
@@ -98,7 +101,7 @@ function setGroups(rows) {
  * @param {object} api 맨 위 주석의 꼴
  */
 export function mount(host, api) {
-    const state = { rows: [], data: {}, picked: new Set(), whole: false, asking: null, askingAll: false, keep: false, decide: null, decideName: '' };
+    const state = { rows: [], data: {}, picked: new Set(), status: [], statusPicked: new Set(), whole: false, asking: null, askingAll: false, keep: false, decide: null, decideName: '' };
     // 공통 모습은 판의 뿌리(.btr-plan)에 걸려 있다. 다시 번역은 따로 여는 판이라 그 뿌리가 없으면 이 화면이 뿌리를 겸한다
     const root = el('div', { class: `btr-redo-root${host.closest('.btr-plan') ? '' : ' btr-plan phone fix'}` });
     const parts = buildShell(root);
@@ -111,11 +114,13 @@ export function mount(host, api) {
         const known = new Set(state.rows.map(row => row.at));
         const keep = first ? (state.data.picked ?? []).map(Number) : [...state.picked];
         state.picked = new Set(keep.filter(at => known.has(at)));
+        state.status = Array.isArray(state.data.status) ? state.data.status : [];
+        state.statusPicked = new Set([...state.statusPicked].filter(i => i < state.status.length));
         if (first) startPick();
     }
     // 처음 열 때: 넘겨받은 문단을, 없으면 말한 사람이 한 명뿐일 때 그 대사를 골라 둔다. 고를 문단이 없는 답은 '글 전체'만 있다
     function startPick() {
-        if (!state.rows.length) { state.whole = true; return; }
+        if (!state.rows.length) { state.whole = !state.status.length; return; }
         const people = peopleGroups(state.rows);
         if (!state.picked.size && people.length === 1) people[0].ats.forEach(at => state.picked.add(at));
     }
@@ -202,6 +207,10 @@ function paintHead({ state, api }) {
 function paintSets({ state, parts }) {
     const list = [button(`set${state.whole ? ' on' : ''}`, 'whole', { 'aria-pressed': state.whole }, '글 전체')];
     for (const group of setGroups(state.rows)) list.push(setButton(state, group));
+    if (state.status.length) {
+        const all = !state.whole && state.statusPicked.size === state.status.length;
+        list.push(button(`set${all ? ' on' : ''}`, 'set-status', { 'aria-pressed': all }, '상태창 전부', ' ', el('i', { text: String(state.status.length) })));
+    }
     parts.sets.replaceChildren(...list);
 }
 
@@ -234,11 +243,17 @@ function paintPickbar({ state, parts }) {
 
 function paintRows(ctx) {
     const { state, parts } = ctx;
-    parts.rows.hidden = !state.rows.length;
-    parts.empty.hidden = !!state.rows.length;
-    if (!state.rows.length) return;
+    const any = state.rows.length + state.status.length > 0;
+    parts.rows.hidden = !any;
+    parts.empty.hidden = any;
+    if (!any) return;
     const top = parts.rows.scrollTop;
-    parts.rows.replaceChildren(...state.rows.map(row => rowNode(ctx, row)));
+    // 화면 순서대로: 상태창 글은 그 바로 뒤에 오는 문단(before) 앞에, 자리를 모르는 것은 맨 아래에
+    const known = new Set(state.rows.map(row => row.at)), list = [];
+    const statusAt = at => state.status.map((line, i) => ((known.has(line.before) ? line.before : null) === at ? statusNode(ctx, line, i) : null)).filter(Boolean);
+    for (const row of state.rows) list.push(...statusAt(row.at), rowNode(ctx, row));
+    list.push(...statusAt(null));
+    parts.rows.replaceChildren(...list);
     parts.rows.scrollTop = top;
 }
 
@@ -253,6 +268,14 @@ function rowNode(ctx, row) {
             row.said ? whoButton(row, name, asking) : el('span', { class: 'rnarr', text: '서술' }),
             asking ? nameChoices(ctx, row) : null,
             button('rq', 'toggle', { 'data-at': row.at }, row.text)));
+}
+
+/** 상태창 글 한 줄(번역이 없는 글): 문단 줄과 같은 꼴에 '상태창' 표시 */
+function statusNode({ state }, line, i) {
+    const on = !state.whole && state.statusPicked.has(i);
+    return el('div', { class: `rrow${on ? ' on' : ''}` },
+        button('rtick', 'toggle-status', { 'data-st': i, 'aria-pressed': on, 'aria-label': on ? '빼기' : '고르기' }, el('span', { class: `chk${on ? '' : ' off'}` }, on ? icon('check') : null)),
+        el('div', { class: 'rbody' }, el('span', { class: 'rnarr', text: '상태창' }), button('rq', 'toggle-status', { 'data-st': i }, line.text)));
 }
 
 /** 대사 줄의 밑줄 친 이름: 누르면 그 줄 아래에 이름 고르기가 펼쳐진다 */
@@ -284,7 +307,8 @@ function paintSum({ state, parts }) {
 
 function pickedSummary(state) {
     if (state.whole) return '글 전체 골랐어요';
-    if (!state.picked.size) return '고른 문단이 없어요';
+    const status = state.statusPicked.size;
+    if (!state.picked.size) return status ? `상태창 ${status} 골랐어요` : '고른 문단이 없어요';
     // 버튼 줄 차례로 세고, 여럿이 같이 말한 문단은 먼저 센 사람에게만 넣는다(더한 수가 고른 대사 수와 같게)
     const counted = new Set(), parts = [];
     for (const group of peopleGroups(state.rows)) {
@@ -294,6 +318,7 @@ function pickedSummary(state) {
     }
     const told = state.rows.filter(row => !row.said && state.picked.has(row.at)).length;
     if (told) parts.push(`서술 ${told}`);
+    if (status) parts.push(`상태창 ${status}`);
     return `${parts.join(', ')} 골랐어요`;
 }
 
@@ -317,11 +342,13 @@ function paintFoot({ state, parts }) {
 }
 
 function paintGo(state, go) {
-    const ready = state.whole || state.picked.size > 0;
+    const status = state.whole ? 0 : state.statusPicked.size, paragraphs = state.picked.size;
+    const ready = state.whole || paragraphs > 0 || status > 0;
     go.disabled = !ready;
     if (!ready) { go.replaceChildren('재번역할 문단을 눌러 주세요'); return; }
-    const label = state.whole ? '글 전체 재번역' : `문단 ${state.picked.size}개 재번역`;
-    const requests = state.whole ? Number(state.data.wholeRequests) || 1 : 1;
+    const label = state.whole ? '글 전체 재번역' : !status ? `문단 ${paragraphs}개 재번역` : paragraphs ? `문단 ${paragraphs}개, 상태창 글 ${status}개 재번역` : `상태창 글 ${status}개 번역`;
+    // 상태창 글은 문단과 따로 요청 한 번으로 묻는다
+    const requests = state.whole ? Number(state.data.wholeRequests) || 1 : (paragraphs ? 1 : 0) + (status ? 1 : 0);
     go.replaceChildren(label, el('small', { text: `요청 ${requests}번` }));
 }
 
@@ -399,16 +426,28 @@ function go({ state, parts, api }) {
     const tone = parts.tone.value.trim();
     const person = singlePerson(state);
     const ats = state.whole ? [] : [...state.picked].sort((a, b) => a - b);
-    api.onGo?.({ whole: state.whole, ats, tone, keepTone: person && tone && state.keep ? person : null, withBefore: parts.before.checked });
+    const status = state.whole ? [] : [...state.statusPicked].sort((a, b) => a - b).map(i => state.status[i]?.key).filter(Boolean);
+    api.onGo?.({ whole: state.whole, ats, tone, keepTone: person && tone && state.keep ? person : null, withBefore: parts.before.checked, status });
 }
 
 const ACTS = {
-    whole: ({ state }) => { state.whole = !state.whole; if (state.whole) state.picked.clear(); },
+    whole: ({ state }) => { state.whole = !state.whole; if (state.whole) { state.picked.clear(); state.statusPicked.clear(); } },
     set: ({ state }, target) => {
         const group = setGroups(state.rows).find(item => item.key === target.dataset.key);
         if (group) chooseGroup(state, group.ats);
     },
+    // '상태창 전부': 다 들어 있으면 빼고, 아니면 전부 넣는다
+    'set-status': ({ state }) => {
+        const all = !state.whole && state.statusPicked.size === state.status.length;
+        if (state.whole) { state.whole = false; state.picked.clear(); }
+        if (all) state.statusPicked.clear(); else state.status.forEach((_, i) => state.statusPicked.add(i));
+    },
     toggle: ({ state }, target) => toggleRow(state, Number(target.dataset.at)),
+    'toggle-status': ({ state }, target) => {
+        const i = Number(target.dataset.st);
+        if (state.whole) { state.whole = false; state.picked.clear(); }
+        if (state.statusPicked.has(i)) state.statusPicked.delete(i); else state.statusPicked.add(i);
+    },
     who: ({ state }, target) => {
         const at = Number(target.dataset.at);
         state.asking = state.asking === at ? null : at;

@@ -22,7 +22,7 @@ async function serverSettings(body) {
     try { res = await post('settings', body); } catch { res = null; }
     if (!res?.ok) { api?.rest('server', NO_SERVER); return null; }
     const d = await res.json();
-    if (!d.hooked) api?.rest('server', { saw: `이 실리태번 판에서는 프리셋 저장에 끼울 수 없어요(${d.why})` });
+    if (!d.hooked) api?.rest('server', { saw: `이 실리태번 버전에서는 프리셋 저장에 끼울 수 없어요(${d.why})` });
     else api?.rest(null);
     return d;
 }

@@ -492,7 +492,7 @@ function enterSub(ctx, page) {
     if (!tools || !(page in SUB_PAGES)) return;
     leaveSub(ctx);
     state.mode = page;
-    ctx.leaveSub = page === 'font' ? mountFonts(parts.subBox, tools) : mountKept(parts.subBox, tools);
+    ctx.leaveSub = page === 'font' ? mountFonts(parts.subBox, tools) : mountKept(parts.subBox, tools, () => ctx.api.onKeptChanged?.());
 }
 
 function leaveSub(ctx) {
@@ -611,6 +611,12 @@ function lastShownText(context) {
     return document.querySelector(`#chat > .mes[mesid="${id}"] .mes_text`)?.innerText ?? '';
 }
 
+/** 맨 끝 답이 iframe 으로 그려졌나(그 안의 글은 innerText 로 읽히지 않는다) */
+function lastHasFrame(context) {
+    const chat = context().chat, id = chat.indexOf(lastAnswer(chat));
+    return Boolean(document.querySelector(`#chat > .mes[mesid="${id}"] .mes_text iframe`));
+}
+
 /** 다시 번역받은 뒤 알릴 글 */
 function redoneText({ asked, learned }, skipped) {
     const left = asked - learned + skipped;
@@ -627,6 +633,14 @@ function statusApi({ rec, save }, screen, api) {
     const notice = (text, kind) => api.notice?.(text, kind);
     const after = () => { save(); api.refresh(); };
     let asking = false;
+    /** 그 줄들(null 이면 전부)의 지금 번역이 마지막 답에 보이는가. 그 답이 iframe 으로 그려졌으면 안을 읽을 수 없어 보이는 것으로 친다 */
+    const shownNow = ids => {
+        if (lastHasFrame(api.context)) return true;
+        const want = ids && new Set(ids), shownText = lastShownText(api.context);
+        return rec.list().some(line => (!want || want.has(line.id)) && [line.pieces ?? line.text].flat().some(piece => piece && shownText.includes(piece)));
+    };
+    /** 고치거나 지운 것을 엔진의 기록에 옮기고, show 면 마지막 답을 다시 그린다 */
+    const applied = show => { screen?.applyEdits?.({ show }).catch(error => console.warn('[번역]', error)); };
     /** 요청 하나를 보내는 일: 보내는 동안 또 누른 것은 받지 않는다 */
     const request = async (work, failed) => {
         if (!screen) { notice('상태창 번역이 켜지지 않았어요. 새로고침한 뒤 다시 해 주세요.', 'warning'); return; }
@@ -643,9 +657,17 @@ function statusApi({ rec, save }, screen, api) {
             for (const line of lines) line.now = now.has(line.id);
             return { lines, nowHasStatus: now.size > 0 || Boolean(screen?.hasStatusNow()) };
         },
-        onSave: (id, text) => (rec.edit(id, text) ? after() : notice('조각 수가 맞지 않아요. 조각 사이를 | 로 나눠 적어 주세요.', 'warning')),
-        onRemove: ids => { rec.removeMany(ids); after(); },
-        onClear: options => { rec.clear(options); after(); },
+        /** 줄 고치기: 저장한 뒤 엔진의 기록에도 넣는다. 고치기 전 번역이 마지막 답에 보이거나 그 답이 iframe 으로 그려졌을 때만 그 답을 다시 그린다 */
+        onSave(id, text) {
+            const show = shownNow([id]);
+            if (!rec.edit(id, text)) { notice('조각 수가 맞지 않아요. 조각 사이를 | 로 나눠 적어 주세요.', 'warning'); return; }
+            after();
+            applied(show);
+        },
+        onRemove: ids => { const show = shownNow(ids); rec.removeMany(ids); after(); applied(show); },
+        onClear: options => { const show = shownNow(null); rec.clear(options); after(); applied(show); },
+        /** 원문으로 볼 정규식을 고르거나 뺀 뒤: 마지막 답을 다시 그려 바로 보이게 한다 */
+        onKeptChanged: () => screen?.redrawLast?.(),
         /** 고른 줄에 다시 번역받을 표시를 달고 한 번에 묻는다. 원문이 남아 있지 않은 줄은 물을 수 없어 뺀다 */
         onRetranslate: ids => request(async () => {
             const marked = rec.markRedo(ids).length, skipped = ids.length - marked;

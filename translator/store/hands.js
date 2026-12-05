@@ -31,6 +31,14 @@ async function loadFile(name) {
     return res.ok ? res.json() : null;
 }
 
+/** user/files 의 파일을 읽는다. 없으면(404) null, 그 밖에 못 읽으면 던진다. 깨진 파일은 없는 것으로 본다(옛 동작) */
+async function loadStrict(name) {
+    const res = await fetch(`/user/files/${encodeURIComponent(name)}`, { cache: 'no-store' });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`파일을 읽지 못했어요 (${res.status})`);
+    return res.json().catch(() => null);
+}
+
 /**
  * @param {() => object} context 실리태번 getContext
  */
@@ -72,9 +80,16 @@ export function createHands(context) {
 
     async function openFor(key) {
         const name = statusFile(key);
-        const data = await loadFile(name).catch(() => null) ?? await loadFile(oldStatusFile(key)).catch(() => null);
+        // 파일이 없는 것(404)과 못 읽은 것(서버 오류, 끊긴 연결)을 가른다: 못 읽은 것을 빈 기록으로 열면 다음 저장이 있던 파일을 덮는다
+        const read = async () => await loadStrict(name) ?? await loadFile(oldStatusFile(key)).catch(() => null);
+        let data = null, broken = false;
+        try { data = await read(); } catch {
+            await new Promise(resolve => setTimeout(resolve, 600));
+            try { data = await read(); } catch (error) { broken = true; console.warn('[번역] 상태창 번역 기록을 읽지 못했어요. 이번에는 저장하지 않아요', error); }
+        }
+        if (broken) opened.delete(key);   // 다음에 열 때 다시 읽는다
         const rec = openStatus(data);
-        const keep = saver(rec, saved => saveFile(name, saved));
+        const keep = saver(rec, saved => (broken ? Promise.resolve() : saveFile(name, saved)));
         takeInto(key, rec);
         return { rec, save: keep.soon, flush: keep.flush };
     }

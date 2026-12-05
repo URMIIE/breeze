@@ -181,12 +181,19 @@ function translate(message, pin = holdChat([message])) {
  *   실리태번의 메시지 다시 그리기는 알림을 내지 않아, 코드 칸에 든 카드 화면 틀을 iframe 으로 그리는 쪽이 다음 알림까지 HTML 글을 그대로 두었다.
  */
 function drawPlaced(id, message, { fromSource }) {
+    if (sourceEditingNow(id)) return;
     const c = context();
     if (fromSource && viewSetting.main === 'src' && show?.keepDrawn(id)) return;
     c.updateMessageBlock(id, message);
     show?.paintNow(id);
     announce(id);
 }
+
+/**
+ * 그 메시지가 실리태번 메시지 수정(연필) 중인가. 수정 칸은 본문(.mes_text) 안에 있어서, 이때 메시지를 다시 그리면 수정 칸이 사라지고
+ * 체크를 누를 때 화면에 그려진 번역문이 원문으로 저장된다. 수정을 끝내거나 취소하면 그때 다시 그린다(onMessageUpdated, 취소는 listen)
+ */
+const sourceEditingNow = id => Boolean(document.querySelector(`#chat .mes[mesid="${id}"] .edit_textarea`));
 
 /** 다시 그린 메시지를 알린다: 실리태번의 메시지 다시 그리기는 알림을 내지 않아, 카드 상태창을 iframe 으로 그리는 쪽이 알림 전까지 스크립트를 글자로 둔다 */
 function announce(id) {
@@ -229,7 +236,7 @@ function healChat() {
     (c.chat || []).forEach((message, id) => { if (heal(message, () => String(getStringHash(sourceOf(message))))) healed.push(id); });
     if (!healed.length) return;
     for (const id of healed) {
-        if (!document.querySelector(`#chat .mes[mesid="${id}"]`)) continue;
+        if (!document.querySelector(`#chat .mes[mesid="${id}"]`) || sourceEditingNow(id)) continue;
         c.updateMessageBlock(id, c.chat[id]);
         show?.paintNow(id);
         announce(id);
@@ -303,12 +310,12 @@ function showProblem(job, text, requests = 0) {
 
 function onEnd(job, { result, error }) {
     if (batch.running()) return;   // 채팅 전부 번역 중에는 답마다 알리지 않고 끝에 한 번 알린다
-    if (result?.away) { bar.hide(); notice('번역을 다 받았어요. 그 채팅을 열면 붙어요.'); return; }
+    if (result?.away) { bar.hide(); notice(result.failed ? `${result.failed}문단은 못 받았어요. 그 채팅을 열면 받은 데까지 붙어요.` : '번역을 다 받았어요. 그 채팅을 열면 붙어요.', result.failed ? 'warning' : 'info'); return; }
     if (result?.swiped) { bar.hide(); notice('번역을 다 받았어요. 그 스와이프로 돌아가면 보여요.'); return; }
     if (error && !error.stopped && job.guard.away()) { bar.hide(); notice(`다른 채팅의 번역을 끝내지 못했어요. ${error.message || ''}`.trim(), 'warning'); console.warn('[번역]', error); return; }
     if (error?.stopped) { bar.hide(); notice('번역을 멈췄어요. 다시 누르면 받은 문단은 두고 나머지만 번역해요.'); return; }
     if (error?.cancelled) { bar.hide(); notice(error.message); console.info(`[번역] 그만둠: ${error.reason}`); return; }
-    if (error?.kept) { showProblem(job, `${error.kept.failed}문단을 못 받았어요`, error.kept.retryRequests); return; }
+    if (error?.kept) { console.warn('[번역]', error); showProblem(job, `${error.kept.failed}문단을 못 받았어요${error.message ? `. ${error.message}` : ''}`, error.kept.retryRequests); return; }
     if (error) { console.warn('[번역]', error); showProblem(job, error.message || '번역하지 못했어요.'); return; }
     if (result?.failed) { showProblem(job, result.shifted ? SHIFTED_NOTE : `${result.failed}문단을 못 받았어요`, result.retryRequests); return; }
     bar.hide();
@@ -427,7 +434,7 @@ async function redoFor(message) {
     const c = context(), settings = gathered().settings;
     const save = async target => {
         const id = c.chat.indexOf(target);
-        c.updateMessageBlock(id, target);
+        if (!sourceEditingNow(id)) c.updateMessageBlock(id, target);
         paintAll();
         announce(id);
         await c.saveChat();
@@ -461,6 +468,9 @@ function openRedo(message, picked = []) {
 /** 원문과 번역 바꾸기: 요청을 보내지 않는다 */
 function swap(id, message) {
     const c = context();
+    if (sourceEditingNow(id)) { notice('메시지 수정을 먼저 끝내 주세요.'); return; }
+    // 번역 수정 창이 열린 채 바꾸면 본문이 가려져 있어 바뀐 것도 안 보이고, 저장할 때 '그 사이 메시지가 바뀌어서' 고친 글이 버려진다
+    if (show?.editingId() === id) { notice('번역 수정을 먼저 끝내 주세요.'); return; }
     const done = viewOf(message) === 'shown'
         ? showOriginal(message, c.substituteParams(message.mes, c.name1, message.name))
         : showTranslation(message);
@@ -607,7 +617,7 @@ function onChatChanged() {
 function onReturned(id, message) {
     const c = context();
     noteShown(message);
-    c.updateMessageBlock(id, message);
+    if (!sourceEditingNow(id)) c.updateMessageBlock(id, message);
     paintMessage(id);
     announce(id);
     if (doneSignal) c.eventSource.emit(doneSignal, { by: 'llmt', messageId: id, chatId: c.getCurrentChatId?.() ?? '', type: 'translation', translator: null, cached: true });
@@ -628,15 +638,32 @@ function listen() {
     eventSource.on(eventTypes.CHAT_CHANGED, onChatChanged);
     eventSource.on(eventTypes.MESSAGE_EDITED, id => { guards.messageChanged(id); repaint(id); });
     // 스와이프로 넘긴 것은 번역을 끊지 않는다: 번역하던 스와이프의 글이 그대로인지는 붙잡은 쪽이 스스로 본다(job/guard.js otherSwipe)
-    eventSource.on(eventTypes.MESSAGE_SWIPED, repaint);
+    eventSource.on(eventTypes.MESSAGE_SWIPED, id => { if (show?.editingId() === Number(id)) show.closeEdit({ back: false }); repaint(id); });
     eventSource.on(eventTypes.MESSAGE_UPDATED, id => { onMessageUpdated(id); repaint(id); });
     guardCoreTranslate();
-    for (const type of [eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.USER_MESSAGE_RENDERED]) eventSource.on(type, repaint);
-    for (const type of [eventTypes.MESSAGE_DELETED, eventTypes.MORE_MESSAGES_LOADED]) eventSource.on(type, paintAll);
+    // 이어 쓰기는 글이 늘어도 MESSAGE_UPDATED 를 내지 않는다: 여기서 원문이 바뀐 것으로 다뤄야 옛 번역이 다 된 번역처럼 남지 않는다
+    const CONTINUED = new Set(['continue', 'append', 'appendFinal']);
+    for (const type of [eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.USER_MESSAGE_RENDERED]) eventSource.on(type, (id, how) => { if (CONTINUED.has(how)) onMessageUpdated(id); repaint(id); });
+    // 메시지를 지우면 번호가 밀린다: 열어 둔 번역 수정 창이 다른 메시지 칸에 그려지지 않게 닫는다
+    eventSource.on(eventTypes.MESSAGE_DELETED, () => { show?.closeEdit({ back: false }); paintAll(); });
+    eventSource.on(eventTypes.MORE_MESSAGES_LOADED, paintAll);
+    // 답을 멈추면 예약한 번역도 푼다(멈추기는 isFinished 만 켜서 checkBooked 가 다 쓴 답으로 본다). 다른 확장이 자기 생성을 멈출 때는 생성 id 글이 딸려 온다: 그것은 무시
+    eventSource.on(eventTypes.GENERATION_STOPPED, generation => { if (!(typeof generation === 'string' && generation)) unbook(); });
     // 실리태번 메시지 수정(연필)에 들어가는 것: 잡는 단계에서 번호만 적는다(onMessageUpdated 가 읽는다)
     document.getElementById('chat')?.addEventListener('click', event => {
         const mes = event.target.closest?.('.mes_edit') && event.target.closest('.mes');
         if (mes) sourceEditing.add(Number(mes.getAttribute('mesid')));
+        // 수정 취소: 실리태번은 원문을 그려 놓는다. 번역이 붙은 답이면 번역 보기로 다시 그린다(수정 중에 도착한 번역도 여기서 보인다)
+        const cancelled = event.target.closest?.('.mes_edit_cancel') && event.target.closest('.mes');
+        if (cancelled) {
+            const id = Number(cancelled.getAttribute('mesid'));
+            setTimeout(() => {
+                const c = context(), message = c.chat?.[id];
+                sourceEditing.delete(id);
+                if (!message || sourceEditingNow(id) || viewOf(message) !== 'shown') return;
+                c.updateMessageBlock(id, message); show?.paintNow(id); announce(id);
+            }, 0);
+        }
     }, true);
     // 캐릭터 이름을 바꾸면 캐릭터 파일 이름이 바뀐다: 그 이름으로 묶인 번역 자료를 새 이름으로도 적는다(다 적은 뒤에 실리태번이 새 이름으로 다시 연다)
     if (eventTypes.CHARACTER_RENAMED) eventSource.on(eventTypes.CHARACTER_RENAMED, (from, to) => store.renamed(String(from ?? ''), String(to ?? '')));

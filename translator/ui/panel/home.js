@@ -19,6 +19,7 @@ import { homePeople, connectionOf, castFaces, langNow, hasChat } from './open-da
 import { promptInUse, LANGUAGES } from '../../store/prompts.js';
 import { fold as foldName } from '../../core/find.js';
 import { isMultiCast, setMultiCast } from '../../store/multi-cast.js';
+import { wireReorder } from './reorder.js';
 
 const UNFOLDS = ['view', 'rules'];          // 휴대폰에서 그 줄 아래로 펴지는 화면
 const PEOPLE_SHOWN = { phone: 3, pc: 2 }, TERMS_SHOWN = 2;
@@ -255,6 +256,7 @@ export function mountHome(box, api) {
         const v = values(ctx, api.layers);
         for (const [id] of TOP) { const el = root.querySelector(`[data-t="${id}"] .v, [data-go="${id}"] .v`); if (el && v[id]) el.textContent = v[id]; }
         paintTerms();
+        if (chat) paintPeople();   // 사람을 고치고 돌아왔을 때 사람 줄도 새 값으로
         for (const id of open) inside.get(id)?.refresh?.();
     }
     /** 용어집 덩이만 다시 그린다 */
@@ -292,7 +294,15 @@ export function mountHome(box, api) {
         else if (person) api.open('person', person.dataset.person);
         else if (go) api.open(go.dataset.go);
     }
+    /** 끌어서 바꾼 차례를 적는다. 접혀 보이지 않던 사람은 그 아래에 지금 차례대로. 저장하지 않은 새 이름은 적지 않는다(차례 없는 사람처럼 맨 아래) */
+    function reorder(ids) {
+        const keep = id => !state.justHidden.has(id) && !id.startsWith('new:');
+        const rest = peopleNow().people.map(p => p.id).filter(id => !ids.includes(id) && keep(id));
+        try { api.layers.setOrder([...ids.filter(keep), ...rest]); } catch (error) { api.notice?.(error.message || '순서를 바꾸지 못했어요.', 'warning'); return; }
+        paintPeople();
+    }
     const off = wire(root, null, onFold);
+    const offReorder = wireReorder(root, reorder);
     root.addEventListener('click', onClick);
     root.addEventListener('keydown', onKey);
     paint();
@@ -308,6 +318,6 @@ export function mountHome(box, api) {
             const target = id === 'person' ? [...root.querySelectorAll('[data-person]')].find(el => el.dataset.person === args) : root.querySelector(`[data-go="${id}"]`);
             if (state.wide) target?.classList.add('cur');
         },
-        close() { off(); root.removeEventListener('click', onClick); root.removeEventListener('keydown', onKey); closeInside(); root.remove(); },
+        close() { off(); offReorder(); root.removeEventListener('click', onClick); root.removeEventListener('keydown', onKey); closeInside(); root.remove(); },
     };
 }

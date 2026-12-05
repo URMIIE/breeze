@@ -54,7 +54,7 @@
 .btr-bar-label { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .btr-bar-icon { display: none; flex: none; font-size: 13px; color: var(--btr-rose); }
 .btr-bar-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.btr-bar-count { margin-left: 8px; font-weight: 400; color: color-mix(in srgb, var(--btr-ink) 60%, transparent); }
+.btr-bar-count { margin-left: 8px; font-weight: 400; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--btr-ink) 60%, transparent); }
 .btr-bar-action {
     flex: none;
     padding: 0;
@@ -79,6 +79,12 @@
 /* 끊겼을 때: 경고 아이콘 + 글 + 강조색 작은 버튼 */
 .btr-bar.btr-bar-warn .btr-bar-dot { display: none; }
 .btr-bar.btr-bar-warn .btr-bar-icon { display: block; }
+/* 끊긴 까닭이 길면 잘리지 않게 두 줄까지 보인다(짧으면 그대로 한 줄) */
+.btr-bar.btr-bar-warn { height: auto; min-height: 34px; padding-top: 3px; padding-bottom: 3px; white-space: normal; }
+.btr-bar.btr-bar-warn .btr-bar-label { align-items: flex-start; }
+.btr-bar.btr-bar-warn .btr-bar-icon { margin-top: 3px; }
+.btr-bar.btr-bar-warn .btr-bar-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.35; overflow-wrap: anywhere; }
+.btr-bar.btr-bar-warn .btr-bar-action { flex: none; white-space: nowrap; }
 .btr-bar.btr-bar-warn .btr-bar-action {
     position: relative;
     height: 26px;
