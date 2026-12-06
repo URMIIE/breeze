@@ -22,26 +22,46 @@ export const info = {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
 const TAG = '[breeze]';
-// 플러그인 버전: breeze 확장 버전(manifest.json)과 같게 둠(둘이 다른 이름을 쓰면 헷갈려서). 배포할 때 manifest 버전과 함께 올림
-const PLUGIN_VERSION = '1.2.11';
+// 우리 주소 처리기 감싸기: 처리기가 던지거나(async 면 거절하면) 500 { error } 로 답함(화면이 이 꼴을 읽음)
+const route = (handler) => (req, res, next) => {
+    const fail = (e) => res.status(500).send({ error: e.message });
+    try { const out = handler(req, res, next); if (typeof out?.catch === 'function') out.catch(fail); } catch (e) { fail(e); }
+};
+// 플러그인 버전: breeze 확장 버전(manifest.json)과 따로 매김. 서버 플러그인이 바뀐 배포에서만 올림.
+// 화면과 자동 업데이트가 이 값으로 새 판을 견주고, versionOf 가 이 줄을 글자 꼴로 읽으므로 꼴(const PLUGIN_VERSION = '…';)을 바꾸지 않음
+const PLUGIN_VERSION = '1.2.12';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
+// 이 줄은 새 판의 applyUpdate 가 글자 꼴로 읽어 복사할 파일을 정함(filesOf). 꼴(한 줄, 작은따옴표 파일 이름)을 바꾸지 않음
 const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'package.json'];
 let updatedTo = 0;
-// 플러그인 파일 내용의 지문. 판 번호가 같아도 파일을 고쳐 넣으면 지금 도는 코드와 디스크 코드가 달라지는데, 판 번호로는 그걸 몰랐음
-// → 이 모듈을 읽은 순간의 지문을 적어 두고 /status 때 디스크 지문과 견줌(다르면 서버를 다시 켜야 새 코드가 돎)
+// 디스크에 있는 플러그인 파일 내용의 지문. /status 가 보내고, 화면은 새 버전으로 저절로 다시 켤 때 같은 까닭으로 두 번 켜지 않게 이 값을 열쇠로 쓴다.
+// /status 는 자주 불려서 파일마다 수정 시각 · 크기가 그대로면 지난번 지문을 다시 씀
+let codeStampMemo = { key: null, hash: '' };
 function codeStamp() {
+    const key = PLUGIN_FILES.map(f => {
+        try { const st = fs.statSync(path.join(HERE, f), { throwIfNoEntry: false }); return st ? `${st.mtimeMs}:${st.size}` : '-'; } catch { return '?'; }
+    }).join('|');
+    if (key === codeStampMemo.key) return codeStampMemo.hash;
     const hash = crypto.createHash('sha1');
     for (const f of PLUGIN_FILES) {
         hash.update(`${f}\0`);
         try { hash.update(fs.readFileSync(path.join(HERE, f))); } catch { hash.update('(없음)'); }
     }
-    return hash.digest('hex');
+    codeStampMemo = { key, hash: hash.digest('hex') };
+    return codeStampMemo.hash;
 }
-const LOADED_STAMP = codeStamp();
 // 새로고침 때 저절로 다시 켤지는 판 번호로만 정함: 파일 내용이 바뀔 때마다(손으로 고치는 중에도) 켜면 새로고침할 때마다 서버가 다시 켜짐.
-// 자동 업데이트가 새 판을 이 폴더에 덮어썼으면(디스크의 판 번호가 지금 도는 판과 다름) 참
-const newVersionOnDisk = () => String(versionOf(path.join(HERE, 'index.mjs'))) !== String(PLUGIN_VERSION);
+// 자동 업데이트가 새 판을 이 폴더에 덮어썼으면(디스크의 판 번호가 지금 도는 판과 다름) 참.
+// /status 마다 index.mjs 를 통째로 읽지 않게 수정 시각 · 크기가 그대로면 지난번 답을 다시 씀
+let diskVersionMemo = { key: null, changed: false };
+function newVersionOnDisk() {
+    const file = path.join(HERE, 'index.mjs');
+    let key;
+    try { const st = fs.statSync(file, { throwIfNoEntry: false }); key = st ? `${st.mtimeMs}:${st.size}` : '-'; } catch { key = '?'; }
+    if (key !== diskVersionMemo.key) diskVersionMemo = { key, changed: String(versionOf(file)) !== String(PLUGIN_VERSION) };
+    return diskVersionMemo.changed;
+}
 // 이 서버가 화면의 다시 켜기로 뜬 것인지: 새 서버를 띄울 때 환경 변수를 붙임.
 // 그 표시가 없던 판이 띄운 서버도 알아보게, 입력은 끊기고(stdio 'ignore') 출력은 창에 그대로인 모양도 같이 봄(창에서 바로 켜면 입력 · 출력이 다 창)
 const RESTARTED_ENV = 'BREEZE_RESTARTED';
@@ -93,7 +113,7 @@ function pluginCopies() {
     }
     return out;
 }
-const hereDir = () => fs.realpathSync(path.dirname(fileURLToPath(import.meta.url)));
+const hereDir = () => fs.realpathSync(HERE);
 function newestCopy() {
     const here = hereDir();
     let best = null, bestVersion = verNum(updatedTo) > verNum(PLUGIN_VERSION) ? updatedTo : PLUGIN_VERSION;
@@ -105,21 +125,30 @@ function newestCopy() {
     }
     return best ? { dir: best, version: bestVersion } : null;
 }
+// 새 판이 가진 파일 목록: 그 판의 index.mjs 에 적힌 PLUGIN_FILES 를 읽는다. 지금 도는 판의 목록으로 복사하면
+// 새 판에서 늘어난 파일이 빠져, 다시 켤 때 그 파일을 못 찾아 플러그인 전체가 안 뜸. 못 읽으면 지금 판의 목록
+function filesOf(dir) {
+    try {
+        const m = fs.readFileSync(path.join(dir, 'index.mjs'), 'utf8').match(/const PLUGIN_FILES = \[([^\]]*)\]/);
+        const list = m ? [...m[1].matchAll(/'([\w.-]+)'/g)].map(x => x[1]) : [];
+        return list.includes('index.mjs') ? list : PLUGIN_FILES;
+    } catch { return PLUGIN_FILES; }
+}
 function applyUpdate() {
     const found = newestCopy();
     if (!found) return 0;
     const here = hereDir();
-    for (const f of PLUGIN_FILES) { const src = path.join(found.dir, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(here, f)); }
+    for (const f of filesOf(found.dir)) { const src = path.join(found.dir, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(here, f)); }
     updatedTo = found.version;
     console.log(`${TAG} 서버 플러그인을 ${found.version} 버전으로 바꿔 두었어요. 실리태번 서버를 다시 켜면 적용돼요.`);
     return found.version;
 }
 function readConfig() { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8')) || {}; } catch { return {}; } }
 function writeConfig(json) { fs.writeFileSync(path.join(HERE, 'config.json'), `${JSON.stringify(json, null, 2)}\n`); }
-function updateInfo() {
+function updateInfo(cfg = readConfig()) {
     let available = 0;
     try { available = newestCopy()?.version || 0; } catch { /* 못 찾음 */ }
-    return { plugin: PLUGIN_VERSION, updated: updatedTo, available, autoUpdate: readConfig().autoUpdate === true };
+    return { plugin: PLUGIN_VERSION, updated: updatedTo, available, autoUpdate: cfg.autoUpdate === true };
 }
 const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold'];
 /** 기능 → 'on' | 'off' | 'mismatch: 까닭' */
@@ -130,16 +159,15 @@ let paused = readConfig().paused === true;
 const undo = [];   // 서버를 끌 때 되돌릴 일
 let translateHold = null;   // 번역 이어 받기(translate-hold.mjs). 못 불러왔으면 null
 
-function config() {
-    try { return JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8')).features || {}; } catch { return {}; }
-}
 // 다른 기능이 쓰는 받침(연결 지점 · 로딩 화면 파일 읽기)은 설정과 상관없이 늘 켬: 화면에 줄이 없어 꺼 둔 채로 남으면 켤 길이 없음
 // translate_hold 는 번역기 설정 창의 '번역 이어 받기'가 켜고 끈다(표시 칸을 실은 요청만 맡으므로 서버 쪽은 늘 켜 둠)
 const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold']);
 // breeze 모양 먼저: 서버 기능 → 지킬 자리(light-has.js PLACES 의 key). 화면 쪽 기능이 html 에 표시를 달 때만 효과가 있고,
 // 표시가 없으면 고친 규칙도 원래와 똑같이 맞음
 const OWN_PLACES = [['own_reasoning', 'reasoning'], ['own_extensions', 'extensions'], ['own_splash', 'splash']];
-const wanted = (name) => ALWAYS_ON.has(name) || config()[name] !== false;
+// cfg: 이미 읽은 config.json(여러 기능을 한 번에 볼 때 파일을 한 번만 읽게)
+const wanted = (name, cfg = readConfig()) => ALWAYS_ON.has(name) || (cfg.features || {})[name] !== false;
+const wantedAll = (cfg = readConfig()) => Object.fromEntries(FEATURES.map(f => [f, wanted(f, cfg)]));
 function rest(name, why) { status[name] = `mismatch: ${why}`; console.warn(`${TAG} ${name}: 이 실리태번 버전과 안 맞아 쉼 — ${why}`); }
 
 const load = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
@@ -343,77 +371,74 @@ async function setupSettings() {
 // 새로 읽었을 땐 응답 항목마다 마지막 메시지의 보이는 번역문 · 내 말 여부 · 만든 프리셋을 덧붙여, 화면 쪽 확장이 미리보기를 화면처럼 만들 수 있게 한다.
 const chatMemo = new Map();
 
-// 파일 끝 조각만 읽어 마지막 줄(마지막 메시지)을 얻음
-function lastMessage(file) {
-    let fd;
+// 채팅 파일 조각 크기. 처음엔 작게 읽고 모자라면 4배씩 넓힘
+const HEAD_CHUNK = 64 * 1024;          // 앞 조각 · 펼쳐 보기의 앞 · 끝 조각 첫 크기
+const TAIL_CHUNK = 256 * 1024;         // 마지막 메시지 찾기의 끝 조각 첫 크기
+const CHUNK_LIMIT = 64 * 1024 * 1024;  // 미리보기 칸용으로 넓힐 상한. 넘으면 못 찾은 것으로
+const PEEK_WHOLE_MAX = 512 * 1024;     // 펼쳐 보기: 이보다 작은 파일은 통째로 보냄
+
+// 파일 앞(tail 이 거짓) 또는 끝에서 first 바이트 조각을 읽어 pick(글, 파일 전체인지)에 넘김.
+// pick 이 undefined 를 돌려주면 조각을 4배로 넓혀 다시. 파일 전체를 읽었거나 조각이 max 에 이르면 그때 pick 이 준 값(undefined 일 수 있음). 읽기 오류는 던짐
+function readEdge(file, { tail = false, first, max = Infinity }, pick) {
+    const fd = fs.openSync(file, 'r');
     try {
-        fd = fs.openSync(file, 'r');
         const size = fs.fstatSync(fd).size;
-        let want = 256 * 1024;
-        while (true) {
+        for (let want = first; ; want *= 4) {
             const len = Math.min(size, want);
             const buf = Buffer.alloc(len);
-            fs.readSync(fd, buf, 0, len, size - len);
-            const text = buf.toString('utf8').trimEnd();
-            const at = text.lastIndexOf('\n');
-            if (at >= 0 || len === size) { try { return JSON.parse(text.slice(at + 1)); } catch { return null; } }
-            if (want >= 64 * 1024 * 1024) return null;
-            want *= 4;
+            const n = fs.readSync(fd, buf, 0, len, tail ? size - len : 0);
+            const whole = len === size;
+            const out = pick(buf.subarray(0, n).toString('utf8'), whole);
+            if (out !== undefined || whole || want >= max) return out;
         }
-    } catch { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
+    } finally { fs.closeSync(fd); }
+}
+
+// 파일 끝 조각만 읽어 마지막 줄(마지막 메시지)을 얻음
+function lastMessage(file) {
+    try {
+        return readEdge(file, { tail: true, first: TAIL_CHUNK, max: CHUNK_LIMIT }, (raw, whole) => {
+            const text = raw.trimEnd();
+            const at = text.lastIndexOf('\n');
+            if (at < 0 && !whole) return undefined;
+            try { return JSON.parse(text.slice(at + 1)); } catch { return null; }
+        }) ?? null;
+    } catch { return null; }
 }
 
 // 파일 끝 조각에서 거꾸로 올라가며 캐릭터가 한 마지막 메시지(내 말 · 시스템 글이 아닌 것)를 얻음.
 // 캐릭터 목록 창 미리보기가 '그 캐릭터의 마지막 대사'를 보여 주는데, 맨 끝 줄이 내 말이면 내 말이 떴음.
 // 조각 맨 앞 줄은 잘렸을 수 있어(파일 처음부터 읽은 게 아니면) 건너뛰고, 못 찾으면 조각을 넓혀 다시 읽음
 function lastCharacterMessage(file) {
-    let fd;
     try {
-        fd = fs.openSync(file, 'r');
-        const size = fs.fstatSync(fd).size;
-        let want = 256 * 1024;
-        while (true) {
-            const len = Math.min(size, want);
-            const buf = Buffer.alloc(len);
-            fs.readSync(fd, buf, 0, len, size - len);
-            const lines = buf.toString('utf8').split('\n');
-            const from = len === size ? 0 : 1;
-            for (let i = lines.length - 1; i >= from; i--) {
+        return readEdge(file, { tail: true, first: TAIL_CHUNK, max: CHUNK_LIMIT }, (text, whole) => {
+            const lines = text.split('\n');
+            for (let i = lines.length - 1; i >= (whole ? 0 : 1); i--) {
                 if (!lines[i].trim()) continue;
                 let m;
                 try { m = JSON.parse(lines[i]); } catch { continue; }
                 if (m && typeof m.mes === 'string' && !m.is_user && !m.is_system && !('chat_metadata' in m)) return m;
             }
-            if (len === size || want >= 64 * 1024 * 1024) return null;
-            want *= 4;
-        }
-    } catch { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
+            return undefined;
+        }) ?? null;
+    } catch { return null; }
 }
 
 // 파일 앞 조각만 읽어 첫 메시지(머리 줄 다음 줄)를 얻음. 채팅 이름의 날짜는 분기 채팅이면 원래 채팅 것이라 시작 날짜로 못 씀
 function firstMessage(file, withHead = false) {
-    let fd;
     try {
-        fd = fs.openSync(file, 'r');
-        const size = fs.fstatSync(fd).size;
-        let want = 64 * 1024;
-        while (true) {
-            const len = Math.min(size, want);
-            const buf = Buffer.alloc(len);
-            fs.readSync(fd, buf, 0, len, 0);
-            const lines = buf.toString('utf8').split('\n');
-            if (lines.length > 2 || len === size) {
-                // 머리 줄(채팅 정보)은 크면 수백 KB 라 통째로 해석하지 않고 분기 표시(main_chat)가 있는지만 글자로 봄
-                const head = withHead ? { branch: /"main_chat"\s*:\s*"[^"]/.test(lines[0]) } : null;
-                for (const l of lines.slice(1, len === size ? undefined : -1)) { try { const m = JSON.parse(l); if (m && typeof m.mes === 'string') return withHead ? { m, head } : m; } catch { /* 깨진 줄 */ } }
-                return withHead ? { m: null, head } : null;
-            }
-            if (want >= 64 * 1024 * 1024) return null;
-            want *= 4;
-        }
-    } catch { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
+        return readEdge(file, { first: HEAD_CHUNK, max: CHUNK_LIMIT }, (text, whole) => {
+            const lines = text.split('\n');
+            if (lines.length <= 2 && !whole) return undefined;
+            // 머리 줄(채팅 정보)은 크면 수백 KB 라 통째로 해석하지 않고 분기 표시(main_chat)가 있는지만 글자로 봄
+            const head = withHead ? { branch: /"main_chat"\s*:\s*"[^"]/.test(lines[0]) } : null;
+            for (const l of lines.slice(1, whole ? undefined : -1)) { try { const m = JSON.parse(l); if (m && typeof m.mes === 'string') return withHead ? { m, head } : m; } catch { /* 깨진 줄 */ } }
+            return withHead ? { m: null, head } : null;
+        }) ?? null;
+    } catch { return null; }
 }
 
+// 채팅 파일 관리 창에 보내는 마지막 글 앞 · 뒤 조각 길이(글자)
 const PREVIEW_CUT = 1500;
 function addPreviewFields(items, fileOf, withSource = false) {
     for (const item of items) {
@@ -450,6 +475,8 @@ function addPreviewFields(items, fileOf, withSource = false) {
     }
 }
 
+// 기억해 둔 채팅 목록 응답이 이 수를 넘으면 통째로 비움(사용자 · 캐릭터 · 찾기 글마다 하나씩 쌓여서)
+const CHAT_MEMO_MAX = 400;
 // memo: 꺼져 있으면 응답을 기억해 두었다 다시 쓰는 것만 안 하고, 미리보기 칸은 그대로 붙임
 function cachedList(key, stampOf, fileOf, withSource = false, memo = true) {
     return (request, response, next) => {
@@ -469,7 +496,7 @@ function cachedList(key, stampOf, fileOf, withSource = false, memo = true) {
                 if (Array.isArray(value) && response.statusCode === 200) {
                     addPreviewFields(value, (item) => fileOf(request, item), withSource);
                     const json = JSON.stringify(value);
-                    if (memo) { if (chatMemo.size > 400) chatMemo.clear(); chatMemo.set(memoKey, { stamp, json }); }
+                    if (memo) { if (chatMemo.size > CHAT_MEMO_MAX) chatMemo.clear(); chatMemo.set(memoKey, { stamp, json }); }
                     return response.type('application/json').send(json);
                 }
             } catch (e) { console.warn(`${TAG} 채팅 목록 기억 실패 — ${e.message}`); }
@@ -658,52 +685,64 @@ function setupApp(app) {
     const patches = CLIENT_PATCHES.filter(p => status[p.feature] === 'on');
     for (const url of new Set(patches.map(p => p.url))) patchedText(url);   // 켤 때 한 번 맞춰 보고 안 맞으면 알림
 
+    // 아래 처리기들은 맡은 요청이면 답하거나 넘긴 뒤 true, 아니면 false(다음 처리기로). 차례: 탭 아이콘 → 남의 CSS → user.css → JS 조각
+    const serveTabIcon = (req, res, p) => {
+        if (status.tab_icon !== 'on' || !(p === '/favicon.ico' || p.startsWith('/img/')) || !TAB_ICON.test(path.basename(p))) return false;
+        const name = path.basename(p);
+        const own = req.user?.directories?.files && path.join(req.user.directories.files, `breeze-tab-${name}`);
+        if (own && fs.existsSync(own)) { res.set('Cache-Control', 'no-cache'); res.sendFile(own); return true; }
+        if (icons.has(name)) { res.sendFile(path.join(iconDir, name)); return true; }
+        return false;
+    };
+    // 남의 CSS 파일은 자리 지키기를 해서 보냄(브라우저가 다시 훑지 않게). 글은 파일이 바뀔 때만 다시 고침,
+    // 응답 꼬리표(ETag)는 보내는 글로 만들어져서 옛 글을 304 로 받는 일이 없음
+    // 못 고치면(파일을 못 읽음 등) 원래 처리로 넘김
+    const serveGuardedCss = (req, res, p) => {
+        if (!guardKeys.length || p === '/css/user.css') return false;
+        let text = null;
+        try {
+            const file = guardTarget(p, req.user);
+            const splashOff = guardKeys.includes('splash') && ownSplashOn(req.user);
+            text = file && guardedFile(file, guardKeys, splashOff);
+        } catch (e) { console.warn(`${TAG} 자리 지키기: ${p} 를 못 고침 — ${e.message}`); }
+        if (text == null) return false;
+        res.set('Cache-Control', 'no-cache');
+        res.type('text/css').send(text);
+        return true;
+    };
+    const serveUserCss = (req, res, p, next) => {
+        if (p !== '/css/user.css' || status.loading_screen !== 'on') return false;
+        const splash = req.user?.directories?.files && path.join(req.user.directories.files, 'breeze-splash.css');
+        if (!(splash && fs.existsSync(splash) && breezeInstalled(req.user))) { next(); return true; }
+        const userCss = path.join(globalThis.DATA_ROOT || path.join(ROOT, 'data'), '_css', 'user.css');
+        const own = fs.existsSync(userCss) ? fs.readFileSync(userCss, 'utf8') : '';
+        const line = '@import url("/user/files/breeze-splash.css");';
+        res.set('Cache-Control', 'no-cache');
+        let served = own;
+        try { if (guardKeys.length) served = guardCss(own, guardKeys, guardKeys.includes('splash') && ownSplashOn(req.user)); } catch (e) { console.warn(`${TAG} 자리 지키기: user.css 를 못 고침 — ${e.message}`); }
+        if (served.includes('breeze-splash.css')) { res.type('text/css').send(served); return true; }
+        // @import 는 맨 앞 줄들에만 쓸 수 있고 뒤에 읽힌 것이 이기므로, 이미 있는 @import 줄들 바로 뒤에 넣음
+        const lines = served.split('\n');
+        let at = 0;
+        while (at < lines.length && /^\s*(@import|@charset|$)/.test(lines[at])) at++;
+        lines.splice(at, 0, line);
+        res.type('text/css').send(lines.join('\n'));
+        return true;
+    };
+    const servePatchedJs = (req, res, p, next) => {
+        if (!patches.some(x => x.url === p && status[x.feature] === 'on')) { next(); return true; }
+        let text = null;
+        try { text = patchedText(p, req.user); } catch { /* 원본으로 */ }
+        if (text === null) { next(); return true; }
+        res.set('Cache-Control', 'no-cache');
+        res.type('application/javascript').send(text);
+        return true;
+    };
     const serve = (req, res, next) => {
         if (paused || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
         const p = req.path;
-        if (status.tab_icon === 'on' && (p === '/favicon.ico' || p.startsWith('/img/')) && TAB_ICON.test(path.basename(p))) {
-            const name = path.basename(p);
-            const own = req.user?.directories?.files && path.join(req.user.directories.files, `breeze-tab-${name}`);
-            if (own && fs.existsSync(own)) { res.set('Cache-Control', 'no-cache'); return res.sendFile(own); }
-            if (icons.has(name)) return res.sendFile(path.join(iconDir, name));
-        }
-        // 남의 CSS 파일은 자리 지키기를 해서 보냄(브라우저가 다시 훑지 않게). 글은 파일이 바뀔 때만 다시 고침,
-        // 응답 꼬리표(ETag)는 보내는 글로 만들어져서 옛 글을 304 로 받는 일이 없음
-        // 못 고치면(파일을 못 읽음 등) 원래 처리로 넘김
-        if (guardKeys.length && p !== '/css/user.css') {
-            let text = null;
-            try {
-                const file = guardTarget(p, req.user);
-                const splashOff = guardKeys.includes('splash') && ownSplashOn(req.user);
-                text = file && guardedFile(file, guardKeys, splashOff);
-            } catch (e) { console.warn(`${TAG} 자리 지키기: ${p} 를 못 고침 — ${e.message}`); }
-            if (text != null) { res.set('Cache-Control', 'no-cache'); return res.type('text/css').send(text); }
-        }
-        if (p === '/css/user.css' && status.loading_screen === 'on') {
-            const splash = req.user?.directories?.files && path.join(req.user.directories.files, 'breeze-splash.css');
-            if (splash && fs.existsSync(splash) && breezeInstalled(req.user)) {
-                const userCss = path.join(globalThis.DATA_ROOT || path.join(ROOT, 'data'), '_css', 'user.css');
-                const own = fs.existsSync(userCss) ? fs.readFileSync(userCss, 'utf8') : '';
-                const line = '@import url("/user/files/breeze-splash.css");';
-                res.set('Cache-Control', 'no-cache');
-                let served = own;
-                try { if (guardKeys.length) served = guardCss(own, guardKeys, guardKeys.includes('splash') && ownSplashOn(req.user)).text; } catch (e) { console.warn(`${TAG} 자리 지키기: user.css 를 못 고침 — ${e.message}`); }
-                if (served.includes('breeze-splash.css')) return res.type('text/css').send(served);
-                // @import 는 맨 앞 줄들에만 쓸 수 있고 뒤에 읽힌 것이 이기므로, 이미 있는 @import 줄들 바로 뒤에 넣음
-                const lines = served.split('\n');
-                let at = 0;
-                while (at < lines.length && /^\s*(@import|@charset|$)/.test(lines[at])) at++;
-                lines.splice(at, 0, line);
-                return res.type('text/css').send(lines.join('\n'));
-            }
-            return next();
-        }
-        if (!patches.some(x => x.url === p && status[x.feature] === 'on')) return next();
-        let text = null;
-        try { text = patchedText(p, req.user); } catch { /* 원본으로 */ }
-        if (text === null) return next();
-        res.set('Cache-Control', 'no-cache');
-        res.type('application/javascript').send(text);
+        if (serveTabIcon(req, res, p) || serveGuardedCss(req, res, p) || serveUserCss(req, res, p, next)) return;
+        servePatchedJs(req, res, p, next);
     };
     // 로딩 화면 CSS 는 사용자 CSS 단계보다, 나머지는 정적 파일 단계보다 앞에 있어야 함(사용자 CSS 단계가 더 앞이라 한 겹으로 충분)
     const layer = makeLayer(null, null, serve);
@@ -723,14 +762,14 @@ export async function init(router) {
     try {
         const backup = await import('./preset-backup.mjs');
         await backup.setupPresetBackup({ load, root: ROOT, putFirst, makeLayer, isPaused: () => paused, isInstalled: breezeInstalled, tag: TAG });
-        backup.presetBackupRoutes(router);
+        backup.presetBackupRoutes(router, route);
     } catch (e) { console.warn(`${TAG} 프리셋 사본 준비 실패 — ${e.message}`); }
-    try { (await import('./ext-update-why.mjs')).extUpdateWhyRoutes(router, ROOT); } catch (e) { console.warn(`${TAG} 업데이트 실패 까닭 찾기 준비 실패 — ${e.message}`); }
-    try { await (await import('./preset-prompt.mjs')).presetPromptRoutes(router, { load, root: ROOT }); } catch (e) { console.warn(`${TAG} 프리셋 프롬프트 하나만 저장 준비 실패 — ${e.message}`); }
+    try { (await import('./ext-update-why.mjs')).extUpdateWhyRoutes(router, ROOT, route); } catch (e) { console.warn(`${TAG} 업데이트 실패 까닭 찾기 준비 실패 — ${e.message}`); }
+    try { await (await import('./preset-prompt.mjs')).presetPromptRoutes(router, { load, root: ROOT, route }); } catch (e) { console.warn(`${TAG} 프리셋 프롬프트 하나만 저장 준비 실패 — ${e.message}`); }
     // 번역 이어 받기: 따로 둔 파일이라 빠진 설치여도 나머지는 돎. 끼울 자리를 못 찾으면 이 기능만 쉼
     try {
         translateHold = await import('./translate-hold.mjs');
-        translateHold.translateHoldRoutes(router);
+        translateHold.translateHoldRoutes(router, route);
         await translateHold.setupTranslateHold({ load, putFirst, makeLayer, isPaused: () => paused, tag: TAG });
         status.translate_hold = 'on';
     } catch (e) { rest('translate_hold', e.message); }
@@ -744,120 +783,110 @@ export async function init(router) {
         console.log(`${TAG} 켜진 기능: ${on.join(', ') || '없음'}`);
     };
     // 서버가 듣기 시작한 뒤에야 찾을 수 있어 잠깐씩 다시 봄(최대 1분)
+    const FIND_APP_EVERY_MS = 500, FIND_APP_TRIES = 120;
     let tries = 0;
-    const timer = setInterval(() => { withApp(findApp()); if (appDone || ++tries > 120) clearInterval(timer); }, 500);
+    const timer = setInterval(() => { withApp(findApp()); if (appDone || ++tries > FIND_APP_TRIES) clearInterval(timer); }, FIND_APP_EVERY_MS);
     timer.unref?.();
     undo.push(() => clearInterval(timer));
 
     // 모든 프리셋의 정규식만(breeze의 프리셋 모양 유지 · 미리보기가 씀) — 프리셋 전체를 하나씩 받지 않게. 폴더가 그대로면 지난번 것
-    router.post('/preset-regex', (request, response) => {
-        try {
-            const dir = request.user.directories.openAI_Settings;
-            const json = part(`${request.user.profile?.handle ?? ''}|preset-regex`, folderStamp(dir), () => {
-                const { contents, names } = readPresets(dir);
-                const out = {};
-                names.forEach((n, i) => { try { const r = JSON.parse(contents[i])?.extensions?.regex_scripts; out[n] = Array.isArray(r) ? r : []; } catch { out[n] = []; } });
-                return JSON.stringify(out);
-            });
-            response.type('application/json').send(json);
-        } catch (e) { response.status(500).send({ error: e.message }); }
-    });
+    router.post('/preset-regex', route((request, response) => {
+        const dir = request.user.directories.openAI_Settings;
+        const json = part(`${request.user.profile?.handle ?? ''}|preset-regex`, folderStamp(dir), () => {
+            const { contents, names } = readPresets(dir);
+            const out = {};
+            names.forEach((n, i) => { try { const r = JSON.parse(contents[i])?.extensions?.regex_scripts; out[n] = Array.isArray(r) ? r : []; } catch { out[n] = []; } });
+            return JSON.stringify(out);
+        });
+        response.type('application/json').send(json);
+    }));
 
     // 채팅 파일 관리 창의 펼쳐 보기: 채팅을 통째로 보내지 않고 처음 두 마디 · 끝 두 마디만(큰 채팅은 수십 MB 라 통째로 받아 읽으면 화면이 멈췄음).
     // 앞은 파일 처음부터 줄 셋(머리 줄 + 두 마디)까지만, 끝은 파일 끝 조각만 읽음. 작은 파일은 통째로(all)
-    router.post('/chat-peek', (request, response) => {
-        try {
-            const d = request.user.directories;
-            const name = path.basename(String(request.body?.file || ''));
-            if (!name || name.includes('..')) return response.sendStatus(400);
-            const file = request.body?.group
-                ? path.join(d.groupChats, `${name}.jsonl`)
-                : path.join(d.chats, path.basename(String(request.body?.avatar_url || '')).replace(/\.png$/i, ''), `${name}.jsonl`);
-            if (!file.startsWith(d.chats) && !file.startsWith(d.groupChats)) return response.sendStatus(400);
-            const st = fs.statSync(file, { throwIfNoEntry: false });
-            if (!st) return response.sendStatus(404);
-            const parse = (lines) => lines.map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(x => x && typeof x === 'object');
-            // 마지막 글 하나만(채팅 목록 미리보기가 비었을 때): 스와이프 기록까지 보내면 한 번에 MB 단위라 보일 글만
-            if (request.body?.lastOnly) {
-                // characterOnly: 내 말 · 시스템 글은 건너뛰고 캐릭터의 마지막 메시지(캐릭터 목록 창 미리보기)
-                const m = request.body?.characterOnly ? lastCharacterMessage(file) : lastMessage(file);
-                if (!m || typeof m.mes !== 'string') return response.send({ last: null });
-                const shown = typeof m.extra?.display_text === 'string' && m.extra.display_text ? m.extra.display_text : m.mes;
-                return response.send({ last: { text: shown, is_user: !!m.is_user, preset: typeof m.extra?.regex_preset === 'string' ? m.extra.regex_preset : '' } });
-            }
-            if (st.size <= 512 * 1024) return response.send({ all: parse(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) });
-            const fd = fs.openSync(file, 'r');
-            try {
-                const read = (pos, len) => { const buf = Buffer.alloc(len); const n = fs.readSync(fd, buf, 0, len, pos); return buf.subarray(0, n).toString('utf8'); };
-                let headText = '', want = 64 * 1024;
-                while (true) { headText = read(0, Math.min(want, st.size)); if (headText.split('\n').length > 3 || want >= st.size) break; want *= 4; }
-                let tailText = '', back = 64 * 1024;
-                while (true) { const len = Math.min(back, st.size); tailText = read(st.size - len, len); if (tailText.trimEnd().split('\n').length > 2 || len === st.size) break; back *= 4; }
-                const head = parse(headText.split('\n').slice(0, 3));
-                const tail = parse(tailText.trimEnd().split('\n').slice(-2));
-                response.send({ head, tail });
-            } finally { fs.closeSync(fd); }
-        } catch (e) { response.status(500).send({ error: e.message }); }
-    });
+    router.post('/chat-peek', route((request, response) => {
+        const d = request.user.directories;
+        const name = path.basename(String(request.body?.file || ''));
+        if (!name || name.includes('..')) return response.sendStatus(400);
+        const file = request.body?.group
+            ? path.join(d.groupChats, `${name}.jsonl`)
+            : path.join(d.chats, path.basename(String(request.body?.avatar_url || '')).replace(/\.png$/i, ''), `${name}.jsonl`);
+        // avatar_url 이 '..' · '...png' 면 basename 을 거쳐도 '..' 가 남아 채팅 폴더 밖을 가리킴 → 폴더 안인지 한 번 더 봄
+        if (!file.startsWith(d.chats) && !file.startsWith(d.groupChats)) return response.sendStatus(400);
+        const st = fs.statSync(file, { throwIfNoEntry: false });
+        if (!st) return response.sendStatus(404);
+        const parse = (lines) => lines.map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(x => x && typeof x === 'object');
+        // 마지막 글 하나만(채팅 목록 미리보기가 비었을 때): 스와이프 기록까지 보내면 한 번에 MB 단위라 보일 글만
+        if (request.body?.lastOnly) {
+            // characterOnly: 내 말 · 시스템 글은 건너뛰고 캐릭터의 마지막 메시지(캐릭터 목록 창 미리보기)
+            const m = request.body?.characterOnly ? lastCharacterMessage(file) : lastMessage(file);
+            if (!m || typeof m.mes !== 'string') return response.send({ last: null });
+            const shown = typeof m.extra?.display_text === 'string' && m.extra.display_text ? m.extra.display_text : m.mes;
+            return response.send({ last: { text: shown, is_user: !!m.is_user, preset: typeof m.extra?.regex_preset === 'string' ? m.extra.regex_preset : '' } });
+        }
+        if (st.size <= PEEK_WHOLE_MAX) return response.send({ all: parse(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) });
+        const headText = readEdge(file, { first: HEAD_CHUNK }, (text, whole) => (whole || text.split('\n').length > 3 ? text : undefined));
+        const tailText = readEdge(file, { tail: true, first: HEAD_CHUNK }, (text, whole) => (whole || text.trimEnd().split('\n').length > 2 ? text : undefined));
+        const head = parse(headText.split('\n').slice(0, 3));
+        const tail = parse(tailText.trimEnd().split('\n').slice(-2));
+        response.send({ head, tail });
+    }));
 
-    // breeze이 상태를 물어보는 주소. 여기까지 온 첫 요청으로도 앱을 찾음
-    // wanted = config.json 에 적힌 켜짐(다음에 서버를 켤 때 쓸 값). 지금 상태(features)와 다르면 서버를 다시 켜야 바뀜
-    const wantedAll = () => Object.fromEntries(FEATURES.map(f => [f, wanted(f)]));
-    // codeChanged · codeStamp: 디스크의 플러그인 파일이 이 서버가 읽은 것과 다른지(화면이 새로고침 때 서버를 저절로 다시 켤지 정함), busy: 처리 중인 요청 수
+    // breeze가 상태를 물어보는 주소. 여기까지 온 첫 요청으로도 앱을 찾음
+    // wanted = config.json 에 적힌 켜짐(다음에 서버를 켤 때 쓸 값, ALWAYS_ON 기능은 적힌 값과 상관없이 늘 참). 지금 상태(features)와 다르면 서버를 다시 켜야 바뀜
+    // codeChanged: 디스크의 플러그인 버전이 지금 도는 버전과 다른지(화면이 새로고침 때 서버를 저절로 다시 켤지 정함), codeStamp: 디스크 파일 지문, busy: 처리 중인 요청 수
     // canShutdown: POST /shutdown 이 있는 판, restartedByBreeze: 이 서버가 다시 켜기로 뜬 것(켰던 창에서 Ctrl+C 로 안 꺼짐, 화면이 안내 한 줄)
     // stopOnly: 다시 켜기를 받아도 끄기만 하는 서버. 이때 codeChanged 는 늘 거짓(저절로 다시 켜기를 모르고 시키는 예전 화면이 서버를 꺼 버리지 않게)
     router.get('/status', (req, res) => {
         withApp(req.app);
         const disk = codeStamp();
-        res.send({ version: 2, ...updateInfo(), features: status, wanted: wantedAll(), paused, boot: BOOT, codeChanged: !STOP_ONLY && newVersionOnDisk(), codeStamp: disk, busy: busyCount(), busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE, stopOnly: STOP_ONLY });
+        const cfg = readConfig();
+        res.send({ version: 2, ...updateInfo(cfg), features: status, wanted: wantedAll(cfg), paused, boot: BOOT, codeChanged: !STOP_ONLY && newVersionOnDisk(), codeStamp: disk, busy: busyCount(), busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE, stopOnly: STOP_ONLY });
     });
     // 월드인포 폴더 화면: 월드인포마다 항목 수 · 켜진 수 · 상시 수 · 수정 시각(화면 쪽이 토큰 수를 다시 셀지 정함).
     // 화면 쪽에서 월드인포를 하나씩 다 받아 세면 월드인포가 많을 때 열 때마다 수십 번 요청 → 서버가 파일을 읽어 한 번에(파일이 그대로면 지난번 값)
     const wiMemo = new Map();
-    router.get('/worldinfo-summary', (request, response) => {
-        try {
-            const dir = request.user.directories.worlds;
-            const out = {};
-            for (const f of fs.readdirSync(dir)) {
-                if (path.extname(f).toLowerCase() !== '.json') continue;
-                const file = path.join(dir, f);
-                const st = fs.statSync(file, { throwIfNoEntry: false });
-                if (!st) continue;
-                const key = `${file}|${st.mtimeMs}|${st.size}`;
-                let row = wiMemo.get(file);
-                if (!row || row.key !== key) {
-                    let entries = 0, enabled = 0, constant = 0;
-                    try {
-                        const list = Object.values(JSON.parse(fs.readFileSync(file, 'utf8'))?.entries || {});
-                        entries = list.length;
-                        for (const e of list) { if (!e?.disable) enabled++; if (e?.constant) constant++; }
-                    } catch { /* 깨진 파일 */ }
-                    row = { key, data: { entries, enabled, constant, mtime: st.mtimeMs } };
-                    wiMemo.set(file, row);
-                }
-                out[path.basename(f, path.extname(f))] = row.data;
+    router.get('/worldinfo-summary', route((request, response) => {
+        const dir = request.user.directories.worlds;
+        const out = {};
+        for (const f of fs.readdirSync(dir)) {
+            if (path.extname(f).toLowerCase() !== '.json') continue;
+            const file = path.join(dir, f);
+            const st = fs.statSync(file, { throwIfNoEntry: false });
+            if (!st) continue;
+            const key = `${file}|${st.mtimeMs}|${st.size}`;
+            let row = wiMemo.get(file);
+            if (!row || row.key !== key) {
+                let entries = 0, enabled = 0, constant = 0;
+                try {
+                    const list = Object.values(JSON.parse(fs.readFileSync(file, 'utf8'))?.entries || {});
+                    entries = list.length;
+                    for (const e of list) { if (!e?.disable) enabled++; if (e?.constant) constant++; }
+                } catch { /* 깨진 파일 */ }
+                row = { key, data: { entries, enabled, constant, mtime: st.mtimeMs } };
+                wiMemo.set(file, row);
             }
-            response.send(out);
-        } catch (e) { response.status(500).send({ error: e.message }); }
-    });
+            out[path.basename(f, path.extname(f))] = row.data;
+        }
+        response.send(out);
+    }));
 
     // 설정 창: 지금 업데이트 · 자동 업데이트 켜고 끄기
-    router.post('/update', (req, res) => {
-        try {
-            if (typeof req.body?.auto === 'boolean') { const json = readConfig(); json.autoUpdate = req.body.auto; writeConfig(json); }
-            if (req.body?.apply === true) applyUpdate();
-            res.send(updateInfo());
-        } catch (e) { res.status(500).send({ error: e.message }); }
-    });
+    router.post('/update', route((req, res) => {
+        if (typeof req.body?.auto === 'boolean') { const json = readConfig(); json.autoUpdate = req.body.auto; writeConfig(json); }
+        if (req.body?.apply === true) applyUpdate();
+        res.send(updateInfo());
+    }));
     // 서버 다시 켜기 · 끄기(화면의 버튼). 실리태번에는 다시 켜는 기능이 없어서 서버 창에 가서 껐다 켜야 했음.
     //   다시 켜기 순서: 응답을 보냄 → 실리태번의 끄기 처리(플러그인 정리 포함)를 그대로 부름 → 꺼지는 순간 새 서버를 띄움(이 서버가 포트를 놓은 뒤라 겹치지 않음).
-    //   새 서버는 같은 창에 기록을 계속 찍지만 그 창의 앞 프로세스가 아니게 된다(창에서 Ctrl+C 로는 안 꺼짐) → 끄기는 화면의 '서버 끄기'(POST /shutdown):
+    //   새 서버는 같은 창에 기록을 계속 찍지만 그 창의 앞 프로세스가 아니게 된다(창에서 Ctrl+C 로는 안 꺼짐).
     //   윈도우는 새 서버를 새 창에 띄움(기록은 그 새 창에 보임). 새 창도 처음 창도 Ctrl+C 로는 안 꺼짐(detached 로 띄운 프로세스의 자식은 Ctrl+C 를 무시함). 까닭은 spawnInNewWindow
-    //   같은 끄기 처리를 부르고 새 서버를 띄우지 않음.
+    //   → 끄기는 화면의 '서버 끄기'(POST /shutdown): 같은 끄기 처리를 부르고 새 서버를 띄우지 않음.
     //   처리 중인 요청(busy)이 있으면 그것들이 끝날 때까지 기다렸다가 끔. 기다림 상한 RESTART_WAIT_MS 는 안 잰 값(긴 답 한 번이 몇 분 걸릴 수 있어 넉넉히 둠),
     //   상한이 지나면 남은 요청이 있어도 끔(끝나지 않는 요청 하나 때문에 영영 안 켜지지 않게). 화면은 waitLimit 만큼 더 기다림
     let stopping = null;   // null · 'restart' · 'shutdown'. 다시 켜기를 기다리는 동안 끄기가 오면 끄기로 바뀜(새 서버를 띄우지 않음). boot 는 화면이 '새 서버로 바뀌었는지' 알아보는 데 씀
     const RESTART_WAIT_MS = 5 * 60 * 1000;
+    const IDLE_CHECK_MS = 500;   // 처리 중인 요청이 끝났는지 다시 보는 간격
+    const EXIT_DELAY_MS = 300;   // 끄기 신호(SIGINT)를 보내기 전 기다림
     // 윈도우: detached 로 띄운 프로세스는 콘솔 창이 없는데 옛 창의 출력을 물려받으면 첫 기록에서 EBADF 로 바로 꺼짐.
     //   detached 를 빼면 옛 서버가 꺼질 때 같이 꺼짐 → cmd 의 start 로 새 창을 열어 그 창에서 돌게 함
     const spawnInNewWindow = (args, env) => {
@@ -872,16 +901,16 @@ export async function init(router) {
             if (process.platform === 'win32') spawnInNewWindow(args, env);
             else spawn(process.execPath, args, { cwd: process.cwd(), env, stdio: ['ignore', 'inherit', 'inherit'], detached: true }).unref();
         }
-        catch (e) { console.error('[breeze-server] 새 서버를 띄우지 못했어요. 직접 다시 켜 주세요.', e?.message || e); }
+        catch (e) { console.error(`${TAG} 새 서버를 띄우지 못했어요. 직접 다시 켜 주세요.`, e?.message || e); }
     };
     const stopWhenIdle = () => {
         const started = Date.now();
         const tick = () => {
             const busy = busyCount();
-            if (busy > 0 && Date.now() - started < RESTART_WAIT_MS) { setTimeout(tick, 500); return; }
-            if (busy > 0) console.warn(`[breeze-server] ${Math.round(RESTART_WAIT_MS / 60000)}분을 기다려도 처리 중인 요청 ${busy}개가 남아 그대로 ${stopping === 'restart' ? '다시 켜요' : '꺼요'}.`);
+            if (busy > 0 && Date.now() - started < RESTART_WAIT_MS) { setTimeout(tick, IDLE_CHECK_MS); return; }
+            if (busy > 0) console.warn(`${TAG} ${Math.round(RESTART_WAIT_MS / 60000)}분을 기다려도 처리 중인 요청 ${busy}개가 남아 그대로 ${stopping === 'restart' ? '다시 켜요' : '꺼요'}.`);
             process.once('exit', spawnNext);
-            setTimeout(() => { if (process.listenerCount('SIGINT')) process.emit('SIGINT'); else process.exit(0); }, 300);
+            setTimeout(() => { if (process.listenerCount('SIGINT')) process.emit('SIGINT'); else process.exit(0); }, EXIT_DELAY_MS);
         };
         tick();
     };
@@ -894,34 +923,28 @@ export async function init(router) {
         const first = !stopping;
         stopping = kind;
         res.send(reply);
-        console.log(`[breeze-server] ${STOP_LOG[kind]}`);
-        if (busy > 0) console.log(`[breeze-server] 처리 중인 요청 ${busy}개가 끝나면 ${kind === 'restart' ? '다시 켜요' : '꺼요'}.`);
+        console.log(`${TAG} ${STOP_LOG[kind]}`);
+        if (busy > 0) console.log(`${TAG} 처리 중인 요청 ${busy}개가 끝나면 ${kind === 'restart' ? '다시 켜요' : '꺼요'}.`);
         if (first) stopWhenIdle();
     };
     router.post('/restart', stopRoute(STOP_ONLY ? 'shutdown' : 'restart'));
     router.post('/shutdown', stopRoute('shutdown'));
     // 잠시 끄기 · 다시 켜기: 바로 바뀜(화면은 새로고침해야 원본 파일을 받아 감). config.json 에도 적어 서버를 다시 켜도 그대로
-    router.post('/pause', (req, res) => {
-        try {
-            if (typeof req.body?.on !== 'boolean') return res.status(400).send({ error: 'bad request' });
-            paused = req.body.on;
-            const json = readConfig(); if (paused) json.paused = true; else delete json.paused; writeConfig(json);
-            res.send({ version: 2, features: status, wanted: wantedAll(), paused });
-        } catch (e) { res.status(500).send({ error: e.message }); }
-    });
+    router.post('/pause', route((req, res) => {
+        if (typeof req.body?.on !== 'boolean') return res.status(400).send({ error: 'bad request' });
+        paused = req.body.on;
+        const json = readConfig(); if (paused) json.paused = true; else delete json.paused; writeConfig(json);
+        res.send({ version: 2, features: status, wanted: wantedAll(json), paused });
+    }));
     // 기능 켜고 끄기: config.json 에 적어 둠. 기능은 서버가 켜질 때 한 번 끼우므로 서버를 다시 켜야 바뀜
-    router.post('/features', (req, res) => {
-        try {
-            const { name, on } = req.body || {};
-            if (!FEATURES.includes(name) || typeof on !== 'boolean') return res.status(400).send({ error: 'bad request' });
-            const file = path.join(HERE, 'config.json');
-            let json = {};
-            try { json = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* 새로 만듦 */ }
-            json.features = { ...(json.features || {}), [name]: on };
-            fs.writeFileSync(file, `${JSON.stringify(json, null, 2)}\n`);
-            res.send({ version: 2, features: status, wanted: wantedAll() });
-        } catch (e) { res.status(500).send({ error: e.message }); }
-    });
+    router.post('/features', route((req, res) => {
+        const { name, on } = req.body || {};
+        if (!FEATURES.includes(name) || typeof on !== 'boolean') return res.status(400).send({ error: 'bad request' });
+        const json = readConfig();
+        json.features = { ...(json.features || {}), [name]: on };
+        writeConfig(json);
+        res.send({ version: 2, features: status, wanted: wantedAll(json) });
+    }));
 }
 
 export async function exit() {

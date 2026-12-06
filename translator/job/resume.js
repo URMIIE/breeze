@@ -8,26 +8,18 @@
 //   - 채팅 전부 번역 중이었으면(store/held-batch.js) 그 셈으로 이어 간다. 받던 답은 채팅 전부 번역이 그 답에 왔을 때 다시 붙는다.
 // 실리태번을 직접 부르지 않는다.
 
-import { chatName } from './away.js';
+import { chatName, findRow } from './away.js';
 import { viewOf } from '../store/message.js';
-import { hashOf } from '../store/memory.js';
+import { fingerprint } from '../store/memory.js';
 import { holdAvailable, heldJobs, claimHeld, doneHeld } from '../send/held.js';
 import { claimBatch } from '../store/held-batch.js';
 
-/** 붙을 만한 일인가: 받는 중이거나, 정상 답을 조금이라도 받아 둔 것 */
-function usable(job) {
+/** 다시 붙을 만한 서버 일인가: 받는 중이거나, 정상 답을 조금이라도 받아 둔 것 */
+function canReattach(job) {
     if (job.state === 'running') return true;
     if (job.state === 'aborted' || !(job.bytes > 0)) return false;
     const status = Number(job.head?.status);
     return status >= 200 && status < 300;
-}
-
-/** 적어 둔 자리 · 보낸 날짜로 그 답을 찾는다(새로고침하면 채팅을 새로 읽어 객체가 바뀐다) */
-function findRow(chat, row) {
-    const list = chat || [];
-    if (!row) return null;
-    const at = list[row.index];
-    return at && at.send_date === row.sent ? at : list.find(m => m && m.send_date === row.sent && !m.is_system) ?? null;
 }
 
 /**
@@ -52,8 +44,8 @@ export function createResume(deps) {
         for (const job of jobs) {
             if (chatName(deps.context()) !== chat) return;
             const row = job.meta.row, message = findRow(deps.context().chat, row);
-            const same = message && hashOf(message.mes) === row.hash && (message.swipe_id ?? null) === row.swipe;
-            if (!usable(job) || !same || viewOf(message) !== 'none') { doneHeld(job.id); continue; }
+            const same = message && fingerprint(message.mes) === row.hash && (message.swipe_id ?? null) === row.swipe;
+            if (!canReattach(job) || !same || viewOf(message) !== 'none') { doneHeld(job.id); continue; }
             if (deps.busy(message) || claimed.has(message)) continue;
             if (!(await claimHeld(job.id))) continue;
             claimed.set(message, { id: job.id, fp: String(job.meta.fp ?? '') });

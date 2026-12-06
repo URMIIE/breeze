@@ -1,4 +1,4 @@
-import { styledBy, fromSheet, theme } from '../lib/who.js';
+import { styledBy } from '../lib/who.js';
 // 항목 많은 월드인포 창 가볍게.
 // ① 월드인포 편집 창은 한 쪽에 보이는 항목을 모두 한꺼번에 배치 · 그리기 때문에 항목이 많으면 굴릴 때 버벅인다.
 //    화면 밖 항목은 브라우저가 배치 · 그리기를 건너뛰게 한다(content-visibility). 항목 내용 · 순서 · 저장에는 손대지 않는다.
@@ -14,6 +14,8 @@ const CSS = `
 `;
 const AUTOCOMPLETE = '.world_entry input[name="group"], .world_entry input[name="automationId"]';
 let style = null, observer = null, swapped = null;
+// 이 기능은 목록에서 따로 켜기도 하고, '월드인포 창 정리'가 받침으로 직접 켜기도 함 → 쓰는 쪽 수를 세서 마지막이 끌 때만 멈춤
+let api = null, onReady = null, users = 0;
 
 function check(list) {
     const first = list.querySelector('.world_entry');
@@ -52,8 +54,6 @@ function restoreScrollHandler() {
     if (!has) $(box).on('scroll', original);
 }
 
-// 이 기능은 목록에서 따로 켜기도 하고, '월드인포 창 정리'가 받침으로 직접 켜기도 함 → 쓰는 쪽 수를 세서 마지막이 끌 때만 멈춤
-let api = null, onReady = null, users = 0;
 export function start(a) {
     if (users++ > 0) return;
     api = a;

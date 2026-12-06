@@ -2,9 +2,12 @@
 // 알림이 뜰 때마다 최근 것 60개까지 기억해 두었다가(메모리에만 — 새로고침하면 비워짐), 설정 창에서 ‘최근에 뜬 알림’ 목록으로 보여 준다.
 // 거기서 숨기기를 누르면 그 알림의 제목(없으면 내용 앞부분)을 차단 글귀로 적어 두고, 제목이나 내용에 그 글귀가 든 알림은 띄우지 않는다.
 // 실리태번이 화면 언어로 번역해 띄우는 알림도 걸리게, 차단 글귀의 번역문도 같이 견준다.
+import { wrapMethod } from '../lib/wrap.js';
+
 const KINDS = ['info', 'success', 'warning', 'error'];
 const KEEP = 60;
-let originals = null, mine = null, active = false, api = null, recent = [], redraw = null;
+let api = null, recent = [], redraw = null;
+const wraps = [];
 
 // 알림 글을 한 줄로: 줄마다 · 칸마다 나뉜 글 사이에 띄어쓰기를 넣고(안 넣으면 글이 붙어 버림), 누르는 글(되돌리기 같은 밑줄 · 링크 · 버튼)은 뺌
 const plain = (v) => {
@@ -18,7 +21,7 @@ const plain = (v) => {
 };
 const phrases = () => (api.options().phrases ??= []);
 // 실리태번은 알림을 영어 원문으로 받아 화면 언어로 바꿔 띄워서, 적어 둔 글귀가 영어일 수 있음 — 목록에는 화면 언어로 보여 줌
-const inUiLang = (text) => { try { const tr = SillyTavern.getContext().t([text]); return tr && tr !== text ? tr : text; } catch { return text; } };
+const inUiLang = (text) => { try { const tr = api.ctx().t([text]); return tr && tr !== text ? tr : text; } catch { return text; } };
 
 // 목록에 보일 첫 줄: 줄바꿈 · 칸이 나뉜 곳에서 끊어 맨 앞 줄만(여러 줄 알림의 오류 내용 · 안내가 한 줄로 길게 이어졌음). 숨기는 기준은 그대로 전체 글
 const firstLine = (v) => {
@@ -37,7 +40,7 @@ const firstLine = (v) => {
 const phraseOf = (title, line, message = '') => (title ? `${title}\n${String(line || '').slice(0, 60)}`.trim() : String(message).slice(0, 40));
 function blocked(title, message) {
     const text = `${title}\n${message}`;
-    const t = SillyTavern.getContext().t;
+    const t = api.ctx().t;
     const has = (part) => { if (text.includes(part)) return true; try { const tr = t([part]); return !!tr && tr !== part && text.includes(tr); } catch { return false; } };
     return phrases().some(p => { const parts = p.split('\n').map(x => x.trim()).filter(Boolean); return parts.length > 0 && parts.every(has); });
 }
@@ -54,21 +57,19 @@ function remember(kind, title, message, line = message) {
 
 export function start(a) {
     api = a;
-    active = true;
-    if (originals || !window.toastr) return;   // 끌 때 못 빠져 남아 있던 것은 다시 켜기만
-    originals = {}; mine = {};
+    if (!window.toastr) return;
     for (const kind of KINDS) {
-        const orig = originals[kind] = toastr[kind].bind(toastr);
-        toastr[kind] = mine[kind] = (message, title, options) => {
-            if (!active) return orig(message, title, options);   // 꺼진 채 남아 있을 때는 그냥 지나가게
+        const w = wrapMethod(toastr, kind, (orig) => function (message, title, options) {
+            if (!w.active()) return orig.apply(this, arguments);   // 꺼진 채 남아 있을 때는 그냥 지나가게
             const tt = plain(title), mm = plain(message);
             // 숨긴 알림도 빈 알림 묶음을 돌려줌 — 아무것도 안 돌려주면 그 알림을 지우려고 부르는 toastr.clear(알림)이 toastr.clear() 가 되어 떠 있는 알림을 전부 지웠음
             if (blocked(tt, mm)) return $();
             remember(kind, tt, mm, firstLine(message));
-            const $t = orig(message, title, options);
+            const $t = orig.apply(this, arguments);
             addHideButton($t, tt, mm, firstLine(message));
             return $t;
-        };
+        });
+        wraps.push(w);
     }
 }
 
@@ -101,15 +102,10 @@ function alignUnderClose(el, btn) {
 }
 
 // 우리 뒤에 다른 확장이 알림 띄우기를 또 감쌌으면 우리 것만 빼낼 수 없음: 무조건 원래 것으로 되돌리면 그 확장이 감싼 것까지 지워짐.
-// 그럴 땐 그대로 두고 그냥 지나가게만 함
+// 그럴 땐 그대로 두고 그냥 지나가게만 하고 false 를 돌려줌(새로고침해야 완전히 빠짐)
 export function stop() {
-    active = false;
     redraw = null;
-    if (!originals) return;
-    let stuck = false;
-    for (const kind of KINDS) { if (toastr[kind] === mine[kind]) toastr[kind] = originals[kind]; else stuck = true; }
-    if (stuck) return;   // 남아 있어도 그냥 지나가게만 하므로 꺼진 것과 같음
-    originals = null; mine = null;
+    return wraps.splice(0).map(w => w.unwrap()).every(Boolean);
 }
 
 export function options(box, a) {

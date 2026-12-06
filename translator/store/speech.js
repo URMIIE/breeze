@@ -9,6 +9,7 @@
 
 import { carries, resolve } from '../core/people.js';
 import { fold } from '../core/find.js';
+import { newId } from '../../lib/util.js';
 
 // 사람 화면 글(번역 설정 창 안이라 '번역'은 이름에 넣지 않는다)
 export const SPEECH_LABEL = '말투 이어 가기';
@@ -20,7 +21,6 @@ export const heardOf = view => {
     return speech && typeof speech === 'object' ? speech : {};
 };
 
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /**
  * 사람 목록에 없던 화자를 사람으로: 같은 이름(원문 표기 · 한글 표기)의 사람이 이미 있으면 두고, 없으면 이 캐릭터의 사람으로 새로 만든다(carry 없음 = 꺼짐).

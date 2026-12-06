@@ -1,5 +1,7 @@
 import { gate } from '../translator/gates.js';
-import { fromStack } from '../lib/who.js';
+import { fromStack, extensionName as manifestName } from '../lib/who.js';
+import { wrapMethod } from '../lib/wrap.js';
+import { esc, urlPath } from '../lib/util.js';
 // 답 · 번역이 끝나면 소리로 알리기.
 // 답 생성이 끝났을 때, 그리고 ‘답 말고도 알릴 때’에 등록해 둔 다른 확장의 끝남 신호(번역 완료 등)가 왔을 때 짧은 소리를 낸다.
 // 신호마다 알아볼 이름을 붙여 체크칸으로 켜고 끈다(옵션 signals = [{ name, event, on }]).
@@ -11,33 +13,23 @@ import { fromStack } from '../lib/who.js';
 // 오류 알림음: 답 요청이 실패하거나(429 · 500 같은 오류 응답, 연결 끊김) 빨간 오류 알림이 뜨면 따로 고른 소리(기본은 낮게 두 번).
 // 실리태번 메시지 소리는 오류엔 안 울려서 그게 켜져 있어도 울림. 요청 실패와 그 오류 알림이 같이 와도 한 번만(잠깐 사이 겹친 소리는 건너뜀).
 // 왜 울렸는지 · 안 울렸는지는 콘솔 디버그에 ‘[Breeze] 완료 소리: …’로 남긴다.
-import { saveUserFile, pickFiles, extOf } from '../lib/files.js';
+import { saveUserFile, removeUserFile, pickFiles, extOf } from '../lib/files.js';
+import { OWN_FOLDER } from '../lib/core_caller.js';
+import { TONES, isPhone, playFile, playNotes } from './done_sound/synth.js';
+import { tonePicker } from './done_sound/tone-picker.js';
+import { scanSignals as scanExtensionSignals, isDoneName } from './done_sound/signal-scan.js';
 
-// 기본 소리: notes = [주파수, 시작 초, (있으면) 미끄러져 닿을 주파수] 들.
-// 얌전한 소리는 같은 방식에 세 가지만 더함: attack(소리가 차오르는 초, 길수록 부드럽게 시작) · len(꼬리가 사라질 때까지의 초) · gain(음이 겹쳐 울릴 때 음마다 줄일 크기)
 // 이 확장의 폴더 이름(설치한 주소에 따라 달라짐)
-const OWN = decodeURIComponent(import.meta.url.match(/\/third-party\/([^/]+)\//)?.[1] || 'breeze');
-const TONES = {
-    chime: { name: '맑은 두 음', notes: [[880, 0], [1320, 0.13]] },
-    single: { name: '짧은 한 음', notes: [[1047, 0]] },
-    soft: { name: '낮은 두 음', notes: [[523, 0], [659, 0.15]] },
-    rise: { name: '올라가는 세 음', notes: [[659, 0], [880, 0.12], [1175, 0.24]] },
-    low2: { name: '낮게 두 번', notes: [[392, 0], [392, 0.18]] },
-    dull: { name: '둔탁하게 내려감', notes: [[330, 0], [262, 0.16]] },
-    hum: { name: '낮고 길게 한 음', notes: [[294, 0]], attack: 0.09, len: 1.1 },
-    drop: { name: '물방울', notes: [[660, 0, 1320]], attack: 0.008, len: 0.2 },
-    wood: { name: '나무 두드림', notes: [[784, 0], [784, 0.15]], attack: 0.004, len: 0.07 },
-    chord: { name: '잔잔한 화음', notes: [[392, 0], [494, 0.06], [587, 0.12]], attack: 0.07, len: 1.3, gain: 0.5 },
-};
-let myPlay = null;
+const OWN = OWN_FOLDER || 'breeze';
 let lastOtherStack = '';
 // live = 기능이 켜져 있는지. 끌 때 되돌리지 못하는 것(우리 뒤에 다른 코드가 또 감싼 요청 함수, 이미 기다리던 일)이 꺼진 뒤에 소리를 내지 않게 본다
 let live = false;
-let api = null, listeners = [], docListeners = [], lastOtherPlay = 0, origPlay = null, ours = false, ctxAudio = null, stopFinding = null, unwatchSignals = null, redrawSeen = null;
+let api = null, listeners = [], docListeners = [], lastOtherPlay = 0, playHook = null, ours = false, ctxAudio = null, unwatchSignals = null, redrawSeen = null;
 const seen = new Map();   // 신호 이름 → { count, from }
 
 // 소리 값: 기본 소리 이름(TONES) 또는 'file:주소'(내 소리). 알림마다 고른 소리는 toneFor[알림 열쇠], 없으면 기본 소리(o.tone)
 // 예전 꼴(‘내 소리 파일’ 하나 = tone 'file' + url)은 내 소리 목록으로 한 번 옮김
+// 지울 때: 옛 꼴(tone 'file' + url, 아래 signals() 의 extraEvents)을 가진 설정이 더는 없다고 볼 만큼 버전이 지난 뒤, 두 옮기기를 같이 지움
 function mySounds() {
     const o = api.options();
     o.sounds ??= [];
@@ -62,50 +54,10 @@ function beep(tone, key = '') {
         // 다음에 화면을 누르는 순간 실행해서 그때 듣던 노래가 끊겼음 → 이럴 땐 이번 알림음은 건너뜀
         if (quietIOS() && !gesture && ctxAudio?.state !== 'running') { log('아이폰: 소리 길이 멈춰 있어 이번 알림음은 건너뜀'); return; }
         const ctx = liveCtx(gesture);
-        if (file.trim()) { playFile(ctx, file.trim(), volume); return; }
-        if (ctx.state !== 'running') { ctx.resume?.().then(() => playNotes(ctx, tone, o, volume)).catch(() => {}); return; }
+        if (file.trim()) { playFile(ctx, file.trim(), volume, playSilently); return; }
+        if (ctx.state !== 'running') { ctx.resume?.().then(() => playNotes(ctx, tone, o, volume)).catch(() => { /* 브라우저가 소리를 아직 막음: 이번 소리는 건너뜀 */ }); return; }
         playNotes(ctx, tone, o, volume);
     } finally { ours = false; }
-}
-// 내 소리 파일도 알림음 소리 길(Web Audio)로 튼다: 파일을 그냥 틀면(new Audio) 아이폰은 크기를 못 바꾸고(늘 기기 음량) 듣던 노래도 멈춤.
-// 한 번 읽은 파일은 기억해 둠. 읽지 못하는 파일(다른 사이트 주소 등)만 예전처럼 그냥 튼다
-const fileBuffers = new Map();
-function playFile(ctx, url, volume) {
-    const fallback = () => { const a = new Audio(url); a.volume = volume; ours = true; try { a.play().catch(() => {}); } finally { ours = false; } };
-    let buf = fileBuffers.get(url);
-    if (!buf) {
-        buf = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-            .then(data => new Promise((ok, no) => ctx.decodeAudioData(data, ok, no)));
-        fileBuffers.set(url, buf);
-        buf.catch(() => fileBuffers.delete(url));
-    }
-    Promise.all([buf, ctx.state === 'running' ? null : ctx.resume?.()]).then(([decoded]) => {
-        const src = ctx.createBufferSource(), gain = ctx.createGain();
-        src.buffer = decoded;
-        // 휴대폰은 노래에 묻혀서 파일 원래 크기의 2배까지(더 키우면 소리가 찢어짐)
-        gain.gain.value = volume * (isPhone() ? 2 : 1);
-        src.connect(gain).connect(ctx.destination);
-        src.start();
-    }).catch(fallback);
-}
-function playNotes(ctxAudio, tone, o, volume) {
-    const def = TONES[tone] || TONES[o.tone] || TONES.chime;
-    const attack = def.attack ?? 0.02, len = def.len ?? 0.25;
-    // 휴대폰은 노래와 섞여 울리면 묻혀서 더 크게(컴퓨터의 3배까지)
-    const peak = volume * (isPhone() ? 0.9 : 0.3) * (def.gain ?? 1);
-    const t0 = ctxAudio.currentTime;
-    for (const [freq, at, slideTo] of def.notes) {
-        const osc = ctxAudio.createOscillator(), gain = ctxAudio.createGain(), from = t0 + at;
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, from);
-        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, from + len * 0.4);
-        gain.gain.setValueAtTime(0, from);
-        gain.gain.linearRampToValueAtTime(peak, from + attack);
-        gain.gain.exponentialRampToValueAtTime(0.0001, from + len);
-        osc.connect(gain).connect(ctxAudio.destination);
-        osc.start(from);
-        osc.stop(from + len + 0.02);
-    }
 }
 
 // 같은 일을 두 신호가 알릴 때(답이 그려짐 + 다른 확장의 ‘답 붙음’) 한 번만
@@ -162,7 +114,6 @@ function watchErrorToasts() {
 // 생성하는 동안 소리 없는 아주 짧은 음을 되풀이해 틀어 소리 길을 깨워 두고, 끝나면 멈춘다(옵션 keepAlive, 휴대폰에서만).
 // 휴대폰 브라우저는 사용자가 한 번 화면을 눌러야 소리를 틀 수 있어, 첫 손길에 미리 한 번 틀어 둔다.
 const SILENT = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQQAAAAAAA==';
-const isPhone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 let keepAudio = null, unlocked = false;
 // 아이폰: 무음 '파일'을 틀면 페이지가 음악 트는 쪽으로 바뀌어 듣던 노래가 멈춤(대신 무음 모드에서도 울림).
 //   기본은 무음 파일 없이 알림음 소리 길(Web Audio, 다른 소리와 섞임 · 무음 모드면 안 남)만 연다. 사파리는 손을 뗄 때(touchend · click) 연 것만 인정함.
@@ -187,8 +138,8 @@ function liveCtx(gesture) {
         src.buffer = ctxAudio.createBuffer(1, 1, 22050);
         src.connect(ctxAudio.destination);
         src.start(0);
-        ctxAudio.resume?.().then(() => { if (ctxAudio.state === 'running') opened = true; }).catch(() => {});
-    } else ctxAudio.resume?.().catch(() => {});
+        ctxAudio.resume?.().then(() => { if (ctxAudio.state === 'running') opened = true; }).catch(() => { /* 아직 못 엶: 다음 누름에 다시 */ });
+    } else ctxAudio.resume?.().catch(() => { /* 아직 못 엶: 다음 누름에 다시 */ });
     return ctxAudio;
 }
 function unlock(e) {
@@ -206,7 +157,7 @@ function unlock(e) {
 function keepAlive(on) {
     if (!keepOn()) return;
     const a = keepAudioEl();
-    if (on) { try { a.currentTime = 0; } catch { /* 준비 전 */ } playSilently(a)?.catch(() => {}); } else a.pause();
+    if (on) { try { a.currentTime = 0; } catch { /* 준비 전 */ } playSilently(a)?.catch(() => { /* 브라우저가 소리를 막음 */ }); } else a.pause();
 }
 let busy = () => false;
 
@@ -325,15 +276,14 @@ function requesterOf(coreBusy) {
     if (outer.length) return outer[outer.length - 1];                                    // 맨 바깥 = 보낸 확장
     return [...inner].reverse().find(f => !fetchWrappers.has(f)) || '';                   // 실리태번을 안 거치고 직접 보낸 확장(감싼 확장은 뺌)
 }
-let pendingGen = 0, lastGen = '', origFetch = null, wrappedFetch = null;
+let pendingGen = 0, lastGen = '', fetchHook = null;
 function wrapFetch() {
-    if (wrappedFetch) return;
-    origFetch = window.fetch;
-    wrappedFetch = async function (input) {
+    if (fetchHook?.active()) return;
+    const hook = wrapMethod(window, 'fetch', (origFetch) => async function (input) {
         // 기능을 끈 뒤에도 불릴 수 있음(우리 뒤에 다른 코드가 또 감싸서 되돌리지 못한 때) → 그냥 지나가게만
-        if (!live) return origFetch.apply(this, arguments);
+        if (!hook.active() || !live) return origFetch.apply(this, arguments);
         const url = typeof input === 'string' ? input : input?.url || '';
-        if (!GEN.test(url.replace(/^https?:\/\/[^/]+/, '').split('?')[0])) return origFetch.apply(this, arguments);
+        if (!GEN.test(urlPath(url))) return origFetch.apply(this, arguments);
         // 확장이 직접 보낸 AI 요청(실리태번 생성 중이 아닐 때, 부른 코드가 그 확장 파일): 요청이 끝나면 그 확장 줄로 알림
         const ext = requesterOf(genBusy());
         pendingGen++;
@@ -352,11 +302,14 @@ function wrapFetch() {
             if (ext) extRequestEnded(ext, 'cut');
             throw e;
         } finally { pendingGen--; }
-    };
-    window.fetch = wrappedFetch;
+    });
+    fetchHook = hook;
 }
+// 그 뒤에 다른 확장이 또 감쌌으면 그냥 둠(false)
 function unwrapFetch() {
-    if (window.fetch === wrappedFetch) { window.fetch = origFetch; wrappedFetch = null; }   // 그 뒤에 다른 확장이 또 감쌌으면 그냥 둠
+    const restored = fetchHook ? fetchHook.unwrap() : true;
+    fetchHook = null;
+    return restored;
 }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -403,7 +356,7 @@ function onNamedSignal(name, detail) {
     const tone = j && who ? `${who}#${j}` : null;
     // breeze 안 번역 기능의 '번역 끝'은 본문 번역이 끝난 때다. 그 뒤 상태창 · 카드 글자 번역이 이어지면 그것까지 끝난 뒤에 알린다(3분 넘으면 그냥 알림)
     const wait = who === OWN_PART && j === '번역' ? globalThis[gate('screen-work')]?.wait : null;
-    if (typeof wait === 'function') { Promise.race([wait(d0?.messageId), new Promise(r => setTimeout(r, 180000))]).catch(() => {}).then(() => onSignal(name, who, detail, tone)); return; }
+    if (typeof wait === 'function') { Promise.race([wait(d0?.messageId), new Promise(r => setTimeout(r, 180000))]).catch(() => { /* 기다림이 실패해도 알림은 냄 */ }).then(() => onSignal(name, who, detail, tone)); return; }
     onSignal(name, who, detail, tone);
 }
 function listenSignals() {
@@ -446,99 +399,47 @@ function watchSignals() {
         if (d && typeof d === 'object' && typeof d.running === 'boolean' && 'total' in d && jobOf(name) && from && !autoSignals.has(name)) { autoSignals.set(name, from); if (api) listenSignals(); }
         redrawSeen?.();
     };
-    const emit = eventSource.emit, dispatch = document.dispatchEvent;
-    let watching = true;
     // 이 둘은 신호를 낸 코드와 같은 호출 기록 안에서 돈다: 낸 확장을 여기서 적어 둠(markEmitter)
-    const myEmit = function (name) { if (watching) { markEmitter(name, arguments[1]); note(name, arguments[1]); } return emit.apply(this, arguments); };
-    const myDispatch = function (ev) { if (watching && ev instanceof Event) { markEmitter(ev.type, ev); if (ev instanceof CustomEvent) note(ev.type, ev.detail); } return dispatch.apply(this, arguments); };
-    eventSource.emit = myEmit; document.dispatchEvent = myDispatch;
-    // 우리 뒤에 다른 확장이 또 감쌌으면 그쪽 것을 지우지 않게, 우리 것일 때만 되돌리고 아니면 그냥 지나가게만
-    unwatchSignals = () => { watching = false; if (eventSource.emit === myEmit) eventSource.emit = emit; if (document.dispatchEvent === myDispatch) document.dispatchEvent = dispatch; unwatchSignals = null; };
+    const emitHook = wrapMethod(eventSource, 'emit', (emit) => function (name) { if (emitHook.active()) { markEmitter(name, arguments[1]); note(name, arguments[1]); } return emit.apply(this, arguments); });
+    const dispatchHook = wrapMethod(document, 'dispatchEvent', (dispatch) => function (ev) { if (dispatchHook.active() && ev instanceof Event) { markEmitter(ev.type, ev); if (ev instanceof CustomEvent) note(ev.type, ev.detail); } return dispatch.apply(this, arguments); });
+    // 우리 뒤에 다른 확장이 또 감쌌으면 그쪽 것을 지우지 않게, 우리 것일 때만 되돌리고 아니면 그냥 지나가게만(false)
+    unwatchSignals = () => { const a = emitHook.unwrap(), b = dispatchHook.unwrap(); unwatchSignals = null; return a && b; };
 }
 
-const extNames = new Map();
 // 목록에 보이는 이름은 그 확장이 스스로 정한 이름(manifest)만 — 신호 이름 낱말로 무슨 일인지 짐작해 붙였더니 틀린 이름(화면 그리기 끝을 ‘답장 끝남’ 등)이 나왔음
 const signalLabel = async (name, from) => (from ? await extensionName(from) : '확장 이름 모름');
 
-// 깔린 확장의 코드에서 ‘끝남’ 신호 이름을 미리 찾음: 그 일을 한 번 시켜 볼 때까지 기다리지 않고 목록에 나오게.
-// 확장마다 처음 읽는 파일과 그 파일이 바로 불러오는 파일까지만 봄(설정 칸을 처음 열 때 한 번, 결과는 기억)
-let scanned = null;
-const DONE_WORD = /(done|finish|complete|end(ed)?|ready|arriv|success|stop)(\b|_|-|:|$)/i;
-// 끝나기 직전 · 화면 그리기 · 내보내기 · 불러오기 같은 신호는 ‘일이 끝나 알려 줄 때’가 아니라서 뺌
-// 생성(generation) 끝은 이 기능이 원래 알아서 알리므로, 다른 확장이 따로 내는 생성 끝 신호는 겹쳐서 뺌
-const NOT_DONE = /before|render|iframe|export|import|start|begin|init|load|open|update|change|generation/i;
-const isDoneName = (n) => DONE_WORD.test(n) && !NOT_DONE.test(n);
-function scanSignals() {
-    if (scanned) return scanned;
-    const core = new Set(Object.values(api.ctx().eventTypes || {}));
-    // AI 요청을 보낼 수 있는 확장도 미리 알아 둠(코드에 생성 요청을 부르는 곳이 있는지): 요청을 한 번 보낸 뒤에야 목록에 오르면,
-    //   처음 쓰는 확장은 한 번은 소리 없이 지나가고 나서야 켤 수 있었음. '::ai' 는 신호 이름이 될 수 없는 표시
-    const AI_CALL = /generateRaw|generateQuietPrompt|ConnectionManagerRequestService|sendRequest\s*\(|\/api\/backends\/[\w-]+\/generate|chat-completions\/generate|\/api\/openai\/generate/;
-    const grab = (code, out) => {
-        if (AI_CALL.test(code)) out.add('::ai');
-        for (const m of code.matchAll(/(?:\.emit|\.emitAndWait|new CustomEvent|dispatchEvent\(\s*new Event)\(\s*['"`]([\w:.\-]{3,60})['"`]/g)) if (isDoneName(m[1]) && !core.has(m[1])) out.add(m[1]);
-    };
-    scanned = (async () => {
-        const found = new Map();   // 신호 이름 → 확장 폴더
-        let list = [];
-        try { list = (await (await fetch('/api/extensions/discover')).json()).filter(x => x.type !== 'system').map(x => x.name.replace(/^third-party\//, '')); } catch { return found; }
-        const off = new Set((api.ctx().extensionSettings.disabledExtensions || []).map(x => x.replace(/^third-party\//, '')));
-        await Promise.all(list.filter(x => x !== OWN && !off.has(x)).map(async folder => {
-            const base = `/scripts/extensions/third-party/${encodeURIComponent(folder)}/`;
-            try {
-                const man = await (await fetch(`${base}manifest.json`)).json();
-                if (!man?.js) return;
-                // 확장 판이 같으면 지난번 결과를 씀(큰 확장은 파일이 수백 개라 매번 다 읽으면 느림)
-                const cacheKey = `${folder}@${man.version || ''}`;
-                let cache = {};
-                try { cache = JSON.parse(localStorage.getItem('etk-signal-scan-2') || '{}'); } catch { /* 없음 */ }
-                let names;
-                if (Array.isArray(cache[cacheKey])) names = new Set(cache[cacheKey]);
-                else {
-                    names = new Set();
-                    // 그 확장 폴더 안에서 불러오는 파일을 끝까지 따라감(몇 단계에서 멈추면, 기능 파일을 수백 개로 나눠 묶는 확장의 안쪽 신호를 못 찾음)
-                    const root = new URL(base, location.origin).pathname, seenUrl = new Set();
-                    const sub = (code, from) => [...code.matchAll(/['"](\.{1,2}\/[^'"\s]+\.js)['"]/g)].map(m => new URL(m[1], location.origin + from).pathname).filter(u => u.startsWith(root) && !seenUrl.has(u) && seenUrl.add(u));
-                    let level = [new URL(base + man.js, location.origin).pathname];
-                    seenUrl.add(level[0]);
-                    while (level.length && seenUrl.size <= 800) {
-                        const next = [];
-                        for (let i = 0; i < level.length; i += 24) {   // 한 번에 24개씩 받아 서버에 몰리지 않게
-                            await Promise.all(level.slice(i, i + 24).map(async u => { try { const code = await (await fetch(u)).text(); grab(code, names); next.push(...sub(code, u)); } catch { /* 없음 */ } }));
-                        }
-                        level = next;
-                    }
-                    // 확장 여러 개를 한꺼번에 읽으므로 적기 직전에 다시 읽어 그 확장 칸만 더함 — 처음 읽어 둔 것에 적으면 먼저 끝난 확장의 결과를 지웠음(다음에 또 다 읽음). 옛 판 칸은 지움
-                    try { let now = {}; try { now = JSON.parse(localStorage.getItem('etk-signal-scan-2') || '{}'); } catch { /* 없음 */ } for (const k of Object.keys(now)) if (k.startsWith(`${folder}@`)) delete now[k]; now[cacheKey] = [...names]; localStorage.setItem('etk-signal-scan-2', JSON.stringify(now)); } catch { /* 저장 못 함 */ }
-                }
-                // 같은 신호를 여러 확장이 내기도 함(번역 신호를 다른 번역 확장도 그대로 냄) — 확장들을 모두 적어 둠
-                for (const n of names) found.set(n, [...new Set([...(found.get(n) || '').split('|').filter(Boolean), folder])].sort().join('|'));
-            } catch { /* 못 읽음 */ }
-        }));
-        return found;
-    })();
-    return scanned;
-}
+
+const scanSignals = () => scanExtensionSignals(() => api.ctx(), OWN);
 
 // 여러 확장이 같은 신호를 내면 이름을 함께(가운뎃점으로 이어서)
 const folderLabel = async (folders) => (await Promise.all(String(folders).split('|').filter(Boolean).map(extensionName))).join(', ');
 
-function extensionName(folder) {
-    if (!folder) return Promise.resolve('');
-    if (!extNames.has(folder)) extNames.set(folder, fetch(`/scripts/extensions/third-party/${encodeURIComponent(folder)}/manifest.json`).then(r => (r.ok ? r.json() : null)).then(m => m?.display_name || folder).catch(() => folder));
-    return extNames.get(folder);
-}
+// 확장 표시 이름(manifest)은 lib/who.js 가 기억해 둔 것을 같이 씀. 폴더가 없으면 빈 이름
+const extensionName = (folder) => (folder ? manifestName(folder) : Promise.resolve(''));
 
 export function start(a) {
     api = a;
     live = true;
     if (api.ctx().powerUserSettings?.play_message_sound) api.rest('same', SOUND_CORE);
     watchSignals();
-    // 깔린 확장의 ‘일 끝남’ 신호를 한가할 때 찾아 저절로 들음(찾은 결과는 확장 판이 같으면 기억해 둔 것을 씀)
-    (window.requestIdleCallback || setTimeout)(() => scanSignals().then(m => { autoSignals = m; if (api) listenSignals(); }));
-    const { eventSource, eventTypes: ev } = a.ctx();
+    scanSignalsWhenIdle();
     wrapFetch();
     watchErrorToasts();
+    watchGeneration(a.ctx());
+    listenForUnlock();
+    listenSignals();
+    watchOtherPlays();
+}
+
+// 깔린 확장의 ‘일 끝남’ 신호를 한가할 때 찾아 저절로 들음(찾은 결과는 확장 판이 같으면 기억해 둔 것을 씀)
+function scanSignalsWhenIdle() {
+    (window.requestIdleCallback || setTimeout)(() => scanSignals().then(m => { autoSignals = m; if (api) listenSignals(); }));
+}
+
+// 생성 신호를 듣고 답이 끝날 때 울림(아래 설명), 생성하는 동안 휴대폰 소리 길을 깨워 둠
+function watchGeneration(c) {
+    const { eventSource, eventTypes: ev } = c;
     // 답이 실제로 끝났을 때만 울림. ‘생성 끝’(GENERATION_ENDED) 신호는 실리태번이 멈춤 버튼을 숨길 때 나와서 믿지 않는다:
     //   · 본문 도중 다른 생성이 버튼을 먼저 숨기면 진짜 끝엔 안 나옴
     //   · 다른 확장이 생성을 뒤로 넘기며 입력창을 풀어 주면 답이 오기 전에 나옴(보내자마자 울렸음)
@@ -554,7 +455,7 @@ export function start(a) {
     genBusy = () => main.active || quiet.active;
     const settle = () => { if (!busy()) keepAlive(false); };
     const on = (name, fn) => { if (name) { eventSource.on(name, fn); listeners.push([name, fn]); } };
-    openedChat = a.ctx().getCurrentChatId?.() ?? null;
+    openedChat = c.getCurrentChatId?.() ?? null;
     if (document.getElementById('preloader')) on(ev.APP_READY, () => { appReadyAt = Date.now(); }); else appReadyAt = Date.now();
     on(ev.GENERATION_STARTED, (t, _o, dryRun) => {
         if (dryRun) return;
@@ -610,37 +511,45 @@ export function start(a) {
     });
     // 같은 채팅을 방금(5초 안) 답 채우기 때 연 것으로 쳤으면 그 시각 그대로, 아니면 전처럼 지금
     on(ev.CHAT_CHANGED, () => { resetMain(); const before = openedChat, at = chatOpenedAt; noteOpen(); if (openedChat !== before || Date.now() - at > 5000) chatOpenedAt = Date.now(); firstSignal.clear(); settle(); });
+}
+
+// 휴대폰 브라우저는 화면을 한 번 눌러야 소리를 틀 수 있어 첫 손길마다 소리 길을 엶(unlock)
+function listenForUnlock() {
     for (const t of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) document.addEventListener(t, unlock, { capture: true, passive: true });
-    listenSignals();
-    if (!origPlay) {
-        origPlay = HTMLMediaElement.prototype.play;
-        myPlay = HTMLMediaElement.prototype.play = function () {
-            if (!ours && this.tagName === 'AUDIO') { lastOtherPlay = Date.now(); lastOtherStack = new Error().stack || ''; }
+}
+
+// 다른 코드가 소리를 틀면 그 시각을 적어 둠(끝난 직후 다른 쪽이 이미 울렸으면 쉬려고)
+function watchOtherPlays() {
+    if (!playHook?.active()) {
+        const hook = wrapMethod(HTMLMediaElement.prototype, 'play', (origPlay) => function () {
+            if (hook.active() && !ours && this.tagName === 'AUDIO') { lastOtherPlay = Date.now(); lastOtherStack = new Error().stack || ''; }
             return origPlay.apply(this, arguments);
-        };
+        });
+        playHook = hook;
     }
 }
 
+// 감싼 것(fetch · 소리 재생 · 신호 보내기) 중 하나라도 우리 뒤에 다른 쪽이 또 감싸 못 되돌렸으면 false(새로고침해야 완전히 꺼짐)
 export function stop() {
     live = false;
-    stopFinding?.();
-    unwatchSignals?.();
+    const signalsBack = unwatchSignals ? unwatchSignals() : true;
     const { eventSource } = api.ctx();
     for (const [n, fn] of listeners) eventSource.removeListener?.(n, fn);
     for (const [n, fn] of docListeners) { eventSource.removeListener?.(n, fn); document.removeEventListener(n, fn); }
     listeners = []; docListeners = [];
     // 우리 뒤에 다른 확장이 또 감쌌으면 그쪽 것을 지우지 않게 그대로 둠(시각만 적는 감싸개라 남아도 하는 일 없음)
-    if (origPlay && HTMLMediaElement.prototype.play === myPlay) { HTMLMediaElement.prototype.play = origPlay; origPlay = null; myPlay = null; }
+    const playBack = playHook ? playHook.unwrap() : true;
+    playHook = null;
     for (const t of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) document.removeEventListener(t, unlock, { capture: true });
     keepAudio?.pause(); busy = () => false;
-    unwrapFetch();
+    const fetchBack = unwrapFetch();
     toastWatch?.(); toastWatch = null;
+    return signalsBack && playBack && fetchBack;
 }
 
 // ── 세부 설정 화면 ──
 // 알림마다 한 줄. 줄을 누르면 그 자리에서 그 알림의 알림음 고르기와 크기가 펼쳐진다.
 // 다른 확장의 줄은 켜 둔 것만 보이고 나머지는 '확장 더 보기'에 접힌다. 파일 올리기와 지우기는 맨 아래 '내 알림음 관리'에.
-const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // 고를 수 있는 소리: 기본 소리 뒤에 내 알림음 파일(알림마다 같은 목록)
 const allSounds = () => [...Object.entries(TONES).map(([value, v]) => ({ value, name: v.name })), ...mySounds().map(x => ({ value: `file:${x.url}`, name: x.name }))];
 const percentOf = (v, base) => Math.round(unit(v, base) * 100);
@@ -706,122 +615,6 @@ function setRowOn(o, row, on) {
     listenSignals();
 }
 
-// 알림음 고르기: 이름이 옆으로 늘어선 한 줄에서 가운데에 온 이름이 고른 소리.
-// 밀기 · 끌기 · 화살표 · 휠 · 글쇠 어느 것으로 움직여도 멈춘 자리에서 한 번만 고른다(지나가는 이름마다 소리가 나면 시끄러움).
-// 사람이 움직였을 때만 고른다: 창 크기가 바뀌어 줄이 저절로 다시 맞춰질 때 고른 소리가 바뀌면 안 됨
-const SETTLE_MS = 160;   // 마지막 움직임 뒤 이만큼 가만히 있으면 멈춘 것으로 봄
-function tonePicker(list, start, onPick, onShow) {
-    const row = document.createElement('div');
-    row.className = 'etk-snd-reelrow';
-    const arrow = (by, label) => `<div class="etk-snd-step" role="button" tabindex="0" data-step="${by}" aria-label="${label}"><i class="fa-solid fa-chevron-${by < 0 ? 'left' : 'right'}"></i></div>`;
-    row.innerHTML = `${arrow(-1, '앞 알림음')}<div class="etk-snd-reel" tabindex="0" role="listbox" aria-label="알림음">${list.map((x, i) => `<span role="option" data-i="${i}">${esc(x.name)}</span>`).join('')}</div>${arrow(1, '다음 알림음')}`;
-    const reel = row.querySelector('.etk-snd-reel');
-    const r = { reel, names: [...reel.children], list, shown: -1, picked: start, aim: start, byHand: false, down: false, timer: 0, onPick, onShow };
-    showName(r, start);
-    reel.addEventListener('scroll', () => { if (r.byHand) { showName(r, nearestName(r)); waitSettle(r); } }, { passive: true });
-    wireReelTouch(r); wireReelMouse(r); wireReelKeys(r);
-    for (const btn of row.querySelectorAll('.etk-snd-step')) wireStep(r, btn);
-    // 줄의 폭이 정해질 때(숨은 칸에서 만들어졌다가 보일 때 포함)와 바뀔 때마다 고른 이름을 가운데로: 한 번만 맞추면 폭이 0일 때 만들어진 줄은 첫 이름이 오른쪽으로 치우친 채 남았음
-    new ResizeObserver(() => { if (!r.byHand) centerOn(r, r.picked, false); }).observe(reel);
-    return row;
-}
-const nameMid = (n) => n.offsetLeft + n.offsetWidth / 2;
-function nearestName(r) {
-    const mid = r.reel.scrollLeft + r.reel.clientWidth / 2;
-    let best = 0;
-    r.names.forEach((n, i) => { if (Math.abs(nameMid(n) - mid) < Math.abs(nameMid(r.names[best]) - mid)) best = i; });
-    return best;
-}
-function showName(r, i) {
-    if (i === r.shown) return;
-    r.names[r.shown]?.classList.remove('etk-snd-cur');
-    r.shown = i;
-    r.names[i].classList.add('etk-snd-cur');
-    r.onShow(i);
-}
-function centerOn(r, i, smooth = true) {
-    if (r.reel.clientWidth) r.reel.scrollTo({ left: nameMid(r.names[i]) - r.reel.clientWidth / 2, behavior: smooth ? 'smooth' : 'auto' });
-}
-function waitSettle(r) { clearTimeout(r.timer); r.timer = setTimeout(() => settled(r), SETTLE_MS); }
-// 멈춘 자리: 손가락 · 마우스를 아직 떼지 않았으면 기다리고, 아니면 가운데 이름을 고름(전과 같은 이름이면 아무 일도 없음)
-function settled(r) {
-    if (r.down || !r.reel.isConnected || !r.reel.clientWidth) return;
-    const i = nearestName(r);
-    r.byHand = false; r.aim = i;
-    showName(r, i);
-    if (i !== r.picked) { r.picked = i; r.onPick(r.list[i]); }
-}
-// 사람이 고른 이름으로 가기(화살표 · 글쇠 · 휠 · 이름 누르기 · 끌다 놓기)
-function aimAt(r, i) {
-    r.aim = Math.min(r.names.length - 1, Math.max(0, i));
-    r.byHand = true;
-    waitSettle(r);
-    centerOn(r, r.aim);
-}
-// 손가락으로 밀기: 넘기는 것은 브라우저가 하고, 손을 뗀 뒤 멈추면 고름
-function wireReelTouch(r) {
-    r.reel.addEventListener('touchstart', () => { r.down = true; r.byHand = true; }, { passive: true });
-    for (const t of ['touchend', 'touchcancel']) r.reel.addEventListener(t, () => { r.down = false; waitSettle(r); }, { passive: true });
-}
-// 마우스로 끌기, 옆 이름 누르기
-function wireReelMouse(r) {
-    const { reel } = r;
-    let dragged = false;
-    reel.addEventListener('pointerdown', (e) => {
-        dragged = false;
-        if (e.pointerType !== 'mouse' || e.button !== 0) return;
-        const x0 = e.clientX, left0 = reel.scrollLeft;
-        const move = (ev) => {
-            if (!dragged && Math.abs(ev.clientX - x0) < 4) return;
-            dragged = true; r.down = true; r.byHand = true;
-            reel.classList.add('etk-snd-drag');
-            reel.scrollLeft = left0 - (ev.clientX - x0);
-        };
-        const up = () => {
-            window.removeEventListener('pointermove', move);
-            if (!dragged) return;
-            r.down = false;
-            reel.classList.remove('etk-snd-drag');
-            aimAt(r, nearestName(r));
-        };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', up, { once: true });
-    });
-    // 끌다 놓은 것은 누름이 아님
-    reel.addEventListener('click', (e) => {
-        const name = e.target.closest('[data-i]');
-        if (!dragged && name) aimAt(r, Number(name.dataset.i));
-        dragged = false;
-    });
-}
-function wireReelKeys(r) {
-    r.reel.addEventListener('keydown', (e) => {
-        const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-        if (by) { e.preventDefault(); aimAt(r, r.aim + by); }
-    });
-    // 세로 휠은 이 줄을 눌러 둔 동안만 넘김: 설정 화면을 휠로 내리다 이 줄 위를 지날 때 알림음이 바뀌면 안 됨. 옆으로 굴리는 휠은 브라우저가 그대로 넘김
-    let last = 0;
-    r.reel.addEventListener('wheel', (e) => {
-        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { r.byHand = true; waitSettle(r); return; }
-        if (document.activeElement !== r.reel) return;
-        e.preventDefault();
-        if (e.timeStamp - last < 90) return;
-        last = e.timeStamp;
-        aimAt(r, r.aim + Math.sign(e.deltaY));
-    }, { passive: false });
-}
-// 양 끝 화살표: 누르면 한 칸, 길게 누르면 빠르게 이어서 넘김
-function wireStep(r, btn) {
-    const by = Number(btn.dataset.step);
-    let hold = 0, repeat = 0, held = false;
-    const end = () => { clearTimeout(hold); clearInterval(repeat); };
-    const fast = () => { held = true; repeat = setInterval(() => (btn.isConnected ? aimAt(r, r.aim + by) : end()), 110); };
-    btn.addEventListener('pointerdown', () => { end(); held = false; hold = setTimeout(fast, 400); });
-    for (const t of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(t, end);
-    btn.addEventListener('click', () => { if (!held) aimAt(r, r.aim + by); held = false; });
-    btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aimAt(r, r.aim + by); } });
-    btn.addEventListener('contextmenu', (e) => e.preventDefault());   // 휴대폰에서 길게 누르면 뜨는 메뉴
-}
 
 // 펼친 알림 줄의 안쪽: 알림음 고르기와 그 알림의 크기
 function rowDetail(view, row, inner) {
@@ -965,7 +758,9 @@ function removeSound(view, x) {
     for (const k of Object.keys(o.toneFor)) if (o.toneFor[k] === value) delete o.toneFor[k];
     if (o.tone === value) o.tone = 'chime';
     a.save();
-    fetch('/api/files/delete', { method: 'POST', headers: SillyTavern.getContext().getRequestHeaders(), body: JSON.stringify({ path: x.url.replace(/^\//, '') }) }).catch(() => {});
+    // 서버는 user/files 밖은 지우지 않으므로 그 안의 파일만(옛 꼴로 옮겨 온 다른 주소는 목록에서만 뺌)
+    const stored = x.url.match(/^\/user\/files\/(.+)$/)?.[1];
+    if (stored) removeUserFile(stored);
     view.redraw();
 }
 // 여러 파일을 한 번에 고를 수 있음. 3MB 넘는 파일은 빼고 알림

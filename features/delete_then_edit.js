@@ -9,6 +9,7 @@
 import { messageEdit, setEditedMessageId } from '../../../../../script.js';
 import { shouldSendOnEnter } from '../../../../RossAscends-mods.js';
 import { Popup } from '../../../../popup.js';
+import { offsetIn, mesById } from './edit_scroll_hold.js';
 
 // 고친 글 확인이 끝나기를 기다리는 한도(안 잰 값). 넘으면 누른 것을 버린다(고친 글이 빠진 채 보내지 않게)
 const COMMIT_WAIT = 10000;
@@ -18,7 +19,7 @@ let api = null, chat = null, listeners = [];
 let live = false, deleting = false, editHeld = null, committing = false, replaying = false;
 
 const openEditor = () => chat?.querySelector('#curEditTextarea');
-const offsetOf = (mes) => mes.getBoundingClientRect().top - chat.getBoundingClientRect().top;
+const offsetOf = (mes) => offsetIn(chat, mes);
 // jQuery 가 .trigger('click') 끝에 원래 click() 을 한 번 더 부르는 순간(그 버튼의 처리는 이미 돌았음)
 const jqueryDefaultClick = () => window.jQuery?.event?.triggered === 'click';
 
@@ -51,7 +52,7 @@ function onDeleted() {
     deleting = false;
     const held = editHeld;
     editHeld = null;
-    const mes = held && chat.querySelector(`:scope > .mes[mesid="${held.id}"]`);
+    const mes = held && mesById(chat, held.id);
     if (!mes?.querySelector('#curEditTextarea')) return;
     chat.scrollTop += offsetOf(mes) - held.offset;
 }
@@ -59,7 +60,7 @@ function onDeleted() {
 // 기다리는 동안 사람이 굴리면 그 자리를 새 기준으로(맨 아래로 내리는 실리태번 스크롤의 신호는 돌려 둔 뒤에 옴)
 function onChatScroll() {
     if (!deleting || !editHeld) return;
-    const mes = chat.querySelector(`:scope > .mes[mesid="${editHeld.id}"]`);
+    const mes = mesById(chat, editHeld.id);
     if (mes) editHeld.offset = offsetOf(mes);
 }
 

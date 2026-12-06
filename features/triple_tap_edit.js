@@ -13,7 +13,7 @@ const GAP_MS = 500;
 const MOVE_PX = 24;
 const NOT_HERE = 'a, button, input, textarea, select, label, summary, iframe, [role="button"], [contenteditable=""], [contenteditable="true"], .code-copy, .TH-render';
 
-let chat = null, release = null, last = null;
+let api = null, chat = null, release = null, last = null;
 
 // 메시지 글이 정규식이나 카드가 그린 틀(실리태번이 custom- 를 붙인 클래스) 안이면 상태창으로 본다.
 // 본문 전체를 감싼 틀(바로 아래 클래스 없는 문단이 둘 이상)은 이야기 본문이라 건너뛰지 않는다
@@ -26,7 +26,7 @@ function inDrawnFrame(target, body) {
 }
 
 function translationEditable(mes) {
-    const message = SillyTavern.getContext().chat?.[Number(mes.getAttribute('mesid'))];
+    const message = api.ctx().chat?.[Number(mes.getAttribute('mesid'))];
     return !message || (chat.classList.contains('btr-view') && viewOf(message) === 'shown');
 }
 
@@ -48,10 +48,11 @@ function onClick(e) {
     openAt(mes, e.clientX, e.clientY);
 }
 
-export function start(api) {
+export function start(a) {
+    api = a;
     chat = document.getElementById('chat');
     if (!chat) return;
-    release = useEditPlace(api);
+    release = useEditPlace(a);
     chat.addEventListener('click', onClick);
 }
 

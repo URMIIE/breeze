@@ -6,30 +6,11 @@ import { resolve, carryOn, withoutSpeech } from '../core/people.js';
 import { fold } from '../core/find.js';
 import { termsOn } from '../store/terms-options.js';
 import { heardOf } from '../store/speech.js';
-import { isMultiCast } from '../store/multi-cast.js';
+import { castOf } from '../store/multi-cast.js';
 import { isHidden } from '../store/layers.js';
 
-/** 지금 채팅의 캐릭터(그룹) → layers 의 owner */
-export function ownerOf(context) {
-    if (context?.groupId) {
-        const group = (context.groups || []).find(g => g?.id === context.groupId);
-        const members = (group?.members || []).map(String).filter(Boolean);
-        return { key: `group:${context.groupId}`, name: group?.name || '그룹', group: true, members };
-    }
-    const card = context?.characters?.[context?.characterId];
-    return card?.avatar ? { key: String(card.avatar), name: card.name || context.name2 || '' } : null;
-}
-
-/** 캐릭터(그룹이면 참가자 전부)와 페르소나. 여러 인물 카드는 카드 이름이 사람이 아니라 뺀다(store/multi-cast.js) */
-export function castOf(context) {
-    const names = [];
-    if (context?.groupId) {
-        const owner = ownerOf(context);
-        for (const avatar of owner?.members || []) names.push(context.characters?.find(c => c?.avatar === avatar)?.name);
-    } else if (!isMultiCast(context)) names.push(context?.name2);
-    names.push(context?.name1);
-    return [...new Set(names.filter(Boolean))].map(name => ({ name }));
-}
+/** 지금 채팅의 캐릭터(그룹)와 사람들. 저장(store)도 쓰므로 store/multi-cast.js 에 두고, 여기서 받아 쓰던 곳을 위해 다시 내보낸다 */
+export { ownerOf, castOf } from '../store/multi-cast.js';
 
 /** 고른 프롬프트 id(없거나 'auto' 면 언어마다 정해 둔 것) → { id, title, text }. 속은 store/prompts.js(화면이 부르는 것과 같은 길) */
 export { promptFor };

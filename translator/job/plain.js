@@ -6,7 +6,7 @@
 
 import { translate } from '../run/translate.js';
 import { PLAIN_SHAPE } from '../core/request.js';
-import { sentBodies } from '../core/refusal.js';
+import { sentBodies } from '../core/request.js';
 import { readSettings, connectionMark } from '../store/settings.js';
 import { holdRules } from '../rules/hold.js';
 import { prefillSender } from '../send/prefill.js';

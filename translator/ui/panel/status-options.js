@@ -7,13 +7,14 @@
 import { scriptKey } from '../../rules/kept.js';
 import { refreshFonts } from '../../api.js';
 import { loadPresetRegex, presetRegexOf, wouldBlock } from '../../../lib/preset-regex.js';
+import { FONT_FILE, cssQuote, LLMT_KEY } from '../../screen/font.js';
+import { el, iconNode as icon, regexEngine } from '../dom.js';
 
-const OPTIONS_KEY = 'llmt';
 const NOON = 'https://fastly.jsdelivr.net/gh/projectnoonnu/';
 const GOOGLE = 'https://fonts.googleapis.com/css2?family=';
 const SAMPLE = '오늘은 비가 온다. ABC 123';
 
-export const FONT_KINDS = [
+const FONT_KINDS = [
     { kind: 'serif', label: '명조 자리 (제목, 문구 등)', short: '명조', icon: 'heading', fallback: 'serif' },
     { kind: 'script', label: '필기체 자리 (장 번호 등 꾸밈 글씨)', short: '필기체', icon: 'feather', fallback: 'cursive' },
     { kind: 'sans', label: '고딕 자리', short: '고딕', icon: 't', fallback: 'sans-serif' },
@@ -76,23 +77,8 @@ const FONTS = [
     ['mono', 'DungGeunMo', '둥근모꼴', `${NOON}noonfonts_six@1.2/DungGeunMo.woff`],
 ].map(([group, name, label, url]) => ({ group, name, label, url }));
 
-const FONT_FILE = /\.(woff2?|ttf|otf)(\?|#|$)/i;
-const cssQuote = name => `"${String(name).replace(/["\\]/g, '')}"`;
 // 한글 이름이 있으면 그것만(영문 이름까지 붙이면 좁은 줄에서 두 줄로 꺾였다)
 const labelOf = font => font.label || font.name;
-
-function el(tag, props = {}, ...kids) {
-    const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(props)) {
-        if (value == null || value === false) continue;
-        if (key === 'class') node.className = value;
-        else if (key === 'text') node.textContent = value;
-        else node.setAttribute(key, value === true ? '' : String(value));
-    }
-    node.append(...kids.flat().filter(kid => kid != null && kid !== false));
-    return node;
-}
-const icon = (name, cls = '') => el('i', { class: `fa-solid fa-${name} ${cls}`.trim(), 'aria-hidden': 'true' });
 
 /** 그 글꼴의 파일을 이 문서에 불러온다(글꼴 파일 주소면 @font-face, 아니면 글꼴 CSS). 한 번만 */
 function loadFont({ name, url }) {
@@ -110,7 +96,7 @@ function loadFont({ name, url }) {
  * @param {() => object} context 실리태번 getContext
  */
 export function optionTools(context) {
-    const own = () => (context().extensionSettings[OPTIONS_KEY] ??= {});
+    const own = () => (context().extensionSettings[LLMT_KEY] ??= {});
     const save = () => context().saveSettingsDebounced();
     return {
         /** 그 자리에 지금 쓰이는 글꼴 { name, url, picked }. 고르지 않았으면 기본 글꼴 */
@@ -139,7 +125,7 @@ export function optionTools(context) {
 }
 
 /** 그 자리의 글꼴로 쓴 글자(줄의 값 자리에 놓는다). text 를 안 주면 '가나다' */
-export function fontSample(tools, kind, text = '가나다') {
+function fontSample(tools, kind, text = '가나다') {
     const font = tools.fontOf(kind), slot = FONT_KINDS.find(item => item.kind === kind);
     loadFont(font);
     return el('span', { class: 'fsample', style: `font-family:${cssQuote(font.name)},${slot.fallback}`, text });
@@ -341,7 +327,7 @@ const SOURCES = [['GLOBAL', '전역'], ['SCOPED', '캐릭터'], ['PRESET', '프�
 
 /** 지금 실리태번에 걸려 있는 정규식 스크립트 가운데 AI 답의 화면을 그리는 것 → { key, name, from }[] */
 async function screenScripts() {
-    const engine = await import('/scripts/extensions/regex/engine.js').catch(() => null);
+    const engine = await regexEngine();
     if (!engine) return [];
     const out = [], seen = new Set();
     for (const [type, from] of SOURCES) {
@@ -371,7 +357,7 @@ async function findAway(keys, context) {
         found.get(key).from.add(from);
     };
     await loadPresetRegex();
-    const engine = await import('/scripts/extensions/regex/engine.js').catch(() => null);
+    const engine = await regexEngine();
     for (const [type, from] of SOURCES) {
         try { for (const script of engine.getScriptsByType(engine.SCRIPT_TYPES[type], { allowedOnly: false }) ?? []) note(script, from); } catch { /* 그 갈래를 못 읽으면 뺀다 */ }
     }

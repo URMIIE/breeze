@@ -10,6 +10,7 @@
 // 그 밖(캐릭터 · 프리셋을 열 때 묻는 '정규식 허용', 알림의 '바로 다시 읽기', 다른 확장 · 명령어)은 실리태번 그대로 바로 다시 읽는다.
 import { eventSource, event_types, getCurrentChatId, isChatSaving, is_send_press, reloadChatMutex, reloadCurrentChat, saveChatConditional } from '../../../../../script.js';
 import { deepStack, firstCoreFile } from '../lib/core_caller.js';
+import { wrapMethod } from '../lib/wrap.js';
 
 const PANEL = '.regex_settings';
 const PANEL_BODY = '.regex_settings .inline-drawer-content';
@@ -18,7 +19,7 @@ const MUTEX_FILE = '/util/SimpleMutex.js';
 const IDLE_POLL_MS = 500;   // 답을 받는 중이면 끝날 때까지 이 간격으로 봄
 
 let on = false;
-let prevCallback = null, myCallback = null;
+let wrap = null;   // reloadChatMutex.callback 을 감싼 것(lib/wrap.js)
 let armed = false;   // 마지막으로 누르거나 친 곳이 정규식 칸(또는 거기서 연 창)인지
 let pending = null;   // { id } 미뤄 둔 다시 읽기(몇 번을 미뤄도 하나)
 let observer = null, checkFrame = 0;
@@ -110,22 +111,19 @@ function onChatChanged() {
 }
 
 // reloadChatMutex.update 가 this.callback 을 부르는 자리. 미룰 때는 원래 함수를 안 부르고 바로 끝냄(update 는 기다릴 것이 없어짐)
-function deferringReload(...args) {
-    if (shouldDefer()) {
+// 끄고 다시 켜면 못 뗀 옛 층은 그냥 통과해야 해서, 층마다 자기 것이 켜져 있는지 봄
+const deferringReload = (prev, live) => function (...args) {
+    if (live() && shouldDefer()) {
         pending = { id: getCurrentChatId() };
         watch();
         return Promise.resolve();
     }
-    return prevCallback.apply(this, args);
-}
+    return prev.apply(this, args);
+};
 
 export function start() {
     on = true;
-    if (!myCallback) {
-        prevCallback = reloadChatMutex.callback;
-        myCallback = deferringReload;
-        reloadChatMutex.callback = myCallback;
-    }
+    const w = wrap = wrapMethod(reloadChatMutex, 'callback', (prev) => deferringReload(prev, () => w.active()));
     for (const type of INPUT_EVENTS) document.addEventListener(type, onInput, true);
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
 }
@@ -136,7 +134,9 @@ export function stop() {
     for (const type of INPUT_EVENTS) document.removeEventListener(type, onInput, true);
     eventSource.removeListener(event_types.CHAT_CHANGED, onChatChanged);
     armed = false;
-    if (reloadChatMutex.callback === myCallback) { reloadChatMutex.callback = prevCallback; myCallback = null; }
+    const all = wrap?.unwrap() ?? true;   // 우리 뒤에 다른 것이 또 감쌌으면 못 뗌 → 새로고침해야 완전히 빠짐
+    wrap = null;
     if (pending) flush();
     else unwatch();
+    return all;
 }

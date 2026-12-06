@@ -9,8 +9,8 @@ import { extension_settings } from '../../../../extensions.js';
 import { power_user } from '../../../../power-user.js';
 import { createPresetStamp, SHOW_ROWS } from '../lib/preset-stamp-core.js';
 
-const ctx = () => SillyTavern.getContext();
 let api = null;
+const ctx = () => api.ctx();
 const core = createPresetStamp({
     getGeneratingModel, getGeneratingApi, mainApi: () => main_api, saveChatDebounced,
     extensionSettings: extension_settings, powerUser: power_user,

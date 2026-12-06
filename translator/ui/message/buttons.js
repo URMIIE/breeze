@@ -55,7 +55,7 @@ const isHidden = key => hiddenNow().includes(key);
 /** 버튼 관리 기능이 돌지 않을 때 그 기능의 숨김 목록에 바로 적는다(그 기능이 돌기 시작하면 이 목록으로 가린다) */
 function writePinsHidden(key, hidden) {
     const c = globalThis.SillyTavern.getContext();
-    const options = ((c.extensionSettings.breeze.options ??= {}).message_pins ??= {});
+    const options = (((c.extensionSettings.breeze ??= {}).options ??= {}).message_pins ??= {});
     const rest = listOf(options.hidden).filter(each => each !== key);
     options.hidden = hidden ? [...rest, key] : rest;
     c.saveSettingsDebounced();
@@ -125,7 +125,7 @@ export function setButtonOrder(order) {
 /** 버튼 관리 기능이 돌지 않을 때 그 기능의 순서 목록에 바로 적는다(그 기능이 돌기 시작하면 이 목록으로 놓는다) */
 function writePinsOrder(lists) {
     const c = globalThis.SillyTavern.getContext();
-    const options = ((c.extensionSettings.breeze.options ??= {}).message_pins ??= {});
+    const options = (((c.extensionSettings.breeze ??= {}).options ??= {}).message_pins ??= {});
     options.pins = lists.pins;
     options.menuOrder = lists.menuOrder;
     c.saveSettingsDebounced();

@@ -14,9 +14,11 @@ const BLOCK = new Set([
 // 글이 아닌 것: 안으로 들어가지 않는다
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE', 'SVG', 'IFRAME', 'SELECT']);
 
-const squash = text => String(text ?? '').replace(/\s+/g, ' ').trim();
-/** 견주는 열쇠: 글자 · 숫자만. 빈칸 · 문장부호 · 따옴표 꼴이 달라도 같은 글로 본다 */
-export const keyOf = text => String(text ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** 빈칸 여럿(줄바꿈 포함)을 하나로, 앞뒤 빈칸은 뗀다 */
+export const squash = text => String(text ?? '').replace(/\s+/g, ' ').trim();
+// 줄의 열쇠와 답 나누기는 기록(store/status.js)도 써서 core 에 둔다
+import { keyOf, answer } from '../core/line-text.js';
+export { keyOf, answer };
 
 /**
  * @param {object} root 요소(또는 문서 몸통)
@@ -58,33 +60,10 @@ export function scan(root, { skip = () => false } = {}) {
  */
 export const isLetterRun = line => line.kind === 'chars';
 
-// 조각 번호표: 본문에 나올 일이 없는 괄호
-const MARK = /⟪(\d+)⟫/g;
-
 /** 번역 요청에 넣을 글. 조각이 여럿이면 조각마다 번호표를 앞에 붙인다 */
 export function ask(line) {
     if (line.nodes.length === 1) return line.text;
     return line.nodes.map((n, i) => `⟪${i + 1}⟫${squash(n.nodeValue)}`).join('');
-}
-
-/**
- * 답을 기록 꼴로. 조각이 하나면 글 그대로, 여럿이면 번호표마다의 글 배열.
- * 번호표가 1부터 조각 수까지 꼭 한 번씩 있어야 한다(차례는 바뀌어도 된다: 말의 차례가 달라지니까). 아니면 null.
- * @returns {string | string[] | null}
- */
-export function answer(line, reply) {
-    const text = String(reply ?? '').trim();
-    if (!text) return null;
-    if (line.nodes.length === 1) return /⟪\d+⟫/.test(text) ? null : text;
-    const parts = new Array(line.nodes.length).fill(null);
-    const marks = [...text.matchAll(MARK)];
-    if (marks.length !== parts.length || text.slice(0, marks[0].index).trim()) return null;
-    for (let i = 0; i < marks.length; i++) {
-        const at = Number(marks[i][1]) - 1;
-        if (at < 0 || at >= parts.length || parts[at] !== null) return null;
-        parts[at] = text.slice(marks[i].index + marks[i][0].length, i + 1 < marks.length ? marks[i + 1].index : text.length);
-    }
-    return parts.every(p => p !== null && p.trim()) ? parts.map(p => p.trim()) : null;
 }
 
 /** 조각의 앞뒤 빈칸은 두고 가운데 글만 바꾼다 */

@@ -8,7 +8,7 @@
 //   api.chatName(): string    열린 채팅의 캐릭터(그룹) 이름, 채팅이 없으면 ''
 //   api.onDetail()            맨 아래 줄을 눌렀을 때
 
-import { esc, SV, IC } from './text.js';
+import { SV, IC } from './text.js';
 import { drawConnection } from './connection.js';
 import { drawPrompts } from './prompts.js';
 

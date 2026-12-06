@@ -86,7 +86,7 @@ const literal = text => new RegExp(escape(text), 'gi');
 // 정규식으로 읽을 줄: 이스케이프(\) · 반복(* + ? 중괄호) · 갈래(|)가 있거나 ^ 로 시작하거나 $ 로 끝난다
 const looksLikeRegex = text => /[\\*+?{|]/.test(text) || text.startsWith('^') || text.endsWith('$');
 /** 빈 글에 맞는 규칙은 글 전체를 쪼개므로 버린다 */
-const usable = rule => (rule.test('') ? null : (rule.lastIndex = 0, rule));
+const nonEmptyRule = rule => (rule.test('') ? null : (rule.lastIndex = 0, rule));
 
 /**
  * '번역에서 뺄 글' 한 줄을 정규식으로.
@@ -99,8 +99,8 @@ export function parsePattern(value) {
     if (!text) return null;
     const slashed = /^\/(.*?)\/([a-z]*)$/.exec(text);
     try {
-        if (slashed) return usable(new RegExp(slashed[1], withGlobal(slashed[2] || 'gi')));
-        return usable(looksLikeRegex(text) ? new RegExp(text, 'gi') : literal(text));
+        if (slashed) return nonEmptyRule(new RegExp(slashed[1], withGlobal(slashed[2] || 'gi')));
+        return nonEmptyRule(looksLikeRegex(text) ? new RegExp(text, 'gi') : literal(text));
     } catch {
         return slashed ? null : literal(text);
     }
@@ -113,7 +113,7 @@ function parseCharRule(rule) {
     if (typeof rule === 'string') return parsePattern(rule);
     if (!rule || typeof rule.source !== 'string' || !rule.source) return null;
     try {
-        return usable(new RegExp(rule.source, withGlobal(String(rule.flags ?? ''))));
+        return nonEmptyRule(new RegExp(rule.source, withGlobal(String(rule.flags ?? ''))));
     } catch {
         return null;
     }

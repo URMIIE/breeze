@@ -4,7 +4,7 @@ import { commandOwner } from '../lib/who.js';
 // 메시지 ⋯ 메뉴 버튼과 명령 /dup(예전 이름 /swipe-dup 도 됨) 둘 다.
 
 async function duplicateSwipe(messageId) {
-    const c = SillyTavern.getContext();
+    const c = api.ctx();
     const chat = c.chat;
     let id = Number.isInteger(messageId) ? messageId : chat.length - 1;
     if (!Number.isInteger(messageId)) while (id >= 0 && (chat[id]?.is_user || chat[id]?.is_system)) id--;
@@ -73,7 +73,7 @@ export function start(a) {
     addButtons();
     document.addEventListener('click', onClick);
     document.dispatchEvent(new Event('etk-buttons-changed'));   // 열려 있는 버튼 목록이 바로 다시 그려지게
-    const c = SillyTavern.getContext();
+    const c = api.ctx();
     if (commandAdded) { checkTaken(c); return; }
     const taken = c.SlashCommandParser.commands?.dup || c.SlashCommandParser.commands?.['swipe-dup'];
     if (taken) { partRest(taken); return; }

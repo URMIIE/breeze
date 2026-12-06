@@ -66,8 +66,6 @@ export function letterCounts(text) {
     return counts;
 }
 
-/** 옮길 글자가 하나도 없는 글인가(숫자 · 기호 · 태그뿐) */
-export const hasNoLetters = (text, counts = letterCounts(text)) => counts.letters === 0;
 
 /**
  * 이미 한국어인 글인가. 애매하면 아니라고 한다(보내는 쪽이 안전하다).

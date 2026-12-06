@@ -1,9 +1,10 @@
 // 화면의 스크립트가 만들어 내는 글: 스크립트 안 문자열에서 번역할 글을 뽑고, 화면의 글 조각에 맞춘다. 스크립트 자체는 바꾸지 않는다.
 // 값을 끼워 만드는 글(n + " 位" · `${n} 位`)은 "{0} 位" 같은 틀로 번역해 두고, 화면의 글이 그 틀에 맞으면 끼워 맞춘다.
 
+import { squash } from './lines.js';
+
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const CODE = /[<>{};=\\]|https?:|\|[^|]*\|/;
-const squash = text => String(text ?? '').replace(/\s+/g, ' ').trim();
 
 /**
  * 번역할 만한 글인가.

@@ -10,7 +10,7 @@
 import { split, isSent } from '../core/split.js';
 import { mask, unmask } from '../core/protect.js';
 import { feed } from '../core/reply.js';
-import { sentBodies } from '../core/refusal.js';
+import { sentBodies } from '../core/request.js';
 import { isKorean } from '../core/lang.js';
 import { replaceBanned } from '../core/banned.js';
 

@@ -8,6 +8,7 @@ import { fold } from '../../core/find.js';
 import { ID_MARK } from '../../core/people.js';
 import { isMultiCast } from '../../store/multi-cast.js';
 import { marksOf, isHidden } from '../../store/layers.js';
+import { SETTINGS_KEY } from '../../store/settings.js';
 
 
 const isAnswer = m => m && !m.is_user && !m.is_system && String(m.mes ?? '').trim();
@@ -156,7 +157,7 @@ export function connectionOf(context, layers) {
         const name = p.name || p.id, model = String(p.model ?? '');
         return { id: p.id, label: model && !name.includes(model) ? `${name} (${model})` : name, model, address: `${p.api ?? ''} ${p['api-url'] ?? ''}` };
     });
-    const id = layers.view().settings.model || es['llm-translator-custom']?.connection_profile_id || '';
+    const id = layers.view().settings.model || es[SETTINGS_KEY]?.connection_profile_id || '';
     const chosen = profiles.find(p => p.id === id);
     return { profiles, id, label: chosen?.label ?? '', model: chosen?.model ?? '' };
 }

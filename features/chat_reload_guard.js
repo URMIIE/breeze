@@ -14,6 +14,8 @@
 //    서버가 빈 목록([])을 주는 것은 파일이 없거나 비었다는 뜻이라(다른 곳에서 지운 경우 등) 실리태번 동작 그대로 둔다.
 import { chat, chat_metadata, characters, this_chid, getCurrentChatId, reloadChatMutex, saveChatConditional } from '../../../../../script.js';
 import { calledByCore } from '../lib/core_caller.js';
+import { wrapMethod } from '../lib/wrap.js';
+import { urlPath, jsonBodyOf } from '../lib/util.js';
 
 const SOLO_PATH = '/api/chats/get';
 const GROUP_PATH = '/api/chats/group/get';
@@ -21,15 +23,10 @@ const CORE_FILES = ['script.js', 'group-chats.js'];
 const RESTORED_TEXT = '채팅을 다시 불러오지 못해서, 불러오기 전 채팅으로 되돌렸어요.';   // 화면 글(임시)
 
 let on = false;
-let prevCallback = null, myCallback = null;
-let origFetch = null, myFetch = null;
+let callbackHook = null, fetchHook = null;
 let job = null;   // 지금 지켜보는 다시 읽기 하나(실리태번이 다시 읽기를 한 번에 하나만 돌려서 하나면 됨)
 
-const pathOf = (input) => String(typeof input === 'string' ? input : input?.url || '').replace(/^https?:\/\/[^/]+/, '').split('?')[0];
-
-function bodyOf(init) {
-    try { return typeof init?.body === 'string' ? JSON.parse(init.body) : null; } catch { return null; }
-}
+const pathOf = (input) => urlPath(typeof input === 'string' ? input : input?.url || '');
 
 // 다시 읽기를 시작할 때 들고 있던 것. 메시지 객체는 그대로 붙잡고(배열만 새로), 실리태번이 배열을 비워도 남는다.
 function capture() {
@@ -82,17 +79,18 @@ function guardBody(res, j) {
     return res;
 }
 
-async function guardedFetch(input, init) {
+async function guardedFetch(origFetch, self, args) {
+    const [input, init] = args;
     const j = job;
-    if (!on || !j || j.used) return origFetch.apply(this, arguments);
+    if (!on || !j || j.used) return origFetch.apply(self, args);
     const path = pathOf(input);
-    if ((path !== SOLO_PATH && path !== GROUP_PATH) || !sameChat(path, bodyOf(init), j) || !calledByCore(CORE_FILES)) {
-        return origFetch.apply(this, arguments);
+    if ((path !== SOLO_PATH && path !== GROUP_PATH) || !sameChat(path, jsonBodyOf(init), j) || !calledByCore(CORE_FILES)) {
+        return origFetch.apply(self, args);
     }
     j.used = true;   // 그 다시 읽기의 첫 받기 요청 하나만
     let res;
     try {
-        res = await origFetch.apply(this, arguments);
+        res = await origFetch.apply(self, args);
     } catch (error) {
         return restoredResponse(j, error?.message || error);
     }
@@ -107,12 +105,12 @@ async function afterRestore() {
 
 // reloadChatMutex.update 가 this.callback 을 부르므로 그 자리를 감쌈. 잡아 두기 전에 await 하지 않아(원래 함수를 같은 흐름에서 바로 부름)
 // 원래 함수를 부른 쪽의 호출 기록이 그대로 이어진다.
-async function reloadWithGuard(...args) {
-    if (!on) return prevCallback.apply(this, args);
+async function reloadWithGuard(prevCallback, self, args) {
+    if (!on) return prevCallback.apply(self, args);
     const j = capture();
     job = j;
     try {
-        return await prevCallback.apply(this, args);
+        return await prevCallback.apply(self, args);
     } finally {
         if (job === j) job = null;
         if (j?.restored && on) await afterRestore();
@@ -121,22 +119,26 @@ async function reloadWithGuard(...args) {
 
 export function start() {
     on = true;
-    if (!myFetch) {
-        origFetch = window.fetch;
-        myFetch = guardedFetch;
-        window.fetch = myFetch;
+    if (!fetchHook?.active()) {
+        const hook = wrapMethod(window, 'fetch', (orig) => function (...args) {
+            return hook.active() ? guardedFetch(orig, this, args) : orig.apply(this, args);
+        });
+        fetchHook = hook;
     }
-    if (!myCallback) {
-        prevCallback = reloadChatMutex.callback;
-        myCallback = reloadWithGuard;
-        reloadChatMutex.callback = myCallback;
+    if (!callbackHook?.active()) {
+        const hook = wrapMethod(reloadChatMutex, 'callback', (prev) => function (...args) {
+            return hook.active() ? reloadWithGuard(prev, this, args) : prev.apply(this, args);
+        });
+        callbackHook = hook;
     }
 }
 
-// 우리 뒤에 다른 쪽이 fetch · callback 을 또 감쌌으면 그쪽 것을 빼지 않게 그대로 두고 지나가게만 함(on = false)
+// 우리 뒤에 다른 쪽이 fetch · callback 을 또 감쌌으면 그쪽 것을 빼지 않게 그대로 두고 지나가게만 함(false: 새로고침해야 완전히 꺼짐)
 export function stop() {
     on = false;
     job = null;
-    if (window.fetch === myFetch) { window.fetch = origFetch; myFetch = null; }
-    if (reloadChatMutex.callback === myCallback) { reloadChatMutex.callback = prevCallback; myCallback = null; }
+    const fetchBack = fetchHook ? fetchHook.unwrap() : true;
+    const callbackBack = callbackHook ? callbackHook.unwrap() : true;
+    fetchHook = null; callbackHook = null;
+    return fetchBack && callbackBack;
 }

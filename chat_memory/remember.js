@@ -1,12 +1,12 @@
 // 이 채팅 기억: 바뀔 때마다 기억하고, 채팅을 열 때 기억한 설정으로 맞추기(되돌리기 알림 포함).
-import { MODULE, LOG, ctx, toast, nfc, tr, settings, usable, charKey, trimChar, S } from './shared.js';
+import { MODULE, LOG, KINDS, ctx, toast, nfc, tr, settings, usable, charKey, trimChar, S, repaintBar } from './shared.js';
+import { esc } from '../lib/util.js';
 import { STORE, lastOf, dirtyLast, loadOwner, compact, scheduleStore, putMemory, memory, currentPreset } from './files.js';
 import { togglesFor, kindsOf, cardState, applyCard, regexState, worldState, connectionState, applyConnection, connectionLabel, personaState, applyPersona, refreshEntries, snapshot, switchPreset, applyToggles, applyWorld, applyEntries, applyRegex } from './kinds.js';
-import { renderBar } from './bar.js';
 import { renderChars } from './char_list.js';
 
 /** 새 상태를 기억에 얹음 (프리셋마다 따로) */
-export function merged(prev, snap, extra = {}) {
+function merged(prev, snap, extra = {}) {
     const byPreset = { ...(prev?.byPreset || {}) };
     if (snap.toggles) {
         if (prev?.preset && prev?.toggles && !togglesFor({ byPreset }, prev.preset)) byPreset[prev.preset] = prev.toggles;
@@ -22,9 +22,15 @@ export function merged(prev, snap, extra = {}) {
 
 // 기억을 시작한 채팅: 실리태번이 '지금 채팅'을 먼저 바꾸고 '채팅 바뀜' 신호는 늦게 보내서, 그 틈에 앞 채팅 상태가 새 채팅 기억으로 들어가지 않게
 
-export const sameChat = () => S.ready && S.readyChat === ctx().getCurrentChatId();
+const sameChat = () => S.ready && S.readyChat === ctx().getCurrentChatId();
 
 
+
+// 기억과 지금을 견줄 칸: 종류(KINDS) 가운데 토글은 프리셋별로 따로 보고, 월드인포는 항목 켜짐(entries)도 같이 본다
+const FIELDS = [...KINDS.filter(k => k !== 'toggles'), 'entries'];
+// 바로 저장할 칸: 정규식은 처음부터 빠져 있었다(일부러인지 코드로는 알 수 없어 그대로 둠)
+const URGENT_FIELDS = FIELDS.filter(k => k !== 'regex');
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export function store(snap, extra = {}) {
     const c = ctx();
@@ -34,11 +40,7 @@ export function store(snap, extra = {}) {
     // 프리셋이 바뀌었거나 켬/끔을 바꿨으면 바로 저장(그 사이 채팅을 옮겨도 예전 프리셋으로 돌아가지 않게),
     // 토글만 바뀌었으면 몰아서 저장(채팅 파일 전체를 매번 쓰지 않게)
     const urgent = !prev || nfc(prev.preset) !== nfc(snap.preset) || 'off' in extra || 'kinds' in extra
-        || JSON.stringify(prev.world) !== JSON.stringify(snap.world ?? prev.world)
-        || JSON.stringify(prev.entries) !== JSON.stringify(snap.entries ?? prev.entries)
-        || JSON.stringify(prev.connection) !== JSON.stringify(snap.connection ?? prev.connection)
-        || JSON.stringify(prev.persona) !== JSON.stringify(snap.persona ?? prev.persona)
-        || JSON.stringify(prev.card) !== JSON.stringify(snap.card ?? prev.card);
+        || URGENT_FIELDS.some(k => !sameJson(prev[k], snap[k] ?? prev[k]));
     putMemory(c.getCurrentChatId(), next, urgent);
     const key = charKey();
     if (key && settings().charDefault) {
@@ -53,19 +55,17 @@ export function store(snap, extra = {}) {
         // 토글만 바뀌었으면 메모리에 두고 실리태번의 다음 설정 저장에 같이 실림 (토글마다 설정 파일 전체를 한 번 더 쓰던 것)
         if (!stub || stub.byPreset || nfc(stub.preset) !== nfc(snap.preset)) c.saveSettingsDebounced();
     }
-    renderBar();
+    repaintBar();
 }
 
-export const sameAsMemory = (mem, snap) => !!mem && nfc(mem.preset) === nfc(snap.preset)
-    && (!snap.toggles || JSON.stringify(togglesFor(mem, snap.preset)) === JSON.stringify(snap.toggles))
-    && (!snap.world || JSON.stringify(mem.world) === JSON.stringify(snap.world))
-    && (!snap.entries || JSON.stringify(mem.entries) === JSON.stringify(snap.entries))
-    && (!snap.regex || JSON.stringify(mem.regex) === JSON.stringify(snap.regex))
-    && (!snap.connection || JSON.stringify(mem.connection) === JSON.stringify(snap.connection))
-    && (!snap.persona || JSON.stringify(mem.persona) === JSON.stringify(snap.persona))
-    && (!snap.card || JSON.stringify(mem.card) === JSON.stringify(snap.card));
+const sameAsMemory = (mem, snap) => !!mem && nfc(mem.preset) === nfc(snap.preset)
+    && (!snap.toggles || sameJson(togglesFor(mem, snap.preset), snap.toggles))
+    && FIELDS.every(k => !snap[k] || sameJson(mem[k], snap[k]));
 
 /** 바꿀 때마다 기억 (이 채팅 기억을 끈 경우는 제외) */
+
+// 설정이 잇달아 바뀌어도(프리셋 저장 한 번에 여러 신호) 몰아서 한 번만 기억하는 기다림
+const REMEMBER_DELAY_MS = 150;
 
 export function remember() {
     if (!sameChat() || S.restoring || S.switching || !usable()) return;
@@ -76,15 +76,14 @@ export function remember() {
         if (mem?.off) return;
         const now = snapshot();
         if (!sameAsMemory(mem, now)) store(now);
-    }, 150);
+    }, REMEMBER_DELAY_MS);
 }
 
 // 이 확장이 설정을 맞췄을 때 알림은 모두 같은 모양: 머리줄(무엇을 했는지 · 되돌리기) + 바뀐 것 한 줄에 하나씩 [이름 | 값]
 // 알림 설정: 끄면 안 띄움(always 는 사용자가 누른 일의 결과라 늘 띄움), '알림에 보일 것'에서 고른 종류의 줄만 보임: 안 고른 종류는 줄을 빼고 머리줄만
 // 전체 목록은 늘 마우스를 올리면 보임. notes = [[이름, 값, 종류]]
-export function notice(head, notes, { onUndo, timeOut = 8000, always = false } = {}) {
+function notice(head, notes, { onUndo, timeOut = 8000, always = false } = {}) {
     if (!settings().notify && !always) return;
-    const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const show = settings().notifyKinds;
     const shown = notes.filter(([, , kind]) => !kind || show[kind] !== false);
     // 4번째 칸(바뀐 토글 { on, off })이 있으면 그 줄 끝에 작은 '보기': 누르면 알림 안에서 켬 | 끔 두 칸으로 펼침
@@ -107,61 +106,72 @@ export function notice(head, notes, { onUndo, timeOut = 8000, always = false } =
 }
 
 /** 채팅을 열 때: 마지막 프리셋으로 바꾸고(설정에 따라), 그 프리셋에서 기억한 토글을 맞춤 */
-export async function restore(mem, label, my) {
+// 맞추다 멈춤(다른 채팅을 열었거나 기억한 프리셋이 없음): 알림 · 다시 그리기를 하지 않는다
+const STOPPED = Symbol('stopped');
+
+/** 기억한 종류마다 실제 설정을 맞추고 바뀐 것을 notes 에 적는다. 바뀐 정규식 수, 멈추면 STOPPED */
+async function applyKinds(mem, kinds, stale, notes) {
+    // 알림: 바뀐 것을 한 줄에 하나씩 [이름 칸 | 값 칸]: 값이 길면 그 줄 끝에서 … (전체 글은 마우스를 올리면 보임)
+    const note = (label, value, kind) => notes.push([label, String(value), kind]);
+    let regexChanged = 0;
+    // 캐릭터 AU 는 연결보다 먼저: 연결 프로필을 바꾸면 실리태번이 채팅을 다시 불러오며 캐릭터 편집 칸을 잠깐 비우는데, 그때는 칸을 못 찾아 건너뜀
+    const cardDone = kinds.card ? applyCard(mem.card) : [];
+    // 연결은 프리셋보다 먼저: 연결 프로필이 프리셋까지 바꿀 수 있어서, 그 뒤에 프리셋 · 토글을 맞춤
+    if (kinds.connection && await applyConnection(mem.connection)) note(tr`Connection`, connectionLabel(mem.connection), 'connection');
+    if (stale()) return STOPPED;
+    if (kinds.persona) { const p = await applyPersona(mem.persona, stale); if (p) note(tr`Persona`, p, 'persona'); }
+    if (stale()) return STOPPED;
+    for (const [k, v] of cardDone) note(k, v, 'card');
+    if (kinds.toggles && settings().restorePreset && mem.preset && nfc(mem.preset) !== nfc(currentPreset())) {
+        if (!(await switchPreset(mem.preset))) {
+            toast.warning(tr`Saved preset "${mem.preset}" was not found.`, tr`Chat Preset Memory`);
+            return STOPPED;
+        }
+        note(tr`Preset`, mem.preset, 'toggles');
+    }
+    if (stale()) return STOPPED;
+    if (kinds.toggles) {
+        const changed = await applyToggles(togglesFor(mem, currentPreset()));
+        if (changed) notes.push([tr`Toggles`, tr`${changed} changed`, 'toggles', S.lastToggleChanges]);
+    }
+    if (stale()) return STOPPED;
+    if (kinds.world) {
+        const books = applyWorld(mem.world);
+        const entries = await applyEntries(mem.entries);
+        if (books || entries) note(tr`World info`, entries ? tr`${entries} entries` : tr`Selection changed`, 'world');
+        await refreshEntries();
+    }
+    if (stale()) return STOPPED;
+    if (kinds.regex) {
+        regexChanged = await applyRegex(mem.regex);
+        if (regexChanged) note(tr`Regex`, tr`${regexChanged} changed`, 'regex');
+    }
+    return regexChanged;
+}
+
+async function restore(mem, label, my) {
     const chatId = ctx().getCurrentChatId();
     // 그 사이 다른 채팅을 열었으면 멈춤 (빠르게 옮길 때 앞 채팅 설정이 늦게 덮지 않게)
     const stale = () => ctx().getCurrentChatId() !== chatId || (my !== undefined && my !== S.seq);
-    // 알림: 바뀐 것을 한 줄에 하나씩 [이름 칸 | 값 칸]: 값이 길면 그 줄 끝에서 … (전체 글은 마우스를 올리면 보임)
     const notes = [];
-    const note = (label, value, kind) => notes.push([label, String(value), kind]);
     S.restoring = true;
     const kinds = kindsOf(mem);
     // 되돌리기용: 바꾸기 전 상태(이 채팅이 맞출 종류만)
     const before = { preset: currentPreset(), toggles: snapshot({ toggles: true }).toggles, world: worldState(), entries: S.lastEntries, regex: kinds.regex ? regexState() : null, connection: kinds.connection ? connectionState() : null, persona: kinds.persona ? personaState() : null, card: kinds.card ? cardState() : null };
-    let regexChanged = 0;
+    let regexChanged;
     try {
-        // 캐릭터 AU 는 연결보다 먼저: 연결 프로필을 바꾸면 실리태번이 채팅을 다시 불러오며 캐릭터 편집 칸을 잠깐 비우는데, 그때는 칸을 못 찾아 건너뜀
-        const cardDone = kinds.card ? applyCard(mem.card) : [];
-        // 연결은 프리셋보다 먼저: 연결 프로필이 프리셋까지 바꿀 수 있어서, 그 뒤에 프리셋 · 토글을 맞춤
-        if (kinds.connection && await applyConnection(mem.connection)) note(tr`Connection`, connectionLabel(mem.connection), 'connection');
-        if (stale()) return;
-        if (kinds.persona) { const p = await applyPersona(mem.persona, stale); if (p) note(tr`Persona`, p, 'persona'); }
-        if (stale()) return;
-        for (const [k, v] of cardDone) note(k, v, 'card');
-        if (kinds.toggles && settings().restorePreset && mem.preset && nfc(mem.preset) !== nfc(currentPreset())) {
-            if (!(await switchPreset(mem.preset))) {
-                toast.warning(tr`Saved preset "${mem.preset}" was not found.`, tr`Chat Preset Memory`);
-                return;
-            }
-            note(tr`Preset`, mem.preset, 'toggles');
-        }
-        if (stale()) return;
-        if (kinds.toggles) {
-            const changed = await applyToggles(togglesFor(mem, currentPreset()));
-            if (changed) notes.push([tr`Toggles`, tr`${changed} changed`, 'toggles', S.lastToggleChanges]);
-        }
-        if (stale()) return;
-        if (kinds.world) {
-            const books = applyWorld(mem.world);
-            const entries = await applyEntries(mem.entries);
-            if (books || entries) note(tr`World info`, entries ? tr`${entries} entries` : tr`Selection changed`, 'world');
-            await refreshEntries();
-        }
-        if (stale()) return;
-        if (kinds.regex) {
-            regexChanged = await applyRegex(mem.regex);
-            if (regexChanged) note(tr`Regex`, tr`${regexChanged} changed`, 'regex');
-        }
+        regexChanged = await applyKinds(mem, kinds, stale, notes);
     } finally {
         S.restoring = false;
     }
+    if (regexChanged === STOPPED) return;
     if (notes.length) notice(label, notes, { onUndo: () => undoRestore(before, kinds, chatId) });
     // 화면에 그리는 정규식이 바뀌었으면 이 채팅을 한 번 다시 그림: 기다리지 않음(다시 그리기가 채팅 바뀜을 다시 부르고, 그게 이 맞추기가 끝나길 기다려서 서로 멈춤)
     if (regexChanged && ctx().getCurrentChatId() === chatId) setTimeout(() => { if (ctx().getCurrentChatId() === chatId) ctx().reloadCurrentChat(); }, 0);
 }
 
 /** 채팅을 열며 바뀐 것을 그 전으로: 되돌린 상태를 이 채팅이 기억함 */
-export async function undoRestore(before, kinds, chatId) {
+async function undoRestore(before, kinds, chatId) {
     if (ctx().getCurrentChatId() !== chatId) return void toast.warning(tr`You're in another chat now, so this can't be undone.`, tr`Chat Preset Memory`);
     S.restoring = true;
     let regexChanged = 0;
@@ -208,7 +218,7 @@ export async function onChatChanged() {
     const my = ++S.seq;
     S.ready = false; S.readyChat = null;
     clearTimeout(S.saveTimer);
-    renderBar();
+    repaintBar();
     await new Promise(r => setTimeout(r, 500));
     if (my !== S.seq) return;
     await loadOwner(charKey());
@@ -242,5 +252,5 @@ export async function onChatChanged() {
     if (my !== S.seq) return;
     S.ready = true; S.readyChat = ctx().getCurrentChatId();
     remember(); // a chat without memory starts remembering from now
-    renderBar();
+    repaintBar();
 }

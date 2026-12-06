@@ -3,8 +3,9 @@
 // 이 파일은 켜고 끌 때 서버에 알리고(끄면 서버가 사본을 안 남김), 세부 설정에서 사본 목록 · 미리 보기 · 메모 · 되돌리기 · 남길 개수를 다룬다.
 // 되돌린 뒤엔 실리태번이 들고 있는 그 프리셋 값도 바꿔 둠: 안 바꾸면 화면의 프리셋 저장이 옛 값으로 다시 덮어씀. 지금 고른 프리셋이면 다시 골라 적용.
 import { getPresetManager } from '../../../../preset-manager.js';
+import { pluginPost } from '../lib/plugin-api.js';
+import { esc } from '../lib/util.js';
 
-const BASE = '/api/plugins/breeze-server/preset-backups';
 // 프리셋 종류 이름: 실리태번 화면(한국어)에 보이는 이름
 const API_NAMES = {
     openai: 'Chat Completion', textgenerationwebui: 'Text Completion', kobold: 'KoboldAI', novel: 'NovelAI',
@@ -13,9 +14,8 @@ const API_NAMES = {
 const NO_SERVER = { saw: '서버 플러그인이 없거나 옛 버전이라 사본을 남길 수 없어요' };
 let api = null;
 
-const post = (path, body) => fetch(`${BASE}/${path}`, { method: 'POST', headers: SillyTavern.getContext().getRequestHeaders(), body: JSON.stringify(body) });
+const post = (path, body) => pluginPost(`preset-backups/${path}`, body);
 const fail = () => toastr.error('서버 플러그인에 연결하지 못했어요');
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 async function serverSettings(body) {
     let res;

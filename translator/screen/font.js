@@ -5,7 +5,11 @@
 //   iframe 카드는 그 안 전부, 본문에 바로 그려진 카드(custom- 클래스)는 본문 칸과 다른 글꼴을 쓴 곳만.
 // 자리(명조, 필기체, 고딕, 코딩체)마다 고른 글꼴은 옛 설정 칸(koFonts)에서 읽기만 한다.
 
-const SETTINGS_KEY = 'llmt';   // 글꼴 고르기 화면(ui/panel/status-options.js)이 적는 칸
+import { messageBody, watchSubtree } from '../ui/dom.js';
+import { LLMT_KEY } from '../store/settings.js';
+
+// 옛 번역 확장의 설정 칸(extension_settings.llmt). 글꼴 고르기 화면(ui/panel/status-options.js)이 koFonts · keepScripts 를 적는다
+export { LLMT_KEY };
 
 const KO_FONT = {
     serif: { stack: '"Diphylleia", "Gowun Batang", "Nanum Myeongjo", "AppleMyungjo"', css: 'https://fonts.googleapis.com/css2?family=Diphylleia&family=Gowun+Batang:wght@400;700&display=swap' },
@@ -19,8 +23,8 @@ const KO_FAMILY = /pretendard|gowun|nanum|batang|myeongjo|myungjo|apple ?sd ?got
 const GENERIC_FAMILY = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|math|emoji|fangsong|inherit|initial|unset|-apple-system|blinkmacsystemfont)$/i;
 const DEFAULT_FAMILY = /^(times|times new roman|-webkit-standard|-webkit-body)$/i;   // 카드가 글꼴을 정하지 않았을 때 iframe 의 기본값
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'NOSCRIPT', 'CODE']);
-const FONT_FILE = /\.(woff2?|ttf|otf)(\?|#|$)/i;
-const cssQuote = name => `"${String(name).replace(/["\\]/g, '')}"`;
+export const FONT_FILE = /\.(woff2?|ttf|otf)(\?|#|$)/i;
+export const cssQuote = name => `"${String(name).replace(/["\\]/g, '')}"`;
 
 /** 글꼴 이름들 → 어느 자리의 한글 글꼴이 어울리나 */
 export function kindOf(names) {
@@ -84,7 +88,7 @@ function loadFonts(doc, kinds, picks) {
  *   refresh  끼운 글꼴을 걷어 내고 지금 고른 글꼴로 다시 끼운다
  */
 export function createFonts(context) {
-    const picks = () => context().extensionSettings?.[SETTINGS_KEY]?.koFonts;
+    const picks = () => context().extensionSettings?.[LLMT_KEY]?.koFonts;
     const hooked = new WeakSet(), looks = new Map(), originals = new WeakMap();
     let done = new WeakSet(), near = null;
     let boxes = [];   // dress 로 꾸민 상자들(WeakRef): 다시 그려져 떼어진 상자를 붙잡지 않는다
@@ -142,8 +146,7 @@ export function createFonts(context) {
         doc.btrFonts = { run, restore: () => restore(doc) };
         run();
         let timer = 0;
-        new doc.defaultView.MutationObserver(() => { clearTimeout(timer); timer = setTimeout(run, 300); })
-            .observe(doc.body, { subtree: true, childList: true, characterData: true });
+        watchSubtree(doc.body, () => { clearTimeout(timer); timer = setTimeout(run, 300); }, { characterData: true });
     }
     // 화면 가까이 온 iframe 만 읽는다(긴 채팅을 열 때 안 보이는 카드까지 글꼴을 읽지 않게)
     function watchFrame(frame) {
@@ -180,7 +183,7 @@ export function createFonts(context) {
     }
 
     function scan(ids = null) {
-        const texts = ids ? ids.map(id => document.querySelector(`#chat .mes[mesid="${id}"] .mes_text`)).filter(Boolean) : [...document.querySelectorAll('#chat .mes_text')];
+        const texts = ids ? ids.map(messageBody).filter(Boolean) : [...document.querySelectorAll('#chat .mes_text')];
         dressTexts(texts, lookOf);
         for (const text of texts) text.querySelectorAll('iframe').forEach(watchFrame);
     }

@@ -14,7 +14,8 @@ import { gather } from './sources.js';
 import { earlier, hasSlot, fillSlot, contextOptions } from './earlier.js';
 import { requestsFor } from './estimate.js';
 import { sourceLanguage } from '../core/lang.js';
-import { dropShort, notAnAnswer, sentBodies } from '../core/refusal.js';
+import { dropShort, notAnAnswer } from '../core/refusal.js';
+import { sentBodies } from '../core/request.js';
 import { splitSpeech } from '../core/reply.js';
 import { swapPictures } from '../core/picture.js';
 import { replaceBanned } from '../core/banned.js';
@@ -27,10 +28,12 @@ import { prefillSender, prefillMark } from '../send/prefill.js';
 import { spacedSender } from '../rules/spacer.js';
 import { withBilingualRule } from '../rules/bilingual.js';
 import { watch, cancelled } from './guard.js';
+import { isStop } from './queue.js';
 import { tellClosed, tell } from './closed.js';
 import { isMultiCast } from '../store/multi-cast.js';
 import { createHold } from '../send/held.js';
-import { hashOf } from '../store/memory.js';
+import { fingerprint } from '../store/memory.js';
+import { pause } from '../../lib/util.js';
 
 // 목표어가 한국어인 프롬프트일 때만 이미 한국어인 문단을 보내지 않는다(한국어를 다른 말로 옮기는 프롬프트에서는 그 문단이 옮길 글이다)
 const KOREAN_TARGET = /(?:to|into)\s+korean|한국어로|한글로/i;
@@ -199,11 +202,12 @@ export function retryRequests(plan, failed) {
     return left.size ? requestsFor(plan, (_, i) => left.has(i)) : 0;
 }
 
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+// 같은 채팅을 다시 읽는 동안 기다리는 간격과 횟수(합쳐 5초)
+const SETTLE_MS = 100, SETTLE_TRIES = 50;
 
 /** 같은 채팅을 다시 읽는 중이면 끝날 때까지 잠깐 기다리고, 대상이 그대로인지 본다. @returns 지금의 메시지 객체 */
 export async function stillThere(guard) {
-    for (let i = 0; i < 50 && !guard.settled(); i++) await pause(100);
+    for (let i = 0; i < SETTLE_TRIES && !guard.settled(); i++) await pause(SETTLE_MS);
     if (!guard.valid()) throw cancelled(guard.why());
     return guard.target();
 }
@@ -236,14 +240,14 @@ async function place(context, guard, plan, out, hash, redraw) {
 }
 
 /** 오류로 끝났어도 받은 조각이 있으면 붙인다(멈추기 · 그만두기는 붙이지 않는다: 받은 문단은 기억에 남아 다시 누르면 나머지만 보낸다) */
-async function keepPartial(context, guard, plan, error, hash, redraw) {
+async function placePartial(context, guard, plan, error, hash, redraw) {
     const partial = error?.partial;
-    if (error?.cancelled || error?.stopped || error?.name === 'AbortError' || !partial) return error;
+    if (error?.cancelled || isStop(error) || !partial) return error;
     if (!partial.pieces.some(piece => piece.from)) return error;
     try {
         const out = { text: partial.text, pairs: record(plan.original, partial.pieces), failed: partial.failed };
         error.kept = await place(context, guard, plan, out, hash, redraw);
-    } catch { /* 붙이지 못하면 오류만 알린다 */ }
+    } catch (failure) { console.debug('[번역] 받은 데까지 붙이지 못해 오류만 알려요', failure); }
     return error;
 }
 
@@ -335,7 +339,7 @@ function connectionOf(context, guard, layers) {
  * @param {(id: number, message: object, o: { fromSource: boolean }) => void} [o.redraw] 붙인 답을 화면에 다시 그린다(place). 없으면 실리태번의 메시지 다시 그리기만
  * @param {(names: { id: string, ko: string }[]) => void} [o.onNames] 이번 답에서 정해진 이름 표기(그 채팅이 열려 있을 때만 부른다)
  * @param {(speech: { lines: object[], fresh: object[] }) => void} [o.onSpeech] 이번 답의 사람마다 마지막 대사와 사람 목록에 없던 화자(말투 이어 가기를 켰을 때, 그 채팅이 열려 있을 때만 부른다)
- * @param {{ chat: string, batch: boolean, resume: { id: string, fp: string } | null } | null} [o.held] 번역 이어 받기(send/held.js)를 켰을 때: 그 답의 채팅 이름(job/away.js chatName),
+ * @param {{ chat: string, batch: boolean, resume: { id: string, fp: string } | null } | null} [o.held] 번역 이어 받기(send/held.js)를 켰을 때: 그 답의 채팅 열쇠(job/away.js chatName),
  *   채팅 전부 번역의 답인가, 새로고침 전에 보낸 요청(다시 붙을 것). 없으면 이어 받기 없이 보낸다
  * @param {(guard: object, plan: object, out?: object) => void} [o.keep] 다 받았는데 그 채팅이 열려 있지 않을 때: 그 채팅을 열면 붙일 답으로 적어 둔다.
  *   out = 받은 번역(translateOnce 의 값: text · pairs). 붙이지 않은 채로 끝났을 때만 넘긴다
@@ -378,7 +382,7 @@ export async function translateMessage(o) {
         } catch (error) {
             // 끊긴 것이면 끊은 까닭으로 판단한다(멈추기 · 그만두기는 받은 조각을 붙이지 않는다)
             const why = inner.aborted && inner.reason ? Object.assign(inner.reason, { partial: error?.partial }) : error;
-            throw await keepPartial(context, guard, plan, why, hash, o.redraw);
+            throw await placePartial(context, guard, plan, why, hash, o.redraw);
         } finally {
             if (id >= 0) tell({ type: 'end', id });
             hold?.finish();
@@ -394,8 +398,14 @@ export async function translateMessage(o) {
  * 글은 적지 않는다(지문만)
  */
 function holdMeta(held, guard, plan) {
+    const { mark, ...row } = rowOf(guard, plan);
+    return { chat: held.chat, row, source: fingerprint(plan.original), mark, batch: Boolean(held.batch) };
+}
+
+/** 그 답을 나중에 다시 찾을 줄: 붙잡은 답의 자리 · 보낸 날짜 · 스와이프 · 원문 지문과, 번역할 때의 설정 지문(store/later.js add 의 꼴, job/away.js findRow 로 찾는다) */
+export function rowOf(guard, plan) {
     const { index, sent, swipe, mes } = guard.note();
-    return { chat: held.chat, row: { index, sent, swipe, hash: hashOf(mes) }, source: hashOf(plan.original), mark: plan.memory.mark, batch: Boolean(held.batch) };
+    return { index, sent, swipe, hash: fingerprint(mes), mark: plan.memory.mark };
 }
 
 /**

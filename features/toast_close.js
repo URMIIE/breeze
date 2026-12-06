@@ -3,8 +3,11 @@
 // 알림을 띄우는 함수(info · success · warning · error)를 한 줄 거쳐 가게 해, 그 알림의 옵션에 닫기 버튼을 켬(실리태번 · 다른 확장 알림 모두).
 // 고르는 것(옵션 mode): 'sticky' 저절로 안 사라지거나(timeOut 0) 눌러도 안 닫히는(tapToDismiss false) 알림에만 · 'all' 모든 알림. 안 달려면 기능을 끔.
 // 알림을 직접 닫기 버튼 없이 띄우라고 한 경우(closeButton: false)는 그대로 둠. × 는 어느 알림이든 오른쪽 위 모서리 한 자리(style.css). 끄면 원래 함수로.
+import { wrapMethod } from '../lib/wrap.js';
+
 const KINDS = ['info', 'success', 'warning', 'error'];
-let api = null, originals = {}, mine = {};
+let api = null;
+const wraps = [];
 
 const mode = () => (!api ? 'none' : api.options().mode === 'sticky' ? 'sticky' : 'all');
 function sticky(options) {
@@ -36,24 +39,23 @@ export function start(a) {
     if (!toastr) return;
     for (const kind of KINDS) {
         if (typeof toastr[kind] !== 'function') continue;
-        const orig = originals[kind] = toastr[kind];
-        toastr[kind] = mine[kind] = function (message, title, options) {
+        const w = wrapMethod(toastr, kind, (orig) => function (message, title, options) {
             const m = mode();
-            if (m === 'none' || options?.closeButton === false || (m === 'sticky' && !sticky(options))) return orig.apply(this, arguments);
+            if (!w.active() || m === 'none' || options?.closeButton === false || (m === 'sticky' && !sticky(options))) return orig.apply(this, arguments);
             const el = orig.call(this, message, title, { ...(options || {}), closeButton: true });
             requestAnimationFrame(() => readable(el?.[0] || el));
             return el;
-        };
+        });
+        wraps.push(w);
     }
 }
 
+// 우리 뒤에 다른 확장이 또 감쌌으면 그쪽 것을 지우지 않게 그대로 두고(그땐 그냥 지나가게) false 를 돌려줌: 새로고침해야 완전히 꺼짐
 export function stop() {
-    const toastr = window.toastr;
-    // 우리 뒤에 다른 확장이 또 감쌌으면 그쪽 것을 지우지 않게 그대로 둠(그땐 모드를 'none' 처럼 지나가게)
-    for (const kind of KINDS) if (toastr && toastr[kind] === mine[kind]) toastr[kind] = originals[kind];
-    originals = {}; mine = {};
+    const all = wraps.splice(0).map(w => w.unwrap()).every(Boolean);
     document.documentElement.classList.remove('etk-toast-close');
     api = null;
+    return all;
 }
 
 export function options(box, a) {

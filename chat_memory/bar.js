@@ -1,15 +1,16 @@
 // 이 채팅 기억: 프롬프트 목록 옆의 스위치 줄(켜고 끄기 · ⓘ).
 import { ctx, toast, tr, settings } from './shared.js';
+import { esc } from '../lib/util.js';
 import { memory } from './files.js';
 import { kindList, kindsOf, refreshEntries, snapshot, rawKinds } from './kinds.js';
 import { store, remember } from './remember.js';
 import { showMemory } from './memory_window.js';
 
 /** 막대 자리: top = 목록 바로 위 · head = '프롬프트' 제목 줄 안 · under = 제목 줄 바로 아래 · bottom = 목록 맨 밑 */
-export const BAR_SPOTS = ['top', 'head', 'under', 'bottom'];
-export const barSpot = () => BAR_SPOTS.includes(settings().barPos) ? settings().barPos : 'top';
+const BAR_SPOTS = ['top', 'head', 'under', 'bottom'];
+const barSpot = () => BAR_SPOTS.includes(settings().barPos) ? settings().barPos : 'top';
 /** 목록 위 도구 줄(.pf-toolbar)이 우리와 같은 자리에 있으면 그 줄: 그때만 한 줄로 합침 */
-export function sharedToolbar(host) {
+function sharedToolbar(host) {
     const toolbar = host?.querySelector('.pf-toolbar');
     if (!toolbar) return null;
     const prev = toolbar.previousElementSibling;
@@ -18,7 +19,7 @@ export function sharedToolbar(host) {
             : prev?.id === 'completion_prompt_manager_list' ? 'bottom' : 'top';
     return at === barSpot() ? toolbar : null;
 }
-export function placeOwnBar(host, list, bar) {
+function placeOwnBar(host, list, bar) {
     const wrap = list.parentElement;
     const head = wrap?.querySelector(':scope > .completion_prompt_manager_header');
     const spot = barSpot();
@@ -34,7 +35,7 @@ export function placeOwnBar(host, list, bar) {
     else list.before(bar);
 }
 // 막대는 보이는 내용이 바뀔 때만 다시 만듦: 토글을 누를 때마다 지우고 다시 넣으면 목록을 지켜보는 쪽들이 매번 다시 그렸음
-export let barKey = '';
+let barKey = '';
 export function renderBar() {
     const list = document.getElementById('completion_prompt_manager_list');
     const host = document.getElementById('completion_prompt_manager');
@@ -57,18 +58,17 @@ export function renderBar() {
     const mem = memory();
     const on = enabled && !mem?.off;
     const kinds = kindsOf(mem);
-    const e = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const hint = !enabled ? tr`Chat preset memory is off. Turn it on in the extension settings.`
         : on ? (mem?.preset ? tr`Saved preset: ${mem.preset}` : tr`Not remembered yet`) : tr`Don't remember anything for this chat`;
     const bar = document.createElement('div');
     bar.className = 'cpm-bar' + (enabled ? '' : ' cpm-disabled');
     bar.innerHTML = `
-        <label class="cpm-switch" title="${e(hint)}">
+        <label class="cpm-switch" title="${esc(hint)}">
             <input type="checkbox" role="switch" ${on ? 'checked' : ''} ${enabled ? '' : 'disabled'}>
             <span class="cpm-track" aria-hidden="true"></span>
-            <span class="cpm-text">${e(tr`Remember this chat`)}</span>
+            <span class="cpm-text">${esc(tr`Remember this chat`)}</span>
         </label>
-        <button type="button" class="cpm-info-btn" title="${e(tr`What this chat remembers`)}" aria-label="${e(tr`What this chat remembers`)}"><i class="fa-solid fa-circle-info"></i></button>`;
+        <button type="button" class="cpm-info-btn" title="${esc(tr`What this chat remembers`)}" aria-label="${esc(tr`What this chat remembers`)}"><i class="fa-solid fa-circle-info"></i></button>`;
     bindBar(bar);
     // 확장 설정 칸에는 늘 · 프롬프트 목록 위에는 설정을 켰을 때만 (같은 막대 두 벌)
     if (here) here.append(bar);
@@ -102,7 +102,7 @@ export function renderBar() {
     }
 }
 
-export function bindBar(bar) {
+function bindBar(bar) {
     bar.querySelector('input').addEventListener('change', ev => {
         store(snapshot(), { off: !ev.target.checked });
     });
@@ -114,7 +114,7 @@ export function bindBar(bar) {
     }));
 }
 
-export let barTimer = null;
+let barTimer = null;
 let barWatch = null;
 /** 줄과 감시를 걷음(기능을 끌 때) */
 export function unwatchPromptManager() {
@@ -123,16 +123,18 @@ export function unwatchPromptManager() {
     barKey = '';
     document.querySelectorAll('.cpm-bar').forEach(el => el.remove());
 }
+// 프롬프트 목록 칸이 아직 없을 때 다시 찾아보는 간격, 목록이 다시 그려지는 동안 몰아서 한 번 그리는 기다림
+const FIND_RETRY_MS = 1000, REDRAW_MS = 20;
 export function watchPromptManager() {
     const host = document.getElementById('completion_prompt_manager');
-    if (!host) return void (barTimer = setTimeout(watchPromptManager, 1000));
+    if (!host) return void (barTimer = setTimeout(watchPromptManager, FIND_RETRY_MS));
     barWatch = new MutationObserver(() => {
         if (!settings().showBar || !document.getElementById('completion_prompt_manager_list')) return;
         const toolbar = sharedToolbar(host);
         // 도구 줄이 같은 자리에 있으면 그 안에, 없으면 목록 위에 우리 막대가 있는지 (도구 줄은 다시 그려질 때 통째로 바뀜)
         if (toolbar ? toolbar.querySelector('.cpm-inpf') : host.querySelector('.cpm-bar:not(.cpm-inpf)')) return;
         clearTimeout(barTimer);
-        barTimer = setTimeout(renderBar, 20);
+        barTimer = setTimeout(renderBar, REDRAW_MS);
     });
     barWatch.observe(host, { childList: true, subtree: true });
     renderBar();

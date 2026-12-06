@@ -14,8 +14,12 @@ import { originSettings, adoptChatStatus, followRename } from './migrate.js';
 import { createMemory } from './memory.js';
 import { idbStore } from './memory-idb.js';
 import { open as openStatus, saver, statusFile, oldStatusFile } from './status.js';
-import { ownerOf, castOf } from '../job/sources.js';
+import { ownerOf, castOf } from './multi-cast.js';
+import { pause } from '../../lib/util.js';
+import { SETTINGS_KEY, LLMT_KEY } from './settings.js';
 import { otherBooks } from './terms-from.js';
+
+const RETRY_MS = 600;   // 상태창 번역 기록을 못 읽었을 때 한 번 더 읽기 전에 기다리는 시간
 
 /** 글을 base64 로(파일 올리기 API 가 받는 꼴) */
 function base64(text) {
@@ -84,7 +88,7 @@ export function createHands(context) {
         const read = async () => await loadStrict(name) ?? await loadFile(oldStatusFile(key)).catch(() => null);
         let data = null, broken = false;
         try { data = await read(); } catch {
-            await new Promise(resolve => setTimeout(resolve, 600));
+            await pause(RETRY_MS);
             try { data = await read(); } catch (error) { broken = true; console.warn('[번역] 상태창 번역 기록을 읽지 못했어요. 이번에는 저장하지 않아요', error); }
         }
         if (broken) opened.delete(key);   // 다음에 열 때 다시 읽는다
@@ -113,7 +117,7 @@ export function createHands(context) {
     function startFromOrigin() {
         const c = context(), values = originSettings(c.extensionSettings);
         if (!values) return false;
-        c.extensionSettings['llm-translator-custom'] = values;
+        c.extensionSettings[SETTINGS_KEY] = values;
         c.saveSettingsDebounced();
         return true;
     }
@@ -121,7 +125,7 @@ export function createHands(context) {
     /** 새 파일이 없던 캐릭터: 옛 자리에 아바타 이름으로 묶여 있던 것(용어집 · 말투 · 연결 · 보기)을 새 아바타의 파일에 적는다 */
     async function carryFirst(from, to) {
         const es = context().extensionSettings ?? {}, name = cardFile({ key: to });
-        const first = oldLayer('card', { old: es['llm-translator-custom'] ?? {}, styles: es.llmt ?? {}, owner: { key: from }, cast: castOf(context()) });
+        const first = oldLayer('card', { old: es[SETTINGS_KEY] ?? {}, styles: es[LLMT_KEY] ?? {}, owner: { key: from }, cast: castOf(context()) });
         const has = first.people.length || first.names.length || Object.keys(first.settings).length;
         if (!has || await loadFile(name)) return false;
         await saveFile(name, first);

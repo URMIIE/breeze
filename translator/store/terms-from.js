@@ -5,14 +5,14 @@
 // 캐릭터가 수백이어도 요청이 캐릭터 수만큼 한꺼번에 나가지 않게.
 // 읽기만 한다: 아무것도 저장하지 않는다. 실리태번을 모른다: 파일을 묻고 읽는 손은 넘겨받는다.
 
-import { cardFile } from './layers.js';
+import { cardFile, isLayerData } from './layers.js';
 import { oldLayer } from './old-layers.js';
-import { ownerOf } from '../job/sources.js';
+import { ownerOf } from './multi-cast.js';
+import { SETTINGS_KEY, LLMT_KEY } from './settings.js';
 
 /** 한 번에 받는 파일 수 */
 const AT_ONCE = 6;
 
-const usable = data => Boolean(data) && typeof data === 'object' && data.v === 1;
 
 /** 고를 수 있는 캐릭터 · 그룹(store/layers.js 가 쓰는 열쇠 꼴: 캐릭터는 아바타, 그룹은 group:id) */
 function ownersOf(context) {
@@ -65,10 +65,10 @@ export async function otherBooks(context, hands) {
     const have = await hands.exists(files).catch(() => new Set());
     const loaded = await loadSome(files.filter(name => have.has(name)), hands.load);
     const es = context.extensionSettings ?? {};
-    const old = es['llm-translator-custom'] ?? {}, styles = es.llmt ?? {};
+    const old = es[SETTINGS_KEY] ?? {}, styles = es[LLMT_KEY] ?? {};
     return owners.map((owner, i) => {
         const data = loaded.get(files[i]);
-        const layer = usable(data) ? data : oldLayer('card', { old, styles, owner, cast: castFor(owner, context) });
+        const layer = isLayerData(data) ? data : oldLayer('card', { old, styles, owner, cast: castFor(owner, context) });
         return { key: owner.key, name: owner.name, avatar: owner.avatar, group: Boolean(owner.group), book: bookOf(layer) };
     }).filter(row => row.book.names.length || row.book.people.length)
         .sort((a, b) => a.name.localeCompare(b.name, 'ko'));

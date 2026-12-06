@@ -70,10 +70,8 @@
 /* 글꼴 · 정규식 화면 */
 .btr-status-root .back { height: 36px; flex: none; }
 .btr-status-root .rtitle { font-size: 17px; font-weight: 600; }
-.btr-status-root .statusbox em { font-style: normal; }
-.btr-status-root .statusbox b { font-weight: 400; font-size: 18px; line-height: 1; }
 .btr-status-root .sfont > .input { margin-top: 8px; }
-.btr-status-root .sfont > .lab + .input, .btr-status-root .sfont .lab + .statusbox { margin-top: 0; }
+.btr-status-root .sfont > .lab + .input { margin-top: 0; }
 .btr-status-root .sfont .group { margin-top: 8px; }
 .btr-status-root .sfont .know .line { gap: 10px; }
 /* 지금 쓰이는 글꼴: 윗줄에 자리 이름과 글꼴 이름, 아랫줄에 미리 볼 글(적은 글이 길어도 한 줄에 다 보이게 따로 한 줄) */

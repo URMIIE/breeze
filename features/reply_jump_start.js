@@ -14,13 +14,15 @@
 //   그래서 채팅 맨 끝에 새 AI 메시지 칸이 생기는 것을 지켜본다(어디서 붙였든 같은 규칙). 붙기 직전 맨 아래였거나 채팅을 연 지 얼마 안 됐으면
 //   첫머리로 옮기고, 잠깐 동안은 다른 코드가 맨 아래 · 가운데로 옮기면 다시 첫머리로 돌린다.
 //   채팅을 열어 통째로 그릴 때(칸이 한꺼번에 여럿 생김)와 실리태번이 답을 받는 중(위의 길이 맡음)은 보지 않는다.
+import { eventGroup } from '../lib/events.js';
+
 const TYPES = new Set(['normal', 'regenerate', 'swipe']);
 const AT_BOTTOM = 5;        // 실리태번이 '맨 아래'로 보는 거리(채팅 스크롤 처리와 같은 값)
 const HOLD_MS = 3000;       // 끝난 뒤 맨 아래로 다시 내리는 것을 되돌리는 한도. 스크립트 끝의 메시지 지우기가 내린 것이 끝난 뒤 0.95초(PC에서 잼, 휴대폰은 안 잼)
 const GESTURES = ['wheel', 'touchmove', 'pointerdown'];
 const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/;
 
-let api = null, chat = null, listeners = [];
+let api = null, chat = null, events = null;
 let armed = null, hold = null, follow = null;
 let jumpedTo = null;
 let added = null, wasBottom = true, openedAt = 0, known = 0, openedChat = null;   // 다른 길로 붙은 답 지켜보기
@@ -67,7 +69,7 @@ function mesOf(message) {
 }
 
 /** 첫머리로 옮길 만큼 어긋났나: 통째로 보이면 아니고, 화면보다 긴데 첫머리가 화면 위에 붙어 있지 않으면 그렇다 */
-export function offStart(top, height, view) {
+function offStart(top, height, view) {
     if (top >= 0 && top + height <= view) return false;
     return Math.abs(top) >= AT_BOTTOM;
 }
@@ -96,7 +98,7 @@ function jumpAndHold(message) {
 }
 
 /** 칸이 하나 · 둘 붙은 것만 새 답으로 본다(채팅을 열어 통째로 그리면 여럿이 한꺼번에 붙는다) */
-export function newReplyIn(nodes, chatLength, knownLength) {
+function newReplyIn(nodes, chatLength, knownLength) {
     const mes = nodes.filter(n => n.nodeType === 1 && n.classList?.contains('mes'));
     if (!mes.length || mes.length > 2) return null;
     const last = mes[mes.length - 1], id = Number(last.getAttribute('mesid'));
@@ -186,13 +188,12 @@ export function start(a) {
     api = a;
     chat = document.getElementById('chat');
     if (!chat) return;
-    const { eventSource, eventTypes: ev } = a.ctx();
-    const on = (name, fn) => { if (ev[name]) { eventSource.on(ev[name], fn); listeners.push([ev[name], fn]); } };
-    on('GENERATION_STARTED', onStarted);
-    on('GENERATION_ENDED', onEnded);
-    on('GENERATION_STOPPED', disarm);
-    on('CHAT_CHANGED', onChatChanged);
-    on('CHARACTER_MESSAGE_RENDERED', onRendered);
+    const ev = events = eventGroup(a.ctx());
+    ev.on('GENERATION_STARTED', onStarted);
+    ev.on('GENERATION_ENDED', onEnded);
+    ev.on('GENERATION_STOPPED', disarm);
+    ev.on('CHAT_CHANGED', onChatChanged);
+    ev.on('CHARACTER_MESSAGE_RENDERED', onRendered);
     known = a.ctx().chat?.length ?? 0;
     openedChat = a.ctx().getCurrentChatId?.() ?? null;
     added = new MutationObserver(onAdded);
@@ -203,9 +204,7 @@ export function start(a) {
 }
 
 export function stop() {
-    const { eventSource } = api.ctx();
-    for (const [n, fn] of listeners) eventSource.removeListener?.(n, fn);
-    listeners = [];
+    events?.off(); events = null;
     for (const g of GESTURES) chat?.removeEventListener(g, onGesture, true);
     document.removeEventListener('keydown', onGesture, true);
     added?.disconnect(); added = null;

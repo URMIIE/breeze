@@ -1,5 +1,5 @@
 // 사람(이름 표기 · 말투)과 정해 둔 번역어를 옮긴다.
-//   같은 채팅 안에서 쓰는 곳 바꾸기: moveName(번역어). 사람은 layers.savePerson(person, 쓰는 곳)이 이미 옮긴다.
+//   같은 채팅 안에서 쓰는 곳 바꾸기는 여기 없다: 사람은 layers.savePerson(person, 쓰는 곳)이 옮긴다.
 //   다른 캐릭터의 것을 지금 채팅으로: 그 캐릭터의 용어집을 읽어(store/terms-from.js) 가져온다(planImport → applyImport).
 //   파일로 내보내고 그쪽에서 다시 고르는 길은 없앴다: 단계가 다섯이라 번거로웠다.
 // 겹칠 때: 'keep' 이면 있던 것을 두고, 'update' 면 가져오는 것으로 바꾼다. 가져올 쓰는 곳보다 좁은 곳(이 채팅)에 같은 사람이 따로 적혀 있으면
@@ -7,17 +7,6 @@
 
 import { fold } from '../core/find.js';
 import { PLACES, samePerson } from './layers.js';
-
-// ── 같은 채팅 안에서 ──
-
-/** 번역어 한 줄의 쓰는 곳을 바꾼다. vid 는 layers.view().names 의 것 */
-export function moveName(layers, vid, to) {
-    const name = layers.view().names.find(n => n.vid === vid);
-    if (!name || name.place === to) return false;
-    layers.removeName(vid);
-    layers.addName(to, name.src, name.dst);
-    return true;
-}
 
 // ── 가져오기 ──
 

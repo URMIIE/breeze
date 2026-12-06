@@ -54,7 +54,7 @@ ${D} > :is(summary, .etk-summary) { display: flex !important; justify-content: c
 ${D} .mes_reasoning_header_block { justify-content: center; width: auto; }`;
 const well = (D) => `
 ${D} .mes_reasoning { margin: 6px 0 0 !important; padding: 12px 16px !important; border-radius: 14px !important; background: color-mix(in srgb, currentColor 5%, transparent) !important; color: color-mix(in srgb, currentColor 70%, transparent) !important; }`;
-export const STYLES = {
+const STYLES = {
     star: { name: '작은 보석', make: (D) => reset(D) + center(D) + well(D) + `
 ${D} .mes_reasoning_header { padding: 7px 10px !important; color: color-mix(in srgb, currentColor 45%, transparent) !important; transition: color .16s; }
 ${D} .mes_reasoning_header::before { ${icon('gem', '10px')} opacity: .75; }
@@ -127,7 +127,6 @@ export function stop() {
 }
 
 // 견본은 <details> 대신 <div>(실리태번이 화면의 추론 칸 <details> 를 메시지 기록대로 닫아 버림). [open] 꼴은 같은 규칙에 걸림
-const SAMPLE_CLOSED = `<div class="mes_reasoning_details" data-has-content="true"><div class="etk-summary"><div class="mes_reasoning_header_block"><div class="mes_reasoning_header"></div></div></div></div>`;
 const SAMPLE_OPEN = `<div class="mes_reasoning_details" data-has-content="true" open><div class="etk-summary"><div class="mes_reasoning_header_block"><div class="mes_reasoning_header"></div></div></div><div class="mes_reasoning"><p>Considering the scene and the next line…</p></div></div>`;
 
 export function options(box, a) {

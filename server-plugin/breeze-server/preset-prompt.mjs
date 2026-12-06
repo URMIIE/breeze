@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 let presetsRouter = null, sanitize = null;
 
 // 새 프롬프트의 순서 줄. places = 화면 순서마다 { character_id, before: 바로 앞 프롬프트 id, entry: 그 순서 줄 }
-export function addOrderEntries(file, id, places) {
+function addOrderEntries(file, id, places) {
     for (const place of places ?? []) {
         const target = file.prompt_order?.find(x => String(x.character_id) === String(place?.character_id));
         if (!place?.entry || !target?.order || target.order.some(x => x.identifier === id)) continue;
@@ -20,7 +20,7 @@ export function addOrderEntries(file, id, places) {
     }
 }
 
-export function putPrompt(file, prompt, places) {
+function putPrompt(file, prompt, places) {
     file.prompts ??= [];
     const at = file.prompts.findIndex(x => x.identifier === prompt.identifier);
     if (at >= 0) { file.prompts[at] = structuredClone(prompt); return; }
@@ -55,12 +55,10 @@ async function promptRoute(request, response) {
     response.send({ ok: true });
 }
 
-// 본체 프리셋 라우터를 못 찾으면 주소를 두지 않음: 화면은 받기 + 저장 길로 돌아감
-export async function presetPromptRoutes(router, { load, root }) {
+// 본체 프리셋 라우터를 못 찾으면 주소를 두지 않음: 화면은 받기 + 저장 길로 돌아감. route: 오류를 500 으로 답하는 감싸기(index.mjs)
+export async function presetPromptRoutes(router, { load, root, route }) {
     sanitize = createRequire(path.join(root, 'package.json'))('sanitize-filename');
     presetsRouter = (await load('src/endpoints/presets.js')).router;
     if (typeof presetsRouter?.handle !== 'function') throw new Error('프리셋 라우터를 못 찾음');
-    router.post('/preset-prompt', (request, response) => {
-        promptRoute(request, response).catch(e => response.status(500).send({ error: e.message }));
-    });
+    router.post('/preset-prompt', route(promptRoute));
 }

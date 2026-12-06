@@ -19,6 +19,8 @@
 import { emptyLayer, oldLayer, skipsCardTerms, withoutTerms } from './old-layers.js';
 import { fold } from '../core/find.js';
 import { ID_MARK } from '../core/people.js';
+import { SETTINGS_KEY, LLMT_KEY } from './settings.js';
+import { newId } from '../../lib/util.js';
 
 export const SLOT = 'story_translation';
 export const PLACES = ['chat', 'card', 'all'];
@@ -28,8 +30,8 @@ export const hashOf = text => { let h = 5381; for (let i = 0; i < text.length; i
 /** 캐릭터(그룹)마다의 파일 이름 */
 export const cardFile = owner => `translation-${owner.group ? 'group' : 'character'}-${hashOf(String(owner.key))}.json`;
 
-const usable = data => Boolean(data) && typeof data === 'object' && data.v === 1;
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/** 쓰는 곳 한 벌의 꼴(v: 1)인가 */
+export const isLayerData = data => Boolean(data) && typeof data === 'object' && data.v === 1;
 
 /** 빠진 칸을 채운다(제자리에서) */
 function fill(data) {
@@ -120,16 +122,18 @@ export function createLayers(hands) {
     const firsts = new WeakMap(); // 옛 자료로 만든 처음 값: 그 자료 객체 → { place → 값 }
     const dirty = new Map();      // 저장할 쓰는 곳 → 저장 때 견줄 것
     let queued = false, saving = Promise.resolve();
+    let generation = 0;           // edit 로 고칠 때마다 올린다(mark 를 다시 셀지 가리려고)
+    let lastMark = null;          // { sign, value }: 마지막으로 센 mark 와 그때의 자료들
     const later = hands.later ?? (fn => queueMicrotask(fn));
 
     const ownerNow = () => hands.owner?.() ?? null;
     const fileNow = () => { const owner = ownerNow(); return owner?.key ? files.get(cardFile(owner)) : null; };
 
     function stored(place) {
-        if (place === 'all') return usable(hands.settings()?.[SLOT]) ? hands.settings()[SLOT] : null;
-        if (place === 'chat') { const meta = hands.meta(); return usable(meta?.[SLOT]) ? meta[SLOT] : null; }
+        if (place === 'all') return isLayerData(hands.settings()?.[SLOT]) ? hands.settings()[SLOT] : null;
+        if (place === 'chat') { const meta = hands.meta(); return isLayerData(meta?.[SLOT]) ? meta[SLOT] : null; }
         const file = fileNow();
-        return usable(file?.data) ? file.data : null;
+        return isLayerData(file?.data) ? file.data : null;
     }
 
     // 처음 값은 그 옛 자료 객체(설정, 채팅 자료, 파일)에 묶어 한 번만 만든다
@@ -140,7 +144,7 @@ export function createLayers(hands) {
         firsts.set(anchor, book);
         if (!book[place]) {
             const es = hands.settings() ?? {};
-            book[place] = oldLayer(place, { old: es['llm-translator-custom'] ?? {}, styles: es.llmt ?? {}, meta: hands.meta(), owner: ownerNow(), cast: hands.cast?.() ?? [] });
+            book[place] = oldLayer(place, { old: es[SETTINGS_KEY] ?? {}, styles: es[LLMT_KEY] ?? {}, meta: hands.meta(), owner: ownerNow(), cast: hands.cast?.() ?? [] });
         }
         return book[place];
     }
@@ -194,7 +198,8 @@ export function createLayers(hands) {
     /** 고친다: fn(그 쓰는 곳의 자료). 같은 틱 안의 고침은 쓰는 곳마다 한 번 저장된다 */
     function edit(place, fn) {
         const data = writable(place);
-        const out = fn(data);
+        let out;
+        try { out = fn(data); } finally { generation++; }
         markDirty(place);
         return out;
     }
@@ -207,7 +212,7 @@ export function createLayers(hands) {
         if (!files.has(name)) {
             const entry = { data: null, loaded: null, done: false };
             entry.loaded = Promise.resolve().then(() => hands.loadFile(name))
-                .then(data => { entry.data = usable(data) ? data : null; }, () => { /* 없거나 못 읽음: 빈 것으로 */ })
+                .then(data => { entry.data = isLayerData(data) ? data : null; }, () => { /* 없거나 못 읽음: 빈 것으로 */ })
                 .then(() => { entry.done = true; });
             files.set(name, entry);
         }
@@ -227,8 +232,18 @@ export function createLayers(hands) {
         };
     }
 
-    /** 번역 결과를 바꾸는 값의 지문(번역하는 동안 바뀌면 멈추려고) */
-    const mark = () => { const v = view(); return JSON.stringify([v.settings.model ?? '', v.settings.prompt ?? '', v.prompts, v.promptByLanguage, v.people, v.names, v.rules]); };
+    /**
+     * 번역 결과를 바꾸는 값의 지문(번역하는 동안 바뀌면 멈추려고). 번역 중에는 0.5초마다 불려서, 고친 적도 없고 읽는 자료(설정 칸, 채팅 자료, 캐릭터 파일)도
+     * 그대로면 전에 센 것을 돌려준다. 채팅이나 캐릭터가 바뀌면 자료 객체가 달라져 다시 센다
+     */
+    const mark = () => {
+        const settings = hands.settings(), meta = hands.meta(), file = fileNow();
+        const sign = [generation, settings, settings?.[SLOT], meta, meta?.[SLOT], file, file?.data, skipsCardTerms(meta)];
+        if (lastMark && sign.every((value, i) => value === lastMark.sign[i])) return lastMark.value;
+        const v = view();
+        lastMark = { sign, value: JSON.stringify([v.settings.model ?? '', v.settings.prompt ?? '', v.prompts, v.promptByLanguage, v.people, v.names, v.rules]) };
+        return lastMark.value;
+    };
 
     return { read, edit, flush, ready, view, mark, saving: () => saving, ...actions(edit, view) };
 }

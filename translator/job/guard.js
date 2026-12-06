@@ -15,8 +15,11 @@
 //   - 그림 확장이 그림 표시만 바꿈(sameText 로 넘겨받는다).
 // 실리태번을 직접 부르지 않는다: getContext 를 넘겨받아 브라우저 없이 시험할 수 있다.
 
-/** 채팅 열쇠: 그룹 · (그룹이 아니면) 캐릭터 · 채팅 id */
-function chatKey(context) {
+/**
+ * 열린 채팅의 열쇠: 그룹 · (그룹이 아니면) 캐릭터 번호 · 채팅 id. 같은 채팅을 제자리에서 다시 읽었는지 가리는 데 쓴다(새로고침 뒤에는 쓰지 않는다).
+ * 그룹 채팅은 캐릭터 번호를 보지 않는다: 실리태번이 답을 만드는 동안 말하는 캐릭터로 바꿔 둔다
+ */
+export function chatKey(context) {
     const inGroup = context.groupId !== undefined && context.groupId !== null;
     const chat = context.getCurrentChatId?.() ?? context.chatId ?? null;
     return JSON.stringify([inGroup ? context.groupId : null, inGroup ? null : context.characterId ?? null, chat]);
@@ -60,7 +63,7 @@ export function createGuards(getContext) {
      * 지금 채팅 배열에서 붙잡은 메시지를 찾는다(spot 을 고친다). 같은 객체가 없으면 그 자리의 새 객체가 canTakeOver 를 지날 때 옮겨 탄다.
      * @returns {boolean} 찾았나
      */
-    function findAgain(spot, list, canTakeOver) {
+    function followTarget(spot, list, canTakeOver) {
         const at = Array.isArray(list) ? list.indexOf(spot.target) : -1;
         if (at >= 0) { spot.index = at; return true; }
         const again = Array.isArray(list) && spot.index >= 0 ? list[spot.index] : null;
@@ -82,7 +85,7 @@ export function createGuards(getContext) {
         const spot = { target: message, swipe: was.swipe, edits: edits.of(message, was.swipe), index: home?.index ?? getContext().chat?.indexOf(message) ?? -1 };
         const here = () => key === chatKey(getContext());
         const canTakeOver = item => sameBirth(item, was) && STAYS.every(name => stays[name](item));
-        const found = () => here() && findAgain(spot, getContext().chat, canTakeOver);
+        const found = () => here() && followTarget(spot, getContext().chat, canTakeOver);
 
         function why() {
             if (!here()) return 'chat';
@@ -147,6 +150,8 @@ export function cancelled(reason) {
     return Object.assign(new Error(REASONS[reason] || '번역을 멈췄어요.'), { cancelled: true, reason });
 }
 
+const WATCH_MS = 500;   // 번역하는 동안 대상과 연결을 보는 간격
+
 /** 지켜보는 동안 끊지 않고 넘길 까닭인가(stay: 다른 채팅으로 감 · 붙잡은 스와이프가 그대로인 채 다른 스와이프가 보임) */
 const staysThrough = (why, guard) => why === 'chat' || (why === 'swipe' && guard.otherSwipe());
 
@@ -158,7 +163,7 @@ const staysThrough = (why, guard) => why === 'chat' || (why === 'swipe' && guard
  *   stay: 다른 채팅으로 가거나 그 메시지를 스와이프로 넘겨도 끊지 않는다(메시지 번역). 안 주면 그것도 끊는다(다시 번역)
  * @returns {() => void} 멈추는 함수
  */
-export function watch(guard, controller, { connection = () => '', every = 500, stay = false } = {}) {
+export function watch(guard, controller, { connection = () => '', every = WATCH_MS, stay = false } = {}) {
     const mark = connection();
     const look = () => {
         if (controller.signal.aborted) return;

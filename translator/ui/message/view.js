@@ -34,6 +34,7 @@
 
 import { proseIn, proseOf, wrapLoose, alignTo, originalFor, ownText, isDialogue, lightHtml, richHtml, lettersOf, SKIP } from './paragraphs.js';
 import { groupedIn, maybeGroup, endsWithLine, withoutLabel, placeIn, placeOf } from './grouped-lines.js';
+import { watchSubtree } from '../dom.js';
 
 const BOX = 'btr-view-box', ACTS = 'btr-view-acts', FIXED = 'btr-view-fixed', BUBBLE = 'btr-view-bubble';
 const MARKS = `.${FIXED}, [data-btr-swapped]`;
@@ -177,7 +178,7 @@ function relight(v, bodies) {
         const state = v.painted.get(body), lines = linesFor(v, body, view);
         if (!state || state.mode !== mode || !lines.length || v.api.busy?.(body)) continue;
         const els = proseIn(body, v.skip);
-        state.slots = slotsOf(state.data, els, els.map(el => textOf(state, el)), lines);
+        state.slots = slotsOf(state.data, els, els.map(el => shownTextOf(state, el)), lines);
         dressLines(v, body, state, view);
     }
     if (v.dirty && atBottom) v.host.scrollTop = v.host.scrollHeight;
@@ -231,7 +232,7 @@ function keepTranslation(v, state, el, slot) {
     el.dataset.btrSwapped = '';
 }
 
-const textOf = (state, el) => (state?.kept.has(el) ? state.kept.get(el).map(node => node.textContent).join('') : ownText(el));
+const shownTextOf = (state, el) => (state?.kept.has(el) ? state.kept.get(el).map(node => node.textContent).join('') : ownText(el));
 
 function closeActs(v) {
     if (!v.acts) return;
@@ -417,7 +418,7 @@ function paragraphAt(v, target) {
     if (!state || v.api.busy?.(body)) return null;
     if (!state.slots.has(el)) {
         const els = proseIn(body, v.skip);
-        state.slots = slotsOf(state.data, els, els.map(each => textOf(state, each)), linesFor(v, body, v.api.view()));
+        state.slots = slotsOf(state.data, els, els.map(each => shownTextOf(state, each)), linesFor(v, body, v.api.view()));
     }
     const slot = state.slots.get(el);
     return slot && lettersOf(slot.own) ? { el, state, slot } : null;
@@ -498,8 +499,8 @@ export function mount(host, api) {
     const onClick = event => click(v, event);
     host.classList.add('btr-view');
     host.addEventListener('click', onClick);
-    const groups = new MutationObserver(records => regrouped(v, records));
-    groups.observe(host, { childList: true, subtree: true });
+    // 같은 #chat 감시를 상태창 번역(screen/start.js)과 같이 쓴다
+    const stopGroups = watchSubtree(host, records => regrouped(v, records));
     return {
         paint: (body, data, options) => queue(v, body, data, options),
         paintDrawn: (body, data) => paintDrawn(v, body, data),
@@ -511,7 +512,7 @@ export function mount(host, api) {
         close() {
             cancelAnimationFrame(v.frame);
             v.waiting.clear();
-            groups.disconnect();
+            stopGroups();
             clearAll(v);
             host.removeEventListener('click', onClick);
             host.classList.remove('btr-view');

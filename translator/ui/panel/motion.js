@@ -4,7 +4,7 @@
 //   wherePick(box, value, onPick, options)   쓰는 곳 셋 고르기(모든 채팅 / 이 캐릭터 / 지금 채팅만)
 // 옛 화면이 쓰는 foldHtml(key, inner) · playOpen · playClose · playTurn 은 그 화면들이 새로 짜일 때까지 남긴다.
 
-import { esc, SV, PLACE_NAME } from './text.js';
+import { esc, SV, PLACE_NAME, PLACE_ORDER } from './text.js';
 
 /** 펼쳐질 자리. 둘째 값이 글(옛 부름: foldHtml(key, inner))이면 옛 꼴로 그린다 */
 export function foldHtml(id, on, inner) {
@@ -79,7 +79,7 @@ let whereCount = 0;
  * @param {{ label?: string, places?: string[] }} [options] label '' 이면 이름 없이 고르기 칸만. places: 고를 수 있는 곳(채팅이 없으면 ['all'])
  * @returns {{ set(value): void }}
  */
-export function wherePick(box, value, onPick, { label = '쓰는 곳', places = ['all', 'card', 'chat'] } = {}) {
+export function wherePick(box, value, onPick, { label = '쓰는 곳', places = PLACE_ORDER } = {}) {
     const id = `where${++whereCount}`;
     const items = places.map(place => ({ value: place, label: PLACE_NAME[place] }));
     // 이름이 있으면 고르는 칸을 이름 바로 옆에 둔다(.btr-where): 최소 폭을 주면 글이 칸 오른쪽 끝으로 밀려 이름과 떨어진다
@@ -94,8 +94,8 @@ export function wherePick(box, value, onPick, { label = '쓰는 곳', places = [
 }
 
 // ── 옛 화면용(새로 짜이면 지운다) ──
-export function playOpen(fold) { fold?.classList.add('btr-fold-opening'); }
-export function playClose(fold) {
+function playOpen(fold) { fold?.classList.add('btr-fold-opening'); }
+function playClose(fold) {
     if (!fold) return;
     fold.classList.add('btr-fold-closing');
     fold.inert = true;
@@ -103,4 +103,4 @@ export function playClose(fold) {
     if (run) run.finished.then(() => fold.remove(), () => fold.remove());
     else fold.remove();
 }
-export function playTurn(icon, opened) { icon?.classList.add(opened ? 'btr-turn-open' : 'btr-turn-close'); }
+function playTurn(icon, opened) { icon?.classList.add(opened ? 'btr-turn-open' : 'btr-turn-close'); }

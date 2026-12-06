@@ -12,8 +12,8 @@ import { esc, SV, IC } from './text.js';
 import { foldHtml, selHtml, picksHtml, wire, openFolds, setFold } from './motion.js';
 import { connectionOf } from './open-data.js';
 import { pickModels } from '../../core/model-list.js';
+import { SETTINGS_KEY } from '../../store/settings.js';
 
-const OLD_SLOT = 'llm-translator-custom';
 const THINK = [['auto', '프리셋 그대로'], ['min', '최소'], ['low', '낮게'], ['medium', '보통'], ['high', '높게']];
 const thinkName = value => (THINK.find(([id]) => id === value) ?? THINK[0])[1];
 // 세 칸 아래 한 줄 안내: 모델이 온도를 쓰지 않거나(그대로 보낸다) 받지 않을 때(빼고 보낸다: send/profile.js)
@@ -47,7 +47,7 @@ async function loadOffered(context, profile, done) {
 }
 
 function html(context, layers, { label, pc, typeModel }) {
-    const { profiles, id, label: profile, model: given } = connectionOf(context, layers), own = context.extensionSettings[OLD_SLOT] ?? {};
+    const { profiles, id, label: profile, model: given } = connectionOf(context, layers), own = context.extensionSettings[SETTINGS_KEY] ?? {};
     const think = own.profile_reasoning || 'low', temperature = own.profile_temperature ?? '', model = String(own.profile_model ?? '');
     // 온도를 쓰지 않거나 받지 않는 모델이면 까닭까지 적은 한 문장을 세 칸 아래에 온 폭으로 둔다(온도 칸 폭에는 까닭까지 들어가지 않는다)
     const said = TEMPERATURE_NOTE[limitsOf(model || given).temperature]?.(esc(model || given));
@@ -99,7 +99,7 @@ export function drawConnection(box, api, options = {}) {
     }
     /** 옛 자리의 한 칸을 적는다(번역이 거기서 읽는다) */
     function writeOld(key, value) {
-        const es = context().extensionSettings, own = es[OLD_SLOT] ?? (es[OLD_SLOT] = {});
+        const es = context().extensionSettings, own = es[SETTINGS_KEY] ?? (es[SETTINGS_KEY] = {});
         own[key] = value;
         context().saveSettingsDebounced();
     }

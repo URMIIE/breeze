@@ -5,9 +5,11 @@
 // 다른 확장 · 테마가 같은 일을 하면 쉰다(둘이 스크롤을 번갈아 당기지 않게). 채팅이 바뀐 직후 우리가 손대기 전에 한 번만 본다:
 // 그쪽이 ‘읽던 자리로 옮기는 중’ 신호(chat-reading-resume)를 냈거나, 채팅을 인라인 opacity 로 가려 두었거나, 이미 맨 아래가 아닌 자리로 옮겨 놨으면 그쪽 것.
 // 가리기는 우리 클래스로만 — 채팅의 인라인 opacity 를 떠 두었다 되돌리면, 다른 코드가 잠깐 가려 둔 값을 원래 값으로 알고 가린 채로 남는다.
+import { eventGroup } from '../lib/events.js';
+
 const STORE = 'breeze.reading-positions';
 const MAX_CHATS = 300;
-let api = null, chat = null, listeners = [], entries = {};
+let api = null, chat = null, events = null, entries = {};
 let userMoved = false, movedKey = null, generating = false, job = null, saveTimer = 0, otherSignal = 0, resting = false;
 
 function load() { try { entries = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { entries = {}; } }
@@ -66,8 +68,6 @@ function onGesture(e) {
     finish();   // 자리 맞추는 중에 사람이 움직이면 그 사람 뜻대로
 }
 
-const show = () => {};   // 채팅을 가리지 않음(예전 판이 남긴 표시를 지울 일도 없음)
-
 // 옮긴 뒤 실리태번이 맨 아래로 한 번 더 내림(채팅을 열 때 늦게 부르는 맨 아래로 이동) — 그대로 두면 맨 아래가 한 번 보였다가 돌아왔음.
 // 스크롤 신호는 화면을 그리기 직전에 오므로, 그때 바로 제자리로 돌려 그 화면이 안 보이게 함(사람이 움직이면 job 이 끝나 손대지 않음)
 function holdPlace() {
@@ -102,7 +102,6 @@ function finish() {
     guardOff();
     if (!job) return;
     clearTimeout(job.timer);
-    show();
     job = null;
 }
 
@@ -132,8 +131,8 @@ function restore() {
         const mes = chat.querySelector(`:scope > .mes[mesid="${entry.id}"]`);
         const msg = api.ctx().chat?.[entry.id];
         if (!mes || stamp(msg) !== entry.stamp) {
-            // 아직 안 불러온 옛 메시지거나 그 사이 메시지가 바뀜 — 기다리는 동안 빈 화면이 보이지 않게 바로 보여 줌
-            if (!msg && Date.now() < job.until) { show(); job.timer = setTimeout(tryOnce, 200); return; }
+            // 아직 안 불러온 옛 메시지면 잠깐 뒤 다시 보고, 그 사이 메시지가 바뀌었으면 그만
+            if (!msg && Date.now() < job.until) { job.timer = setTimeout(tryOnce, 200); return; }
             return finish();
         }
         // 한 번만 옮기고 그 뒤는 브라우저에 맡김: 위쪽 그림 · 카드가 늦게 그려져 높이가 바뀌어도 브라우저가 보던 메시지를 제자리에 붙잡아 둠(스크롤 고정).
@@ -144,7 +143,6 @@ function restore() {
             job.lastTop = Math.round(chat.scrollTop);
             guardOn();
         }
-        show();
         // 남은 시간 동안은 실리태번이 맨 아래로 크게 내리는 것만 막고(holdPlace) 끝냄
         job.timer = setTimeout(finish, Math.max(0, job.until - Date.now()));
     };
@@ -186,15 +184,14 @@ export function start(a) {
     chat = document.getElementById('chat');
     if (!chat) return;
     load();
-    const { eventSource, eventTypes: ev } = a.ctx();
-    const on = (name, fn) => { if (ev[name]) { eventSource.on(ev[name], fn); listeners.push([ev[name], fn]); } };
-    on('CHAT_CHANGED', () => { generating = false; if (!(job && job.key === chatKey() && job.jumped)) restore(); });   // 그리는 중에 이미 옮겼으면 그대로
+    const ev = events = eventGroup(a.ctx());
+    ev.on('CHAT_CHANGED', () => { generating = false; if (!(job && job.key === chatKey() && job.jumped)) restore(); });   // 그리는 중에 이미 옮겼으면 그대로
     early = new MutationObserver(onChatChildren);
     early.observe(chat, { childList: true });
-    on('GENERATION_STARTED', (type, _opts, dryRun) => { if (dryRun || type === 'quiet') return; onLeave(); generating = true; finish(); userMoved = false; });
-    on('GENERATION_ENDED', () => { generating = false; });
-    on('GENERATION_STOPPED', () => { generating = false; });
-    for (const name of ['MESSAGE_SENT', 'MESSAGE_SWIPED', 'MESSAGE_DELETED']) on(name, () => { finish(); userMoved = false; });
+    ev.on('GENERATION_STARTED', (type, _opts, dryRun) => { if (dryRun || type === 'quiet') return; onLeave(); generating = true; finish(); userMoved = false; });
+    ev.on('GENERATION_ENDED', () => { generating = false; });
+    ev.on('GENERATION_STOPPED', () => { generating = false; });
+    for (const name of ['MESSAGE_SENT', 'MESSAGE_SWIPED', 'MESSAGE_DELETED']) ev.on(name, () => { finish(); userMoved = false; });
     for (const g of GESTURES) document.addEventListener(g, onGesture, { capture: true, passive: true });
     chat.addEventListener('scroll', onScroll, { passive: true });
     chat.addEventListener('scroll', holdPlace, { passive: true });
@@ -206,9 +203,7 @@ export function start(a) {
 export function stop() {
     finish();
     clearTimeout(trailing);
-    const { eventSource } = api.ctx();
-    for (const [n, fn] of listeners) eventSource.removeListener?.(n, fn);
-    listeners = [];
+    events?.off(); events = null;
     for (const g of GESTURES) document.removeEventListener(g, onGesture, true);
     chat?.removeEventListener('scroll', onScroll);
     chat?.removeEventListener('scroll', holdPlace);

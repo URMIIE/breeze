@@ -24,7 +24,9 @@
 // | IndexedDB LLMtranslatorSegments(문단) | 열쇠가 원문 + 옛 설정의 SHA-256 이고 줄에 원문이 없어, 새 열쇠(원문 + 새 설정 지문)를 만들 수 없다. 30일 지난 줄은 옛 번역기도 안 쓴다 |
 // | IndexedDB LLMtranslatorProgress(이어 받기) | 하루만 쓰는 자료다 |
 
-const CUSTOM = 'llm-translator-custom', ORIGIN = 'llm-translator', CHAT_STATUS = 'llmt_screen_cache';
+import { SETTINGS_KEY as CUSTOM } from './settings.js';
+
+const ORIGIN = 'llm-translator', CHAT_STATUS = 'llmt_screen_cache';
 const isObject = v => v && typeof v === 'object' && !Array.isArray(v);
 const filled = v => isObject(v) && Object.keys(v).length > 0;
 

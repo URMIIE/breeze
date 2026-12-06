@@ -6,9 +6,9 @@
 // wireReorder(root, onDrop) → 떼어 내는 함수
 //   onDrop(ids)  끈 줄이 든 목록의 사람 id 들(새 차례). 같은 자리에 놓으면 부르지 않는다
 
-const HOLD_MS = 400;   // 이만큼 누르고 있어야 끌기가 시작된다
-const SLOP = 8;        // 손가락: 누르는 동안 이만큼(px) 넘게 움직이면 굴리기로 보고 그만둔다
-const MOUSE_SLOP = 5;  // 마우스: 누른 채 이만큼(px) 넘게 움직이면 끌기
+import { judgePress } from './drag-order.js';
+
+const HOLD_MS = 400;   // 손가락: 이만큼 누르고 있어야 끌기가 시작된다(움직임 기준은 drag-order.js judgePress)
 const EDGE = 36;       // 굴리는 칸의 위아래 끝에서 이만큼 안이면 그쪽으로 굴린다
 const ROW = '.person[data-person]';
 
@@ -24,7 +24,7 @@ export function wireReorder(root, onDrop) {
     let press = null, drag = null, swallow = false, frame = 0;
 
     function clear() {
-        if (press) clearTimeout(press.timer);
+        if (press) press.judge.stop();
         press = null;
         cancelAnimationFrame(frame);
         frame = 0;
@@ -79,18 +79,16 @@ export function wireReorder(root, onDrop) {
         if (!row || !root.contains(row) || event.target.closest('[data-hide], [data-restore], input, button')) return;
         if (row.dataset.person.startsWith('new:')) return;   // 아직 저장하지 않은 새 이름은 끌지 않는다(저장하면 id 가 바뀐다)
         clear();
-        const mouse = event.pointerType === 'mouse';
-        press = { row, id: row.dataset.person, x: event.clientX, y: event.clientY, pointerId: event.pointerId, mouse, timer: mouse ? 0 : setTimeout(begin, HOLD_MS) };
+        press = { row, id: row.dataset.person, y: event.clientY, pointerId: event.pointerId, judge: judgePress(event, { hold: event.pointerType !== 'mouse', holdMs: HOLD_MS, onHold: begin }) };
     }
     function onMove(event) {
         if (press && event.pointerId === press.pointerId) {
-            const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y);
-            if (press.mouse) {
-                if (moved <= MOUSE_SLOP) return;
+            const said = press.judge.move(event);
+            if (said === 'drag') {
                 event.preventDefault();
                 begin();
                 if (drag) drag.lastY = event.clientY;
-            } else if (moved > SLOP) clear();
+            } else if (said === 'cancel') clear();
             return;
         }
         if (!drag || event.pointerId !== drag.pointerId) return;

@@ -1,5 +1,6 @@
 // 이 채팅 기억: 설정 화면의 캐릭터별 마지막 설정 목록.
 import { ctx, toast, tr, settings, charKey } from './shared.js';
+import { esc } from '../lib/util.js';
 
 /** 캐릭터 목록 검색: 이름 · 프리셋 글자로 거름 */
 export function filterChars() {
@@ -24,13 +25,12 @@ export function renderChars() {
     const here = charKey();
     const rows = keys.map(key => ({ key, name: nameOf(key), mem: byChar[key] }))
         .sort((a, b) => (b.key === here) - (a.key === here) || (a.name ? 0 : 1) - (b.name ? 0 : 1) || String(a.name ?? a.key).localeCompare(String(b.name ?? b.key)));
-    const e = x => String(x ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
     const list = box.querySelector('.cpm-char-list');
-    list.innerHTML = rows.length ? rows.map(r => `<li data-key="${e(r.key)}">
-        <span class="cpm-char-main"><span class="cpm-char-name">${e(r.name ?? (r.key.startsWith('group:') ? tr`Group` : r.key.replace(/\.png$/i, '')))}${r.key === here ? ` <small>${e(tr`now`)}</small>` : ''}${r.name ? '' : ` <small>${e(r.key.startsWith('group:') ? tr`deleted group` : tr`deleted`)}</small>`}</span>
-        <span class="cpm-char-sub">${e(r.mem?.preset || tr`No preset`)}</span></span>
-        <button type="button" class="cpm-char-del fa-solid fa-xmark" title="${e(tr`Remove`)}" aria-label="${e(tr`Remove`)}"></button></li>`).join('')
-        : `<li class="cpm-char-empty">${e(tr`There are no character defaults yet.`)}</li>`;
+    list.innerHTML = rows.length ? rows.map(r => `<li data-key="${esc(r.key)}">
+        <span class="cpm-char-main"><span class="cpm-char-name">${esc(r.name ?? (r.key.startsWith('group:') ? tr`Group` : r.key.replace(/\.png$/i, '')))}${r.key === here ? ` <small>${esc(tr`now`)}</small>` : ''}${r.name ? '' : ` <small>${esc(r.key.startsWith('group:') ? tr`deleted group` : tr`deleted`)}</small>`}</span>
+        <span class="cpm-char-sub">${esc(r.mem?.preset || tr`No preset`)}</span></span>
+        <button type="button" class="cpm-char-del fa-solid fa-xmark" title="${esc(tr`Remove`)}" aria-label="${esc(tr`Remove`)}"></button></li>`).join('')
+        : `<li class="cpm-char-empty">${esc(tr`There are no character defaults yet.`)}</li>`;
     filterChars();
     list.querySelectorAll('.cpm-char-del').forEach(btn => btn.addEventListener('click', () => {
         const key = btn.closest('li').dataset.key;
@@ -40,7 +40,6 @@ export function renderChars() {
         delete settings().byChar[key];
         ctx().saveSettingsDebounced();
         renderChars();
-        const esc = x => String(x).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
         toast.success(`${esc(tr`Removed the last settings for ${name}.`)} <u>${esc(tr`Undo`)}</u>`, tr`Chat Preset Memory`, {
             escapeHtml: false, timeOut: 8000, extendedTimeOut: 4000,
             onclick: () => { if (!settings().byChar[key]) settings().byChar[key] = old; ctx().saveSettingsDebounced(); renderChars(); },

@@ -10,8 +10,9 @@
 // 그 답의 글에서 첫 블록을 찾아 그 글자 그대로를 규칙으로 준다.
 // 실리태번을 모른다: 설정과 그 답에 걸리는 정규식 목록, 답의 글을 넘겨받는다.
 
+import { LLMT_KEY } from '../store/settings.js';
+
 const AI_OUTPUT = 2;   // 실리태번 정규식의 placement 값: AI 답에 쓰는 정규식
-const SETTINGS_KEY = 'llmt';
 
 /** 정규식 한 줄의 열쇠(설정에 적힌 것과 견준다) */
 export const scriptKey = script => script?.id || script?.scriptName || script?.findRegex || '';
@@ -20,7 +21,7 @@ const strings = value => (Array.isArray(value) ? value.filter(item => typeof ite
 
 /** 설정에서 고른 정규식의 열쇠들. @returns {{ keep: string[], whole: string[] }} */
 export function keptKeys(extensionSettings) {
-    const own = extensionSettings?.[SETTINGS_KEY] ?? {};
+    const own = extensionSettings?.[LLMT_KEY] ?? {};
     return { keep: strings(own.keepScripts), whole: strings(own.wholeScripts) };
 }
 

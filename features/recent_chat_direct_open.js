@@ -36,14 +36,14 @@ function onClick(e) {
     reached = true;
     const avatar = row.getAttribute('data-avatar'), file = row.getAttribute('data-file');
     if (!avatar || !file || row.getAttribute('data-group')) return;
-    const ctx = SillyTavern.getContext();
+    const ctx = api.ctx();
     const index = ctx.characters.findIndex(x => x.avatar === avatar);
     const ch = ctx.characters[index];
     if (!ch) return;
     if (!ch.shallow) { if (ch.chat !== file) ch.chat = file; return; }
     e.preventDefault(); e.stopImmediatePropagation();
     Promise.resolve(ctx.unshallowCharacter?.(index)).catch(() => {}).finally(() => {
-        const full = SillyTavern.getContext().characters.find(x => x.avatar === avatar);
+        const full = api.ctx().characters.find(x => x.avatar === avatar);
         if (full && full.chat !== file) full.chat = file;
         if (!row.isConnected) return;
         replaying = true;

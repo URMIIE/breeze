@@ -25,7 +25,7 @@ async function recount(counter) {
     }
     if (!HAS_COMMENT.test(value)) { counter.removeAttribute('title'); return; }
     let real;
-    try { real = await SillyTavern.getContext().getTokenCountAsync(value.replace(COMMENTS, '')); }
+    try { real = await api.ctx().getTokenCountAsync(value.replace(COMMENTS, '')); }
     catch { return; }
     if (counter.textContent.trim() !== raw) return;   // 그 사이 실리태번이 다시 셈
     const text = String(real);

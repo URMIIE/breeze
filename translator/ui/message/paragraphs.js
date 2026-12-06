@@ -4,8 +4,8 @@
 
 export const lettersOf = text => String(text ?? '').replace(/[^\p{L}\p{N}]/gu, '');
 
-const PROSE = 'p, span.btr-view-para, li, blockquote, h1, h2, h3, h4, h5, h6';
-const OURS = '.btr-view-box, .btr-view-acts';
+export const PROSE = 'p, span.btr-view-para, li, blockquote, h1, h2, h3, h4, h5, h6';
+export const OURS = '.btr-view-box, .btr-view-acts';   // 보기 방식(view.js)이 넣은 칸
 const PARA = 'btr-view-para';
 /** 이야기 문단으로 보지 않는 곳: 코드, 접기 제목, 스크립트로 그린 틀 */
 export const SKIP = 'pre, code, summary, iframe, .TH-render';

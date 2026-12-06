@@ -13,7 +13,7 @@ import { ID_MARK } from '../core/people.js';
 import { isHidden } from '../store/layers.js';
 import { translationOf } from '../store/message.js';
 import { ownerOf, castOf, gather } from './sources.js';
-import { readSettings } from '../store/settings.js';
+import { readSettings, SETTINGS_KEY } from '../store/settings.js';
 import { profileSender } from '../send/profile.js';
 
 // 요청에 싣는 재료의 위쪽 끝(글자). 잰 값으로 정했다: 카드 수십 장의 설명 · 성격 · 시나리오 · 예시 합이 가장 긴 것 17,623자,
@@ -273,9 +273,7 @@ export function candidates(found, view) {
 
 // ── 요청 ──
 
-let busy = false;
-/** 뽑는 중인가(끝나기 전에 또 누르면 요청이 겹쳐 나간다) */
-export const finding = () => busy;
+let busy = false;   // 뽑는 중인가(끝나기 전에 또 누르면 요청이 겹쳐 나간다)
 
 const stampOf = context => `${ownerOf(context)?.key ?? ''}|${context.getCurrentChatId?.() ?? ''}`;
 
@@ -366,7 +364,7 @@ export function apply(layers, context, rows, { place = 'card', stamp } = {}) {
  * @returns {{ src: string, dst: string, everywhere: boolean }[]} everywhere: 모든 캐릭터에 보이던 이름(페르소나 이름)
  */
 export function oldSuggestions(context, view) {
-    const all = context.extensionSettings?.['llm-translator-custom']?.glossary_suggest;
+    const all = context.extensionSettings?.[SETTINGS_KEY]?.glossary_suggest;
     const owner = ownerOf(context);
     if (!all || typeof all !== 'object' || !owner) return [];
     const known = new Set([...view.people.flatMap(p => [...keysOfPerson(p)]), ...view.names.flatMap(n => forms(n.src).map(fold)), ...castOf(context).map(p => fold(p.name))]);

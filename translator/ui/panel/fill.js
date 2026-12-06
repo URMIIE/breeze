@@ -5,6 +5,7 @@
 
 import { registerScreen } from './screens.js';
 import { esc } from './text.js';
+import { contextOf, toast as notice, iconHtml as icon } from '../dom.js';
 import { ownerOf } from '../../job/sources.js';
 import { find, apply } from '../../job/terms-find.js';
 import { SETTINGS_KEY } from '../../store/settings.js';
@@ -13,9 +14,6 @@ import { SETTINGS_KEY } from '../../store/settings.js';
 const MODE = 'translated';
 const LEVELS = /존댓말|반말|하오체|하게체|해요체|합쇼체|해라체|하십시오체/;
 
-const contextOf = api => (typeof api.context === 'function' ? api.context() : api.context ?? SillyTavern.getContext());
-const notice = (text, kind = 'info') => globalThis.toastr?.[kind]?.(text, '', { timeOut: 3500 });
-const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i>`;
 
 // 찾는 일 하나: 화면을 다시 그리거나 다른 화면에 다녀와도 이어지게 화면 밖에 둔다
 // step: 'idle' 아직 안 누름 | 'busy' 찾는 중 | 'done' 찾은 것을 고르는 중 | 'stopped' | 'error'

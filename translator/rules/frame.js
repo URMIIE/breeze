@@ -15,9 +15,9 @@
 // 실리태번을 모른다: 설정과 그 답에 걸리는 정규식 목록, 답의 글을 넘겨받는다. 글만 다룬다.
 
 import { scriptKey } from './kept.js';
+import { LLMT_KEY } from '../store/settings.js';
 
 const AI_OUTPUT = 2, USER_INPUT = 1;   // 실리태번 정규식의 placement 값
-const SETTINGS_KEY = 'llmt';
 const THINK = /<(think|thinking|ECoT)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
@@ -36,7 +36,7 @@ function cached(compute) {
 
 /** '보내는 글만'과 '화면만'이 둘 다 켜진 정규식은 실리태번이 화면에도 쓴다 */
 const onScreen = script => !script.promptOnly || Boolean(script.markdownOnly);
-const usable = script => Boolean(script) && !script.disabled && onScreen(script) && typeof script.findRegex === 'string' && Array.isArray(script.placement);
+const drawingScript = script => Boolean(script) && !script.disabled && onScreen(script) && typeof script.findRegex === 'string' && Array.isArray(script.placement);
 
 /** 찾는 식 → { source, flags }('/본문/깃발' 꼴이 아니면 글 전체가 본문) */
 function partsOf(findRegex) {
@@ -358,10 +358,10 @@ function blockRules(scripts, text, wholeKeys) {
  * @returns {RegExp[]} 새 정규식들
  */
 export function frameRules(extensionSettings, scripts, text) {
-    const own = extensionSettings?.[SETTINGS_KEY];
+    const own = extensionSettings?.[LLMT_KEY];
     // 설정이 아직 없으면 켠 것으로 본다(옛 번역 확장이 처음 만드는 값이 켬이다)
     const structure = own ? Boolean(own.structure) : true;
-    const list = (scripts || []).filter(usable), source = String(text ?? '');
+    const list = (scripts || []).filter(drawingScript), source = String(text ?? '');
     const wholeList = Array.isArray(own?.wholeScripts) ? own.wholeScripts : [];
     const key = rulesKey(list, source, structure, wholeList);
     let rules = recentRules.get(key);

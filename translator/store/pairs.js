@@ -124,7 +124,7 @@ function locate(saved, translation, hold) {
     return { parts, unitOf };
 }
 
-const usable = saved => saved && saved.v === 1 && Array.isArray(saved.units) && Array.isArray(saved.pieces);
+const isPairRecord = saved => saved && saved.v === 1 && Array.isArray(saved.units) && Array.isArray(saved.pieces);
 
 /**
  * 원문 문단 ↔ 지금 번역문 문단의 짝. 기록이 없거나 원문이 번역할 때와 다르면 null(부르는 쪽이 두 글을 견줘 다시 맞춘다).
@@ -133,7 +133,7 @@ const usable = saved => saved && saved.v === 1 && Array.isArray(saved.units) && 
  *   map[번역 문단 번호] = 원문 문단 번호(짝이 없으면 -1)
  */
 export function match(saved, source, translation, hold = []) {
-    if (!usable(saved) || saved.s !== mark(source)) return null;
+    if (!isPairRecord(saved) || saved.s !== mark(source)) return null;
     const { parts, unitOf } = locate(saved, translation, hold);
     const sourceAt = new Map(), paras = [];
     saved.units.forEach(([from, to], u) => { if (from >= 0) { sourceAt.set(u, paras.length); paras.push({ start: from, end: to, body: source.slice(from, to) }); } });
@@ -157,7 +157,7 @@ export function guess(source, translation, hold = []) {
  * @returns {{ start: number, end: number, unit: number, who: string[], to: string[], fixed: boolean }[]} start · end 는 번역문에서의 자리, fixed 는 사용자가 바로잡은 것
  */
 export function told(saved, translation, hold = []) {
-    if (!usable(saved) || typeof translation !== 'string') return [];
+    if (!isPairRecord(saved) || typeof translation !== 'string') return [];
     const { parts, unitOf } = locate(saved, translation, hold), out = [];
     parts.forEach((part, p) => {
         const said = saved.units[unitOf[p]]?.[3];
@@ -168,7 +168,7 @@ export function told(saved, translation, hold = []) {
 
 /** 사용자가 바로잡은 주인을 기록에 적는다(듣는 사람은 그대로 둔다). @returns {boolean} 적었으면 true */
 export function setWho(saved, unit, who) {
-    const row = usable(saved) ? saved.units[unit] : null;
+    const row = isPairRecord(saved) ? saved.units[unit] : null;
     if (!row || !who) return false;
     row[3] = [[who], row[3]?.[1] || [], 1];
     return true;
@@ -176,7 +176,7 @@ export function setWho(saved, unit, who) {
 
 /** 조각마다 적어 둔 걸린 것: 원문 조각 지문 → 걸린 것(적힌 조각만) */
 export function dependsOf(saved) {
-    return new Map(usable(saved) ? saved.pieces.filter(row => row[3] !== undefined).map(row => [row[0], row[3]]) : []);
+    return new Map(isPairRecord(saved) ? saved.pieces.filter(row => row[3] !== undefined).map(row => [row[0], row[3]]) : []);
 }
 
 /**
@@ -186,7 +186,7 @@ export function dependsOf(saved) {
  */
 export function reusable(saved, translation, hold = []) {
     const out = new Map();
-    if (!usable(saved) || typeof translation !== 'string' || !translation) return out;
+    if (!isPairRecord(saved) || typeof translation !== 'string' || !translation) return out;
     const { parts, unitOf } = locate(saved, translation, hold);
     for (const [key, first, last] of saved.pieces) {
         const mine = [];
@@ -236,7 +236,7 @@ function pairGap(oldGap, newGap, give) {
  * @returns {{ text: string, pairs: object, kept: number, changed: number, added: number } | null} 옛 번역을 하나도 찾지 못하면 null
  */
 export function carry(saved, translation, source, hold = []) {
-    if (!usable(saved) || typeof translation !== 'string' || !translation) return null;
+    if (!isPairRecord(saved) || typeof translation !== 'string' || !translation) return null;
     const texts = reusable(saved, translation, hold), olds = oldBlocks(saved);
     if (!texts.size) return null;
     const pieces = split(source, { hold });

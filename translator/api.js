@@ -24,9 +24,11 @@
 import { readSettings } from './store/settings.js';
 import { gatherNow } from './job/sources.js';
 import { modelOf } from './send/profile.js';
+import { endOf } from './job/queue.js';
+import { gate } from './gates.js';
 
 export const DONE = 'EXTENSION_LLM_TRANSLATE_DONE';
-export const SCREEN_WORK = Symbol.for('llmt.screen-work');
+const SCREEN_WORK = gate('screen-work');
 
 // ── 상태창 번역 기다리기 ──
 
@@ -66,6 +68,16 @@ function translatorInfo(context, layers) {
     return { model, ...(profile?.api ? { api: String(profile.api) } : {}), ...(profile?.name ? { profile: String(profile.name) } : {}) };
 }
 
+/** 신호에 실을 것의 머리(맨 위 1번의 꼴). 나머지 칸은 부르는 쪽이 더한다 */
+function detailHead(context, messageId, type, translator) {
+    return { by: 'llmt', messageId, chatId: context.getCurrentChatId?.() ?? context.chatId ?? '', type, translator };
+}
+
+/** 요청 없이 번역 기억에서 붙인 번역의 끝 신호를 낸다(다른 채팅에 있는 동안 받은 번역을 그 채팅을 열어 붙였을 때: app.js) */
+export function signalCached(context, messageId) {
+    context.eventSource.emit(DONE, { ...detailHead(context, messageId, 'translation', null), cached: true });
+}
+
 /**
  * 일 줄의 끝 알림 → 신호에 실을 것. 신호를 내지 않을 끝이면 null
  * @param {object} context 실리태번 getContext()
@@ -74,21 +86,18 @@ function translatorInfo(context, layers) {
  * @param {{ layers?: object, inBatch?: () => boolean }} [o]
  */
 export function detailOf(context, job, { result, error } = {}, { layers, inBatch } = {}) {
-    const stopped = Boolean(error?.stopped || error?.name === 'AbortError');
-    if (error?.cancelled || (error && !stopped && !error.kept)) return null;
+    const end = endOf({ result, error }), stopped = end === 'stopped';
+    // 멈추면서 그만둔 것(cancelled 와 stopped 가 같이 선 오류)도 내지 않는다
+    if (error?.cancelled || end === 'error') return null;
     if (!error && !result) return null;
     const messageId = context.chat?.indexOf(job?.guard?.target?.()) ?? -1;
     if (messageId < 0) return null;
     const done = error?.kept ?? result;
     const cached = !stopped && done?.requests === 0;
-    const detail = {
-        by: 'llmt', messageId, chatId: context.getCurrentChatId?.() ?? context.chatId ?? '',
-        type: job.redo ? 'retranslation' : 'translation',
-        translator: stopped || cached ? null : translatorInfo(context, layers),
-    };
+    const detail = detailHead(context, messageId, job.redo ? 'retranslation' : 'translation', stopped || cached ? null : translatorInfo(context, layers));
     if (stopped) detail.stopped = true;
     if (cached) detail.cached = true;
-    if (!stopped && (error?.kept || done?.failed)) detail.outcome = 'error';
+    if (end === 'partial' || end === 'failed') detail.outcome = 'error';
     if (inBatch?.()) detail.batch = true;
     return detail;
 }

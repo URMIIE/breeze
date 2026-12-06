@@ -4,9 +4,10 @@
 // 고른 글 끝에 ⋯ 하나만 띄운다. 누르면 모은 버튼이 목록으로 나오고, 고르면 원래 버튼을 대신 눌러 준다.
 // 새로 뜬 것인지는 조금 기다려 봐야 알 수 있어서, 그사이 원래 버튼이 잠깐 보였다 사라진다. 그래서 한 번 모은 버튼은 그 요소를 가리키는 이름(id 나 클래스)을
 // 기억해 두고(옵션 known), 다음부터는 CSS 로 처음부터 안 보이게 한다. 처음 보는 버튼만 한 번 깜빡인다.
-// 이 확장의 폴더 이름(설치한 주소에 따라 달라짐)
 import { deepStack } from '../lib/core_caller.js';
+import { wrapMethod } from '../lib/wrap.js';
 
+// 이 확장의 폴더 이름(설치한 주소에 따라 달라짐)
 const OWN = decodeURIComponent(import.meta.url.match(/\/third-party\/([^/]+)\//)?.[1] || 'breeze');
 const OURS = 'etk-sel';
 let soon = 0, poll = 0, refill = 0, menuCount = 0;
@@ -27,24 +28,21 @@ function tag(nodes) {
 // 감쌀 함수와, 그 함수가 받는 것 중 붙는 요소(없으면 받은 것 전부)
 const nodesOf = { appendChild: a => [a[0]], insertBefore: a => [a[0]], insertAdjacentElement: a => [a[1]] };
 const slots = [[Element.prototype, 'append'], [Element.prototype, 'prepend'], [Node.prototype, 'appendChild'], [Node.prototype, 'insertBefore'], [Element.prototype, 'insertAdjacentElement']]
-    .map(([proto, name]) => ({ proto, name, mine: null, under: null }));
+    .map(([proto, name]) => ({ proto, name, w: null }));   // w: 감싼 것(lib/wrap.js)
+// 감싼 겹이 일할지는 tagging 으로 정함(못 뗀 겹을 다음 고르기에 다시 씀: 고를 때마다 새 겹을 씌우면 겹이 쌓임)
 let tagging = false;
 const wrap = (name, under) => function (...args) { if (tagging) tag(nodesOf[name]?.(args) ?? args); return under.apply(this, args); };
 function hookInsert() {
     tagging = true;
-    for (const s of slots) {
-        const now = s.proto[s.name];
-        // 우리 것이 아직 걸려 있으면(맨 위에 있든, 다른 코드가 그 위에 한 겹 더 씌웠든) 또 씌우지 않음
-        if (s.mine && now !== s.under) continue;
-        s.under = now;
-        s.mine = wrap(s.name, now);
-        s.proto[s.name] = s.mine;
-    }
+    // 우리 것이 아직 걸려 있으면(맨 위에 있든, 다른 코드가 그 위에 한 겹 더 씌웠든) 또 씌우지 않음
+    for (const s of slots) s.w ??= wrapMethod(s.proto, s.name, (under) => wrap(s.name, under));
 }
-// 지금 걸린 것이 우리 것일 때만 되돌림. 그사이 다른 코드가 위에 한 겹 더 씌웠으면 저장해 둔 함수로 덮어쓰지 않고(그 겹이 지워짐) 우리 겹은 하는 일 없이 지나가게만 둠
+// 지금 걸린 것이 우리 것일 때만 되돌림. 그사이 다른 코드가 위에 한 겹 더 씌웠으면 그 겹이 지워지지 않게 그대로 두고 우리 겹은 하는 일 없이 지나가게만 둠.
+// 돌려주는 값: 다 되돌렸으면 true
 function unhookInsert() {
     tagging = false;
-    for (const s of slots) if (s.mine && s.proto[s.name] === s.mine) { s.proto[s.name] = s.under; s.mine = null; }
+    for (const s of slots) if (s.w?.unwrap()) s.w = null;
+    return slots.every(s => !s.w);
 }
 // 확장 폴더 이름 → 확장 목록에 보이는 이름(그 확장의 manifest.json 의 display_name, 못 읽으면 폴더 이름). 한 번 읽으면 기억
 const names = new Map();
@@ -83,7 +81,13 @@ const isSkipped = (el) => skipped().some(x => { try { return el.matches(x); } ca
 const gone = () => (api.options().gone ??= []);
 const isGone = (el) => gone().some(x => { try { return el.matches(x); } catch { return false; } });
 // 기억한 줄은 ‘요소 이름’ 또는 ‘요소 이름 = 메뉴에 보일 이름’
-const selectorOf = (line) => line.split(' = ')[0].trim();
+// 줄마다 한 번만 풀어 둠: 글을 고른 동안 화면에 붙는 요소마다 기억한 줄 전부를 다시 쪼갰음
+const parsedLines = new Map();
+const selectorOf = (line) => {
+    let sel = parsedLines.get(line);
+    if (sel === undefined) { sel = line.split(' = ')[0].trim(); parsedLines.set(line, sel); }
+    return sel;
+};
 const labelFor = (el) => { for (const line of known()) { const [sel, name] = line.split(' = '); try { if (name && el.matches(sel.trim())) return name.trim(); } catch { /* 잘못 적힌 줄 */ } } return ''; };
 // 요소를 다시 찾을 수 있는 이름: id 가 있으면 id, 없으면 태그 + 첫 클래스
 function nameOf(el) {
@@ -223,7 +227,7 @@ function watchStart() {
 
 function watchStop() {
     watcher?.disconnect(); watcher = null;
-    unhookInsert();
+    return unhookInsert();
 }
 
 // 모은 것 중 가장 바깥 떠 있는 요소만(안쪽 버튼이 따로 잡히지 않게)
@@ -542,13 +546,15 @@ export function stop() {
     active = false;
     clearTimeout(timer); clearTimeout(resyncT);
     cancelAnimationFrame(quietRaf); quietRaf = 0; reshow = false;
-    hideAll(); watchStop();
+    hideAll();
+    const all = watchStop();   // 다른 코드가 위에 씌워 못 뗀 겹이 있으면 새로고침해야 완전히 빠짐
     knownStyle?.remove();
     document.removeEventListener('selectionchange', onSelection);
     document.removeEventListener('pointerdown', onPointerDown, true);
     const chat = document.getElementById('chat');
     chat?.removeEventListener('scroll', onScroll);
     chat?.removeEventListener('scrollend', onScrollEnd);
+    return all;
 }
 
 // 설정 줄의 아이콘 버튼(글이 없으므로 읽어 주는 이름을 붙임)
@@ -577,80 +583,91 @@ function guide(o, anyName) {
 export function options(box, a) {
     api ??= a;
     const o = a.options(); o.known ??= []; o.gone ??= [];
-    const render = () => {
-        const tops = [...box.querySelectorAll('.etk-known-list')].map(l => l.scrollTop);   // 다시 그려도 보던 자리 그대로
+    const describe = (row, sel) => {
+        let meta = info()[sel] || {};
+        // 번역 기능의 버튼 막대는 붙인 쪽을 못 본 채 적혀 있을 수 있음(출처 빈 값) → 글을 고르길 기다리지 않고 그 막대의 이름으로 알아봄
+        if (!meta.from && /^#llmt-/.test(sel)) meta = { ...meta, from: OWN_PART };
+        // 아직 정보가 없는 줄: 그 버튼이 지금 화면에 있으면 거기서 하는 일을 읽고, 없으면 띄우는 확장이 꺼졌거나 지워진 것
+        let live = null;
+        try { live = document.querySelector(sel); } catch { /* 잘못 적힌 줄 */ }
+        const does = meta.does || (live ? doesOf(live) : '');
+        row.querySelector('.etk-known-does').textContent = does || UNNAMED;   // 코드 이름(div.xx)은 화면에 보이지 않게
+        const fromEl = row.querySelector('.etk-known-from');
+        // 낸 확장 빈칸: 글을 고르는 동안 그 버튼이나 안의 것이 붙는 걸 못 본 경우(고르기 전부터 화면에 붙어 있던 버튼) → 다시 골라도 알 길이 없으니 그렇게 말함.
+        //   아직 한 번도 적힌 적 없는 줄만 글을 고르면 찾아본다고 안내
+        const noFrom = info()[sel] ? '어느 확장의 버튼인지 알 수 없어요' : '글을 한 번 고르면 어느 확장의 버튼인지 찾아봐요';
+        fromEl.textContent = meta.from === OWN_PART ? 'breeze 번역' : meta.from ? `${meta.from} 확장` : does ? noFrom : '지금 이 버튼을 띄우는 확장이 없어서(꺼졌거나 지워짐) 무슨 버튼인지 알 수 없어요. 필요 없으면 지워요';
+        row.dataset.orphan = does ? '' : '1';
+        if (meta.from && meta.from !== OWN_PART) extensionName(meta.from).then(n => { fromEl.textContent = `${n} 확장`; });
+    };
+    const commit = () => { a.save(); if (active) applyKnown(); };
+    // 줄이 많아도 설정 칸이 끝없이 길어지지 않게, 칸마다 줄을 스크롤되는 목록에 담음(칸 제목 다음에 처음 붙일 때 새 목록을 만듦)
+    const listEl = () => { let l = box.lastElementChild; if (!l?.classList.contains('etk-known-list')) { l = document.createElement('div'); l.className = 'etk-known-list'; box.append(l); } return l; };
+    // ⋯ 메뉴에 모은 버튼 한 줄(순서 · 메뉴 이름 · 빼기)
+    const knownRow = (line, i, named) => {
+        const [sel0, name = ''] = line.split(' = ');
+        const sel = sel0.trim();
+        const row = document.createElement('div');
+        row.className = 'etk-known-row';
+        row.innerHTML = `<div class="etk-known-move">${iconButton('fa-chevron-up', '위로')}${iconButton('fa-chevron-down', '아래로')}</div>
+            <div class="etk-known-text"><div class="etk-known-does"></div><small class="etk-known-from"></small></div>
+            ${named[i] ? '<input class="text_pole" placeholder="메뉴 이름" aria-label="메뉴 이름" title="비워 두면 원래 이름으로 나와요">' : ''}${iconButton('fa-eye-slash etk-known-del etk-known-gone', '아예 숨기기')}${iconButton('fa-xmark etk-known-del etk-known-out', '원래 자리에 두기')}`;
+        describe(row, sel);
+        const input = row.querySelector('input');
+        if (input) input.value = name.trim();
+        input?.addEventListener('change', () => { o.known[i] = input.value.trim() ? `${sel} = ${input.value.trim()}` : sel; commit(); });
+        const move = (d) => { const j = i + d; if (j < 0 || j >= o.known.length) return; [o.known[i], o.known[j]] = [o.known[j], o.known[i]]; commit(); render(); };
+        row.querySelector('.fa-chevron-up').addEventListener('click', () => move(-1));
+        row.querySelector('.fa-chevron-down').addEventListener('click', () => move(1));
+        row.querySelector('.etk-known-out').addEventListener('click', () => { o.known.splice(i, 1); if (!o.skip.includes(sel)) o.skip.push(sel); commit(); render(); });
+        row.querySelector('.etk-known-gone').addEventListener('click', () => { o.known.splice(i, 1); if (!o.gone.includes(sel)) o.gone.push(sel); commit(); render(); });
+        return row;
+    };
+    // 원래 자리에 두는 버튼 한 줄
+    const skipRow = (sel, i) => {
+        const row = document.createElement('div');
+        row.className = 'etk-known-row etk-skip-row';
+        row.innerHTML = `<div class="etk-known-text"><div class="etk-known-does"></div><small class="etk-known-from"></small></div><div class="menu_button etk-unskip" title="다시 ⋯ 메뉴에 모으기" aria-label="다시 ⋯ 메뉴에 모으기"><i class="fa-solid fa-arrow-up"></i> 다시 모으기</div>`;
+        describe(row, sel);
+        row.querySelector('.etk-unskip').addEventListener('click', () => { o.skip.splice(i, 1); if (!o.known.some(l => selectorOf(l) === sel)) o.known.push(sel); commit(); render(); });
+        row.insertAdjacentHTML('beforeend', '<div class="menu_button etk-forget etk-skip-gone" title="아예 숨기기" aria-label="아예 숨기기"><i class="fa-solid fa-eye-slash"></i></div>');
+        row.querySelector('.etk-skip-gone').addEventListener('click', () => { o.skip.splice(i, 1); if (!o.gone.includes(sel)) o.gone.push(sel); commit(); render(); });
+        if (row.dataset.orphan) {   // 띄우는 확장이 없는 버튼은 목록에서 아예 지울 수 있게
+            row.insertAdjacentHTML('beforeend', '<div class="menu_button etk-forget etk-skip-trash" title="목록에서 지우기" aria-label="목록에서 지우기"><i class="fa-solid fa-trash-can"></i></div>');
+            row.querySelector('.etk-skip-trash').addEventListener('click', () => { o.skip.splice(i, 1); delete info()[sel]; commit(); render(); });
+        }
+        return row;
+    };
+    // 숨긴 버튼 한 줄
+    const goneRow = (sel, i) => {
+        const row = document.createElement('div');
+        row.className = 'etk-known-row etk-skip-row';
+        row.innerHTML = '<div class="etk-known-text"><div class="etk-known-does"></div><small class="etk-known-from"></small></div><div class="menu_button etk-unskip" title="다시 ⋯ 메뉴에 모으기" aria-label="다시 ⋯ 메뉴에 모으기"><i class="fa-solid fa-arrow-up"></i> 다시 모으기</div>';
+        describe(row, sel);
+        row.querySelector('.etk-unskip').addEventListener('click', () => { o.gone.splice(i, 1); if (!o.known.some(l => selectorOf(l) === sel)) o.known.push(sel); commit(); render(); });
+        return row;
+    };
+    // 정리: 예전 판에서 지운 버튼을 '원래 자리에 두는 버튼'으로 되살리고(skipped), 줄마다 메뉴 이름 칸을 둘지 정함
+    const prepare = () => {
         skipped();
-        const named = o.known.map(line => line.split(' = ')).map(([sel, name]) => takesName(sel.trim(), (name || '').trim()));
+        return o.known.map(line => line.split(' = ')).map(([sel, name]) => takesName(sel.trim(), (name || '').trim()));
+    };
+    // 그리기: 세 칸(모은 버튼 · 원래 자리 · 숨김)
+    const draw = (named) => {
+        const tops = [...box.querySelectorAll('.etk-known-list')].map(l => l.scrollTop);   // 다시 그려도 보던 자리 그대로
         box.innerHTML = `<div class="etk-sub">⋯ 메뉴에 모은 버튼</div><small>글을 고르면 ⋯ 하나만 뜨고, 누르면 아래 버튼들이 이 순서로 나와요.</small>${guide(o, named.includes(true))}`;
-        const describe = (row, sel) => {
-            let meta = info()[sel] || {};
-            // 번역 기능의 버튼 막대는 붙인 쪽을 못 본 채 적혀 있을 수 있음(출처 빈 값) → 글을 고르길 기다리지 않고 그 막대의 이름으로 알아봄
-            if (!meta.from && /^#llmt-/.test(sel)) meta = { ...meta, from: OWN_PART };
-            // 아직 정보가 없는 줄: 그 버튼이 지금 화면에 있으면 거기서 하는 일을 읽고, 없으면 띄우는 확장이 꺼졌거나 지워진 것
-            let live = null;
-            try { live = document.querySelector(sel); } catch { /* 잘못 적힌 줄 */ }
-            const does = meta.does || (live ? doesOf(live) : '');
-            row.querySelector('.etk-known-does').textContent = does || UNNAMED;   // 코드 이름(div.xx)은 화면에 보이지 않게
-            const fromEl = row.querySelector('.etk-known-from');
-            // 낸 확장 빈칸: 글을 고르는 동안 그 버튼이나 안의 것이 붙는 걸 못 본 경우(고르기 전부터 화면에 붙어 있던 버튼) → 다시 골라도 알 길이 없으니 그렇게 말함.
-            //   아직 한 번도 적힌 적 없는 줄만 글을 고르면 찾아본다고 안내
-            const noFrom = info()[sel] ? '어느 확장의 버튼인지 알 수 없어요' : '글을 한 번 고르면 어느 확장의 버튼인지 찾아봐요';
-            fromEl.textContent = meta.from === OWN_PART ? 'breeze 번역' : meta.from ? `${meta.from} 확장` : does ? noFrom : '지금 이 버튼을 띄우는 확장이 없어서(꺼졌거나 지워짐) 무슨 버튼인지 알 수 없어요. 필요 없으면 지워요';
-            row.dataset.orphan = does ? '' : '1';
-            if (meta.from && meta.from !== OWN_PART) extensionName(meta.from).then(n => { fromEl.textContent = `${n} 확장`; });
-        };
-        const commit = () => { a.save(); if (active) applyKnown(); };
-        // 줄이 많아도 설정 칸이 끝없이 길어지지 않게, 칸마다 줄을 스크롤되는 목록에 담음(칸 제목 다음에 처음 붙일 때 새 목록을 만듦)
-        const listEl = () => { let l = box.lastElementChild; if (!l?.classList.contains('etk-known-list')) { l = document.createElement('div'); l.className = 'etk-known-list'; box.append(l); } return l; };
-        o.known.forEach((line, i) => {
-            const [sel0, name = ''] = line.split(' = ');
-            const sel = sel0.trim();
-            const row = document.createElement('div');
-            row.className = 'etk-known-row';
-            row.innerHTML = `<div class="etk-known-move">${iconButton('fa-chevron-up', '위로')}${iconButton('fa-chevron-down', '아래로')}</div>
-                <div class="etk-known-text"><div class="etk-known-does"></div><small class="etk-known-from"></small></div>
-                ${named[i] ? '<input class="text_pole" placeholder="메뉴 이름" aria-label="메뉴 이름" title="비워 두면 원래 이름으로 나와요">' : ''}${iconButton('fa-eye-slash etk-known-del etk-known-gone', '아예 숨기기')}${iconButton('fa-xmark etk-known-del etk-known-out', '원래 자리에 두기')}`;
-            describe(row, sel);
-            const input = row.querySelector('input');
-            if (input) input.value = name.trim();
-            input?.addEventListener('change', () => { o.known[i] = input.value.trim() ? `${sel} = ${input.value.trim()}` : sel; commit(); });
-            const move = (d) => { const j = i + d; if (j < 0 || j >= o.known.length) return; [o.known[i], o.known[j]] = [o.known[j], o.known[i]]; commit(); render(); };
-            row.querySelector('.fa-chevron-up').addEventListener('click', () => move(-1));
-            row.querySelector('.fa-chevron-down').addEventListener('click', () => move(1));
-            row.querySelector('.etk-known-out').addEventListener('click', () => { o.known.splice(i, 1); if (!o.skip.includes(sel)) o.skip.push(sel); commit(); render(); });
-            row.querySelector('.etk-known-gone').addEventListener('click', () => { o.known.splice(i, 1); if (!o.gone.includes(sel)) o.gone.push(sel); commit(); render(); });
-            listEl().append(row);
-        });
+        o.known.forEach((line, i) => listEl().append(knownRow(line, i, named)));
         if (!o.known.length) box.insertAdjacentHTML('beforeend', '<small>아직 없어요. 채팅 글을 한 번 고르면 저절로 채워져요.</small>');
         if (o.skip.length) {
             box.insertAdjacentHTML('beforeend', '<div class="etk-sub etk-skip-head">원래 자리에 두는 버튼</div><small>⋯ 메뉴로 모으지 않아서, 그 확장이 띄우는 자리에 따로 떠요.</small>');
-            o.skip.forEach((sel, i) => {
-                const row = document.createElement('div');
-                row.className = 'etk-known-row etk-skip-row';
-                row.innerHTML = `<div class="etk-known-text"><div class="etk-known-does"></div><small class="etk-known-from"></small></div><div class="menu_button etk-unskip" title="다시 ⋯ 메뉴에 모으기" aria-label="다시 ⋯ 메뉴에 모으기"><i class="fa-solid fa-arrow-up"></i> 다시 모으기</div>`;
-                describe(row, sel);
-                row.querySelector('.etk-unskip').addEventListener('click', () => { o.skip.splice(i, 1); if (!o.known.some(l => selectorOf(l) === sel)) o.known.push(sel); commit(); render(); });
-                row.insertAdjacentHTML('beforeend', '<div class="menu_button etk-forget etk-skip-gone" title="아예 숨기기" aria-label="아예 숨기기"><i class="fa-solid fa-eye-slash"></i></div>');
-                row.querySelector('.etk-skip-gone').addEventListener('click', () => { o.skip.splice(i, 1); if (!o.gone.includes(sel)) o.gone.push(sel); commit(); render(); });
-                if (row.dataset.orphan) {   // 띄우는 확장이 없는 버튼은 목록에서 아예 지울 수 있게
-                    row.insertAdjacentHTML('beforeend', '<div class="menu_button etk-forget etk-skip-trash" title="목록에서 지우기" aria-label="목록에서 지우기"><i class="fa-solid fa-trash-can"></i></div>');
-                    row.querySelector('.etk-skip-trash').addEventListener('click', () => { o.skip.splice(i, 1); delete info()[sel]; commit(); render(); });
-                }
-                listEl().append(row);
-            });
+            o.skip.forEach((sel, i) => listEl().append(skipRow(sel, i)));
         }
         if (o.gone.length) {
             box.insertAdjacentHTML('beforeend', '<div class="etk-sub etk-skip-head">숨긴 버튼</div><small>글을 골라도 어디에도 안 떠요.</small>');
-            o.gone.forEach((sel, i) => {
-                const row = document.createElement('div');
-                row.className = 'etk-known-row etk-skip-row';
-                row.innerHTML = '<div class="etk-known-text"><div class="etk-known-does"></div><small class="etk-known-from"></small></div><div class="menu_button etk-unskip" title="다시 ⋯ 메뉴에 모으기" aria-label="다시 ⋯ 메뉴에 모으기"><i class="fa-solid fa-arrow-up"></i> 다시 모으기</div>';
-                describe(row, sel);
-                row.querySelector('.etk-unskip').addEventListener('click', () => { o.gone.splice(i, 1); if (!o.known.some(l => selectorOf(l) === sel)) o.known.push(sel); commit(); render(); });
-                listEl().append(row);
-            });
+            o.gone.forEach((sel, i) => listEl().append(goneRow(sel, i)));
         }
         box.querySelectorAll('.etk-known-list').forEach((l, k) => { l.scrollTop = tops[k] || 0; });
     };
+    const render = () => draw(prepare());
     render();
 }

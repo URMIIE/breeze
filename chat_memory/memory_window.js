@@ -3,18 +3,17 @@ import { promptManager } from '../../../../openai.js';
 import { extension_settings } from '../../../../extensions.js';
 import { world_names } from '../../../../world-info.js';
 import { getScriptsByType, saveScriptsByType, SCRIPT_TYPES } from '../../../regex/engine.js';
-import { LOG, ctx, toast, nfc, tr, settings, charKey, S } from './shared.js';
+import { LOG, ctx, toast, nfc, tr, settings, charKey, S, repaintBar } from './shared.js';
+import { esc } from '../lib/util.js';
 import { STORE, chatsOf, putMemory, memory, currentPreset } from './files.js';
 import { kindList, kindsOf, kindPills, cardChar, cardFields, same, cardState, setCardText, keepUnsaved, applyCard, regexState, worldState, connectionState, applyConnection, connectionLabel, personaState, personaName, personaLabel, activeBooks, readEntries, refreshEntries, snapshot, applyToggles, applyWorld, applyEntries, applyRegex, rawKinds } from './kinds.js';
 import { store, remember } from './remember.js';
 import { makePick } from './pick.js';
-import { renderBar } from './bar.js';
 import { popupDrag } from '../lib/sheet_drag.js';
 
 // ⓘ 창: 이 채팅이 기억하는 것을 보고 바로 고침: 여기서 바꾸면 지금 설정이 바뀌고 기억도 따라감 (따로 저장 버튼 없음)
 export async function showMemory() {
     const mem = memory();
-    const e = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     let kinds = kindsOf(mem);
     const root = document.createElement('div');
     root.className = 'cpm-info cpm-edit';
@@ -28,11 +27,11 @@ export async function showMemory() {
     try { openEntries = await readEntries(); } catch (err) { console.warn(LOG, 'world info', err); }
     const before = { preset: currentPreset(), toggles: snapshot({ toggles: true }).toggles, world: worldState(), entries: openEntries, regex: regexState(), connection: connectionState(), card: cardState() };
     root.innerHTML = `
-        <h3 class="cpm-edit-title">${e(tr`What this chat remembers`)}</h3>
-        <p class="cpm-edit-sub">${e(tr`Changes apply right away. Cancel puts everything back as it was when you opened this.`)}</p>
+        <h3 class="cpm-edit-title">${esc(tr`What this chat remembers`)}</h3>
+        <p class="cpm-edit-sub">${esc(tr`Changes apply right away. Cancel puts everything back as it was when you opened this.`)}</p>
         <div class="cpm-edit-top">
-            <label class="cpm-switch"><input type="checkbox" role="switch" class="cpm-edit-on" ${mem?.off ? '' : 'checked'}><span class="cpm-track" aria-hidden="true"></span><span>${e(tr`Remember this chat`)}</span></label>
-            <span class="cpm-kinds" role="group" aria-label="${e(tr`What to remember`)}">${kindPills(kinds, e)}</span>
+            <label class="cpm-switch"><input type="checkbox" role="switch" class="cpm-edit-on" ${mem?.off ? '' : 'checked'}><span class="cpm-track" aria-hidden="true"></span><span>${esc(tr`Remember this chat`)}</span></label>
+            <span class="cpm-kinds" role="group" aria-label="${esc(tr`What to remember`)}">${kindPills(kinds, esc)}</span>
         </div>
         <div class="cpm-sec" data-sec="toggles"></div>
         <div class="cpm-sec" data-sec="connection"></div>
@@ -64,8 +63,8 @@ export async function showMemory() {
         inp?.addEventListener('input', () => { const q = inp.value.trim().toLowerCase(); rows().forEach(li => { li.hidden = !!q && !li.textContent.toLowerCase().includes(q); }); });
     };
     // 칸마다 같은 꼴: 접는 줄(제목: 개수) 안에 검색 + 체크 목록
-    const group = (title, count, list, attrs = '') => `<details class="cpm-group"><summary><span class="cpm-g-title">${e(title)}</span><span class="cpm-count">${e(count)}</span></summary><input type="search" class="text_pole cpm-search" placeholder="${e(tr`Search`)}"><ul class="cpm-checks" ${attrs}>${list}</ul></details>`;
-    const row = (key, name, on, extra = '') => `<li><label><input type="checkbox" data-k="${e(key)}" ${on ? 'checked' : ''}><span>${e(name)}</span>${extra}</label></li>`;
+    const group = (title, count, list, attrs = '') => `<details class="cpm-group"><summary><span class="cpm-g-title">${esc(title)}</span><span class="cpm-count">${esc(count)}</span></summary><input type="search" class="text_pole cpm-search" placeholder="${esc(tr`Search`)}"><ul class="cpm-checks" ${attrs}>${list}</ul></details>`;
+    const row = (key, name, on, extra = '') => `<li><label><input type="checkbox" data-k="${esc(key)}" ${on ? 'checked' : ''}><span>${esc(name)}</span>${extra}</label></li>`;
 
     // 프롬프트: 지금 프리셋 토글 켜고 끄기 + 다른 프리셋에 기억한 것 지우기
     const paintToggles = () => {
@@ -76,9 +75,9 @@ export async function showMemory() {
         const nameOf = id => promptManager.getPromptById(id)?.name || id;
         const others = Object.entries(memory()?.byPreset || {}).filter(([p]) => nfc(p) !== nfc(currentPreset()));
         box.innerHTML = `
-            <h4>${e(tr`Prompts`)}</h4>
+            <h4>${esc(tr`Prompts`)}</h4>
             ${group(currentPreset(), tr`${order.filter(x => x.enabled).length} on`, order.filter(x => promptManager.getPromptById(x.identifier)).map(x => row(x.identifier, nameOf(x.identifier), x.enabled)).join(''), 'data-kind="toggles"')}
-            ${others.length ? `<details class="cpm-group"><summary><span class="cpm-g-title">${e(tr`Other presets`)}</span><span class="cpm-count">${e(String(others.length))}</span></summary><ul class="cpm-others">${others.map(([p, t]) => `<li><span>${e(p)} — ${e(tr`${Object.values(t || {}).filter(Boolean).length} on`)}</span><button type="button" class="menu_button cpm-forget" data-p="${e(p)}">${e(tr`Forget`)}</button></li>`).join('')}</ul></details>` : ''}`;
+            ${others.length ? `<details class="cpm-group"><summary><span class="cpm-g-title">${esc(tr`Other presets`)}</span><span class="cpm-count">${esc(String(others.length))}</span></summary><ul class="cpm-others">${others.map(([p, t]) => `<li><span>${esc(p)} — ${esc(tr`${Object.values(t || {}).filter(Boolean).length} on`)}</span><button type="button" class="menu_button cpm-forget" data-p="${esc(p)}">${esc(tr`Forget`)}</button></li>`).join('')}</ul></details>` : ''}`;
         box.querySelectorAll('.cpm-checks input').forEach(cb => cb.addEventListener('change', () => {
             const entry = order.find(x => x.identifier === cb.dataset.k);
             if (!entry) return;
@@ -115,12 +114,12 @@ export async function showMemory() {
             try { data = await ctx().loadWorldInfo(book); } catch { /* 없어진 로어북 */ }
             const entries = Object.entries(data?.entries || {});
             const on = entries.filter(([, x]) => !x.disable).length;
-            parts.push(group(book, tr`${on} on, ${entries.length - on} off`, entries.map(([uid, x]) => row(uid, x.comment || (Array.isArray(x.key) ? x.key.slice(0, 3).join(', ') : '') || `#${uid}`, !x.disable)).join(''), `data-book="${e(book)}"`));
+            parts.push(group(book, tr`${on} on, ${entries.length - on} off`, entries.map(([uid, x]) => row(uid, x.comment || (Array.isArray(x.key) ? x.key.slice(0, 3).join(', ') : '') || `#${uid}`, !x.disable)).join(''), `data-book="${esc(book)}"`));
         }
         box.innerHTML = `
-            <h4>${e(tr`World info`)}</h4>
+            <h4>${esc(tr`World info`)}</h4>
             ${group(tr`Global world info`, selected.size ? [...selected].join(', ') : tr`none`, (world_names || []).map(n => row(n, n, selected.has(n))).join(''), 'data-global="1"')}
-            ${parts.join('') || `<p class="cpm-edit-sub">${e(tr`No lorebook is attached to this chat.`)}</p>`}`;
+            ${parts.join('') || `<p class="cpm-edit-sub">${esc(tr`No lorebook is attached to this chat.`)}</p>`}`;
         box.querySelectorAll('ul[data-global] input').forEach(cb => cb.addEventListener('change', () => {
             const want = [...box.querySelectorAll('ul[data-global] input:checked')].map(x => x.dataset.k);
             applyWorld(want);
@@ -147,7 +146,7 @@ export async function showMemory() {
         box.hidden = !kinds.regex;
         if (!kinds.regex) { box.innerHTML = ''; return; }
         const groups = [[SCRIPT_TYPES.GLOBAL, tr`Global regex`], [SCRIPT_TYPES.PRESET, tr`Preset regex`]].map(([type, label]) => [type, label, getScriptsByType(type, { allowedOnly: false }) || []]);
-        box.innerHTML = `<h4>${e(tr`Regex`)}</h4>` + groups.filter(g => g[2].length).map(([type, label, list]) => group(label, tr`${list.filter(x => !x.disabled).length} on, ${list.filter(x => x.disabled).length} off`, list.map(x => row(x.id, x.scriptName || x.id, !x.disabled)).join(''), `data-type="${type}"`)).join('');
+        box.innerHTML = `<h4>${esc(tr`Regex`)}</h4>` + groups.filter(g => g[2].length).map(([type, label, list]) => group(label, tr`${list.filter(x => !x.disabled).length} on, ${list.filter(x => x.disabled).length} off`, list.map(x => row(x.id, x.scriptName || x.id, !x.disabled)).join(''), `data-type="${type}"`)).join('');
         box.querySelectorAll('ul[data-type] input').forEach(cb => cb.addEventListener('change', async () => {
             const type = Number(cb.closest('ul').dataset.type);
             const list = getScriptsByType(type, { allowedOnly: false }) || [];
@@ -171,9 +170,9 @@ export async function showMemory() {
         const now = connectionState(), saved = memory()?.connection;
         const profiles = extension_settings.connectionManager?.profiles || [];
         const differs = saved && JSON.stringify(saved) !== JSON.stringify(now);
-        box.innerHTML = `<h4>${e(tr`Connection`)}</h4>
-            <dl class="cpm-conn cpm-picks"><dt>${e(tr`Now`)}</dt><dd class="cpm-conn-now"></dd>${!saved || differs ? `<dt>${e(tr`Remembered`)}</dt><dd>${e(connectionLabel(saved) || tr`Not remembered yet`)}</dd>` : ''}</dl>
-            <p class="cpm-edit-sub">${e(profiles.length ? tr`Pick a profile to switch right away; this chat remembers it. To change only the model, use SillyTavern's API panel.` : tr`Change the connection profile or model in SillyTavern's API panel; this chat follows it.`)}</p>`;
+        box.innerHTML = `<h4>${esc(tr`Connection`)}</h4>
+            <dl class="cpm-conn cpm-picks"><dt>${esc(tr`Now`)}</dt><dd class="cpm-conn-now"></dd>${!saved || differs ? `<dt>${esc(tr`Remembered`)}</dt><dd>${esc(connectionLabel(saved) || tr`Not remembered yet`)}</dd>` : ''}</dl>
+            <p class="cpm-edit-sub">${esc(profiles.length ? tr`Pick a profile to switch right away; this chat remembers it. To change only the model, use SillyTavern's API panel.` : tr`Change the connection profile or model in SillyTavern's API panel; this chat follows it.`)}</p>`;
         const dd = box.querySelector('.cpm-conn-now');
         if (!profiles.length) { dd.textContent = connectionLabel(now) || '—'; return; }
         const items = profiles.map(p => ({ v: p.name, label: p.name }));
@@ -192,9 +191,9 @@ export async function showMemory() {
         box.hidden = !kinds.persona;
         if (!kinds.persona) { box.innerHTML = ''; return; }
         const now = personaState(), saved = memory()?.persona, locked = ctx().chatMetadata?.persona;
-        box.innerHTML = `<h4>${e(tr`Persona`)}</h4>
-            <dl class="cpm-conn"><dt>${e(tr`Now`)}</dt><dd>${e(personaLabel(now) || '—')}</dd><dt>${e(tr`Remembered`)}</dt><dd>${e(personaLabel(saved) || tr`Not remembered yet`)}</dd></dl>
-            <p class="cpm-edit-sub">${e(locked ? tr`A persona is locked to this chat (${personaName(locked)}), so the lock wins.` : tr`Change the persona in SillyTavern's persona panel; this chat follows it.`)}</p>`;
+        box.innerHTML = `<h4>${esc(tr`Persona`)}</h4>
+            <dl class="cpm-conn"><dt>${esc(tr`Now`)}</dt><dd>${esc(personaLabel(now) || '—')}</dd><dt>${esc(tr`Remembered`)}</dt><dd>${esc(personaLabel(saved) || tr`Not remembered yet`)}</dd></dl>
+            <p class="cpm-edit-sub">${esc(locked ? tr`A persona is locked to this chat (${personaName(locked)}), so the lock wins.` : tr`Change the persona in SillyTavern's persona panel; this chat follows it.`)}</p>`;
     };
 
     // 캐릭터 AU: 저장판이 있는 칸마다 지금 판을 고름: 고르면 카드 칸에 바로 넣고 이 채팅이 따라 기억
@@ -204,8 +203,8 @@ export async function showMemory() {
         if (!kinds.card) { box.innerHTML = ''; return; }
         const fields = cardFields();
         const unsaved = fields.some(f => { const t = document.getElementById(f.area).value; return t.trim() && !f.list.some(x => same(x.content, t)); });
-        box.innerHTML = `<h4>${e(tr`Character AU`)}</h4><dl class="cpm-conn cpm-picks cpm-card">${fields.map(f => `<dt>${e(f.label())}</dt><dd data-k="${e(f.key)}"></dd>`).join('')}</dl>
-            ${unsaved ? `<p class="cpm-edit-sub">${e(tr`Text that isn't a saved version is kept as a new version before you switch, so you can pick it again.`)}</p>` : ''}`;
+        box.innerHTML = `<h4>${esc(tr`Character AU`)}</h4><dl class="cpm-conn cpm-picks cpm-card">${fields.map(f => `<dt>${esc(f.label())}</dt><dd data-k="${esc(f.key)}"></dd>`).join('')}</dl>
+            ${unsaved ? `<p class="cpm-edit-sub">${esc(tr`Text that isn't a saved version is kept as a new version before you switch, so you can pick it again.`)}</p>` : ''}`;
         const n = s => tr`${s.replace(/\r/g, '').trim().length.toLocaleString()} chars`;
         for (const f of fields) {
             const text = document.getElementById(f.area).value;
@@ -234,9 +233,9 @@ export async function showMemory() {
     const paintCopy = (open = false) => {
         const box = sec('copy');
         const on = !memory()?.off && !!memory();
-        box.innerHTML = `<details class="cpm-group"${open ? ' open' : ''}><summary><span class="cpm-g-title">${e(tr`Apply to other chats`)}</span><span class="cpm-count"></span></summary>
-            <p class="cpm-edit-sub">${e(tr`The chats you pick switch to this chat's settings the next time you open them.`)}</p>
-            <div class="cpm-copy-body"><p class="cpm-edit-sub">${e(on ? tr`Loading…` : tr`Turn on remembering for this chat first.`)}</p></div></details>`;
+        box.innerHTML = `<details class="cpm-group"${open ? ' open' : ''}><summary><span class="cpm-g-title">${esc(tr`Apply to other chats`)}</span><span class="cpm-count"></span></summary>
+            <p class="cpm-edit-sub">${esc(tr`The chats you pick switch to this chat's settings the next time you open them.`)}</p>
+            <div class="cpm-copy-body"><p class="cpm-edit-sub">${esc(on ? tr`Loading…` : tr`Turn on remembering for this chat first.`)}</p></div></details>`;
         if (!on) return;
         // 이 캐릭터의 다른 채팅 목록은 한 번만 받아서 오른쪽 숫자와 펼친 목록에 같이 씀
         const chats = otherChats().catch(err => { console.warn(LOG, err); return []; });
@@ -253,12 +252,12 @@ export async function showMemory() {
             shown = true;
             const body = box.querySelector('.cpm-copy-body');
             const ids = await chats;
-            if (!ids.length) { body.innerHTML = `<p class="cpm-edit-sub">${e(tr`No other chats for this character.`)}</p>`; return; }
+            if (!ids.length) { body.innerHTML = `<p class="cpm-edit-sub">${esc(tr`No other chats for this character.`)}</p>`; return; }
             const touch = matchMedia('(pointer: coarse)').matches;
-            body.innerHTML = `<input type="search" class="text_pole cpm-search" placeholder="${e(tr`Search`)}">
-                <p class="cpm-edit-sub cpm-pick-hint">${e(touch ? tr`Pick many: long-press, then drag` : tr`Pick many: drag · Shift+click for a range`)}</p>
-                <ul class="cpm-checks cpm-chats">${ids.map(id => row(id, id, false, sameMemory(STORE.chats[id], memory()) ? `<small class="cpm-pend">${e(tr`applied`)}</small>` : STORE.chats[id] ? `<small class="cpm-pend">${e(tr`has settings`)}</small>` : '')).join('')}</ul>
-                <div class="cpm-copy-bar"><label class="cpm-all"><input type="checkbox"><span>${e(tr`All`)}</span></label><button type="button" class="menu_button cpm-apply" disabled>${e(tr`Apply`)}</button></div>`;
+            body.innerHTML = `<input type="search" class="text_pole cpm-search" placeholder="${esc(tr`Search`)}">
+                <p class="cpm-edit-sub cpm-pick-hint">${esc(touch ? tr`Pick many: long-press, then drag` : tr`Pick many: drag · Shift+click for a range`)}</p>
+                <ul class="cpm-checks cpm-chats">${ids.map(id => row(id, id, false, sameMemory(STORE.chats[id], memory()) ? `<small class="cpm-pend">${esc(tr`applied`)}</small>` : STORE.chats[id] ? `<small class="cpm-pend">${esc(tr`has settings`)}</small>` : '')).join('')}</ul>
+                <div class="cpm-copy-bar"><label class="cpm-all"><input type="checkbox"><span>${esc(tr`All`)}</span></label><button type="button" class="menu_button cpm-apply" disabled>${esc(tr`Apply`)}</button></div>`;
             const boxes = () => [...body.querySelectorAll('.cpm-chats input')];
             const btn = body.querySelector('.cpm-apply');
             const sync = () => { const n = boxes().filter(x => x.checked).length; btn.disabled = !n; btn.textContent = n ? tr`Apply to ${n}` : tr`Apply`; };
@@ -355,17 +354,17 @@ export async function showMemory() {
     }
     closed.abort();
     if (regexChanged) await ctx().reloadCurrentChat();   // 바뀐 정규식으로 채팅을 다시 그림
-    renderBar();
+    repaintBar();
 }
 
 /** 이 캐릭터(그룹)의 다른 채팅 id: 이름만 받음(내용은 안 읽음) */
 // 두 기억이 같은 설정인지 (기억한 시각 · 끔 표시는 빼고 비교)
-export function sameMemory(a, b) {
+function sameMemory(a, b) {
     if (!a || !b) return false;
     const norm = v => Array.isArray(v) ? v.map(norm) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).filter(k => k !== 'at' && k !== 'off').sort().map(k => [k, norm(v[k])])) : v;
     return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 }
-export async function otherChats() {
+async function otherChats() {
     const c = ctx(), here = c.getCurrentChatId();
     if (c.groupId) return (c.groups?.find(g => g.id === c.groupId)?.chats || []).filter(id => id !== here);
     const avatar = c.characters?.[c.characterId]?.avatar;

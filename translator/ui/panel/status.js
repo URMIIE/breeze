@@ -38,6 +38,7 @@ import { lastAnswer } from './open-data.js';
 import { shownIn } from '../../store/status.js';
 import { characterKey } from '../../rules/hold.js';
 import { shared } from '../../screen/bridge.js';
+import { el, iconNode as icon, messageBody } from '../dom.js';
 
 const FILTERS = [
     { key: 'now', label: '지금 답', test: line => line.now },
@@ -56,20 +57,6 @@ const ROW_GUESS = 58;       // 아직 잰 줄이 없을 때의 줄 높이
 const NO_SOURCE = '저장된 원문이 없어요';
 const SUB_PAGES = { font: '한글 글꼴', kept: '원문으로 볼 정규식' };
 
-/** 태그 하나를 만든다. 글은 textContent 로만 넣는다(넘겨받은 글을 HTML 로 읽지 않게) */
-function el(tag, props = {}, ...kids) {
-    const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(props)) {
-        if (key.startsWith('aria-') && value != null) { node.setAttribute(key, String(value)); continue; }
-        if (value == null || value === false) continue;
-        if (key === 'class') node.className = value;
-        else if (key === 'text') node.textContent = value;
-        else node.setAttribute(key, value === true ? '' : String(value));
-    }
-    node.append(...kids.flat().filter(kid => kid != null && kid !== false));
-    return node;
-}
-const icon = (name, cls = '') => el('i', { class: `fa-solid fa-${name} ${cls}`.trim(), 'aria-hidden': 'true' });
 const button = (cls, act, props, ...kids) => el('button', { type: 'button', class: cls, 'data-act': act, ...props }, ...kids);
 
 /** 줄 아래 작은 글: 원문이 있던 곳. 모르는 줄은 빈 글(칸을 그리지 않는다) */
@@ -608,13 +595,13 @@ function inputAct(ctx, target) {
 /** 맨 끝 답의 화면 글자(목록의 '지금 답'을 가리려고) */
 function lastShownText(context) {
     const chat = context().chat, id = chat.indexOf(lastAnswer(chat));
-    return document.querySelector(`#chat > .mes[mesid="${id}"] .mes_text`)?.innerText ?? '';
+    return messageBody(id)?.innerText ?? '';
 }
 
 /** 맨 끝 답이 iframe 으로 그려졌나(그 안의 글은 innerText 로 읽히지 않는다) */
 function lastHasFrame(context) {
     const chat = context().chat, id = chat.indexOf(lastAnswer(chat));
-    return Boolean(document.querySelector(`#chat > .mes[mesid="${id}"] .mes_text iframe`));
+    return Boolean(messageBody(id)?.querySelector('iframe'));
 }
 
 /** 다시 번역받은 뒤 알릴 글 */

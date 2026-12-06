@@ -25,9 +25,10 @@ import { whereOf, headSub, hasChat, peopleOf } from './open-data.js';
 import './connection.js';
 import './prompts.js';
 import { mount as mountBatch } from './batch.js';
+import { PLACE_ORDER } from './text.js';
+import { toast as notice, messageBody } from '../dom.js';
 
 const context = () => SillyTavern.getContext();
-const notice = (text, kind = 'info') => globalThis.toastr?.[kind]?.(text, '', { timeOut: 3500 });
 const RECT_KEY = 'breeze.translator.settingsRect', SMALL_RECT_KEY = 'breeze.translator.panelRect';
 const STYLES = ['common', 'frame', 'inline', 'prompts', 'settings', 'more', 'terms', 'person', 'status', 'batch', 'redo', 'open'];   // common 이 먼저: 화면별 파일이 그 위에 제 배치를 얹는다
 const SCREEN_FILES = ['settings', 'more', 'terms', 'fill', 'person', 'status'];   // 불릴 때 registerScreen 을 부르는 화면 파일
@@ -199,7 +200,7 @@ function screenApi(id, args, wide, setHead) {
     return {
         context: contextBoth, layers, memory: api.memory, tools: api, notice, args, wide, setHead,
         close, refresh: refreshAll, open: openScreen,
-        where: (box, value, onPick, options = {}) => wherePick(box, value, onPick, { places: hasChat(context()) ? ['all', 'card', 'chat'] : ['all'], ...options }),
+        where: (box, value, onPick, options = {}) => wherePick(box, value, onPick, { places: hasChat(context()) ? PLACE_ORDER : ['all'], ...options }),
     };
 }
 
@@ -336,7 +337,7 @@ function undoRow(redo, refresh) {
  * 글의 앞머리(글자 · 숫자만 24자)가 안 보이는 글에는 있고 보이는 글에는 없을 때만 안 보이는 것으로 친다(어느 쪽에도 없으면 그대로 둔다)
  */
 async function unseenRows(at) {
-    const body = document.querySelector(`#chat .mes[mesid="${at}"] .mes_text`);
+    const body = messageBody(at);
     if (!body) return () => false;
     const [{ onScreen }, { lettersOf }] = await Promise.all([import('../../screen/live.js'), import('../message/paragraphs.js')]);
     const seen = [], hidden = [], walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
@@ -351,7 +352,7 @@ async function unseenRows(at) {
  * 재번역 창의 목록을 화면 순서대로 놓으려고 쓴다(상태창이 글 중간에 있는데 목록에서는 전부 맨 아래에 있어 헷갈렸다)
  */
 function statusPlaces(at, status, rows, { proseIn, ownText, alignTo }) {
-    const body = document.querySelector(`#chat .mes[mesid="${at}"] .mes_text`);
+    const body = messageBody(at);
     if (!body || !status.length || !rows.length) return status.map(() => null);
     const els = proseIn(body), ats = alignTo(els.map(ownText), rows.map(row => row.text));
     // 틀(iframe) 안의 글은 그 틀이 메시지에 놓인 자리로 본다
@@ -399,7 +400,7 @@ async function redoPage(message, picked) {
 }
 
 /** 채팅 전부 번역의 시작 전 확인만 바로 열기 */
-export const openBatch = () => show(() => batchPage(close), { phoneTop: PHONE_LOW });
+const openBatch = () => show(() => batchPage(close), { phoneTop: PHONE_LOW });
 
 /**
  * 다시 번역 판. picked = 처음부터 골라 둘 문단 번호(사용자가 누른 대사).

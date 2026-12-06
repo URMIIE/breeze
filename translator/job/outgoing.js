@@ -16,7 +16,7 @@ import { buildReference } from './outgoing-reference.js';
 import { watched, stillThere } from './run.js';
 import { earlier, hasSlot, fillSlot, contextOptions } from './earlier.js';
 import { readOutgoing, languageLabel } from '../store/outgoing.js';
-import { readSettings } from '../store/settings.js';
+import { readSettings, SETTINGS_KEY } from '../store/settings.js';
 import { attach } from '../store/message.js';
 import { holdRules } from '../rules/hold.js';
 
@@ -80,7 +80,7 @@ export function createOutgoing(d) {
 
     async function request(message, id, s, signal) {
         const c = context(), text = String(message.mes);
-        const count = Number(c.extensionSettings?.['llm-translator-custom']?.context_message_count) || RECENT_FALLBACK;
+        const count = Number(c.extensionSettings?.[SETTINGS_KEY]?.context_message_count) || RECENT_FALLBACK;
         const reference = await buildReference(c, s, { text, at: id, count, shown: d.shown });
         if (signal.aborted) throw signal.reason;
         return translatePlain({ context: c, layers, text, method: sendMethod(s, reference, c.substituteParams, earlierFor(c, s, id)), signal, send: d.send });

@@ -16,15 +16,17 @@
 // 실리태번을 직접 부르지 않는다.
 
 import { translateOnce } from './run.js';
+// 적어 둘 줄은 run.js 가 만든다(서버 일에도 같은 줄을 적는다). 여기서 받아 쓰던 곳을 위해 다시 내보낸다
+export { rowOf } from './run.js';
 import { remembered } from './engine.js';
 import { requestsFor } from './estimate.js';
 import { attach, viewOf } from '../store/message.js';
-import { hashOf } from '../store/memory.js';
+import { fingerprint } from '../store/memory.js';
 import { replaceBanned } from '../core/banned.js';
 
 /**
- * 채팅 이름: 그룹 · (그룹이 아니면) 캐릭터 파일 · 채팅 id. 새로고침 뒤에도 같은 채팅을 가리키게 캐릭터는 번호가 아니라 파일 이름으로 적는다
- * (번호는 캐릭터를 더하거나 지우면 바뀐다).
+ * 적어 두는 채팅 열쇠: 그룹 · (그룹이 아니면) 캐릭터 파일 · 채팅 id. 새로고침 뒤에도 같은 채팅을 가리키게 캐릭터는 번호가 아니라 파일 이름으로 적는다
+ * (번호는 캐릭터를 더하거나 지우면 바뀐다: 번호로 적는 열린 채팅 열쇠는 job/guard.js chatKey).
  */
 export function chatName(context) {
     const group = context.groupId ?? null;
@@ -52,19 +54,24 @@ export function findAgain(chat, message, index) {
     return same(list[index]) ? list[index] : list.find(same) ?? null;
 }
 
-/** 적어 둘 줄(store/later.js add 의 꼴): 붙잡은 답의 자리와 글, 번역할 때의 설정 지문 */
-export function rowOf(guard, plan) {
-    const { index, sent, swipe, mes } = guard.note();
-    return { index, sent, swipe, hash: hashOf(mes), mark: plan.memory.mark };
+/**
+ * 적어 둔 줄(rowOf 의 꼴)의 답을 찾는다: 같은 자리의 같은 날짜, 아니면 날짜가 같은 답. 없으면 null.
+ * 새로고침하거나 채팅을 다시 열면 객체가 바뀌어 자리와 보낸 날짜로 찾는다(글이 그대로인지는 부르는 쪽이 지문으로 본다)
+ */
+export function findRow(chat, row) {
+    const list = chat || [];
+    if (!row) return null;
+    const at = list[row.index];
+    return at && at.send_date === row.sent ? at : list.find(m => m && m.send_date === row.sent && !m.is_system) ?? null;
 }
 
 // 받은 번역 그대로를 두는 열쇠: 문단 열쇠와 겹치지 않게 앞머리를 다르게, 답의 자리 · 날짜 · 스와이프 · 원문 지문으로
-const keptKey = row => hashOf(`away\u0000${row.index}\u0000${row.sent}\u0000${row.swipe}\u0000${row.hash}`);
+const awayAnswerKey = row => fingerprint(`away\u0000${row.index}\u0000${row.sent}\u0000${row.swipe}\u0000${row.hash}`);
 
 /** 다른 채팅에 있는 동안 받은 번역 그대로(text · 문단 짝)를 기억 저장소에 둔다. memory: store/memory.js createMemory 의 것 */
 export async function keepAnswer(memory, row, out) {
     if (!memory || typeof out?.text !== 'string') return;
-    memory.put(keptKey(row), JSON.stringify({ text: out.text, pairs: out.pairs ?? null }));
+    memory.put(awayAnswerKey(row), JSON.stringify({ text: out.text, pairs: out.pairs ?? null }));
     await memory.flush();
 }
 
@@ -72,14 +79,14 @@ export async function keepAnswer(memory, row, out) {
 export async function keptAnswer(memory, row) {
     if (!memory) return null;
     try {
-        const saved = JSON.parse((await memory.get(keptKey(row))) ?? 'null');
+        const saved = JSON.parse((await memory.get(awayAnswerKey(row))) ?? 'null');
         return typeof saved?.text === 'string' ? saved : null;
     } catch { return null; }
 }
 
 /** 붙였거나 버린 줄의 번역 그대로를 지운다 */
 export async function forgetKept(memory, rows) {
-    if (memory && rows.length) await memory.forget(rows.map(keptKey));
+    if (memory && rows.length) await memory.forget(rows.map(awayAnswerKey));
 }
 
 /** 이 재료의 문단이 기억에 다 있으면 요청 없이 번역문을 만든다. 하나라도 없으면 null */
@@ -109,9 +116,8 @@ export function createReturn(deps) {
 
     /** @returns {Promise<'attached' | 'wait' | 'drop'>} wait = 아직 받는 중이라 목록에 둔다 */
     async function one(chat, row) {
-        const list = deps.context().chat || [];
-        const message = list[row.index]?.send_date === row.sent ? list[row.index] : list.find(m => m?.send_date === row.sent && !m.is_system);
-        if (!message || hashOf(message.mes) !== row.hash || (message.swipe_id ?? null) !== row.swipe) return 'drop';
+        const message = findRow(deps.context().chat, row);
+        if (!message || fingerprint(message.mes) !== row.hash || (message.swipe_id ?? null) !== row.swipe) return 'drop';
         if (deps.busy(message)) return 'wait';
         if (viewOf(message) !== 'none') return 'drop';
         const plan = deps.planFor(message);

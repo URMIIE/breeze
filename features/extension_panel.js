@@ -11,6 +11,7 @@ import { koMatch } from '../lib/ko-match.js';
 import * as updates from './extension_panel_updates.js';   // 새 버전 표시 · 업데이트(설정에서 끌 수 있음)
 import * as toggles from './extension_panel_toggle.js';   // 확장 켜고 끄기 스위치 · 쉬는 확장 보기
 import { claimPlace } from '../lib/own-place.js';   // 테마 · 다른 확장 CSS 가 확장 창 배치를 바꾸는 규칙을 빼서 이 배치가 늘 이기게
+import { esc } from '../lib/util.js';
 let api = null, side = null, observer = null, resizer = null, timer = 0;
 let units = [], opened = new Set(), dragging = null;
 // edit: 이름 치는 중인 태그({ id } · 새 태그는 id 없음), confirm: 지울지 묻는 중인 태그 — 창을 띄우지 않고 그 자리에서
@@ -20,7 +21,6 @@ const NONE = '::none', HIDDEN = '::hidden', FAV = '::fav';
 const panel = () => document.getElementById('rm_extensions_block');
 const block = () => document.querySelector('#rm_extensions_block .extensions_block');
 const cols = () => ['extensions_settings', 'extensions_settings2'].map(id => document.getElementById(id)).filter(Boolean);
-const esc = (v) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nfc = (v) => String(v || '').normalize('NFC').toLowerCase();
 const headOf = (d) => d.querySelector(':scope > .inline-drawer-toggle, :scope > .inline-drawer-header');
 const opts = () => { const o = api.options(); o.tags ??= []; o.of ??= {}; o.order ??= []; o.hidden ??= []; o.collapsed ??= {}; o.seen ??= []; o.favs ??= []; o.icons ??= {}; o.colors ??= {}; o.off ??= []; return o; };
@@ -218,6 +218,22 @@ function section(id, name, list, { real = false } = {}) {
 
 // 태그 묶음 순서: 가나다순, 묶음을 끌어 옮긴 적이 있으면(manualTags) 옮겨 둔 순서(o.tags 순서, 새 태그는 맨 뒤)
 const tagOrder = () => { const o = opts(); return o.manualTags ? [...o.tags] : [...o.tags].sort((a, b) => a.localeCompare(b, 'ko')); };
+// 끌기를 시작할 때: 손을 따라다니는 이름표(ghost)를 붙이고, 목록 위 · 아래 끝 가까이 대고 있으면 목록을 굴림(멀리 있는 묶음에도 놓을 수 있게).
+// pointer() = 지금 손 위치 [x, y], onRoll(x, y) = 굴린 뒤 놓을 자리 표시를 다시. 돌려줌: { ghost, roll(굴리기 setInterval 번호) }
+const ROLL_EDGE = 36, ROLL_EVERY_MS = 16;   // 끝에서 이만큼(px) 안이면 굴림, 굴리는 간격(한 화면 그림마다)
+function beginDragGhost(text, pointer, onRoll) {
+    const ghost = document.createElement('div');
+    ghost.className = 'etk-wip-ghost'; ghost.textContent = text;
+    document.body.append(ghost);
+    const tree = side?.querySelector('.etk-wip-tree');
+    const roll = setInterval(() => {
+        if (!tree) return;
+        const [x, y] = pointer(), b = tree.getBoundingClientRect();
+        const dy = y < b.top + ROLL_EDGE ? -Math.ceil((b.top + ROLL_EDGE - y) / 3) : y > b.bottom - ROLL_EDGE ? Math.ceil((y - (b.bottom - ROLL_EDGE)) / 3) : 0;
+        if (dy) { tree.scrollTop += dy; onRoll(x, y); }
+    }, ROLL_EVERY_MS);
+    return { ghost, roll };
+}
 // 태그 묶음째 끌어 순서 바꾸기: 묶음 머리 줄을 끌어 다른 태그 묶음 위 · 아래에 놓음(손가락은 길게 눌러서)
 function startFolderDrag(e, head) {
     const folder = head.closest('.etk-wip-folder'), id = folder.dataset.sec, sx = e.clientX, sy = e.clientY, touch = e.pointerType !== 'mouse';
@@ -225,10 +241,8 @@ function startFolderDrag(e, head) {
     const real = (f) => f && opts().tags.includes(f.dataset.sec);
     const begin = () => {
         started = true;
-        ghost = document.createElement('div'); ghost.className = 'etk-wip-ghost'; ghost.textContent = id;
-        document.body.append(ghost); folder.classList.add('etk-dragging');
-        const tree = side?.querySelector('.etk-wip-tree');
-        roll = setInterval(() => { if (!tree) return; const b = tree.getBoundingClientRect(), edge = 36; const dy = lastY < b.top + edge ? -Math.ceil((b.top + edge - lastY) / 3) : lastY > b.bottom - edge ? Math.ceil((lastY - (b.bottom - edge)) / 3) : 0; if (dy) { tree.scrollTop += dy; mark(lastX, lastY); } }, 16);
+        ({ ghost, roll } = beginDragGhost(id, () => [lastX, lastY], (x, y) => mark(x, y)));
+        folder.classList.add('etk-dragging');
     };
     const mark = (x, y) => {
         ghost.style.transform = `translate(${x + 12}px, ${y + 8}px)`;
@@ -364,69 +378,94 @@ function focusTagName() {
     inp.addEventListener('blur', () => finish(true));
 }
 
-async function onClick(e) {
-    if (dragging && Date.now() < dragging.until) return;
-    const o = opts();
-    if (e.target.closest('.etk-wip-now')) { ui.open = !ui.open; render(); if (ui.open) showList(); return; }
-    if (e.target.closest('.etk-xp-check')) return void updates.check(true);
-    if (e.target.closest('.etk-xp-powerbtn')) { ui.power = !ui.power; ui.powerTab = 'on'; ui.picking = false; ui.picked.clear(); return render(); }
+// 창 위쪽 버튼 줄과 켜고 끄기 · 새 버전 · 태그 정리 버튼. 눌린 것을 처리했으면 true
+function clickTopButtons(e, o) {
+    if (e.target.closest('.etk-wip-now')) { ui.open = !ui.open; render(); if (ui.open) showList(); return true; }
+    if (e.target.closest('.etk-xp-check')) { updates.check(true); return true; }
+    if (e.target.closest('.etk-xp-powerbtn')) { ui.power = !ui.power; ui.powerTab = 'on'; ui.picking = false; ui.picked.clear(); render(); return true; }
     const ptab = e.target.closest('.etk-xp-ptab');
-    if (ptab) { ui.powerTab = ptab.dataset.tab; return render(); }
-    if (e.target.closest('.etk-xp-reloadnow')) return void location.reload();
+    if (ptab) { ui.powerTab = ptab.dataset.tab; render(); return true; }
+    if (e.target.closest('.etk-xp-reloadnow')) { location.reload(); return true; }
     const rname = e.target.closest('.etk-xp-restname');
-    if (rname) return void toggles.toggle(rname.dataset.ext).then(render);
+    if (rname) { toggles.toggle(rname.dataset.ext).then(render); return true; }
     const sw = e.target.closest('.etk-xp-sw:not(.etk-xp-swnone)');
-    if (sw) { const u = units.find(x => x.key === sw.closest('.etk-wip-book').dataset.key); if (u) toggles.toggle(toggles.nameOf(u)).then(render); return; }
-    if (e.target.closest('.etk-xp-uppick')) return void updates.update(pickedOld().map(updates.extOf));
-    if (e.target.closest('.etk-xp-upall')) return void updates.update(updates.pending().map(x => x.name));
+    if (sw) { const u = units.find(x => x.key === sw.closest('.etk-wip-book').dataset.key); if (u) toggles.toggle(toggles.nameOf(u)).then(render); return true; }
+    if (e.target.closest('.etk-xp-uppick')) { updates.update(pickedOld().map(updates.extOf)); return true; }
+    if (e.target.closest('.etk-xp-upall')) { updates.update(updates.pending().map(x => x.name)); return true; }
     const up = e.target.closest('.etk-xp-up');
-    if (up) { const u = units.find(x => x.key === up.closest('.etk-wip-book').dataset.key); if (u) updates.update([updates.extOf(u)]); return; }
-    if (e.target.closest('.etk-xp-keep')) { o.guessNote = false; api.save(); return render(); }
-    if (e.target.closest('.etk-xp-clear')) { o.of = {}; o.tags = []; o.guessNote = false; api.save(); return render(); }
-    if (e.target.closest('.etk-xp-pickbtn, .etk-wip-pick')) { ui.picking = !ui.picking; ui.power = false; ui.picked.clear(); return render(); }
-    if (e.target.closest('.etk-xp-newtag')) { ui.edit = {}; ui.confirm = null; return render(); }
+    if (up) { const u = units.find(x => x.key === up.closest('.etk-wip-book').dataset.key); if (u) updates.update([updates.extOf(u)]); return true; }
+    if (e.target.closest('.etk-xp-keep')) { o.guessNote = false; api.save(); render(); return true; }
+    if (e.target.closest('.etk-xp-clear')) { o.of = {}; o.tags = []; o.guessNote = false; api.save(); render(); return true; }
+    if (e.target.closest('.etk-xp-pickbtn, .etk-wip-pick')) { ui.picking = !ui.picking; ui.power = false; ui.picked.clear(); render(); return true; }
+    if (e.target.closest('.etk-xp-newtag')) { ui.edit = {}; ui.confirm = null; render(); return true; }
     if (e.target.closest('.etk-xp-foldall')) {
         const close = !!side.querySelector('.etk-wip-folder .etk-wip-book');
         for (const id of [FAV, ...o.tags, NONE, HIDDEN]) o.collapsed[id] = close;
         if (close) ui.iconFor = null;
-        api.save(); return render();
+        api.save(); render(); return true;
     }
-    if (e.target.closest('.etk-xp-tagname')) return;
+    if (e.target.closest('.etk-xp-tagname')) return true;
+    return false;
+}
+// 고른 줄에 숨기기 · 태그 붙이고 떼기. 처리했으면 true
+function clickPickedActions(e, o) {
     if (e.target.closest('.etk-xp-hide')) {
         const show = [...ui.picked].every(k => o.hidden.includes(k));
         o.hidden = show ? o.hidden.filter(k => !ui.picked.has(k)) : [...new Set([...o.hidden, ...ui.picked])];
-        ui.picked.clear(); api.save(); return render();
+        ui.picked.clear(); api.save(); render(); return true;
     }
     const tag = e.target.closest('.etk-xp-tag[data-tag]');
-    if (tag) { if (!ui.picked.size) return; toggleTag(tag.dataset.tag); api.save(); return render(); }
+    if (tag) { if (!ui.picked.size) return true; toggleTag(tag.dataset.tag); api.save(); render(); return true; }
+    return false;
+}
+// 태그 앞 모양 · 색 고르는 칸. 처리했으면 true
+function clickPalette(e, o) {
     const pick = e.target.closest('.etk-xp-pick');
-    if (pick) { const id = pick.closest('.etk-wip-folder').dataset.sec; if (pick.dataset.icon) o.icons[id] = pick.dataset.icon; else delete o.icons[id]; api.save(); return render(); }   // 고르는 칸은 모양 버튼을 다시 누를 때까지 열어 둠
+    if (pick) { const id = pick.closest('.etk-wip-folder').dataset.sec; if (pick.dataset.icon) o.icons[id] = pick.dataset.icon; else delete o.icons[id]; api.save(); render(); return true; }   // 고르는 칸은 모양 버튼을 다시 누를 때까지 열어 둠
     // 색은 골라도 창을 열어 둠(모양도 이어서 고를 수 있게). 모양이 없으면 동그라미를 붙여 색이 보이게
     const col = e.target.closest('.etk-xp-color:not(.etk-xp-custom)');   // 직접 고르기는 색 고르기 창이 열리게 그냥 둠(change 에서 저장)
-    if (col) { const id = col.closest('.etk-wip-folder').dataset.sec; if (col.dataset.color) { o.colors[id] = col.dataset.color; if (!isIcon(o.icons[id])) o.icons[id] = 'circle'; } else delete o.colors[id]; api.save(); return render(); }
-    if (e.target.closest('.etk-xp-palette')) return;
-    const head = e.target.closest('.etk-wip-fhead');
-    if (head) {
-        const id = head.parentElement.dataset.sec;
-        if (e.target.closest('.etk-wip-fall')) {
-            const keys = secKeys.get(id) || [], all = keys.every(k => ui.picked.has(k));   // 접힌 묶음도 고르게(전엔 화면의 줄만 세어, 접힌 묶음은 체크가 안 됐음)
-            for (const k of keys) all ? ui.picked.delete(k) : ui.picked.add(k);
-            return render();
-        }
-        if (e.target.closest('.etk-xp-ficon')) { ui.iconFor = ui.iconFor === id ? null : id; ui.confirm = null; return render(); }
-        if (e.target.closest('.etk-wip-frename')) { ui.edit = { id }; ui.confirm = null; ui.iconFor = null; return render(); }
-        if (e.target.closest('.etk-wip-fdel')) { ui.confirm = id; return render(); }
-        if (e.target.closest('.etk-xp-delno')) { ui.confirm = null; return render(); }
-        if (e.target.closest('.etk-xp-delok')) {
-            ui.confirm = null;
-            o.tags = o.tags.filter(t => t !== id); delete o.icons[id]; delete o.colors[id];
-            for (const k of Object.keys(o.of)) { o.of[k] = o.of[k].filter(t => t !== id); if (!o.of[k].length) delete o.of[k]; }
-            api.save(); return render();
-        }
-        o.collapsed[id] = !(o.collapsed[id] ?? id === HIDDEN);   // (숨김은 처음엔 접혀 있음)
-        if (o.collapsed[id] && ui.iconFor === id) ui.iconFor = null;   // 접으면 열려 있던 모양 고르는 칸도 같이 접음
+    if (col) { const id = col.closest('.etk-wip-folder').dataset.sec; if (col.dataset.color) { o.colors[id] = col.dataset.color; if (!isIcon(o.icons[id])) o.icons[id] = 'circle'; } else delete o.colors[id]; api.save(); render(); return true; }
+    return !!e.target.closest('.etk-xp-palette');
+}
+// 태그 묶음 머리 줄: 묶음째 고르기 · 모양 · 이름 바꾸기 · 지우기, 그 밖은 접고 펼치기
+function clickFolderHead(e, o, head) {
+    const id = head.parentElement.dataset.sec;
+    if (e.target.closest('.etk-wip-fall')) {
+        const keys = secKeys.get(id) || [], all = keys.every(k => ui.picked.has(k));   // 접힌 묶음도 고르게(전엔 화면의 줄만 세어, 접힌 묶음은 체크가 안 됐음)
+        for (const k of keys) all ? ui.picked.delete(k) : ui.picked.add(k);
+        return render();
+    }
+    if (e.target.closest('.etk-xp-ficon')) { ui.iconFor = ui.iconFor === id ? null : id; ui.confirm = null; return render(); }
+    if (e.target.closest('.etk-wip-frename')) { ui.edit = { id }; ui.confirm = null; ui.iconFor = null; return render(); }
+    if (e.target.closest('.etk-wip-fdel')) { ui.confirm = id; return render(); }
+    if (e.target.closest('.etk-xp-delno')) { ui.confirm = null; return render(); }
+    if (e.target.closest('.etk-xp-delok')) {
+        ui.confirm = null;
+        o.tags = o.tags.filter(t => t !== id); delete o.icons[id]; delete o.colors[id];
+        for (const k of Object.keys(o.of)) { o.of[k] = o.of[k].filter(t => t !== id); if (!o.of[k].length) delete o.of[k]; }
         api.save(); return render();
     }
+    o.collapsed[id] = !(o.collapsed[id] ?? id === HIDDEN);   // (숨김은 처음엔 접혀 있음)
+    if (o.collapsed[id] && ui.iconFor === id) ui.iconFor = null;   // 접으면 열려 있던 모양 고르는 칸도 같이 접음
+    api.save(); return render();
+}
+// 고르는 중에 확장 줄을 누름: 그 줄을 고르거나 빼고, PC 에서 Shift 를 누른 채 누르면 앞서 누른 줄부터 여기까지 한꺼번에
+function clickPickRow(e, r) {
+    if (swallowClick) return;
+    const k = r.dataset.key, on = !ui.picked.has(k);
+    if (e.shiftKey && ui.lastPick) {
+        const rows = [...side.querySelectorAll('.etk-wip-book')], a = rows.findIndex(x => x.dataset.key === ui.lastPick), b = rows.indexOf(r);
+        if (a >= 0) for (const x of rows.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? ui.picked.add(x.dataset.key) : ui.picked.delete(x.dataset.key);
+    } else on ? ui.picked.add(k) : ui.picked.delete(k);
+    ui.lastPick = k;
+    return render();
+}
+async function onClick(e) {
+    if (dragging && Date.now() < dragging.until) return;
+    const o = opts();
+    if (clickTopButtons(e, o) || clickPickedActions(e, o) || clickPalette(e, o)) return;
+    const head = e.target.closest('.etk-wip-fhead');
+    if (head) return clickFolderHead(e, o, head);
     const star = e.target.closest('.etk-xp-star');
     if (star) {
         const k = star.closest('.etk-wip-book').dataset.key, at = o.favs.indexOf(k);
@@ -435,17 +474,7 @@ async function onClick(e) {
     }
     const r = e.target.closest('.etk-wip-book');
     if (!r) return;
-    if (ui.picking) {
-        if (swallowClick) return;
-        const k = r.dataset.key, on = !ui.picked.has(k);
-        // PC: Shift 를 누른 채 누르면 앞서 누른 줄부터 여기까지 한꺼번에
-        if (e.shiftKey && ui.lastPick) {
-            const rows = [...side.querySelectorAll('.etk-wip-book')], a = rows.findIndex(x => x.dataset.key === ui.lastPick), b = rows.indexOf(r);
-            if (a >= 0) for (const x of rows.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? ui.picked.add(x.dataset.key) : ui.picked.delete(x.dataset.key);
-        } else on ? ui.picked.add(k) : ui.picked.delete(k);
-        ui.lastPick = k;
-        return render();
-    }
+    if (ui.picking) return clickPickRow(e, r);
     select(r.dataset.key, { fromUser: true });
 }
 function onKey(e) {
@@ -531,6 +560,34 @@ function startSwipePick(e, r0) {
     box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
 }
 
+// 끈 줄을 놓음: over = 놓은 태그 묶음, at · after = 놓은 줄과 그 앞(false) · 뒤(true)
+function dropRows(keys, r, over, at, after) {
+    const o = opts(), from = r.dataset.sec, to = over.dataset.sec;
+    if (to !== from && (to === FAV || from === FAV)) {
+        // 즐겨찾기로 끌어 넣으면 별 켜기, 즐겨찾기에서 다른 묶음으로 빼면 별 끄기(태그는 그대로)
+        for (const k of keys) { o.favs = o.favs.filter(x => x !== k); if (to === FAV) o.favs.push(k); }
+    } else if (to !== from) {
+        for (const k of keys) {
+            let cur = tagsOf(k);
+            if (from === HIDDEN) o.hidden = o.hidden.filter(x => x !== k);
+            else if (from !== NONE) cur = cur.filter(x => x !== from);
+            if (to === HIDDEN) { if (!o.hidden.includes(k)) o.hidden.push(k); }
+            else if (to !== NONE && !cur.includes(to)) cur.push(to);
+            if (to === NONE) cur = [];
+            if (cur.length) o.of[k] = cur; else delete o.of[k];
+        }
+        if (to !== NONE && to !== HIDDEN) o.collapsed[to] = false;
+    }
+    // 순서: 놓은 줄 앞 · 뒤에 끼움(묶음 제목에 놓으면 그 묶음 맨 끝 = 순서는 그대로)
+    if (at && over.contains(at)) {
+        const all = sorted().map(u => u.key).filter(k => !keys.includes(k));
+        let i = all.indexOf(at.dataset.key) + (after ? 1 : 0);
+        if (i < 0) i = all.length;
+        all.splice(i, 0, ...keys);
+        o.order = all;
+    }
+    api.save();
+}
 function onPointerDown(e) {
     if (e.target.closest?.('.etk-xp-split')) return startResize(e);
     if (ui.picking && e.button <= 0 && e.target.closest?.('.etk-xp-pickbox')) return startSwipePick(e, e.target.closest('.etk-wip-book'));
@@ -538,22 +595,18 @@ function onPointerDown(e) {
     if (fh && e.button <= 0 && !ui.picking && !ui.edit && opts().tags.includes(fh.closest('.etk-wip-folder').dataset.sec) && !e.target.closest('input, .etk-xp-ficon, .etk-wip-frename, .etk-wip-fdel, .etk-xp-tag')) return startFolderDrag(e, fh);
     const r = e.target.closest?.('.etk-wip-book');
     if (!r || e.button > 0 || e.target.closest('.etk-xp-star, .etk-xp-up, .etk-xp-sw:not(.etk-xp-swnone)')) return;
+    startRowDrag(e, r);
+}
+// 확장 줄(고르는 중이면 고른 줄 모두)을 끌어 다른 태그 묶음으로 옮기거나 순서 바꾸기(손가락은 길게 눌러서)
+function startRowDrag(e, r) {
     const sx = e.clientX, sy = e.clientY, touch = e.pointerType !== 'mouse';
     let started = false, t = 0, ghost = null, over = null, at = null, after = false, lastY = sy, lastX = sx, roll = 0;
     const keys = ui.picking && ui.picked.has(r.dataset.key) ? [...ui.picked] : [r.dataset.key];
     const begin = () => {
         started = true;
-        ghost = document.createElement('div'); ghost.className = 'etk-wip-ghost';
-        ghost.textContent = keys.length > 1 ? `${keys.length}개` : r.querySelector('.etk-wip-bname').textContent;
-        document.body.append(ghost); r.classList.add('etk-dragging');
-        // 목록 위 · 아래 끝 가까이 대고 있으면 목록을 굴림(멀리 있는 묶음에도 놓을 수 있게)
-        const tree = side?.querySelector('.etk-wip-tree');
-        roll = setInterval(() => {
-            if (!tree) return;
-            const b = tree.getBoundingClientRect(), edge = 36;
-            const dy = lastY < b.top + edge ? -Math.ceil((b.top + edge - lastY) / 3) : lastY > b.bottom - edge ? Math.ceil((lastY - (b.bottom - edge)) / 3) : 0;
-            if (dy) { tree.scrollTop += dy; mark(lastX, lastY); }
-        }, 16);
+        const label = keys.length > 1 ? `${keys.length}개` : r.querySelector('.etk-wip-bname').textContent;
+        ({ ghost, roll } = beginDragGhost(label, () => [lastX, lastY], (x, y) => mark(x, y)));
+        r.classList.add('etk-dragging');
     };
     const mark = (x, y) => {
         ghost.style.transform = `translate(${x + 12}px, ${y + 8}px)`;
@@ -574,33 +627,7 @@ function onPointerDown(e) {
         ev.preventDefault(); mark(ev.clientX, ev.clientY);
     };
     const up = () => {
-        if (started && over) {
-            const o = opts(), from = r.dataset.sec, to = over.dataset.sec;
-            if (to !== from && (to === FAV || from === FAV)) {
-                // 즐겨찾기로 끌어 넣으면 별 켜기, 즐겨찾기에서 다른 묶음으로 빼면 별 끄기(태그는 그대로)
-                for (const k of keys) { o.favs = o.favs.filter(x => x !== k); if (to === FAV) o.favs.push(k); }
-            } else if (to !== from) {
-                for (const k of keys) {
-                    let cur = tagsOf(k);
-                    if (from === HIDDEN) o.hidden = o.hidden.filter(x => x !== k);
-                    else if (from !== NONE) cur = cur.filter(x => x !== from);
-                    if (to === HIDDEN) { if (!o.hidden.includes(k)) o.hidden.push(k); }
-                    else if (to !== NONE && !cur.includes(to)) cur.push(to);
-                    if (to === NONE) cur = [];
-                    if (cur.length) o.of[k] = cur; else delete o.of[k];
-                }
-                if (to !== NONE && to !== HIDDEN) o.collapsed[to] = false;
-            }
-            // 순서: 놓은 줄 앞 · 뒤에 끼움(묶음 제목에 놓으면 그 묶음 맨 끝 = 순서는 그대로)
-            if (at && over.contains(at)) {
-                const all = sorted().map(u => u.key).filter(k => !keys.includes(k));
-                let i = all.indexOf(at.dataset.key) + (after ? 1 : 0);
-                if (i < 0) i = all.length;
-                all.splice(i, 0, ...keys);
-                o.order = all;
-            }
-            api.save();
-        }
+        if (started && over) dropRows(keys, r, over, at, after);
         if (started) dragging = { until: Date.now() + 400 };
         cleanup();
         if (started) render();
@@ -655,6 +682,7 @@ const schedule = () => { clearTimeout(timer); if (!panelOpen()) { dirty = true; 
 export function start(a) {
     api = a;
     // 따로 있던 '확장 관리 창 검색칸' 기능을 여기로 합침: 처음 한 번, 그 기능을 꺼 두었던 사람은 검색칸도 꺼 둠
+    // 지울 때: 검색칸이 따로 켜는 기능이던 버전을 쓰다 넘어온 설정(searchMoved 없음)이 더는 없다고 볼 만큼 버전이 지난 뒤
     const o0 = opts();
     if (!o0.searchMoved) { if (!globalThis[Symbol.for('breeze.api')]?.isOn?.('extension_search')) o0.off.push('search'); o0.searchMoved = true; a.save(); }
     if (shows('search')) searchStart(searchApi(a));
@@ -707,9 +735,10 @@ export function start(a) {
     if (panelOpen()) rebuild(); else { dirty = true; quickHide(); }
 }
 
+// 새 버전 표시 쪽이 fetch 감싸기를 못 되돌렸으면 false(새로고침해야 완전히 꺼짐)
 export function stop() {
     searchStop();
-    updates.stop();
+    const restored = updates.stop() !== false;
     clearTimeout(timer);
     observer?.disconnect(); observer = null;
     openWatch?.disconnect(); openWatch = null; dirty = false;
@@ -728,6 +757,7 @@ export function stop() {
     toggles.reset();
     units = []; ui.query = ''; ui.power = false; ui.picking = false; ui.picked.clear(); ui.open = false; ui.edit = null; ui.confirm = null; ui.iconFor = null; ui.iconFor = null;
     api = null;
+    return restored;
 }
 
 // breeze 설정 창: 확장 창에 무엇을 보일지 고르기(끄면 버튼만 숨기고 고른 모양 · 즐겨찾기는 지우지 않음)

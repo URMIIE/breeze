@@ -28,26 +28,13 @@
 // 돌려주는 값: { refresh(), close() }. refresh 는 data() 를 다시 읽어 그리고(고른 것은 남긴다), close 는 듣기를 떼고 비운다.
 
 import { fold as foldName } from '../../core/find.js';
+import { el, iconNode as icon } from '../dom.js';
 
 const UNKNOWN = '누구 말인지 모름';
 const ALL = '*';          // '대사 전부' 묶음의 열쇠
 const NARRATION = '#';    // '서술 전부' 묶음의 열쇠
 const NAMES_AT_ONCE = 6;  // 이름 고르기에서 한 번에 보이는 사람 수. 넘으면 이 답에 나온 사람만 보이고 나머지는 '다른 사람 N명'으로 접는다
 
-/** 태그 하나를 만든다. 글은 textContent 로만 넣는다(넘겨받은 글을 HTML 로 읽지 않게) */
-function el(tag, props = {}, ...kids) {
-    const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(props)) {
-        if (key.startsWith('aria-') && value != null) { node.setAttribute(key, String(value)); continue; }
-        if (value == null || value === false) continue;
-        if (key === 'class') node.className = value;
-        else if (key === 'text') node.textContent = value;
-        else node.setAttribute(key, value === true ? '' : String(value));
-    }
-    node.append(...kids.flat().filter(kid => kid != null && kid !== false));
-    return node;
-}
-const icon = name => el('i', { class: `fa-solid fa-${name}`, 'aria-hidden': 'true' });
 const button = (cls, act, props, ...kids) => el('button', { type: 'button', class: cls, 'data-act': act, ...props }, ...kids);
 /** 번역 글에서 태그와 굵게, 기울임 표시를 걷어 낸 읽는 글 */
 const plain = text => String(text ?? '').replace(/<[^>]*>/g, '').replace(/(\*\*|__|\*)/g, '').trim();

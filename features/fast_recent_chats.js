@@ -3,17 +3,19 @@
 // 지난번에 받은 목록을 브라우저에 적어 두었다가 바로 보여 주고, 그 뒤에서 진짜 목록을 받아 달라졌을 때만 홈 화면을 한 번 다시 그린다.
 // 실리태번 홈 화면이 부른 요청만 손댄다.
 import { calledByCore } from '../lib/core_caller.js';
+import { wrapMethod } from '../lib/wrap.js';
+import { urlPath, readStoreText, writeStoreText } from '../lib/util.js';
 
 const PATH = '/api/chats/recent';
 const STORE = 'breeze.recent-chats';
-let orig = null, wrapped = null, on = false, fresh = null, api = null, sawHome = false, firstCall = true, watchTimer = 0;
+let fetchHook = null, on = false, fresh = null, api = null, sawHome = false, firstCall = true, watchTimer = 0;
 // 다른 쪽이 같은 일을 하는지: ① 실리태번 홈 화면이 목록을 처음 물을 때 화면에 이미 최근 채팅이 그려져 있거나
 // ② 홈 화면에 최근 채팅이 그려졌는데 그 요청이 우리를 거치지 않았으면(다른 쪽이 먼저 답함) 쉬는 중 표시
 const ROWS = '.recentChat';
 const REST_INFO = (saw) => ({ saw, who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 켤 때부터 breeze가 맡아요.' });
 
-const read = () => { try { return localStorage.getItem(STORE); } catch { return null; } };
-const write = (text) => { try { localStorage.setItem(STORE, text); } catch { /* 저장소가 막힌 브라우저 */ } };
+const read = () => readStoreText(STORE);
+const write = (text) => writeStoreText(STORE, text);
 const reply = (text) => new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } });
 
 async function redraw() {
@@ -32,11 +34,10 @@ export function start(a) {
     watchTimer = setTimeout(() => {
         if (on && !sawHome && !api.ctx().getCurrentChatId?.() && document.querySelector(ROWS)) api.rest('same', REST_INFO('홈 화면에 최근 채팅이 그려졌는데, 그 목록 요청이 breeze를 거치지 않았어요(다른 쪽이 먼저 답함)'));
     }, 8000);
-    if (wrapped) return;
-    orig = window.fetch;
-    wrapped = async function (input, init) {
+    if (fetchHook?.active()) return;
+    const hook = wrapMethod(window, 'fetch', (orig) => async function (input, init) {
         const url = typeof input === 'string' ? input : input?.url || '';
-        if (!on || url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] !== PATH || !calledByCore(['welcome-screen.js'])) return orig.apply(this, arguments);
+        if (!hook.active() || !on || urlPath(url) !== PATH || !calledByCore(['welcome-screen.js'])) return orig.apply(this, arguments);
         // 방금 뒤에서 받아 둔 진짜 목록이 있으면(다시 그리는 중) 그걸 줌 — 요청을 또 보내지 않음
         if (fresh !== null) { const text = fresh; fresh = null; return reply(text); }
         sawHome = true;
@@ -48,7 +49,7 @@ export function start(a) {
         const cached = read();
         if (cached === null) {
             const res = await orig.apply(this, arguments);
-            if (res.ok) res.clone().text().then(write).catch(() => {});
+            if (res.ok) res.clone().text().then(write).catch(() => { /* 적어 두기 실패는 다음에 다시 받으면 됨 */ });
             return res;
         }
         orig.apply(this, arguments).then(async (res) => {
@@ -59,14 +60,16 @@ export function start(a) {
             fresh = text;
             await redraw();
             fresh = null;
-        }).catch(() => {});
+        }).catch(() => { /* 뒤에서 받는 새 목록이 실패하면 적어 둔 목록을 그대로 둠 */ });
         return reply(cached);
-    };
-    window.fetch = wrapped;
+    });
+    fetchHook = hook;
 }
 
-// 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다
+// 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다(false: 새로고침해야 완전히 꺼짐)
 export function stop() {
     on = false;
-    if (window.fetch === wrapped) { window.fetch = orig; wrapped = null; }
+    const restored = fetchHook ? fetchHook.unwrap() : true;
+    fetchHook = null;
+    return restored;
 }

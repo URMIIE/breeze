@@ -7,6 +7,7 @@
 // 거절문이 번역으로 붙으면 기억에 들어가 다시 눌러도 같은 글이 붙는다. 그래서 빼는 쪽으로 둔다.
 
 import { passages } from './reply.js';
+// 상태창 번역(screen/bridge.js)이 여기서 받아 간다. 번역 처리 쪽은 core/request.js 에서 바로 받는다
 export { sentBodies } from './request.js';
 
 const letters = text => (String(text ?? '').replace(/<[^>]*>|\[\[__VAR_\d+__\]\]/g, '').match(/[\p{L}\p{N}]/gu) || []).length;

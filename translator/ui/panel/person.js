@@ -7,7 +7,8 @@
 // 고친 내용은 이 화면 안에만 들고 있다가 저장 버튼을 누를 때 한 번에 적는다.
 
 import { registerScreen } from './screens.js';
-import { esc, SV } from './text.js';
+import { esc, SV, PLACE_NAME, PLACE_ORDER } from './text.js';
+import { contextOf, toast, iconHtml as icon } from '../dom.js';
 import { peopleOf, personFrom } from './open-data.js';
 import { ownerOf } from '../../job/sources.js';
 import { hashOf } from '../../store/layers.js';
@@ -16,14 +17,9 @@ import { viewOf } from '../../store/message.js';
 import { heardOf, dropHeard, SPEECH_LABEL, SPEECH_NOTE } from '../../store/speech.js';
 import { isMultiCast, setMultiCast } from '../../store/multi-cast.js';
 
-const PLACE_NAMES = { all: '모든 채팅', card: '이 캐릭터', chat: '지금 채팅만' };
-const PLACE_ORDER = ['all', 'card', 'chat'];
 const FACE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 // 고르는 그림 줄에 한 번에 보일 카드 수: 휴대폰 폭(358)에 36px 동그라미가 8 간격으로 한 줄에 들어가는 수
 
-const contextOf = api => (typeof api.context === 'function' ? api.context() : api.context ?? SillyTavern.getContext());
-const toast = (text, kind = 'info') => globalThis.toastr?.[kind]?.(text, '', { timeOut: 3500 });
-const icon = (name, cls = '') => `<i class="fa-solid fa-${name} ${cls}" aria-hidden="true"></i>`;
 const targetLabel = to => (to ? `${to}에게` : '누구에게나');
 
 // ── 그림 ──
@@ -187,7 +183,7 @@ function kindHtml(kind, seen) {
 }
 
 function placeHtml(places, value, wide) {
-    return `<div class="lab">${icon('location-dot', 'lic')} 쓰는 곳</div><div class="seg${wide ? ' h h3' : ''}">${places.map(place => `<span role="button" tabindex="0" data-place="${place}" class="${place === value ? 's' : ''}">${PLACE_NAMES[place]}</span>`).join('')}</div>`;
+    return `<div class="lab">${icon('location-dot', 'lic')} 쓰는 곳</div><div class="seg${wide ? ' h h3' : ''}">${places.map(place => `<span role="button" tabindex="0" data-place="${place}" class="${place === value ? 's' : ''}">${PLACE_NAME[place]}</span>`).join('')}</div>`;
 }
 
 /** 새 이름: 지금 적은 표기와 다르게 나온 표기들 → 다시 번역할 문단 */

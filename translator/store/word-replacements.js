@@ -48,20 +48,6 @@ export function addWord(context, find, to) {
     return { ok: true, rows: setWordRows(context, rows) };
 }
 
-/**
- * index 번째 줄을 고친다(wordRows 의 차례).
- * @returns {{ ok: true, rows: object[] } | { ok: false, reason: 'empty' | 'same' | 'missing' | 'duplicate' }}
- *   missing 그 줄이 없음, duplicate 다른 줄에 같은 찾을 말이 있음
- */
-export function changeWord(context, index, find, to) {
-    const row = clean({ find, to });
-    const rows = wordRows(context.extensionSettings);
-    const problem = wrong(row) || (rows[index] ? '' : 'missing') || (rows.some((other, i) => i !== index && other.find === row.find) ? 'duplicate' : '');
-    if (problem) return { ok: false, reason: problem };
-    rows[index] = row;
-    return { ok: true, rows: setWordRows(context, rows) };
-}
-
 /** index 번째 줄을 지운다. @returns {{ find: string, to: string }[]} 남은 목록 */
 export function removeWord(context, index) {
     return setWordRows(context, wordRows(context.extensionSettings).filter((_, i) => i !== index));
@@ -70,17 +56,4 @@ export function removeWord(context, index) {
 function wrong(row) {
     if (!row.find) return 'empty';
     return row.find === row.to ? 'same' : '';
-}
-
-const ARROW = /\s*(?:→|->|=>)\s*/;
-
-/** 목록을 한 줄에 하나씩 '찾을 말 → 바꿀 말' 꼴의 글로 */
-export const toLines = rows => rows.map(row => `${row.find} → ${row.to}`).join('\n');
-
-/** '찾을 말 → 바꿀 말' 줄들을 목록으로(화살표는 → · -> · => 어느 것이든). 화살표가 없는 줄은 뺀다 */
-export function fromLines(text) {
-    return String(text ?? '').split('\n').filter(line => ARROW.test(line)).map(line => {
-        const [find, ...rest] = line.split(ARROW);
-        return clean({ find, to: rest.join(' ') });
-    }).filter(row => row.find);
 }

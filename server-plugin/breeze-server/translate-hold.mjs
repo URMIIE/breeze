@@ -269,20 +269,17 @@ function prune(dir) {
 }
 
 // ───────── 화면이 부르는 주소 ─────────
-export function translateHoldRoutes(router) {
-    const withJob = (handler) => (request, response) => {
-        try {
-            const id = String(request.params.id || ''), dir = jobDir(request);
-            if (!ID.test(id) || !dir) return response.status(400).send({ error: 'bad id' });
-            return handler(request, response, dir, id);
-        } catch (e) { response.status(500).send({ error: e.message }); }
-    };
-    router.get('/held/jobs', (request, response) => {
-        try {
-            const dir = jobDir(request);
-            response.send({ jobs: dir ? listJobs(dir) : [] });
-        } catch (e) { response.status(500).send({ error: e.message }); }
+// route: 오류를 500 으로 답하는 감싸기(index.mjs)
+export function translateHoldRoutes(router, route) {
+    const withJob = (handler) => route((request, response) => {
+        const id = String(request.params.id || ''), dir = jobDir(request);
+        if (!ID.test(id) || !dir) return response.status(400).send({ error: 'bad id' });
+        return handler(request, response, dir, id);
     });
+    router.get('/held/jobs', route((request, response) => {
+        const dir = jobDir(request);
+        response.send({ jobs: dir ? listJobs(dir) : [] });
+    }));
     // 맡기: 새로고침한 탭 하나만 그 일을 붙이게. 다른 탭이 60초 안에 맡았으면 409
     router.post('/held/claim/:id', withJob((request, response, dir, id) => {
         const job = jobOf(dir, id);

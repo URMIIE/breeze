@@ -9,6 +9,7 @@ const HOLD = 'data-etk-src';
 const LIST_NAMES = { '#rm_print_characters_block': '캐릭터 목록', '#user_avatar_block': '페르소나 목록', '#rm_group_members': '그룹 멤버', '#rm_group_add_members': '그룹에 넣을 캐릭터', '#HotSwapWrapper': '즐겨찾기 줄', '#persona_connections_list': '페르소나 연결 목록' };
 let listState = new Map();   // 목록 → 'others' | 'ours'
 let otherSample = null;      // 다른 쪽 방식으로 늦게 불러와지던 사진 하나(누가 했는지 찾을 때 그 사진에 남은 표시를 봄)
+let observers = [], viewer = null, api = null, clashed = false;
 const whoLater = () => fromMarks(otherSample);
 function report() {
     if (clashed) return;
@@ -19,7 +20,6 @@ function report() {
     else if (!ours) api?.rest('same', { saw: '새로 붙은 사진이 이미 다른 방식으로 늦게 불러와지고 있어요(loading="lazy"이거나 주소가 비어 있거나 자리만 잡는 빈 그림)', who: { kind: 'unknown' }, whoLater, back });
     else api?.rest('part', { saw: `${others.join(', ')} 사진은 다른 쪽이 이미 늦게 불러오고 있어서 그 목록만 맡겼어요(나머지 목록은 breeze가 해요)`, who: { kind: 'unknown' }, whoLater, back });
 }
-let observers = [], viewer = null, api = null, clashed = false;
 // 사진 주소 대신 글자로 적은 그림(data:)을 먼저 넣어 두는 것 = 자리만 잡아 두고 나중에 진짜 사진을 붙이는 늦게 불러오기
 const placeholder = (src) => /^data:/.test(src || '');
 const PLACEHOLDER_BACK = '그쪽의 프로필 사진 늦게 불러오기 기능을 끄면 다음에 목록을 열 때 breeze가 맡아요(그쪽 설정 이름: 头像缩略图懒加载, 프로필 사진 미리보기 늦게 불러오기).';
@@ -40,7 +40,8 @@ function restore(img) {
     const src = img.getAttribute(HOLD);
     if (src === null) return;
     img.removeAttribute(HOLD);
-    if (!src || src === 'null') return;   // 예전 판이 남긴 망가진 주소는 붙이지 않음
+    // 예전 판이 남긴 망가진 주소는 붙이지 않음. 지울 때: 그 판의 HOLD 표시가 남은 페이지가 없을 때(떼어 둔 표시는 새로고침하면 사라지므로 그 판이 나간 뒤 다음 버전부터)
+    if (!src || src === 'null') return;
     if (img.getAttribute('src')) { clash(img); return; }   // 떼어 둔 사이 다른 쪽이 주소를 넣음
     img.src = src;
 }

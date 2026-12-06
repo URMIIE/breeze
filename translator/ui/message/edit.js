@@ -26,7 +26,7 @@
 import { splitEnds } from '../../core/shown.js';
 
 // 나란히 보기에서 문단마다 붙는 다시 번역 버튼의 글. 이름이 아직 임시라 여기 한 곳에서만 바꾼다
-export const ROW_REDO_LABEL = '이 문단 재번역';
+const ROW_REDO_LABEL = '이 문단 재번역';
 // 짝 기록이 없는 예전 번역은 원문을 고치면 번역이 떨어진다(store/edited.js sourceEdited): 저장하기 전에 알린다
 const OLD_NOTE = '예전에 번역한 답이라 원문을 고쳐 저장하면 번역이 빠져요.';
 

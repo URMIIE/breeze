@@ -4,7 +4,9 @@
 // 하는 일: 생성이 시작되면 0.4초마다 지금 받는 메시지의 글자 수만 읽어 메시지 글 끝(글 칸의 ::after)에 적고,
 //          새 글이 5초 넘게 없으면 그 시간도 같이 적음. 받는 동안 글 칸에 뜬 ‘CSS ERROR: …’ 줄은 ‘상태창 꾸밈을 받는 중이에요’로 바꿔 보여 줌(화면만).
 //          생성이 끝나거나 멈추면 지움. 생성 중이 아닐 때는 아무것도 돌지 않음.
-let api = null, timer = 0, shownOn = null, line = null, lastLen = -1, lastAt = 0, listeners = [];
+import { eventGroup } from '../lib/events.js';
+
+let api = null, timer = 0, shownOn = null, line = null, lastLen = -1, lastAt = 0, events = null;
 const ctx = () => api.ctx();
 
 const ATTR = 'data-etk-stream-progress';
@@ -43,7 +45,8 @@ function tick() {
     if (text.getAttribute(ATTR) !== label) text.setAttribute(ATTR, label);
     if (first) spareLine(text);
     if (line) line.textContent = label;
-    // 반쯤 온 <style> 을 실리태번이 오류 글로 바꿔 보여 준 줄
+    // 반쯤 온 <style> 을 실리태번이 오류 글로 바꿔 보여 준 줄. 0.4초마다 글 조각을 하나씩 다 훑지 않게, 글 칸 전체에 그 글이 있을 때만 찾아 바꿈
+    if (!text.textContent.includes('CSS ERROR: ')) return;
     const w = document.createTreeWalker(text, NodeFilter.SHOW_TEXT); let n;
     while ((n = w.nextNode())) if (n.nodeValue.includes('CSS ERROR: ')) n.nodeValue = n.nodeValue.replace(/CSS ERROR: [^\n]*/g, '상태창 꾸밈을 받는 중이에요');
 }
@@ -94,19 +97,16 @@ const begin = () => { if (!timer) { lastLen = -1; lastAt = Date.now(); timer = s
 
 export function start(a) {
     api = a;
-    const { eventSource, eventTypes } = ctx();
-    const listen = (ev, fn) => { eventSource.on(ev, fn); listeners.push([ev, fn]); };
-    listen(eventTypes.GENERATION_STARTED, (_type, _options, dryRun) => { if (!dryRun) begin(); });
-    listen(eventTypes.GENERATION_ENDED, clear);
-    listen(eventTypes.GENERATION_STOPPED, clear);
-    listen(eventTypes.CHAT_CHANGED, clear);
+    const ev = events = eventGroup(ctx());
+    ev.on('GENERATION_STARTED', (_type, _options, dryRun) => { if (!dryRun) begin(); });
+    ev.on('GENERATION_ENDED', clear);
+    ev.on('GENERATION_STOPPED', clear);
+    ev.on('CHAT_CHANGED', clear);
     if (ctx().streamingProcessor && !ctx().streamingProcessor.isFinished) begin();
     watchCards();
 }
 export function stop() {
-    const { eventSource } = ctx();
-    for (const [ev, fn] of listeners) eventSource.removeListener?.(ev, fn);
-    listeners = [];
+    events?.off(); events = null;
     clear();
     unwatchCards();
 }

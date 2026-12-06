@@ -12,7 +12,7 @@ import { dragOrder } from './drag-order.js';
 import { write } from '../message/prefs.js';
 import { contextOptions } from '../../job/earlier.js';
 import { parsePattern } from '../../rules/hold.js';
-import { readSettings } from '../../store/settings.js';
+import { readSettings, SETTINGS_KEY } from '../../store/settings.js';
 import { wordRows, addWord, removeWord } from '../../store/word-replacements.js';
 import { readOutgoing, setOutgoing } from '../../store/outgoing.js';
 import { bilingualOn, setBilingual } from '../../rules/bilingual.js';
@@ -20,12 +20,12 @@ import { prefillNow, setPrefillOn, setPrefillText } from '../../send/prefill.js'
 import { useListHtml, useListClick, useListKey } from './use-list.js';
 import { connectionOf } from './open-data.js';
 import { holdAvailable, holdKnown } from '../../send/held.js';
+import { iconHtml as fi } from '../dom.js';
 
 // 프리필 칸 아래 안내: 모델이 프리필을 그대로 쓰지 않거나 받지 않을 때(받지 않으면 빼고 보낸다: send/profile.js)
 // 어느 모델 이야기인지 이름을 앞에 적는다
 const PREFILL_NOTE = { changed: name => `${name} 모델은 AI 메시지로 끝나는 요청을 받지 않아요. 그래서 프리필이 유저 메시지로 바뀌어서 가요.`, rejected: name => `${name} 모델은 프리필을 받지 않아서 빼고 보내요` };
 
-const fi = (name, cls = '') => `<i class="fa-solid fa-${name} ${cls}" aria-hidden="true"></i>`;
 const chk = on => `<span class="chk${on ? '' : ' off'}">${on ? fi('check') : ''}</span>`;
 /** 체크 줄(시안의 .keep). key 는 누르면 바꿀 값의 이름 */
 const keep = (key, label, on, small = '') => `<div class="keep" data-ck="${key}" role="button" tabindex="0" aria-pressed="${on}">${chk(on)}<span>${label}${small ? `<small>${small}</small>` : ''}</span></div>`;
@@ -220,7 +220,7 @@ function moreHtml(api, state) {
     const c = api.context(), es = c.extensionSettings, open = state.open;
     const buttons = buttonList(), talk = contextOptions(es), holds = readSettings(es).userRules, words = wordRows(es), send = readOutgoing(c), adv = advancedNow(es);
     adv.prefillList = useListHtml(prefillListCtx(api, state));
-    const modelName = es['llm-translator-custom']?.profile_model || connectionOf(c, api.layers).model;
+    const modelName = es[SETTINGS_KEY]?.profile_model || connectionOf(c, api.layers).model;
     adv.prefillNote = PREFILL_NOTE[limitsOf(modelName).prefill]?.(esc(modelName)) ?? '';
     const chat = c.getCurrentChatId?.(), count = chat && api.tools?.clearAll ? api.tools.clearAll.count() : null;
     const advOpen = open === 'adv' || open.startsWith('adv:');

@@ -24,11 +24,11 @@ import { blocksOf } from './kept.js';
 import { profileSender } from '../send/profile.js';
 import { prefillSender } from '../send/prefill.js';
 import { screenWork, useFonts } from '../api.js';
+import { messageBody, regexEngine, watchSubtree } from '../ui/dom.js';
+import { pause } from '../../lib/util.js';
 
 const BUSY = 'btr-screen-busy';
-const textOf = id => document.querySelector(`#chat .mes[mesid="${id}"] .mes_text`);
 const generating = () => document.body?.dataset?.generating === 'true';
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** 숨긴 자료 칸 안인가: 숨긴 요소 가운데 다른 요소 없이 글만 든 것은 화면 스크립트가 읽는 자료라 바꾸면 안 된다(숨겨 둔 팝업 · 탭 화면은 요소가 들어 있어 번역한다) */
 export function inHiddenData(el) {
@@ -53,7 +53,7 @@ async function waitForFrames(id, timeout = 8000) {
     const start = Date.now();
     let last = null, since = 0;
     while (Date.now() - start < timeout) {
-        const text = textOf(id), frames = text ? [...text.querySelectorAll('iframe')] : [];
+        const text = messageBody(id), frames = text ? [...text.querySelectorAll('iframe')] : [];
         const pendingCode = !!text && [...text.querySelectorAll('pre')].some(p => p.getClientRects().length > 0 && /html>|<head>|<body/.test(p.textContent || ''));
         const loaded = frame => { try { return frame.contentDocument?.readyState === 'complete' && !!frame.contentDocument.body; } catch { return true; } };
         if (frames.length && !pendingCode && frames.every(loaded)) {
@@ -253,14 +253,74 @@ export function createHost({ context, layers, status, textOf: text, busy, progre
     return host;
 }
 
+/** 요청이 나가 있는 동안 메시지 본문 위에 둔 줄들 { id, el }. 메시지가 다시 그려져 떨어지면 #chat 감시(startScreen)가 putBusy 로 다시 붙인다 */
+const busyLines = new Set();
+function putBusy() {
+    for (const { id, el } of busyLines) { const host = messageBody(id); if (host && !el.isConnected) host.prepend(el); }
+}
 /** 요청이 나가 있는 동안 그 메시지 본문 위에 두는 한 줄 */
 function showBusy(id) {
     const el = Object.assign(document.createElement('div'), { className: BUSY, textContent: '상태창을 번역하고 있어요' });
     el.style.cssText = 'opacity:.65;font-size:.85em;margin-bottom:.4em';
-    const paint = () => { const host = textOf(id); if (host && !el.isConnected) host.prepend(el); };   // 메시지가 다시 그려지면 다시 붙인다
-    paint();
-    const timer = setInterval(paint, 1000);
-    return () => { clearInterval(timer); el.remove(); };
+    const line = { id, el };
+    busyLines.add(line);
+    putBusy();
+    return () => { busyLines.delete(line); el.remove(); };
+}
+
+/**
+ * 늦게 불러와지는 iframe 과, 눌러야 뜨는 화면처럼 나중에 바뀌는 글: 그때 저장된 번역을 다시 입힌다(later(id, false)).
+ * @returns {(id: number) => void} 그 메시지의 iframe 들에 감시를 붙이는 함수(한 iframe · 문서에 한 번만)
+ */
+function frameWatcher(later) {
+    const hooked = new WeakSet(), watched = new WeakSet();
+    return function watchFrames(id) {
+        for (const frame of messageBody(id)?.querySelectorAll('iframe') ?? []) {
+            if (!hooked.has(frame)) { hooked.add(frame); frame.addEventListener('load', () => later(id, false)); }
+            let doc = null;
+            try { doc = frame.contentDocument; } catch { /* 다른 출처 */ }
+            if (!doc?.body || watched.has(doc)) continue;
+            watched.add(doc);
+            let queued = false;
+            watchSubtree(doc.body, () => {
+                if (queued || generating()) return;
+                queued = true;
+                setTimeout(() => { queued = false; later(id, false); }, 150);
+            }, { characterData: true });
+        }
+    };
+}
+
+/**
+ * 본문 칸이 다시 그려진 메시지: 글꼴을 끼우고 저장된 번역을 입힌다. 콜백에서는 바뀐 메시지 번호만 모으고 0.3초 뒤 한 번에 한다.
+ * 부르면 바로 감시를 붙이고, 이미 그려져 있는 메시지들에 한 번 한다.
+ */
+function watchChat({ context, fonts, later }) {
+    const changed = new Set();
+    let timer = 0;
+    function flush() {
+        timer = 0;
+        const ids = [...changed], last = (context().chat?.length ?? 0) - 1;
+        changed.clear();
+        fonts.scan(ids);
+        for (const id of ids) if (!(generating() && id === last)) later(id, false);
+    }
+    const ours = record => [...record.addedNodes, ...record.removedNodes].every(n => n.classList?.contains(BUSY));
+    const chat = document.getElementById('chat');
+    // 같은 #chat 감시를 보기 방식(ui/message/view.js)과 같이 쓴다
+    watchSubtree(chat, records => {
+        putBusy();
+        for (const record of records) {
+            const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+            if (el?.closest?.('.mes_text')) { if (!ours(record)) changed.add(Number(el.closest('.mes[mesid]')?.getAttribute('mesid'))); continue; }
+            for (const n of record.addedNodes) if (n.nodeType === 1 && n.matches?.('.mes[mesid]')) changed.add(Number(n.getAttribute('mesid')));
+        }
+        if (changed.size && !timer) timer = setTimeout(flush, 300);
+    });
+
+    // 이미 그려져 있는 메시지들
+    for (const mes of chat.querySelectorAll('.mes[mesid]')) changed.add(Number(mes.getAttribute('mesid')));
+    flush();
 }
 
 /**
@@ -282,7 +342,7 @@ export function startScreen({ context, queue, layers, status }) {
         const message = context().chat?.[id];
         if (!message) return { list: [], kept: null };
         const picked = new Set(keptKeys(context().extensionSettings).keep);
-        engine ??= await import('/scripts/extensions/regex/engine.js').catch(() => null);
+        engine ??= await regexEngine();
         let all = [];
         try { all = engine?.getRegexScripts({ allowedOnly: true }) ?? []; } catch { /* 정규식 확장을 못 읽으면 틀 없이 */ }
         // 정규식을 켜고 끄거나 고친 것도 표에 넣는다: 메시지 글만 보면 새로고침 전까지 옛 틀로 본다
@@ -311,7 +371,7 @@ export function startScreen({ context, queue, layers, status }) {
     }
 
     const host = createHost({
-        context, layers, status: status ?? fileStatus(context), textOf, busy: generating, progress: showBusy,
+        context, layers, status: status ?? fileStatus(context), textOf: messageBody, busy: generating, progress: showBusy,
         regexesOf: id => matched.get(id)?.list ?? [],
         sender: prefillSender,   // 프리필을 켜 둔 때에는 상태창 글 요청에도 싣는다(꺼져 있으면 profileSender 그대로다)
     });
@@ -337,7 +397,7 @@ export function startScreen({ context, queue, layers, status }) {
      */
     async function extrasFor(id) {
         const message = context().chat?.[id];
-        if (!message || !textOf(id)) return null;
+        if (!message || !messageBody(id)) return null;
         await layers?.ready();
         const { list, kept } = await regexesOf(id), templates = list.map(r => r.text);
         const extras = await live.collect({ id, templates, kept, host });
@@ -365,18 +425,18 @@ export function startScreen({ context, queue, layers, status }) {
     /** 화면에 그려진 맨 끝 AI 답의 번호(없으면 -1) */
     function lastAnswerId() {
         const chat = context().chat ?? [];
-        for (let id = chat.length - 1; id >= 0; id--) if (chat[id] && !chat[id].is_user && !chat[id].is_system && textOf(id)) return id;
+        for (let id = chat.length - 1; id >= 0; id--) if (chat[id] && !chat[id].is_user && !chat[id].is_system && messageBody(id)) return id;
         return -1;
     }
     /** 지금 답에 상태창이 있는가: 그 답에 걸린 화면용 정규식 틀이 있거나 iframe 이 그려져 있다 */
-    const hasStatusNow = () => { const id = lastAnswerId(); return id >= 0 && (!!matched.get(id)?.list.length || !!matched.get(id)?.kept || !!textOf(id).querySelector('iframe')); };
+    const hasStatusNow = () => { const id = lastAnswerId(); return id >= 0 && (!!matched.get(id)?.list.length || !!matched.get(id)?.kept || !!messageBody(id).querySelector('iframe')); };
     /** 요청 줄(line)에 세워 차례대로 돌리고 그 결과를 돌려준다 */
     const inLine = work => { const run = line.then(work); line = run.catch(() => {}); return run; };
 
     /** 메시지를 다시 그리게 한다: 이미 입힌 줄은 다시 보지 않으므로(live.js), 새 번역은 본문 칸이 새로 그려져야 입혀진다 */
     function redraw(id) {
         const c = context(), message = c.chat?.[id];
-        if (!message || !textOf(id)) return;
+        if (!message || !messageBody(id)) return;
         c.updateMessageBlock(id, message);
         c.eventSource?.emit(c.eventTypes.MESSAGE_UPDATED, id);   // 메시지 버튼과 보기 방식, iframe 을 그리는 쪽이 다시 그리게
     }
@@ -410,23 +470,8 @@ export function startScreen({ context, queue, layers, status }) {
         return result ? { asked: result.asked, learned: result.learned } : null;
     });
 
-    /** 늦게 불러와지는 iframe 과, 눌러야 뜨는 화면처럼 나중에 바뀌는 글: 그때 저장된 번역을 다시 입힌다 */
-    const hooked = new WeakSet(), watched = new WeakSet();
-    function watchFrames(id) {
-        for (const frame of textOf(id)?.querySelectorAll('iframe') ?? []) {
-            if (!hooked.has(frame)) { hooked.add(frame); frame.addEventListener('load', () => later(id, false)); }
-            let doc = null;
-            try { doc = frame.contentDocument; } catch { /* 다른 출처 */ }
-            if (!doc?.body || watched.has(doc)) continue;
-            watched.add(doc);
-            let queued = false;
-            new doc.defaultView.MutationObserver(() => {
-                if (queued || generating()) return;
-                queued = true;
-                setTimeout(() => { queued = false; later(id, false); }, 150);
-            }).observe(doc.body, { subtree: true, childList: true, characterData: true });
-        }
-    }
+    // 늦게 불러와지는 iframe 과 나중에 바뀌는 글을 지켜본다(frameWatcher)
+    const watchFrames = frameWatcher(later);
 
     // 메시지 번역이 끝났다(받은 데까지만 붙은 것도): 그 메시지의 상태창 번역을 잇는다.
     // 이 알림 안에서 바로 그 일을 적어 둔다(api.js screenWork): 번역 끝 신호를 받은 쪽이 상태창 번역까지 기다릴 수 있게
@@ -443,30 +488,8 @@ export function startScreen({ context, queue, layers, status }) {
         screenWork(id, later(id, true));
     });
 
-    // 본문 칸이 다시 그려진 메시지: 글꼴을 끼우고 저장된 번역을 입힌다. 콜백에서는 바뀐 메시지 번호만 모으고 0.3초 뒤 한 번에 한다
-    const changed = new Set();
-    let timer = 0;
-    function flush() {
-        timer = 0;
-        const ids = [...changed], last = (context().chat?.length ?? 0) - 1;
-        changed.clear();
-        fonts.scan(ids);
-        for (const id of ids) if (!(generating() && id === last)) later(id, false);
-    }
-    const ours = record => [...record.addedNodes, ...record.removedNodes].every(n => n.classList?.contains(BUSY));
-    const chat = document.getElementById('chat');
-    new MutationObserver(records => {
-        for (const record of records) {
-            const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-            if (el?.closest?.('.mes_text')) { if (!ours(record)) changed.add(Number(el.closest('.mes[mesid]')?.getAttribute('mesid'))); continue; }
-            for (const n of record.addedNodes) if (n.nodeType === 1 && n.matches?.('.mes[mesid]')) changed.add(Number(n.getAttribute('mesid')));
-        }
-        if (changed.size && !timer) timer = setTimeout(flush, 300);
-    }).observe(chat, { subtree: true, childList: true });
-
-    // 이미 그려져 있는 메시지들
-    for (const mes of chat.querySelectorAll('.mes[mesid]')) changed.add(Number(mes.getAttribute('mesid')));
-    flush();
+    // 본문 칸이 다시 그려진 메시지를 지켜보고, 이미 그려져 있는 메시지들에도 한 번 입힌다(watchChat)
+    watchChat({ context, fonts, later });
     /**
      * 채팅이 바뀌어 저장 기록에 그 채팅의 옛 번역이 보태진 뒤 부른다(app.js): 엔진의 기록에도 넣어, 새로고침 없이 그 줄이 입혀지게 한다.
      * 엔진이 이 캐릭터의 기록을 아직 읽지 않았으면 아무 일도 하지 않는다(읽을 때 보태진 것까지 같이 읽는다).
@@ -492,7 +515,7 @@ export function startScreen({ context, queue, layers, status }) {
     /** 그 메시지의 상태창에서 지금 보이는데 번역이 없는 줄(요청 없음). 번역을 보고 있는 메시지가 아니면 빈 목록 */
     const missingFor = async id => {
         const message = context().chat?.[id];
-        if (!message || viewOf(message) !== 'shown' || !textOf(id)) return [];
+        if (!message || viewOf(message) !== 'shown' || !messageBody(id)) return [];
         await layers?.ready();
         const { list, kept } = await regexesOf(id);
         return live.missingLines({ id, templates: list.map(r => r.text), kept, host });
@@ -500,7 +523,7 @@ export function startScreen({ context, queue, layers, status }) {
     /** 그 가운데 고른 줄만 요청 한 번으로 묻는다(재번역 창에서 고른 상태창 글). @returns {Promise<{ asked: number, learned: number }>} */
     const askPicked = (id, texts) => inLine(async () => {
         const message = context().chat?.[id];
-        if (!message || viewOf(message) !== 'shown' || !textOf(id)) return { asked: 0, learned: 0 };
+        if (!message || viewOf(message) !== 'shown' || !messageBody(id)) return { asked: 0, learned: 0 };
         await layers?.ready();
         const { list, kept } = await regexesOf(id);
         const result = await live.askPicked({ id, templates: list.map(r => r.text), kept, host, pick: new Set(texts) });

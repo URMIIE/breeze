@@ -11,6 +11,7 @@ import { sendMethod } from './outgoing.js';
 import { readOutgoing } from '../store/outgoing.js';
 import { readSettings } from '../store/settings.js';
 import { holdRules } from '../rules/hold.js';
+import { chatKey } from './guard.js';
 
 let deps = null, running = false;
 
@@ -23,9 +24,8 @@ export function useInput(d) {
     deps = d;
 }
 
-const cancelled = text => Object.assign(new Error(text), { cancelled: true });
-// 그룹 채팅은 캐릭터 번호를 보지 않는다: 실리태번이 답을 만드는 동안 말하는 캐릭터로 바꿔 둔다
-const chatKey = c => JSON.stringify([c.groupId ?? null, c.groupId ? null : c.characterId ?? null, c.getCurrentChatId?.() ?? null]);
+const inputCancelled = text => Object.assign(new Error(text), { cancelled: true });
+const CHECK_MS = 500;   // 번역하는 동안 채팅과 연결이 그대로인지 보는 간격
 
 /**
  * 프롬프트의 앞 대화 자리에 넣을 글: 채팅 끝의 메시지들의 끝부분.
@@ -57,13 +57,13 @@ export async function translateText(text, { prompt, signal } = {}) {
 /** 번역하는 동안 지켜볼 것을 걸고, 그만둘 때 끊는 신호와 거두는 함수를 준다 */
 function watchInput(c, box) {
     const controller = new AbortController(), key = chatKey(c), mark = connectionNow(c, deps.layers), was = mark();
-    const edited = () => controller.abort(cancelled('입력창 글이 바뀌어 번역을 그만뒀어요.'));
+    const edited = () => controller.abort(inputCancelled('입력창 글이 바뀌어 번역을 그만뒀어요.'));
     const check = () => {
-        if (chatKey(deps.context()) !== key) controller.abort(cancelled('채팅이 바뀌어 번역을 그만뒀어요.'));
-        else if (mark() !== was) controller.abort(cancelled('연결이나 모델이 바뀌어 번역을 그만뒀어요.'));
+        if (chatKey(deps.context()) !== key) controller.abort(inputCancelled('채팅이 바뀌어 번역을 그만뒀어요.'));
+        else if (mark() !== was) controller.abort(inputCancelled('연결이나 모델이 바뀌어 번역을 그만뒀어요.'));
     };
     box.addEventListener('input', edited);
-    const timer = setInterval(check, 500);
+    const timer = setInterval(check, CHECK_MS);
     return { signal: controller.signal, check, stop() { clearInterval(timer); box.removeEventListener('input', edited); } };
 }
 
@@ -75,7 +75,7 @@ async function replaceBox(c, box) {
         const text = await translateText(original, { signal: watch.signal });
         watch.check();
         if (watch.signal.aborted) throw watch.signal.reason;
-        if (!box.isConnected || box.value !== original) throw cancelled('입력창 글이 바뀌어 번역을 그만뒀어요.');
+        if (!box.isConnected || box.value !== original) throw inputCancelled('입력창 글이 바뀌어 번역을 그만뒀어요.');
         watch.stop();
         box.value = text;
         box.dispatchEvent(new Event('input', { bubbles: true }));

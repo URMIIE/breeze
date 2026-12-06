@@ -2,10 +2,8 @@
 // 화면을 묶어 그리는 쪽은 본문에 요소가 들고 나면 묶음을 통째로 새로 만든다. 원문 칸을 본문에 그냥 넣으면 곧바로 지워지고,
 // 지워질 때마다 다시 넣으면 끝없이 되풀이된다. 그래서 대사 칸의 shadow root 안에 넣는다: 그 안의 바뀜은 본문을 지켜보는 쪽에 알려지지 않는다.
 
-import { lettersOf, SKIP } from './paragraphs.js';
+import { lettersOf, SKIP, PROSE as PARA, OURS } from './paragraphs.js';
 
-const PARA = 'p, span.btr-view-para, li, blockquote, h1, h2, h3, h4, h5, h6';
-const OURS = '.btr-view-box, .btr-view-acts';
 const drawn = node => [...node.classList].some(name => name.startsWith('custom-'));
 
 /** 정규식이나 카드가 그린 틀 안이면, 이야기 문단을 둘 이상 감싼 틀일 때만 본문으로 본다(paragraphs.js 와 같은 기준) */

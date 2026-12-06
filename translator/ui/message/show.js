@@ -23,16 +23,15 @@ import { onClosed } from '../../job/closed.js';
 import { match, mark, guess } from '../../store/pairs.js';
 import { viewOf, translationOf, attach, detach } from '../../store/message.js';
 import { shownText, screenRule } from '../../core/shown.js';
+import { toast as notice, messageBody } from '../dom.js';
 
 const SIDE_KEY = 'breeze.translator.editSide';
 const USER_INPUT = 1, AI_OUTPUT = 2;   // 실리태번 정규식의 placement 값
-const notice = (text, kind = 'info') => globalThis.toastr?.[kind]?.(text, '', { timeOut: 3500 });
-const bodyOf = id => document.querySelector(`#chat > .mes[mesid="${id}"] .mes_text`);
 const readSide = () => { try { return localStorage.getItem(SIDE_KEY) === '1'; } catch { return false; } };
 const keepSide = on => { try { localStorage.setItem(SIDE_KEY, on ? '1' : '0'); } catch { /* 기억은 없어도 된다 */ } };
 
 /** 실리태번 정규식 목록 → 화면 글자를 바꾸거나 지우는 규칙(core/shown.js). 프롬프트에만 쓰는 것, 꺼진 것, 이 글 종류에 안 걸리는 것은 뺀다 */
-export function screenRules(scripts, isUser) {
+function screenRules(scripts, isUser) {
     const placed = isUser ? USER_INPUT : AI_OUTPUT;
     return (scripts || [])
         .filter(s => s && !s.disabled && !s.promptOnly && (s.placement || []).includes(placed))
@@ -71,7 +70,7 @@ export function mountShow(api) {
 
     /** 받는 중 미리 보기를 그려도 되는 본문: 원문이 보이는 메시지이고, 글을 고치는 칸이 열려 있지 않을 때 */
     function liveBody(id) {
-        const message = api.context().chat?.[id], body = bodyOf(id);
+        const message = api.context().chat?.[id], body = messageBody(id);
         if (!message || !body || viewOf(message) === 'shown' || editing?.body === body) return null;
         return body.closest('.mes').querySelector('.edit_textarea') ? null : body;
     }
@@ -82,7 +81,7 @@ export function mountShow(api) {
     onClosed(live.handle);
 
     function paint(id) {
-        const body = bodyOf(id);
+        const body = messageBody(id);
         if (body) view.paint(body, dataFor(id, api.context().chat?.[id]));
     }
 
@@ -137,7 +136,7 @@ export function mountShow(api) {
     }
 
     function openEdit(id, at = -1, el = null) {
-        const message = api.context().chat?.[id], body = bodyOf(id);
+        const message = api.context().chat?.[id], body = messageBody(id);
         if (!message || !body) return;
         // 실리태번 메시지 수정 칸은 본문(.mes_text) 안에 들어간다: 본문을 가리면 그 칸도 가려진다
         if (body.querySelector('.edit_textarea')) { notice('메시지 수정을 먼저 끝내 주세요.'); return; }
@@ -188,7 +187,7 @@ export function mountShow(api) {
          * @returns {boolean} 붙였나(false 면 부르는 쪽이 평소처럼 다시 그린다)
          */
         keepDrawn(id) {
-            const body = bodyOf(id), data = dataFor(id, api.context().chat?.[id]);
+            const body = messageBody(id), data = dataFor(id, api.context().chat?.[id]);
             return Boolean(body && data && !editing && view.paintDrawn(body, data));
         },
         paintAll() { for (const mes of chat.querySelectorAll(':scope > .mes')) paint(Number(mes.getAttribute('mesid'))); },

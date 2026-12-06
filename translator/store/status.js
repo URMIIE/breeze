@@ -17,7 +17,7 @@
 // 파일 이름: 새 번역기는 translation-status-<해시>.json 에 쓴다. 옛 번역기가 쓰는 llmt-screen-<해시>.json 은 읽기만 한다
 //   (새 파일이 아직 없을 때 처음 값으로). 같은 파일에 새 꼴로 쓰면 옛 번역기가 제 기록을 못 읽는다.
 
-import { keyOf, answer } from '../screen/lines.js';
+import { keyOf, answer } from '../core/line-text.js';
 import { hashOf } from './layers.js';
 
 /** 캐릭터 열쇠(아바타 파일 이름, 그룹은 'group:id') → 새 파일 이름 / 옛 번역기의 파일 이름(읽기만) */
@@ -79,30 +79,58 @@ class SeenMap extends Map {
  * @param {{ limit?: number, today?: () => number }} [options] today: 오늘의 날 수(시험용)
  */
 export function open(data, { limit = LIMIT, today = () => Math.floor(Date.now() / DAY) } = {}) {
-    const rows = readRows(data), taken = new Set(Array.isArray(data?.taken) ? data.taken : []);
-    const shown = new Set();
-    let dirty = false;
-    const strings = new SeenMap(text => touch(stringId(text)));
-    for (const [id, row] of rows) if (id.startsWith('s:') && row.t != null) Map.prototype.set.call(strings, id.slice(2), row.t);
+    const state = {
+        rows: readRows(data), taken: new Set(Array.isArray(data?.taken) ? data.taken : []), shown: new Set(), dirty: false, today, strings: null,
+    };
+    const write = writers(state);
+    state.strings = new SeenMap(text => write.touch(stringId(text)));
+    for (const [id, row] of state.rows) if (id.startsWith('s:') && row.t != null) Map.prototype.set.call(state.strings, id.slice(2), row.t);
 
+    const self = {
+        strings: state.strings,
+        ...lineTools(state, write),
+        /** 옛 채팅 기록을 받아 온 채팅인가 / 받아 왔다고 적기 */
+        took: chatId => state.taken.has(chatId),
+        markTaken(chatId) { if (!state.taken.has(chatId)) { state.taken.add(chatId); state.dirty = true; } },
+        get dirty() { return state.dirty; },
+        /** 저장에 실패했을 때: 다음에 다시 저장하게 */
+        keepDirty() { state.dirty = true; },
+        /** 저장할 꼴. 상한을 넘었으면 오래 안 나온 줄부터 지운다 */
+        data() {
+            trim(state.rows, limit, write.drop);
+            state.dirty = false;
+            return { v: 2, rows: Object.fromEntries(state.rows), ...(state.taken.size ? { taken: [...state.taken] } : {}) };
+        },
+        size: () => state.rows.size,
+        /** 지난 resetShown 뒤로 화면에 나온 줄 id(목록의 '지금 답') */
+        shown: () => new Set(state.shown),
+        resetShown: () => state.shown.clear(),
+        ...listTools({ rows: state.rows, put: write.put, drop: write.drop, today }),
+    };
+    return self;
+}
+
+/** 기록을 고치는 손들: 나온 날 적기, 넣기, 빼기, 모델 번역 적기, 원문 그대로 온 것 적기 */
+function writers(state) {
+    const { rows, today } = state;
     /** 줄이 화면에 나왔다: 날이 바뀌었을 때만 적는다(같은 날 여러 번 나와도 저장은 한 번) */
     function touch(id, line) {
         const row = rows.get(id);
         if (!row) return;
-        shown.add(id);
+        state.shown.add(id);
         const day = today();
-        if (row.seen !== day) { row.seen = day; dirty = true; }
-        if (!row.src && line) { row.src = srcOf(line); dirty = true; }
+        if (row.seen !== day) { row.seen = day; state.dirty = true; }
+        if (!row.src && line) { row.src = srcOf(line); state.dirty = true; }
     }
     function put(id, row) {
         rows.set(id, row);
-        if (id.startsWith('s:')) { if (row.t == null) strings.delete(id.slice(2)); else Map.prototype.set.call(strings, id.slice(2), row.t); }
-        dirty = true;
+        if (id.startsWith('s:')) { if (row.t == null) state.strings.delete(id.slice(2)); else Map.prototype.set.call(state.strings, id.slice(2), row.t); }
+        state.dirty = true;
     }
     function drop(id) {
         if (!rows.delete(id)) return false;
-        if (id.startsWith('s:')) strings.delete(id.slice(2));
-        dirty = true;
+        if (id.startsWith('s:')) state.strings.delete(id.slice(2));
+        state.dirty = true;
         return true;
     }
     /** 모델 번역을 적는다. 직접 고친 줄은 다시 번역받기로 표시했을 때만 덮는다 */
@@ -113,13 +141,17 @@ export function open(data, { limit = LIMIT, today = () => Math.floor(Date.now() 
     }
     function giveUp(id, src, from) {
         const old = rows.get(id);
-        if (old?.t != null) { if (old.redo) { delete old.redo; dirty = true; } return; }
+        if (old?.t != null) { if (old.redo) { delete old.redo; state.dirty = true; } return; }
         put(id, clean({ t: null, src, seen: today(), at: from ?? old?.at }));
     }
     const wanted = id => { const row = rows.get(id); return !row || !!row.redo; };
+    return { touch, put, drop, learnRow, giveUp, wanted };
+}
 
-    const self = {
-        strings,
+/** 화면 줄 · 글 조각 단위로 읽고 적는 것(screen 이 부른다) */
+function lineTools(state, { touch, put, learnRow, giveUp, wanted }) {
+    const { rows, today } = state;
+    return {
         /** 이 줄의 번역(없으면 undefined). 나온 날도 적는다 */
         line(line) {
             const id = lineId(line), row = rows.get(id);
@@ -138,7 +170,7 @@ export function open(data, { limit = LIMIT, today = () => Math.floor(Date.now() 
             const row = rows.get(lineId(line));
             if (!row || hasSrc(row)) return false;
             row.src = srcOf(line);
-            dirty = true;
+            state.dirty = true;
             return true;
         },
         /** 보냈는데 원문 그대로 돌아온 것. 다시 보내지 않는다 */
@@ -156,25 +188,7 @@ export function open(data, { limit = LIMIT, today = () => Math.floor(Date.now() 
                 if (!rows.has(stringId(text))) put(stringId(text), clean({ t, src: text, seen: 0, at: from }));
             }
         },
-        /** 옛 채팅 기록을 받아 온 채팅인가 / 받아 왔다고 적기 */
-        took: chatId => taken.has(chatId),
-        markTaken(chatId) { if (!taken.has(chatId)) { taken.add(chatId); dirty = true; } },
-        get dirty() { return dirty; },
-        /** 저장에 실패했을 때: 다음에 다시 저장하게 */
-        keepDirty() { dirty = true; },
-        /** 저장할 꼴. 상한을 넘었으면 오래 안 나온 줄부터 지운다 */
-        data() {
-            trim(rows, limit, drop);
-            dirty = false;
-            return { v: 2, rows: Object.fromEntries(rows), ...(taken.size ? { taken: [...taken] } : {}) };
-        },
-        size: () => rows.size,
-        /** 지난 resetShown 뒤로 화면에 나온 줄 id(목록의 '지금 답') */
-        shown: () => new Set(shown),
-        resetShown: () => shown.clear(),
-        ...listTools({ rows, put, drop, today }),
     };
-    return self;
 }
 
 /** 값이 없는 칸은 저장하지 않는다 */
@@ -230,20 +244,28 @@ function askText(id, row) {
     return row.src || '';
 }
 
-function listTools({ rows, put, drop, today }) {
-    const withTwins = ids => {
-        const twin = twinsOf(rows), out = new Set();
-        for (const id of ids) { out.add(id); if (twin.has(id)) out.add(twin.get(id)); }
-        return [...out];
-    };
-    /** 손으로 고친 번역 → 저장할 꼴. 조각이 여럿인 줄은 조각 배열이나 조각 사이를 '|' 로 나눈 글(목록에 보이는 꼴 그대로). 조각 수가 안 맞으면 null */
-    const shapeEdit = (row, text) => {
-        const n = Array.isArray(row.t) ? row.t.length : Array.isArray(row.src) ? row.src.length : 1;
-        if (n === 1) return Array.isArray(text) ? (text.length === 1 ? String(text[0]) : null) : String(text);
-        if (Array.isArray(text)) return text.length === n ? text.map(String) : null;
-        const parts = String(text).split('|').map(part => part.trim());
-        return parts.length === n ? parts : null;
-    };
+/** 쌍이 있는 줄은 쌍까지 더한 id 목록 */
+function withTwins(rows, ids) {
+    const twin = twinsOf(rows), out = new Set();
+    for (const id of ids) { out.add(id); if (twin.has(id)) out.add(twin.get(id)); }
+    return [...out];
+}
+
+/** 손으로 고친 번역 → 저장할 꼴. 조각이 여럿인 줄은 조각 배열이나 조각 사이를 '|' 로 나눈 글(목록에 보이는 꼴 그대로). 조각 수가 안 맞으면 null */
+function shapeEdit(row, text) {
+    const n = Array.isArray(row.t) ? row.t.length : Array.isArray(row.src) ? row.src.length : 1;
+    if (n === 1) return Array.isArray(text) ? (text.length === 1 ? String(text[0]) : null) : String(text);
+    if (Array.isArray(text)) return text.length === n ? text.map(String) : null;
+    const parts = String(text).split('|').map(part => part.trim());
+    return parts.length === n ? parts : null;
+}
+
+function listTools(hands) {
+    return { ...listRead(hands), ...listEdit(hands), ...listRedo(hands) };
+}
+
+/** 목록 보기 */
+function listRead({ rows }) {
     return {
         /**
          * 목록: 번역이 있는 줄 전부(쌍은 한 줄로). now = 지금 답에 나온 줄 id.
@@ -259,23 +281,29 @@ function listTools({ rows, put, drop, today }) {
             }
             return out;
         },
+    };
+}
+
+/** 목록에서 고치기 · 지우기 */
+function listEdit({ rows, put, drop, today }) {
+    return {
         /** 줄 고치기(직접 고침 표시) → 고쳤나 */
         edit(id, text) {
             const row = rows.get(id);
             if (!row || row.t == null) return false;
             const t = shapeEdit(row, text);
             if (t == null) return false;
-            for (const each of withTwins([id])) put(each, clean({ ...rows.get(each), t: each === id ? t : [t].flat().join(' '), seen: today(), hand: 1, redo: undefined }));
+            for (const each of withTwins(rows, [id])) put(each, clean({ ...rows.get(each), t: each === id ? t : [t].flat().join(' '), seen: today(), hand: 1, redo: undefined }));
             return true;
         },
         /** 줄 지우기(다음에 나오면 새로 번역) → 지운 줄 수(쌍은 하나로 센다) */
         remove(id) {
             if (!rows.has(id)) return 0;
-            withTwins([id]).forEach(drop);
+            withTwins(rows, [id]).forEach(drop);
             return 1;
         },
         removeMany(ids) {
-            const all = withTwins(ids);
+            const all = withTwins(rows, ids);
             let n = 0;
             for (const id of ids) if (rows.has(id)) n++;
             all.forEach(drop);
@@ -287,6 +315,12 @@ function listTools({ rows, put, drop, today }) {
             for (const [id, row] of [...rows]) if (!(keepManual && row.hand)) { drop(id); n++; }
             return n;
         },
+    };
+}
+
+/** 다시 번역받기 */
+function listRedo({ rows, put, today }) {
+    return {
         /** 다시 번역받을 줄 표시 → 보낼 글 [{ id, text }](원문을 모르는 줄은 빼고) */
         markRedo(ids) {
             const asks = [];
@@ -328,7 +362,7 @@ export function shownIn(ids, text) {
 }
 
 /**
- * 원문이 있던 곳을 가리는 함수를 만든다(메시지 하나를 그릴 때 한 번). 글자 · 숫자만 견준다(screen/lines.js keyOf).
+ * 원문이 있던 곳을 가리는 함수를 만든다(메시지 하나를 그릴 때 한 번). 글자 · 숫자만 견준다(core/line-text.js keyOf).
  * 차례: 그 메시지에 걸린 정규식 틀에 있으면 정규식, 월드인포 항목 글에 있으면 월드인포, 메시지 글에 있으면 메시지, 어디에도 없으면 null(지어내지 않는다).
  * 월드인포 글은 화면에 직접 그려지지 않고 모델이 따라 써서 메시지에 들어오므로, 메시지보다 먼저 본다.
  * @param {object} p

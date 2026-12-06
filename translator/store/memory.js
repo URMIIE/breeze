@@ -18,7 +18,7 @@ export const LIMITS = Object.freeze({ chars: 2000000, rows: 20000 });
 const CHATS_PER_ROW = 4;   // 한 문단을 쓴 채팅을 이만큼까지 적는다(이 채팅 것 비우기용)
 
 /** 글의 지문: 길이 + 64비트 해시 둘(FNV 두 갈래). 같은 글인지만 가린다 */
-export function hashOf(text) {
+export function fingerprint(text) {
     const s = String(text ?? '');
     let a = 0x811c9dc5, b = 0x050c5d1f;
     for (let i = 0; i < s.length; i++) {
@@ -33,10 +33,10 @@ export function hashOf(text) {
  * 번역을 바꾸는 설정의 지문. 무엇을 넣을지는 부르는 쪽이 정한다(프롬프트 · 모델 · 규칙).
  * @param {{ prompt?: string, model?: string, rules?: string | string[] }} setup
  */
-export const setupMark = ({ prompt = '', model = '', rules = '' } = {}) => hashOf(JSON.stringify([String(prompt), String(model), [rules].flat().map(String)]));
+export const setupMark = ({ prompt = '', model = '', rules = '' } = {}) => fingerprint(JSON.stringify([String(prompt), String(model), [rules].flat().map(String)]));
 
 /** 문단 지문(기억의 열쇠) */
-export const paragraphKey = (paragraph, mark) => hashOf(`${mark}\u0000${paragraph}`);
+export const paragraphKey = (paragraph, mark) => fingerprint(`${mark}\u0000${paragraph}`);
 
 /**
  * @param {object} store 위의 꼴
@@ -47,7 +47,7 @@ export function createMemory(store, { chars = LIMITS.chars, rows = LIMITS.rows, 
     let loading = null;
     const queued = new Map();   // key → 쓸 줄(글 있음 또는 작은 기록만)
 
-    const ready = () => (loading ??= store.index().then(list => { for (const m of list || []) meta.set(m.key, m); }).catch(() => { /* 저장소를 못 씀: 이번엔 메모리에만 */ }));
+    const ready = () => (loading ??= store.index().then(list => { for (const m of list || []) meta.set(m.key, m); }).catch(error => { console.debug('[번역] 번역 기억 저장소를 못 써서 이번엔 메모리에만 둬요', error); }));
 
     /** 쓴 것으로 적는다(채팅도) */
     function use(m, chat) {
@@ -68,7 +68,7 @@ export function createMemory(store, { chars = LIMITS.chars, rows = LIMITS.rows, 
             const rest = want.filter(k => !found.has(k));
             if (rest.length) {
                 let got = new Map();
-                try { got = await store.read(rest); } catch { /* 못 읽으면 없는 것으로 */ }
+                try { got = await store.read(rest); } catch (error) { console.debug('[번역] 번역 기억을 못 읽어 없는 것으로 봐요', error); }
                 for (const [k, text] of got) if (typeof text === 'string') found.set(k, text);
             }
             for (const k of found.keys()) use(meta.get(k), chat);
@@ -96,7 +96,7 @@ export function createMemory(store, { chars = LIMITS.chars, rows = LIMITS.rows, 
             try {
                 if (keep.length) await store.write(keep);
                 if (drop.length) await store.remove(drop);
-            } catch { /* 저장소를 못 씀: 메모리에 있는 동안만 쓴다 */ }
+            } catch (error) { console.debug('[번역] 번역 기억 저장소를 못 써서 메모리에 있는 동안만 써요', error); }
             return { wrote: keep.length, dropped: drop.length };
         },
         /** 이 문단들을 잊는다(다시 번역을 시작할 때: 새로 받기 전의 번역이 이어 받기에 섞이지 않게) */
@@ -104,7 +104,7 @@ export function createMemory(store, { chars = LIMITS.chars, rows = LIMITS.rows, 
             await ready();
             const known = [...new Set(keys)].filter(k => meta.has(k));
             for (const k of known) { meta.delete(k); queued.delete(k); }
-            try { if (known.length) await store.remove(known); } catch { /* 못 지움: 메모리에서는 지워졌다 */ }
+            try { if (known.length) await store.remove(known); } catch (error) { console.debug('[번역] 번역 기억 저장소에서 못 지웠어요(메모리에서는 지움)', error); }
             return known.length;
         },
         /** 비우기: chat 을 주면 그 채팅이 쓴 문단만, 안 주면 전부 → 지운 수 */
@@ -113,12 +113,12 @@ export function createMemory(store, { chars = LIMITS.chars, rows = LIMITS.rows, 
             if (!chat) {
                 const n = meta.size;
                 meta.clear(); queued.clear();
-                try { await store.wipe(); } catch { /* 못 지움 */ }
+                try { await store.wipe(); } catch (error) { console.debug('[번역] 번역 기억 저장소를 못 비웠어요', error); }
                 return n;
             }
             const keys = [...meta.values()].filter(m => m.chats.includes(chat)).map(m => m.key);
             for (const k of keys) { meta.delete(k); queued.delete(k); }
-            try { if (keys.length) await store.remove(keys); } catch { /* 못 지움 */ }
+            try { if (keys.length) await store.remove(keys); } catch (error) { console.debug('[번역] 번역 기억 저장소에서 못 지웠어요', error); }
             return keys.length;
         },
         stats() { let size = 0; for (const m of meta.values()) size += m.size; return { rows: meta.size, chars: size }; },

@@ -1,13 +1,14 @@
 // 번역 설정 판(승인된 시안 t2-settings-plan.html)의 화면 둘: 보기(view) · 내 규칙(rules).
 // 판의 틀(screens.js)이 render(box, api) 를 부른다. 마크업과 클래스 이름은 시안 그대로다(모습은 common.css).
 
-import { esc, SV, PLACE_NAME } from './text.js';
+import { esc, SV, PLACE_NAME, PLACE_ORDER } from './text.js';
 import { foldHtml } from './motion.js';
 import { registerScreen } from './screens.js';
+import { DEFAULT_VIEW } from '../../store/settings.js';
 import { origSize, setOrigSize, origSizeChoices } from '../message/prefs.js';
 
 /** 쓰는 곳 셋. 채팅이 열려 있지 않으면 모든 채팅만 고를 수 있다(나머지 둘은 적을 자리가 없다) */
-const PLACES = ['all', 'card', 'chat'];
+const PLACES = PLACE_ORDER;
 const scopeName = place => PLACE_NAME[place] ?? PLACE_NAME.all;
 // 규칙 줄의 쓰는 곳 표시에 다는 시안의 색 클래스
 const scopeTag = place => ({ card: 'c', chat: 't' })[place] ?? '';
@@ -43,7 +44,7 @@ function keyAsClick(event) {
 }
 
 // ── 보기 ──
-const DEFAULT_VIEW = { main: 'tr', when: 'tap' };
+export { DEFAULT_VIEW };   // 값은 store/settings.js 한 곳에
 const WHEN = [['tap', '문단을 누르면 그 아래에'], ['bubble', '문단을 누르면 말풍선으로'], ['every', '늘, 문단마다 아래에 붙여서'], ['said', '늘, 대사에만 붙여서']];
 const VIEW_DEMO = { tr: ['"오늘은 비가 오네."', '창밖을 보다가 우산을 집어 들었다.'], src: ['"It\'s raining today."', 'After a glance out the window, the umbrella came along.'] };
 const tapped = when => when === 'tap' || when === 'bubble';
@@ -55,7 +56,7 @@ function viewNow(layers) {
 }
 
 /** 첫 화면 줄에 보일 글 */
-export function viewSum({ main, when }) {
+function viewSum({ main, when }) {
     const self = main === 'src' ? '원문' : '번역', other = main === 'src' ? '번역' : '원문';
     if (when === 'tap') return `누르면 아래에 ${other}`;
     if (when === 'bubble') return `누르면 말풍선으로 ${other}`;
@@ -155,7 +156,7 @@ function renderView(box, api) {
 }
 
 /** 보기 화면 */
-export const viewScreen = {
+const viewScreen = {
     title: '보기 방식', icon: 'book-open',
     summary: api => (api?.layers ? viewSum(viewNow(api.layers)) : ''),
     render: renderView,
@@ -240,7 +241,7 @@ function renderRules(box, api) {
 }
 
 /** 내 규칙 화면 */
-export const rulesScreen = {
+const rulesScreen = {
     title: '내 규칙', icon: 'scroll',
     // 첫 화면은 api 없이 부른다: 그때는 '' 를 돌려 첫 화면이 세 쓰는 곳의 규칙 수를 직접 세게 한다('없음'을 돌리면 규칙이 있어도 '없음'으로 보였다)
     summary: api => { if (!api?.layers) return ''; const n = rulesNow(api).length; return n ? `${n}개` : '없음'; },

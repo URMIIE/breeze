@@ -48,13 +48,13 @@
 
 import { promptsOf, oldPicks, CHAT_PROMPT } from './settings.js';
 import { DEFAULT_TEXT } from './prompt-default.js';
+import { newId } from '../../lib/util.js';
 
 export const AUTO = 'auto';
 export const USES = ['body', 'prefill', 'redo'];
 export const LANGUAGES = ['en', 'zh', 'ja'];
 
 const isAuto = id => !id || id === AUTO;
-const newId = () => `made-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** 적힌 쓰임(모르는 값 · 기본 칸은 번역) */
 const useOf = (id, own) => (id !== CHAT_PROMPT && USES.includes(own?.use) ? own.use : 'body');
@@ -122,7 +122,7 @@ export function setPromptUse(es, layers, id, use) {
 export function addPromptText(es, layers, title, text, use) {
     const name = String(title ?? '').trim();
     if (!name) return '';
-    const id = newId();
+    const id = newId('made-');
     layers.setPrompt(id, { made: true, title: name, text: String(text ?? ''), ...(USES.includes(use) && use !== 'body' ? { use } : {}) });
     return id;
 }
@@ -184,7 +184,7 @@ export function setPromptText(es, layers, id, text) {
 export function addPrompt(es, layers, title, fromId) {
     const name = String(title ?? '').trim();
     if (!name) return '';
-    const id = newId();
+    const id = newId('made-');
     layers.setPrompt(id, { made: true, title: name, text: find(es, layers, fromId)?.text ?? '' });
     return id;
 }

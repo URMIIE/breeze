@@ -5,10 +5,11 @@
 // 실리태번 모듈을 직접 불러오지 않는다.
 
 import { sentBodies } from '../core/request.js';
-import { hashOf } from '../store/memory.js';
+import { fingerprint } from '../store/memory.js';
+import { newId } from '../../lib/util.js';
+import { tabOwner } from '../store/held-batch.js';
+import { pluginPost as post, pluginGet, pluginStatus } from '../../lib/plugin-api.js';
 
-const BASE = '/api/plugins/breeze-server';
-const TAB_KEY = 'breeze.translator.holdTab';
 export const RESUME_MISS = '새로고침 전에 받던 번역을 쓸 수 없어요.';
 
 let asking = null;
@@ -18,15 +19,14 @@ let leaving = false;
 globalThis.addEventListener?.('pagehide', () => { leaving = true; });
 globalThis.addEventListener?.('pageshow', () => { leaving = false; });
 
-const headers = () => globalThis.SillyTavern?.getContext?.().getRequestHeaders?.() ?? { 'Content-Type': 'application/json' };
-const random = () => Math.random().toString(36).slice(2, 10);
-
-/** 서버 플러그인에 이 기능이 있고 켜져 있나(한 번 물어 두고 다시 쓴다) */
+/** 서버 플러그인에 이 기능이 있고 켜져 있나(답을 받으면 기억해 두고 다시 쓴다) */
 export function holdAvailable() {
-    asking ??= fetch(`${BASE}/status`, { headers: headers(), cache: 'no-store' })
-        .then(res => (res.ok ? res.json() : null))
-        .catch(() => null)
-        .then(d => { known = d?.features?.translate_hold === 'on' && !d?.paused; return known; });
+    asking ??= pluginStatus()
+        .then(d => {
+            if (!d) asking = null;   // 서버가 다시 켜지는 중 등으로 못 물었으면 기억하지 않고 다음에 다시 묻는다
+            known = d?.features?.translate_hold === 'on' && !d?.paused;
+            return known;
+        });
     return asking;
 }
 /** 물어 본 결과(아직 모르면 undefined) */
@@ -34,26 +34,10 @@ export const holdKnown = () => known;
 /** 지금 창을 떠나는 중인가 */
 export const holdLeaving = () => leaving;
 
-/** 이 탭의 이름. 새로고침해도 같은 탭이면 같다(sessionStorage), 다른 탭과는 다르다: 다시 붙을 일을 탭 하나만 맡게 */
-export function tabOwner() {
-    try {
-        let id = sessionStorage.getItem(TAB_KEY);
-        if (!id) { id = `t${Date.now().toString(36)}${random()}`; sessionStorage.setItem(TAB_KEY, id); }
-        return id;
-    } catch { return (tabOwner.fallback ??= `t${Date.now().toString(36)}${random()}`); }
-}
-
-const newId = () => `bh${Date.now().toString(36)}${random()}`;
-
-async function post(path, body = {}) {
-    const res = await fetch(`${BASE}/${path}`, { method: 'POST', headers: headers(), body: JSON.stringify(body) });
-    return res;
-}
-
 /** 서버에 남아 있는 일 목록 */
 export async function heldJobs() {
     try {
-        const res = await fetch(`${BASE}/held/jobs`, { headers: headers(), cache: 'no-store' });
+        const res = await pluginGet('held/jobs');
         const data = res.ok ? await res.json() : null;
         return Array.isArray(data?.jobs) ? data.jobs : [];
     } catch { return []; }
@@ -87,7 +71,7 @@ export function createHold({ meta, resume = null }) {
          * @returns {{ id: string, attach: boolean, field: object } | { miss: true }}
          */
         open(prompt) {
-            const fp = hashOf(sentBodies(prompt).join('\u0000'));
+            const fp = fingerprint(sentBodies(prompt).join('\u0000'));
             if (pending) {
                 const was = pending;
                 pending = null;
@@ -95,7 +79,7 @@ export function createHold({ meta, resume = null }) {
                 doneHeld(was.id);
                 return { miss: true };
             }
-            const id = newId();
+            const id = newId('bh', 8);
             return { id, attach: false, field: { v: 1, id, meta: { ...meta, fp } } };
         },
         /** 끝까지 받은 요청: 번역을 붙인 뒤(finish) 서버 파일을 지운다 */

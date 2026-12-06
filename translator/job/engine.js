@@ -25,7 +25,7 @@ import * as people from '../core/people.js';
 import * as terms from '../core/terms.js';
 import { isKorean } from '../core/lang.js';
 import { record, mark, reusable, dependsOf as recordedDepends } from '../store/pairs.js';
-import { paragraphKey, hashOf } from '../store/memory.js';
+import { paragraphKey, fingerprint } from '../store/memory.js';
 import { sentBodies, speechNote } from '../core/request.js';
 import { readNames, lastSaid } from '../core/reply.js';
 import { fold } from '../core/find.js';
@@ -81,7 +81,7 @@ export function paragraphMark(p, src, who = null, { listOrder = false } = {}) {
     // 사람 목록의 차례는 지문에 넣지 않는다: 사람을 저장하거나 쓰는 곳을 옮기면 차례만 바뀌는데, 그때 그 사람이 걸린 문단이 전부 다시 나갔다
     if (!listOrder) rows.sort();
     const termLines = terms.pick(p.names ?? [], src, { skip: cast.flatMap(x => x.names || []) }).lines;
-    return hashOf(JSON.stringify([rows, termLines]));
+    return fingerprint(JSON.stringify([rows, termLines]));
 }
 
 /**

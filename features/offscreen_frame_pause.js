@@ -7,7 +7,7 @@
 const PAUSE_ID = 'etk-frame-pause';
 const PAUSE_CSS = '*,*::before,*::after{animation-play-state:paused!important}';
 let io = null, mo = null, chat = null;
-const seen = new WeakSet();
+let seen = new WeakSet();   // 지켜보는 iframe(끄면 비워서 다시 켤 때 있던 것도 다시 지켜본다)
 const off = new WeakSet();   // 지금 화면 밖인 iframe
 
 function docOf(frame) { try { return frame.contentDocument; } catch { return null; } }
@@ -57,4 +57,5 @@ export function stop() {
     io?.disconnect(); io = null;
     chat?.querySelectorAll('iframe').forEach(f => { f.removeEventListener('load', onLoad); setPaused(f, false); });
     chat = null;
+    seen = new WeakSet();
 }

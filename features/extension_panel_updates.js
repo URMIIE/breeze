@@ -2,15 +2,18 @@
 // 새 버전 확인은 서버가 확장마다 저장소에 한 번씩 물어서 느림 → 확인 결과를 브라우저에 적어 두고 창을 열 땐 적어 둔 것으로 바로 표시.
 //   · 실리태번이 스스로 물은 답(하루 한 번 알림 · '확장 프로그램 관리' 창)은 지나갈 때 받아 적음(따로 묻지 않음)
 //   · 실리태번이 안 물은 확장만 하루 한 번, 확장 창을 연 뒤에 뒤에서 물음
+import { wrapMethod } from '../lib/wrap.js';
+import { esc, readStore, writeStore } from '../lib/util.js';
+import { pluginPost } from '../lib/plugin-api.js';
+
 const KEY = 'breeze.extUpdates', FRESH = 20 * 3600 * 1000;
-let active = false, wrapped = null, baseFetch = null, notify = null, exts = null, extsAsk = null, checking = false, checkTimer = 0;
+let active = false, fetchHook = null, baseFetch = null, notify = null, exts = null, extsAsk = null, checking = false, checkTimer = 0;
 let items = {};   // 폴더 이름 → { up: 최신인지, at: 확인한 때 }
 const updating = new Set();
 export const bare = (n) => String(n || '').replace(/^\/+/, '').replace(/^third-party\//, '');
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const norm = (s) => String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-function read() { try { items = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { items = {}; } }
-function write() { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch { /* 저장소 막힘 */ } }
+function read() { items = readStore(KEY, {}) || {}; }
+function write() { writeStore(KEY, items); }
 function note(name, up) {
     name = bare(name);
     if (!name) return;
@@ -22,21 +25,21 @@ function note(name, up) {
 
 // 실리태번이 보내는 새 버전 확인 · 업데이트 요청의 답을 받아 적음(요청은 그대로 지나감)
 function hook() {
-    if (wrapped) return;
-    baseFetch = window.fetch;
-    wrapped = function (input, init) {
-        const p = baseFetch.apply(this, arguments);
+    if (fetchHook?.active()) return;
+    const mine = wrapMethod(window, 'fetch', (base) => { baseFetch = base; return function (input, init) {
+        const p = base.apply(this, arguments);
+        if (!mine.active()) return p;
         try {
             const url = typeof input === 'string' ? input : input?.url || '';
             const kind = !active ? '' : url.endsWith('/api/extensions/version') ? 'version' : url.endsWith('/api/extensions/update') ? 'update' : '';
             if (kind && typeof init?.body === 'string') {
                 const name = JSON.parse(init.body).extensionName;
-                p.then(res => (res.ok ? res.clone().json() : null)).then(d => { if (!d) return; if (kind === 'update') note(name, true); else if (typeof d.isUpToDate === 'boolean') note(name, d.isUpToDate); }).catch(() => {});
+                p.then(res => (res.ok ? res.clone().json() : null)).then(d => { if (!d) return; if (kind === 'update') note(name, true); else if (typeof d.isUpToDate === 'boolean') note(name, d.isUpToDate); }).catch(() => { /* 답을 못 읽으면 적지 않음(다음 확인 때 다시) */ });
             }
         } catch { /* 우리 일로 요청을 막지 않음 */ }
         return p;
-    };
-    window.fetch = wrapped;
+    }; });
+    fetchHook = mine;
 }
 
 // 깔린 확장(남이 만든 것) 목록: 폴더 이름 · 화면 이름 · 모두가 쓰는 자리에 깔렸는지
@@ -114,7 +117,7 @@ export function checkSoon() { clearTimeout(checkTimer); checkTimer = setTimeout(
 // 플러그인이 없거나 옛 판이면 null(실리태번 글을 그대로 보임)
 async function failReason(e) {
     try {
-        const res = await baseFetch('/api/plugins/breeze-server/ext-update-why', { method: 'POST', headers: headers(), body: JSON.stringify({ extensionName: e.name, global: e.global }) });
+        const res = await pluginPost('ext-update-why', { extensionName: e.name, global: e.global });
         const causes = res.ok ? (await res.json())?.causes : null;
         return Array.isArray(causes) && causes.length ? causes.map(c => esc(`${c.text} ${c.fix}`)).join('<br>') : null;
     } catch { return null; }
@@ -146,8 +149,11 @@ export function start(onChange) {
     active = true; notify = onChange;
     read(); hook();
 }
+// 다른 도구가 그 위에 덧씌웠으면 그대로 두고 쉼(false: 새로고침해야 완전히 꺼짐)
 export function stop() {
     active = false; notify = null; clearTimeout(checkTimer);
-    if (wrapped && window.fetch === wrapped) { window.fetch = baseFetch; wrapped = null; }   // 다른 도구가 그 위에 덧씌웠으면 그대로 두고 쉼(active 로)
+    const restored = fetchHook ? fetchHook.unwrap() : true;
+    fetchHook = null;
     pairs.clear(); exts = null; extsAsk = null;
+    return restored;
 }

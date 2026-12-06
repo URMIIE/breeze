@@ -3,18 +3,19 @@
 import { promptManager } from '../../../../openai.js';
 
 export const MODULE = 'chatPresetMemory';
-export const LOG = '[Chat Preset Memory]';
+// 콘솔 줄 머리: breeze 다른 기능과 같은 꼴(저장 열쇠가 아니라 바꿔도 이어지는 값이 없음)
+export const LOG = '[Breeze] 이 채팅 기억';
 // 버튼 순서 = 두 묶음: 프롬프트 · 연결 · 정규식 | 월드인포 · 페르소나 AU · 캐릭터 AU
 export const KINDS = ['toggles', 'connection', 'regex', 'world', 'persona', 'card'];
 export const KIND_GROUPS = [['toggles', 'connection', 'regex'], ['world', 'persona', 'card']];
-export const DEFAULTS = Object.freeze({ enabled: true, restorePreset: true, charDefault: true, notify: true, byChar: {}, pending: {}, showBar: true, barPos: 'top', kinds: { toggles: true, world: false, regex: false, connection: false, persona: false, card: false } });
+const DEFAULTS = Object.freeze({ enabled: true, restorePreset: true, charDefault: true, notify: true, byChar: {}, pending: {}, showBar: true, barPos: 'top', kinds: { toggles: true, world: false, regex: false, connection: false, persona: false, card: false } });
 export const ctx = () => SillyTavern.getContext();
 // 이 확장 알림은 하나하나에 닫기 X 를 붙임(toastr 전체 설정은 다른 확장 알림까지 바뀌어서 건드리지 않음)
 export const toast = Object.fromEntries(['info', 'success', 'warning', 'error'].map(k => [k, (msg, title, opts) => toastr[k](msg, title, { closeButton: true, toastClass: 'toast cpm-toast', ...opts })]));
 export const nfc = (s) => String(s ?? '').normalize('NFC');
 
 
-export let KO = {};
+let KO = {};
 /** 화면 글 사전(영어 열쇠 → 한국어)을 읽음 */
 export async function loadKo() {
     try { KO = await (await fetch(new URL('ko.json', import.meta.url))).json(); } catch { KO = {}; }
@@ -24,9 +25,19 @@ export function tr(strings, ...values) {
     return (KO[key] ?? key).replace(/\$\{(\d+)\}/g, (m, i) => values[i]);
 }
 
+// 설정 칸 채우기와 옛 설정 옮기기는 켤 때(app.js start) 한 번만 한다. settings() 는 40곳 넘게 불러서 부를 때마다 하지 않고 꺼내기만.
+// 다만 켜기 전에 불렸거나 설정 객체가 통째로 바뀌었으면(다른 객체) 그때 한 번 더 채운다
+let prepared = null;
+
+/** 이 확장 설정 객체(늘 같은 객체를 돌려줌: 부를 때마다 새로 만들면, 한 줄에서 두 번 부를 때 앞 객체에 쓴 값이 사라짐) */
 export function settings() {
+    const s = ctx().extensionSettings[MODULE];
+    return s && s === prepared ? s : prepareSettings();
+}
+
+/** 빠진 칸을 기본값으로 채우고 옛 설정을 지금 꼴로 옮김 */
+export function prepareSettings() {
     const all = ctx().extensionSettings;
-    // 같은 객체를 그대로 씀(부를 때마다 새로 만들면, 한 줄에서 두 번 부를 때 앞 객체에 쓴 값이 사라짐)
     if (!all[MODULE] || typeof all[MODULE] !== 'object') all[MODULE] = {};
     for (const [k, v] of Object.entries(DEFAULTS)) if (!(k in all[MODULE])) all[MODULE][k] = structuredClone(v);
     if (!all[MODULE].byChar || typeof all[MODULE].byChar !== 'object') all[MODULE].byChar = {};
@@ -49,6 +60,7 @@ export function settings() {
         delete all[MODULE].notifyMode;
     }
     all[MODULE].notifyKinds = { ...Object.fromEntries(KINDS.map(k => [k, true])), ...all[MODULE].notifyKinds };
+    prepared = all[MODULE];
     return all[MODULE];
 }
 
@@ -66,7 +78,7 @@ export function charKey() {
 
 /** 캐릭터별 마지막 설정은 새 채팅을 열 때만 쓰므로 최근에 쓴 프리셋 3개의 토글만 남김
  *  (예전엔 쓴 적 있는 프리셋 토글을 전부 들고 있어 설정 파일이 캐릭터 하나에 수백 KB까지 커졌음) */
-export const CHAR_PRESETS = 3;
+const CHAR_PRESETS = 3;
 export function trimChar(m) {
     const keys = Object.keys(m?.byPreset || {});
     if (keys.length <= CHAR_PRESETS) return m;
@@ -75,6 +87,12 @@ export function trimChar(m) {
     for (const k of keys) if (nfc(k) === nfc(m.preset)) keep.add(k);
     return { ...m, byPreset: Object.fromEntries(keys.filter(k => keep.has(k)).map(k => [k, m.byPreset[k]])) };
 }
+
+// 스위치 줄 다시 그리기: app.js 가 bar.js 의 renderBar 를 등록한다.
+// remember · memory_window 가 bar.js 를 직접 불러오면, bar.js 도 그 둘을 불러와 서로 불러오는 고리가 생겨서 이 길목을 둠
+let paintBar = () => {};
+export const setBarPainter = (fn) => { paintBar = fn; };
+export const repaintBar = () => paintBar();
 
 // 지금 도는 일의 상태(여러 파일이 같이 읽고 씀).
 // ready · readyChat: 기억을 시작한 채팅. 실리태번이 '지금 채팅'을 먼저 바꾸고 '채팅 바뀜' 신호는 늦게 보내서, 그 틈에 앞 채팅 상태가 새 채팅 기억으로 들어가지 않게 한다.

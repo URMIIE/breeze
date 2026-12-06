@@ -9,6 +9,9 @@ import { t as coreT } from '../../../../i18n.js';
 import { LOG, KINDS, KIND_GROUPS, ctx, toast, nfc, tr, S, settings } from './shared.js';
 import { memory, currentPreset } from './files.js';
 
+// 실리태번 화면 칸을 바꾼 뒤 그쪽 처리가 끝나길 기다리는 시간: 공급자 바꿈, 페르소나 바꿈(늦게 끝나면 한 번 더 맞춤), 프리셋 바꿈
+const SOURCE_SETTLE_MS = 300, PERSONA_SETTLE_MS = 400, PRESET_SETTLE_MS = 300;
+
 /** 프리셋 이름 → 그 프리셋에서 기억한 토글 (예전 꼴 {preset, toggles} 도 읽음) */
 export function togglesFor(mem, preset) {
     if (!mem) return null;
@@ -20,10 +23,10 @@ export function togglesFor(mem, preset) {
 /** 이 채팅이 기억하는 종류 (채팅마다 고른 것, 없으면 설정의 기본값) */
 export const rawKinds = (mem = memory()) => ({ ...settings().kinds, ...(mem?.kinds || {}) });
 // 페르소나 종류는 페르소나마다 버전(AU)을 고르는 확장이 켜져 있을 때만 보이고 작동 (그 확장의 빠른 전환 버튼로 판단)
-export const auReady = () => !!document.getElementById('ps-quick-trigger');
+const auReady = () => !!document.getElementById('ps-quick-trigger');
 // 캐릭터 AU 는 캐릭터 카드 칸마다 여러 판을 저장해 두는 확장이 켜져 있고(그 확장의 버튼로 판단) 지금 캐릭터 카드에 저장판이 있을 때만
-export const cardReady = () => !!document.querySelector('.alt_fields_button');
-export const kindReady = k => k === 'persona' ? auReady() : k === 'card' ? cardReady() && !!cardFields().length : true;
+const cardReady = () => !!document.querySelector('.alt_fields_button');
+const kindReady = k => k === 'persona' ? auReady() : k === 'card' ? cardReady() && !!cardFields().length : true;
 export const kindList = () => KINDS.filter(kindReady);
 export const kindsOf = (mem = memory()) => { const k = rawKinds(mem); for (const x of KINDS) if (!kindReady(x)) k[x] = false; return k; };
 /** 버튼을 두 묶음으로 (묶음 사이 세로선) */
@@ -40,7 +43,7 @@ export function syncAuOption() {
 }
 
 // 캐릭터 AU: 카드 칸마다 저장해 둔 판 중 지금 어느 판인지 { 저장 키: { t: 판 이름, i: 몇 번째 } } (이름이 같은 판이 있어 순서도 적음): 그 확장의 '사용'처럼 카드 칸 글을 바꿔 넣음(실리태번이 카드를 저장)
-export const CARD_FIELDS = [
+const CARD_FIELDS = [
     { key: 'alt_descriptions', area: 'description_textarea', prop: 'description', label: () => tr`Character description` },
     { key: 'alt_personalities', area: 'personality_textarea', prop: 'personality', label: () => tr`Personality summary` },
     { key: 'alt_scenarios', area: 'scenario_pole', prop: 'scenario', label: () => tr`Scenario` },
@@ -111,7 +114,7 @@ export function applyCard(state) {
     return done;
 }
 
-export const REGEX_TYPES = [SCRIPT_TYPES.GLOBAL, SCRIPT_TYPES.PRESET];
+const REGEX_TYPES = [SCRIPT_TYPES.GLOBAL, SCRIPT_TYPES.PRESET];
 export function regexState() {
     const out = {};
     for (const type of REGEX_TYPES) for (const script of getScriptsByType(type, { allowedOnly: false }) || []) if (script?.id) out[script.id] = !script.disabled;
@@ -139,7 +142,7 @@ export async function applyConnection(state) {
     if (!state.source) return false;
     if (oai_settings.chat_completion_source !== state.source) {
         $('#chat_completion_source').val(state.source).trigger('change');
-        await new Promise(r => setTimeout(r, 300));
+        await new Promise(r => setTimeout(r, SOURCE_SETTLE_MS));
     }
     if (state.model && getChatCompletionModel() !== state.model) {
         // API 연결 칸이 닫혀 있어도 찾게: 화면에 보이는지 말고 그 공급자 칸(data-source)의 모델 목록에서
@@ -153,9 +156,9 @@ export async function applyConnection(state) {
 export const connectionLabel = st => st?.profile || [st?.source, st?.model].filter(Boolean).join(' · ');
 
 // 페르소나: 지금 페르소나 + (페르소나마다 버전(AU)을 고르는 확장을 쓰면) 그 페르소나에 고른 버전 이름
-export const VERSION_KEY = 'st-persona-au-manager';
-export const versionsOf = avatar => extension_settings[VERSION_KEY]?.personaHistoryByAvatar?.[avatar] || [];
-export const versionOf = avatar => extension_settings[VERSION_KEY]?.activeVersionByAvatar?.[avatar] || '';
+const VERSION_KEY = 'st-persona-au-manager';
+const versionsOf = avatar => extension_settings[VERSION_KEY]?.personaHistoryByAvatar?.[avatar] || [];
+const versionOf = avatar => extension_settings[VERSION_KEY]?.activeVersionByAvatar?.[avatar] || '';
 export function personaState() {
     if (!user_avatar) return null;
     const au = versionOf(user_avatar);
@@ -165,7 +168,7 @@ export const personaName = avatar => power_user.personas?.[avatar] || String(ava
 export const personaLabel = st => st?.avatar ? personaName(st.avatar) + (st.au ? ` · ${st.au}` : '') : '';
 // 실리태번이 채팅을 열며 띄운 알림 하나를 지움 (곧바로 이 확장이 다시 바꿀 때: 알림이 틀린 말이 되지 않게)
 // 알림이 조금 늦게 뜰 수도 있어서 2초 동안 새로 뜨는 것도 봄
-export function dropToast(match, ms = 2000) {
+function dropToast(match, ms = 2000) {
     const sweep = () => { for (const el of document.querySelectorAll('#toast-container .toast')) if (match(el)) el.remove(); };
     sweep();
     const mo = new MutationObserver(sweep);
@@ -187,7 +190,7 @@ export async function applyPersona(state, stale = () => false) {
         if (stale()) return '';
         await setUserAvatar(state.avatar, { toastPersonaNameChange: false });
         notes.push(1);
-        await new Promise(r => setTimeout(r, 400));
+        await new Promise(r => setTimeout(r, PERSONA_SETTLE_MS));
     }
     // 실리태번의 '페르소나 자동 선택' 알림 (번역된 제목 · 영어 본문 둘 다 봄)
     if (notes.length) dropToast(el => [coreT`Persona Auto Selected`, '페르소나 자동 선택됨'].includes(el.querySelector('.toast-title')?.textContent?.trim()) || /Auto-selected persona/i.test(el.querySelector('.toast-message')?.textContent || ''));
@@ -254,7 +257,7 @@ export async function switchPreset(name) {
     if (!opt) return false;
     $('#settings_preset_openai').val(opt.value).trigger('change');
     await getPresetApplicationPromise();
-    await new Promise(r => setTimeout(r, 300));
+    await new Promise(r => setTimeout(r, PRESET_SETTLE_MS));
     return true;
 }
 
@@ -328,4 +331,4 @@ export async function applyRegex(state) {
     return changed;
 }
 
-export const KIND_LABEL = { toggles: () => tr`Preset · toggles`, world: () => tr`World info`, regex: () => tr`Regex`, connection: () => tr`Connection`, persona: () => tr`Persona`, card: () => tr`Character AU` };
+const KIND_LABEL = { toggles: () => tr`Preset · toggles`, world: () => tr`World info`, regex: () => tr`Regex`, connection: () => tr`Connection`, persona: () => tr`Persona`, card: () => tr`Character AU` };

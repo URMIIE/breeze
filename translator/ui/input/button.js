@@ -2,7 +2,7 @@
 // 켜져 있으면 색이 들어오고, 번역하는 동안 깜빡인다(input.css).
 // id 는 옛 번역 확장의 것 그대로다: 그 버튼에 맞춰 둔 테마의 모양이 그대로 먹게.
 
-export const BUTTON_ID = 'llm_translate_input_button';
+const BUTTON_ID = 'llm_translate_input_button';
 // 길게 누른 것으로 치는 시간(ms): iOS 의 길게 누르기 기본값
 const HOLD_MS = 500;
 

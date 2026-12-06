@@ -12,34 +12,33 @@
 //
 // 실리태번을 직접 부르지 않는다. deps 꼴:
 //   chat() → object[]                         지금 채팅의 메시지 배열
-//   chatKey() → string                        지금 채팅의 열쇠(이어서 할 때 같은 채팅인지, 시작한 채팅이 지금 열려 있는지)
+//   chatKey() → string                        지금 채팅 id(이어서 할 때 같은 채팅인지, 시작한 채팅이 지금 열려 있는지)
 //   translate(message) → Promise<{ result?, error? }>          그 답을 줄에 세운 번역(번역 버튼이 부르는 것과 같은 함수, queue.add 의 결과 꼴)
 //   stop(message) → boolean                   줄에서 그 답의 번역을 멈추기(queue.stop)
 //   pin?(messages) → object                   시작할 때 이 채팅의 정보를 붙잡아 둔 것(translateAway 에 그대로 넘긴다)
 //   translateAway?(message, pin) → Promise<{ result?, error? }>   그 채팅이 열려 있지 않은 동안의 번역. result.away 면 받아서 적어 둔 것
 //   locate?(message, index) → object | null   시작할 때의 답을 지금 열린 채팅에서 찾는다(다시 읽혀 새 객체가 됐을 수 있다). 없으면 null
-//   prepare(message) → plan | null            번역 재료(요청 수 어림용, job/run.js 의 prepare 꼴)
+//   prepare(message, picked?) → plan | null   번역 재료(요청 수 어림용, job/run.js 의 prepare 꼴). picked 는 gather 가 준 것
+//   gather?() → object                        어림 한 번에 한 번만 모으는 쓰는 곳 셋의 재료(답마다 다시 모으지 않게 prepare 에 넘긴다)
 //   using?() → { prompt, model }              시작 전 화면에 보일 프롬프트와 모델 이름
 //   known?(plan) → Promise<Set<string>>       이 답의 문단 가운데 번역 기억에 있는 것(문단 원문). 어림에만 쓴다
 //   onEvent?(event)                           { type: 'start' | 'message' | 'progress' | 'end', ... } 아래 tell 참고
 
 import { viewOf } from '../store/message.js';
 import { requestsFor } from './estimate.js';
+import { endOf } from './queue.js';
+
+/** 실리태번이 새 답 · 스와이프 답을 받는 동안 답 자리에 먼저 넣어 두는 글('...')인가 */
+export const isTypingMark = message => ['...', '…'].includes(String(message?.mes ?? '').trim());
 
 /** 번역할 답인가: AI 답이고, 글이 있고, 아직 번역이 없고, 지금 써지는 중('...')이 아님 */
 export function needsTranslation(message) {
     if (!message || message.is_user || message.is_system) return false;
-    const mes = String(message.mes ?? '').trim();
-    return Boolean(mes) && mes !== '...' && mes !== '…' && viewOf(message) === 'none';
+    return Boolean(String(message.mes ?? '').trim()) && !isTypingMark(message) && viewOf(message) === 'none';
 }
 
-/** 한 답의 끝을 나눈다: 'done' 번역됨(받아서 적어 둔 것도) · 'failed' 못 함 · 'skipped' 대상이 바뀜 · 'stopped' 멈춤 */
-function outcomeOf({ result, error } = {}) {
-    if (error?.stopped || error?.name === 'AbortError') return 'stopped';
-    if (error?.cancelled) return 'skipped';
-    if (error || result?.failed) return 'failed';
-    return 'done';
-}
+// 한 답의 끝(job/queue.js endOf) → 'done' 번역됨(받아서 적어 둔 것도) · 'failed' 못 함 · 'skipped' 대상이 바뀜 · 'stopped' 멈춤
+const STEP = { stopped: 'stopped', cancelled: 'skipped', partial: 'failed', error: 'failed', failed: 'failed', done: 'done' };
 
 export function createBatch(deps) {
     const tell = event => { try { deps.onEvent?.(event); } catch (error) { console.warn('[번역] 채팅 번역 알림 오류', error); } };
@@ -58,8 +57,9 @@ export function createBatch(deps) {
     async function estimate() {
         const list = pending('first');
         let reuse = 0, freshRequests = 0;
+        const picked = list.length ? deps.gather?.() : undefined;
         for (const message of list) {
-            const plan = deps.prepare(message);
+            const plan = deps.prepare(message, picked);
             if (!plan) continue;
             const have = await deps.known?.(plan) ?? new Set();
             const requests = requestsFor(plan, piece => !have.has(piece.src));
@@ -99,7 +99,7 @@ export function createBatch(deps) {
         // 남은 수: 받아서 적어 둔 답(그 채팅을 열면 붙는다)은 빼고 센다
         const left = end !== 'finished' ? job.list.filter(m => !job.kept.has(m) && needsTranslation(liveOf(job, m))).length : 0;
         if (left) paused = { key: job.key, from: job.from, done: job.done, failed: job.failed, reused: job.reused };
-        // away: 끝났을 때 그 채팅이 열려 있지 않다. kept: 받아서 적어 둔 답 수
+        // away: 끝났을 때 그 채팅이 열려 있지 않다. kept: 받아서 적어 둔 답 수(그 채팅을 열면 붙는다)
         const summary = { done: job.done, total: job.total, failed: job.failed, reused: job.reused, skipped: job.skipped, left, end, away: !home(job), kept: job.kept.size };
         tell({ type: 'end', ...summary });
         return summary;
@@ -113,7 +113,7 @@ export function createBatch(deps) {
         job.current = target;
         const end = await (here || !deps.translateAway ? deps.translate(target) : deps.translateAway(message, job.pin));
         job.current = null;
-        const step = outcomeOf(end);
+        const step = STEP[endOf(end)];
         if (end?.result?.away) job.kept.add(message);
         if (step === 'done' && end?.result?.requests === 0) job.reused++;
         return step === 'stopped' ? step : count(job, step);

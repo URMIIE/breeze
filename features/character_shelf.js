@@ -6,16 +6,16 @@
 // 실리태번 목록 화면을 꾸민 것이 아니라 실리태번 자료를 읽어 창을 새로 그리고, 실제 일은 실리태번 함수 · 원래 버튼에 넘긴다(data.js).
 // 창이 닫혀 있는 동안은 감시 · 타이머가 없다: 자료는 창을 열 때와 창에서 무엇을 바꾼 뒤에만 읽는다.
 // 설정 칸(api.options()): place { wide | narrow: { x, y, w, h } }, layout(마지막에 고른 보기: 'shelf' 선반 · 'list' 목록 · 'grid' 격자)
-import { CSS } from '../lib/character-shelf/style.js';
-import { headHtml, addMenuHtml, folderViewHtml } from '../lib/character-shelf/view.js';
-import * as data from '../lib/character-shelf/data.js';
-import * as tagWork from '../lib/character-shelf/tags.js';
-import * as library from '../lib/character-shelf/library.js';
-import * as info from '../lib/character-shelf/info.js';
-import * as manage from '../lib/character-shelf/manage.js';
-import * as editor from '../lib/character-shelf/editor.js';
-import * as peek from '../lib/character-shelf/peek.js';
-import { applyPlace, moveByHead, resizeByGrip } from '../lib/character-shelf/place.js';
+import { CSS } from '../character_shelf/style.js';
+import { headHtml, addMenuHtml, folderViewHtml } from '../character_shelf/view.js';
+import * as data from '../character_shelf/data.js';
+import * as tagWork from '../character_shelf/tags.js';
+import * as library from '../character_shelf/library.js';
+import * as info from '../character_shelf/info.js';
+import * as manage from '../character_shelf/manage.js';
+import * as editor from '../character_shelf/editor.js';
+import * as peek from '../character_shelf/peek.js';
+import { applyPlace, moveByHead, resizeByGrip } from '../character_shelf/place.js';
 
 const S = {
     api: null, o: null, win: null, head: null, body: null, editorBox: null, open: false,

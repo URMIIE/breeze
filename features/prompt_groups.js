@@ -4,6 +4,7 @@
 // 옵션: 없음(설정은 위 저장 자리에 그 확장과 같은 이름으로 둔다)
 import { catchStop } from '../lib/stopped.js';
 import { fromStack, fromMarks, fromInsert } from '../lib/who.js';
+const LOG = '[Breeze] 프롬프트 토글 그룹';   // ../prompt_groups/app.js 의 로그 머리와 같게
 let api = null, app = null, wanted = false, recheck = 0;
 let resting = false, reached = false;
 
@@ -37,7 +38,7 @@ function backOff(saw, who, whoLater) {
     resting = true;
     clearTimeout(recheck);
     unwatch();
-    try { app?.stop(); } catch (e) { console.warn('[Breeze] 프롬프트 그룹 물러나기', e); }
+    try { app?.stop(); } catch (e) { console.warn(LOG, '물러나기', e); }
     api.rest('clash', whoLater ? { saw, who: { kind: 'unknown' }, whoLater, back: BACK_OFF } : { saw, who: who || { kind: 'unknown' }, back: BACK_OFF });
 }
 // 토글은 보이는데 우리 목록 칸이 없으면 다른 코드가 목록을 갈아 끼운 것
@@ -53,13 +54,20 @@ const WRAPPED = '프롬프트 목록 안의 줄을 다른 코드가 자기 그�
 const ours = (el) => [...el.classList].some(c => c.startsWith('etk-'));
 function listWrapped() {
     const list = document.querySelector(LIST);
-    for (const row of list?.querySelectorAll('li.completion_prompt_manager_prompt') || []) {
-        for (let el = row.parentElement; el && el !== list; el = el.parentElement) if (!ours(el)) return el;
+    if (!list) return null;
+    // 같은 그룹 칸 안의 줄들은 위로 올라가는 길이 겹친다: 한 번 본 칸은 다시 보지 않음(목록이 바뀔 때마다 불려서)
+    const seen = new Set();
+    for (const row of list.querySelectorAll('li.completion_prompt_manager_prompt')) {
+        for (let el = row.parentElement; el && el !== list && !seen.has(el); el = el.parentElement) {
+            if (!ours(el)) return el;
+            seen.add(el);
+        }
     }
     return null;
 }
-// 다른 코드는 목록을 아무 때나(프리셋을 바꾸거나 창을 열 때) 다시 그리므로 한 번만 보지 않고 목록이 바뀔 때마다 본다(한 화면 그림에 한 번)
-let watcher = null, watchFrame = 0;
+// 다른 코드는 목록을 아무 때나(프리셋을 바꾸거나 창을 열 때) 다시 그리므로 한 번만 보지 않고 목록이 바뀔 때마다 본다(한 화면 그림에 한 번).
+// 목록 칸 관찰자는 ../prompt_groups/app.js 의 것 하나를 같이 쓴다(watchBox)
+let unwatchBox = null, watchFrame = 0;
 function checkList() {
     watchFrame = 0;
     if (resting || !wanted) return;
@@ -81,13 +89,11 @@ async function wrapperOwner(wrap) {
     return fromInsert(el => el.matches(sel) || !!el.querySelector(sel), () => promptManager?.render?.(false));
 }
 function watchList() {
-    const box = document.querySelector(CONTAINER);
-    if (!box || watcher) return;
-    watcher = new MutationObserver(() => { watchFrame ||= requestAnimationFrame(checkList); });
-    watcher.observe(box, { childList: true, subtree: true });
+    if (unwatchBox || !app) return;
+    unwatchBox = app.watchBox(() => { watchFrame ||= requestAnimationFrame(checkList); });
 }
 function unwatch() {
-    watcher?.disconnect(); watcher = null;
+    unwatchBox?.(); unwatchBox = null;
     cancelAnimationFrame(watchFrame); watchFrame = 0;
 }
 function onWindowClick(e) {

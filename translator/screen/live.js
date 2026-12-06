@@ -13,6 +13,7 @@ import { fromOld } from '../store/carry.js';
 import * as people from '../core/people.js';
 import * as terms from '../core/terms.js';
 import { proseIn } from '../ui/message/paragraphs.js';
+import { watchSubtree } from '../ui/dom.js';
 
 export const enabled = () => {
     if (globalThis.SillyTavern?.getContext?.().extensionSettings?.['llm-translator-custom']?.screen2 === true) return true;
@@ -39,7 +40,7 @@ function book(host) {
 const saveTimers = new Map();   // 저장 이름 → 타이머. 캐릭터마다 따로: 하나로 두면 곧바로 다른 캐릭터의 저장이 잡힐 때 앞 캐릭터 것이 취소된다
 function saveSoon(host, name, entry) {
     clearTimeout(saveTimers.get(name));
-    saveTimers.set(name, setTimeout(() => { saveTimers.delete(name); if (entry.rec.dirty) host.save(name, entry.rec.data()).catch(() => {}); }, 1500));
+    saveTimers.set(name, setTimeout(() => { saveTimers.delete(name); if (entry.rec.dirty) host.save(name, entry.rec.data()).catch(error => console.debug('[번역] 상태창 기록을 저장하지 못했어요', error)); }, 1500));
 }
 
 /** 이 메시지의 화면들: 본문 칸과 그 안 iframe 의 문서 몸통. 원문으로 볼 정규식이 그린 iframe 은 뺀다 */
@@ -76,6 +77,7 @@ function dressing(host, entry, tpl, kept) {
 
 /** 정규식 틀들을 읽어 줄 열쇠와 구멍 든 줄을 뽑는다(틀 글이 같으면 한 번만 읽는다) */
 const frameMemo = new Map();
+const FRAME_MEMO_MAX = 200;   // 정규식을 고치는 동안 옛 틀 글이 쌓이지 않게: 넘으면 가장 먼저 읽은 것부터 버린다
 function readTemplates(templates) {
     const keys = new Set(), frames = [];
     for (const html of templates) {
@@ -83,6 +85,7 @@ function readTemplates(templates) {
             const doc = new DOMParser().parseFromString(`<body>${html.replace(/```[a-z]*\n?|```/g, '')}</body>`, 'text/html'), own = { keys: [], frames: [] };
             for (const line of scan(doc.body)) { const h = holes(line.text); if (h) own.frames.push(h); else if (line.key) own.keys.push(line.key); }
             frameMemo.set(html, own);
+            if (frameMemo.size > FRAME_MEMO_MAX) frameMemo.delete(frameMemo.keys().next().value);
         }
         const own = frameMemo.get(html);
         own.keys.forEach(k => keys.add(k)); frames.push(...own.frames);
@@ -97,18 +100,19 @@ function paint(host, id, entry, tpl, kept, again = false) {
         dressCss(stylesIn(r), entry.rec);
         const result = dress(r.root, entry.rec, how);
         for (const line of result.missing) if (r.frame || tpl.keys.has(line.key)) missing.push(line);
-        if (r.frame && r.doc && !watched.has(r.doc)) {
+        // 감시 안의 입히기는 enabled() 일 때만 돈다: 꺼져 있으면(기본값) 감시를 붙이지 않고, 켜진 뒤 처음 입힐 때 붙인다
+        if (r.frame && r.doc && !watched.has(r.doc) && enabled()) {
             watched.add(r.doc);
             // 눌러야 뜨는 화면 · 스크립트가 나중에 채우는 글: 새로 생기거나 바뀐 곳만 다시 입힌다
             let queued = false;
-            new r.doc.defaultView.MutationObserver(() => {
+            watchSubtree(r.doc.body, () => {
                 if (queued || host.busy()) return;
                 queued = true;
                 r.doc.defaultView.requestAnimationFrame(() => {
                     queued = false;
                     if (enabled() && r.doc.body) { dressCss(stylesIn(r), entry.rec); dress(r.doc.body, entry.rec, base); }
                 });
-            }).observe(r.doc.body, { subtree: true, childList: true, characterData: true });
+            }, { characterData: true });
         }
     }
     return missing;
@@ -123,14 +127,14 @@ const stylesIn = r => [...(r.doc ?? r.root).querySelectorAll('style')];
 const cssQuote = (text, q) => text.replace(/\\/g, '\\\\').replace(/\s*\n\s*/g, ' ').replace(q === '"' ? /"/g : /'/g, `\\${q}`);
 
 /** <style> 들의 content 글 가운데 번역할 것 */
-export function cssTexts(styles) {
+function cssTexts(styles) {
     const out = new Set();
     for (const style of styles) for (const hit of (style.textContent || '').matchAll(CSS_CONTENT)) if (readable(hit[3])) out.add(hit[3]);
     return [...out];
 }
 
 /** <style> 들의 content 글을 기록의 번역으로 바꾼다 */
-export function dressCss(styles, rec) {
+function dressCss(styles, rec) {
     for (const style of styles) {
         const before = style.textContent || '';
         if (cssDone.get(style) === before) continue;

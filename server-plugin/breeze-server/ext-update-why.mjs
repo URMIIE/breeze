@@ -122,16 +122,15 @@ async function diagnose(dir) {
 }
 
 // 확장 폴더 찾기: 실리태번 /update 처리기와 같은 자리(전역 = 모두가 쓰는 폴더, 아니면 사용자 확장 폴더), 같은 이름 거르기
-export function extUpdateWhyRoutes(router, root) {
+// route: 오류를 500 으로 답하는 감싸기(index.mjs)
+export function extUpdateWhyRoutes(router, root, route) {
     const sanitize = createRequire(path.join(root, 'package.json'))('sanitize-filename');
-    router.post('/ext-update-why', async (request, response) => {
-        try {
-            const { extensionName, global } = request.body || {};
-            const name = typeof extensionName === 'string' ? sanitize(extensionName) : '';
-            if (!name) return response.sendStatus(400);
-            if (global && !request.user?.profile?.admin) return response.sendStatus(403);
-            const base = global ? path.join(root, GLOBAL_DIR) : request.user.directories.extensions;
-            response.send({ causes: await diagnose(path.join(base, name)) });
-        } catch (e) { response.status(500).send({ error: e.message }); }
-    });
+    router.post('/ext-update-why', route(async (request, response) => {
+        const { extensionName, global } = request.body || {};
+        const name = typeof extensionName === 'string' ? sanitize(extensionName) : '';
+        if (!name) return response.sendStatus(400);
+        if (global && !request.user?.profile?.admin) return response.sendStatus(403);
+        const base = global ? path.join(root, GLOBAL_DIR) : request.user.directories.extensions;
+        response.send({ causes: await diagnose(path.join(base, name)) });
+    }));
 }

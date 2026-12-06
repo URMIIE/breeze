@@ -12,6 +12,11 @@ const GESTURES = ['touchstart', 'wheel', 'pointerdown'];
 
 let chat = null, hold = null, endTimer = 0;
 const narrow = () => window.matchMedia(NARROW).matches;
+// 메시지 위치 재기: 지우는 사이 고치기(delete_then_edit.js)도 같이 씀. 이 파일은 실리태번 파일을 import 하지 않아 그쪽이 가져가도 불러오기 실패가 옮지 않음
+/** 채팅 칸 맨 위에서 그 메시지 첫머리까지의 화면 높이 */
+export const offsetIn = (box, mes) => mes.getBoundingClientRect().top - box.getBoundingClientRect().top;
+/** 채팅 칸 바로 아래의 그 번호 메시지 */
+export const mesById = (box, id) => box.querySelector(`:scope > .mes[mesid="${id}"]`);
 
 // 보이는 채팅 칸(키보드에 가린 아래쪽은 뺌)의 위 · 아래 화면 높이
 function visibleBand() {
@@ -31,7 +36,7 @@ function lineRoom(mes) {
 
 function pin() {
     if (!hold) return;
-    const mes = chat.querySelector(`:scope > .mes[mesid="${hold.id}"]`);
+    const mes = mesById(chat, hold.id);
     if (!mes) return end();
     const band = visibleBand();
     let want = chat.getBoundingClientRect().top + hold.offset;
@@ -57,7 +62,7 @@ function onClick(e) {
     const mes = pencil?.closest('.mes');
     if (!mes) return;
     end();
-    hold = { id: Number(mes.getAttribute('mesid')), offset: mes.getBoundingClientRect().top - chat.getBoundingClientRect().top };
+    hold = { id: Number(mes.getAttribute('mesid')), offset: offsetIn(chat, mes) };
     chat.addEventListener('scroll', pin, { passive: true });
     window.visualViewport?.addEventListener('resize', pin);
     window.addEventListener('resize', pin);

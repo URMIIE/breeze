@@ -20,7 +20,7 @@ const after = (text, at) => text.slice(at + 1, at + 3);
  * 낱말 사이의 밑줄만 임시 글자로 바꾼다. 낱말 앞에서 열린 강조(_정말_이라고)를 닫는 밑줄은 그대로 둔다.
  * @param {string} text  @returns {string}
  */
-export function guardUnderscores(text) {
+function guardUnderscores(text) {
     let open = false;   // 낱말 앞의 밑줄이 열어 놓은 강조 안인가
     return text.replace(PIECES, (hit, ticks, tag, blank, at) => {
         if (blank) open = false;
@@ -36,7 +36,7 @@ export function guardUnderscores(text) {
     });
 }
 
-export const restoreUnderscores = html => html.replaceAll(STAND_IN, '_');
+const restoreUnderscores = html => html.replaceAll(STAND_IN, '_');
 
 /** 지금 그리는 글이 이 메시지의 번역문인가(원문을 보는 중, 받는 중인 답, 내가 쓴 글은 아니다) */
 function isTranslation(text, info, context) {
@@ -51,7 +51,9 @@ function isTranslation(text, info, context) {
 let hooked = false;        // 그리는 길에 이었나
 let inChat = null;         // 채팅의 번역문에도 걸 때의 실리태번 getContext(번역기가 돌 때만)
 let drawingOther = false;  // 채팅 밖에서 번역문을 그리는 중인가
-let guarding = false;      // 지금 그리는 글의 밑줄을 가리나
+// 지금 그리는 글의 밑줄을 가리나. 아래 세 고리가 글 하나를 그리는 동안 끊김 없이 차례로 불린다고 가정하고 한 칸으로 넘긴다:
+// 실리태번이 글 하나를 그리는 일(messageFormatting)은 동기라 그 사이에 다른 글이 끼지 않는다. 그리는 길이 비동기가 되면 글마다 따로 들고 있어야 한다
+let guarding = false;
 
 function hook(formatter) {
     if (hooked || !formatter) return;   // 그리는 길에 끼어들 자리가 없는 옛 실리태번에서는 하지 않는다

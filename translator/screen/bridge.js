@@ -3,7 +3,7 @@
 // 그 파일은 고치지 않으므로 넘겨주는 값을 여기서 바꾼다: 새 저장 → 옛 꼴(읽을 때), 옛 꼴에서 새로 생긴 줄 → 새 저장(쓸 때).
 
 import { keyOf } from './lines.js';
-import { sentBodies } from '../core/refusal.js';
+import { sentBodies } from '../core/request.js';
 import { finish } from '../core/reply.js';
 
 const openers = new WeakMap();   // 여는 손 → 캐릭터 열쇠마다 한 번만 여는 손

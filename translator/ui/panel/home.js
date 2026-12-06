@@ -16,7 +16,7 @@
 
 import { screenOf } from './screens.js';
 import { esc, SV, IC } from './text.js';
-import { foldHtml, wire, setFold } from './motion.js';
+import { foldHtml, wire } from './motion.js';
 import { homePeople, connectionOf, castFaces, langNow, hasChat } from './open-data.js';
 import { promptInUse, LANGUAGES } from '../../store/prompts.js';
 import { fold as foldName } from '../../core/find.js';

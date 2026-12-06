@@ -19,21 +19,10 @@
 //   onCancel()                             취소
 // 돌려주는 값: { refresh(), close() }. refresh 는 data() 를 다시 읽어 그리고(고른 차례는 남긴다), close 는 듣기를 떼고 비운다.
 
+import { el } from '../dom.js';
+
 const MANY = 50;  // 요청 수가 이보다 많으면 강조 색으로 보인다
 
-/** 태그 하나를 만든다. 글은 textContent 로만 넣는다(넘겨받은 글을 HTML 로 읽지 않게) */
-function el(tag, props = {}, ...kids) {
-    const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(props)) {
-        if (key.startsWith('aria-') && value != null) { node.setAttribute(key, String(value)); continue; }
-        if (value == null || value === false) continue;
-        if (key === 'class') node.className = value;
-        else if (key === 'text') node.textContent = value;
-        else node.setAttribute(key, value === true ? '' : String(value));
-    }
-    node.append(...kids.flat().filter(kid => kid != null && kid !== false));
-    return node;
-}
 const button = (cls, act, props, ...kids) => el('button', { type: 'button', class: cls, 'data-act': act, ...props }, ...kids);
 const num = value => Math.max(0, Number(value) || 0);
 /** '요청 13번쯤', 요청이 없으면 '요청 없음' */

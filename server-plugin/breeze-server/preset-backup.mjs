@@ -170,10 +170,10 @@ function restore(user, { api, name, file }) {
     return { ok: true, same, saved, text: text.toString('utf8') };
 }
 
-// 주소 처리기 공통: 준비가 안 됐으면 503, 오류는 500 으로
-const guard = (handler) => (request, response) => {
+// 주소 처리기 공통: 준비가 안 됐으면 503. 오류를 500 으로 답하는 감싸기(route)는 index.mjs 가 넘겨 줌
+const ready = (handler) => (request, response) => {
     if (!sanitize) return response.status(503).send({ error: whyNot || 'not ready' });
-    try { handler(request, response); } catch (e) { response.status(500).send({ error: e.message }); }
+    return handler(request, response);
 };
 
 // 설정: enabled · keep 을 바꾸고 지금 값을 돌려줌. hooked = 저장 처리기에 끼웠는지
@@ -225,7 +225,8 @@ function noteRoute(request, response) {
     response.send({ ok: true, note });
 }
 
-export function presetBackupRoutes(router) {
+export function presetBackupRoutes(router, route) {
+    const guard = (handler) => route(ready(handler));
     router.post('/preset-backups/settings', guard(settingsRoute));
     router.post('/preset-backups/list', guard((request, response) => response.send({ items: listAll(request.user) })));
     router.post('/preset-backups/read', guard(readRoute));

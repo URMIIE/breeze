@@ -1,4 +1,4 @@
-import { styledBy, fromSheet, theme } from '../lib/who.js';
+import { styledBy } from '../lib/who.js';
 // 긴 채팅에서 화면 밖 메시지 안 그리기.
 // 메시지가 많으면 화면에 안 보이는 메시지까지 배치 · 그리기를 해서, 굴리거나 답이 흘러 들어올 때 버벅인다.
 // 화면에서 먼 메시지만 브라우저가 배치 · 그리기를 건너뛰게 한다(content-visibility: auto).

@@ -8,9 +8,12 @@
 // 목록 자료(메시지 수 · 마지막 시각)는 실리태번이 받는 /api/chats/search 응답을 옆에서 읽기만 함(응답은 그대로).
 // 언제 시작한 채팅인지는 목록 응답에 없어서: 한 번 펼쳐 본 채팅(브라우저에 기억) · 이름에 날짜가 든 채팅만 보임.
 import { saveUserFile } from '../lib/files.js';
-import { toScreen } from './chat_list_preview.js';
+import { toScreen } from '../lib/screen-text.js';
 import { fromMadeResponse, extensionHas } from '../lib/who.js';
-import { takePlannedRemoval } from '../lib/planned_removal.js';
+import { takePlannedRemoval, currentChat } from '../lib/planned_removal.js';
+import { wrapMethod } from '../lib/wrap.js';
+import { esc, urlPath, readStore, writeStore } from '../lib/util.js';
+import { PLUGIN_BASE, pluginPost } from '../lib/plugin-api.js';
 
 // 지운 채팅 보관 날수(사용자가 고름, 0 = 보관하지 않음). 묶음마다 지운 때 정한 날수로 비움(나중에 날수를 바꿔도 이미 보관한 것은 그대로)
 const KEEP_CHOICES = [0, 1, 3, 7, 14, 30];
@@ -25,7 +28,7 @@ const keepScope = () => (opts().keepScope in KEEP_SCOPES ? opts().keepScope : 'a
 const keepsMine = () => keepScope() === 'all';
 const SPANS = 'breeze.chat-starts';
 const SORTS = { recent: '최근 대화순', oldest: '오래된 대화순', count: '메시지 많은 순', name: '이름순' };
-let api = null, orig = null, wrapped = null, on = false, observer = null, closeWatch = null;
+let api = null, orig = null, fetchHook = null, on = false, observer = null, closeWatch = null;
 let info = new Map();       // 파일 이름 → { count, last, size }
 // 목록 요청을 다른 코드가 맡았나: 우리 fetch 를 거치지 않고 목록이 그려졌거나(missed), 서버가 아닌 코드가 만든 답이 왔거나(made: 주소 없는 응답)
 let seenSearch = false, searchTaken = null;
@@ -39,7 +42,6 @@ let picked = new Set(), selecting = false, opened = new Set();
 let trashOpen = false;
 const peeks = new Map();    // 범위|파일|마지막 시각 → { lines, total }
 const ctx = () => api.ctx();
-const esc = (v) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const list = () => document.getElementById('select_chat_div');
 const popup = () => document.getElementById('select_chat_popup');
 const opts = () => { const o = api.options(); o.sort ??= 'recent'; o.trash ??= []; return o; };
@@ -66,13 +68,13 @@ async function readChat(s, file) {
 
 // ── 언제 시작한 채팅인지(브라우저에 기억: 시작 시각은 안 바뀜)
 let starts = null;
-const loadStarts = () => { if (!starts) { try { starts = JSON.parse(localStorage.getItem(SPANS) || '{}') || {}; } catch { starts = {}; } } return starts; };
+const loadStarts = () => { if (!starts) starts = readStore(SPANS, {}) || {}; return starts; };
 function rememberStart(key, at) {
     const all = loadStarts();
     all[key] = at;
     const keys = Object.keys(all);
     if (keys.length > 600) for (const k of keys.slice(0, keys.length - 600)) delete all[k];
-    try { localStorage.setItem(SPANS, JSON.stringify(all)); } catch { /* 저장소가 막힌 브라우저 */ }
+    writeStore(SPANS, all);
 }
 const stampOf = (v) => { try { const m = ctx().timestampToMoment(v); return m?.isValid?.() ? m.valueOf() : 0; } catch { return 0; } };
 // 시작 날짜 = 첫 메시지 날짜: 서버 플러그인이 목록에 넣어 준 것 → 한 번 펼쳐 본 채팅(브라우저에 기억). 둘 다 없으면 안 보임.
@@ -277,7 +279,7 @@ async function fillCut(row, s, file, it) {
     it.cut = false;
     try {
         // 마지막 글의 보일 글만 받음(스와이프 기록까지 받으면 한 번에 MB 단위였음)
-        const res = await post('/api/plugins/breeze-server/chat-peek', { group: !!s.group, avatar_url: s.avatar, file, lastOnly: true });
+        const res = await pluginPost('chat-peek', { group: !!s.group, avatar_url: s.avatar, file, lastOnly: true });
         if (!res.ok) return;
         const p = await res.json();
         if (!p.last || typeof p.last.text !== 'string') return;
@@ -295,7 +297,7 @@ async function peekData(s, file) {
     const isMsg = (m) => m && typeof m.mes === 'string' && !('chat_metadata' in m);
     let chat = null, msgs, total;
     try {
-        const res = await post('/api/plugins/breeze-server/chat-peek', { group: !!s.group, avatar_url: s.avatar, file });
+        const res = await pluginPost('chat-peek', { group: !!s.group, avatar_url: s.avatar, file });
         if (res.ok) {
             const p = await res.json();
             if (Array.isArray(p.all)) chat = p.all;
@@ -583,7 +585,6 @@ let ownDelete = 0;         // 이 창의 지우기가 보내는 요청: removeCh
 const seenLast = new Map();
 let ownRead = 0;           // 이 기능이 보관 · 미리보기를 위해 읽는 요청: 탭의 채팅 상태가 아니라서 seenLast 에 안 적음
 const GUARDED = new Set(['/api/chats/delete', '/api/chats/group/delete', '/api/chats/save', '/api/chats/group/save']);
-const pathOf = (url) => url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
 const chatKey = (s, file) => `${scopeKey(s)}|${file}`;
 
 /** 요청 본문(압축된 것도)을 읽는다. 실리태번은 큰 저장 요청을 gzip 으로 보낸다(request-compression.js) */
@@ -631,7 +632,8 @@ async function keepCopy(s, file, why) {
 let noPeek = false;
 async function serverLast(s, file) {
     if (noPeek) return undefined;
-    const res = await orig.call(window, '/api/plugins/breeze-server/chat-peek', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify(s.group ? { group: true, file, lastOnly: true } : { avatar_url: s.avatar, file, lastOnly: true }) });
+    // 우리 fetch 감싸기를 다시 거치지 않게 감싸기 전 fetch 로(plugin-api 의 pluginPost 는 지금 window.fetch 를 부름)
+    const res = await orig.call(window, `${PLUGIN_BASE}/chat-peek`, { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify(s.group ? { group: true, file, lastOnly: true } : { avatar_url: s.avatar, file, lastOnly: true }) });
     if (res.status === 404) {
         // 플러그인이 없을 때와 파일이 없을 때 둘 다 404: 플러그인은 JSON 이 아닌 빈 404 를, 실리태번은 플러그인 주소가 없으면 HTML 404 를 준다
         const type = res.headers.get('content-type') || '';
@@ -676,8 +678,10 @@ function sameMessageKept(seen, chat, last) {
 }
 /** 지금 열린 채팅: 이 기능이 켜지기 전에 받아 온 채팅이라 받기 응답을 못 봤음 → 탭이 들고 있는 마지막 메시지로 */
 function rememberOpenChat() {
-    const s = scope(), c = ctx(), file = c.getCurrentChatId?.();
-    if (s && file && !seenLast.has(chatKey(s, file))) rememberLast(chatKey(s, file), c.chat);
+    const c = ctx();
+    if (!scope() || !c.getCurrentChatId?.()) return;
+    const key = currentChat();   // chatKey(scope(), 지금 채팅 이름)과 같은 꼴
+    if (!seenLast.has(key)) rememberLast(key, c.chat);
 }
 /** 지우기 · 저장 요청이 나가기 전에 필요하면 보관. 저장이면 나중에 이 탭이 아는 마지막 메시지로 적을 것을 돌려줌 */
 async function keepBefore(path, init) {
@@ -725,28 +729,28 @@ function noteLoaded(t, res) {
         if (!Array.isArray(data)) return;
         known.set(t.key, Math.max(0, data.length - 1));
         if (!t.own) rememberLast(t.key, data);
-    }).catch(() => {});
+    }).catch(() => { /* 응답이 JSON 이 아니면 적어 둘 것이 없음(실리태번 쪽이 오류를 보여 줌) */ });
 }
 
 // ── 목록 자료 받기(응답은 그대로 돌려줌)
 function watchSearch() {
-    if (wrapped) return;
-    orig = window.fetch;
-    wrapped = function (input, init) {
+    if (fetchHook?.active()) return;
+    const hook = wrapMethod(window, 'fetch', (base) => { orig = base; return function (input, init) {
+        if (!hook.active()) return base.apply(this, arguments);
         const url = typeof input === 'string' ? input : input?.url || '';
-        const path = pathOf(url);
+        const path = urlPath(url);
         if (on && !ownDelete && GUARDED.has(path)) {
             const self = this, args = arguments;
             return keepBefore(path, init).catch(e => { console.warn('[Breeze] 채팅 보관', e); return null; }).then(saved => {
-                const sent = orig.apply(self, args);
-                if (saved) sent.then(res => { if (res.ok) rememberLast(saved.key, saved.chat); }).catch(() => {});
+                const sent = base.apply(self, args);
+                if (saved) sent.then(res => { if (res.ok) rememberLast(saved.key, saved.chat); }).catch(() => { /* 저장이 실패하면 적어 두지 않음(오류는 실리태번이 받음) */ });
                 return sent;
             });
         }
-        const p = orig.apply(this, arguments);
+        const p = base.apply(this, arguments);
         if (on && (path === '/api/chats/get' || path === '/api/chats/group/get')) {
             const t = loadTargetOf(path, init);
-            if (t) p.then(res => noteLoaded(t, res)).catch(() => {});
+            if (t) p.then(res => noteLoaded(t, res)).catch(() => { /* 받기 실패는 실리태번이 받음 */ });
         }
         if (!on || probing || path !== '/api/chats/search') return p;
         seenSearch = true;
@@ -763,21 +767,22 @@ function watchSearch() {
             searchTaken = lost ? 'made' : null;
             if (!lost) owner = null;
             const s = scope();
+            const memo = new Map();   // 이 응답 안에서 같은 (캐릭터, 내 말, 프리셋)의 정규식 목록을 한 번만 구함
             info = new Map(data.filter(x => x?.file_name).map(x => {
                 // 실리태번 미리보기는 마지막 글의 끝 400자에 '...'를 붙인 것 → 두 줄만 보이면 글 중간 토막이 됨. 서버 플러그인이 준 전체 글(번역문 먼저)이 있으면 처음부터
                 const src = x.preview_head || (x.display_mes || x.preview_source || String(x.preview_message || '').replace(/^\.\.\./, ''));
                 let full = null;
-                if (typeof src === 'string' && src) { try { full = toScreen(src, s?.avatar || null, !!x.mes_is_user, x.mes_preset || ''); } catch { full = null; } }
+                if (typeof src === 'string' && src) { try { full = toScreen(src, s?.avatar || null, !!x.mes_is_user, x.mes_preset || '', memo); } catch { full = null; } }
                 // 답이 긴 생각 글로 시작하면 앞 조각이 통째로 숨겨져 빈 줄 → 서버가 함께 준 '그 덩어리 뒤' 조각으로. 그것도 비면(숨기는 덩어리가 연달아 길 때) 그 채팅만 마지막 글을 따로 받음
-                if (full === '' && typeof x.preview_after === 'string' && x.preview_after) { try { full = toScreen(x.preview_after, s?.avatar || null, !!x.mes_is_user, x.mes_preset || ''); } catch { /* 빈 줄 */ } }
+                if (full === '' && typeof x.preview_after === 'string' && x.preview_after) { try { full = toScreen(x.preview_after, s?.avatar || null, !!x.mes_is_user, x.mes_preset || '', memo); } catch { /* 빈 줄 */ } }
                 const cut = full === '' && !!x.preview_head && x.preview_head !== x.preview_tail;
                 return [x.file_name, { count: x.message_count ?? 0, last: x.last_mes, size: x.file_size || '', full, cut, first: x.first_date ? stampOf(x.first_date) : 0, born: bornOf(x) }];
             }));
             requestAnimationFrame(decorate);
-        }).catch(() => {});
+        }).catch(() => { /* 목록 응답을 못 읽으면 줄 꾸미기만 건너뜀(목록은 실리태번이 그림) */ });
         return p;
-    };
-    window.fetch = wrapped;
+    }; });
+    fetchHook = hook;
 }
 
 export function start(a) {
@@ -819,11 +824,12 @@ function onShadeClick(e) {
     if (out) document.getElementById('select_chat_cross')?.click();
 }
 
-// 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다
+// 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다(false: 새로고침해야 완전히 꺼짐)
 export function stop() {
     on = false;
     delete globalThis[Symbol.for('breeze.chatFileList')];
-    if (window.fetch === wrapped) { window.fetch = orig; wrapped = null; }
+    const restored = fetchHook ? fetchHook.unwrap() : true;
+    fetchHook = null;
     observer?.disconnect(); observer = null;
     closeWatch?.disconnect(); closeWatch = null;
     const shade = document.getElementById('shadow_select_chat_popup');
@@ -831,7 +837,7 @@ export function stop() {
     shade?.removeEventListener('pointerup', onShadeUp);
     shade?.removeEventListener('click', onShadeClick);
     const l = list();
-    if (!l) return;
+    if (!l) return restored;
     l.removeEventListener('click', onListClick, true);
     l.removeEventListener('keydown', onListKey);
     l.classList.remove('etk-cfl', 'etk-cfl-selecting');
@@ -841,6 +847,7 @@ export function stop() {
     popup()?.classList.remove('etk-cfl-no-pick', 'etk-cfl-trash-on');
     selecting = false; picked.clear(); opened.clear(); trashOpen = false;
     if (opts().sort !== 'recent' && l.firstElementChild) refresh();
+    return restored;
 }
 
 // 세부 설정: 지운 채팅 보관 · 보관함

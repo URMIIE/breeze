@@ -6,19 +6,17 @@ import { createOutgoing } from '../../job/outgoing.js';
 import { useInput, translateInput } from '../../job/input.js';
 import { readOutgoing, setOutgoing, onOutgoingChange, languageLabel } from '../../store/outgoing.js';
 import { inputButton } from './button.js';
+import { toast, regexEngine } from '../dom.js';
 
 const STYLE_ID = 'btr-input-style';
-export const INPUT_ROW_ID = 'llm_translate_input_message';
-
-const toast = (kind, text, options = { timeOut: 3500 }) => globalThis.toastr?.[kind]?.(text, '', options);
 
 /** 알림. working 은 일이 끝날 때까지 떠 있고, 돌려준 함수를 부르면 닫힌다 */
 const say = {
-    info: text => toast('info', text),
-    warn: text => toast('warning', text),
-    error: text => toast('error', text, { timeOut: 8000 }),
+    info: text => toast(text),
+    warn: text => toast(text, 'warning'),
+    error: text => toast(text, 'error', { timeOut: 8000 }),
     working(text) {
-        const shown = toast('info', text, { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false });
+        const shown = toast(text, 'info', { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false });
         return () => { if (shown) globalThis.toastr?.clear(shown); };
     },
 };
@@ -31,7 +29,7 @@ function loadStyle() {
 /** 그 메시지가 채팅 화면에 보이는 글: 화면용 정규식을 실리태번이 그릴 때처럼 거친다. 정규식 기능을 못 불러왔으면 글 그대로 */
 function shownText(context) {
     let engine = null;
-    import('/scripts/extensions/regex/engine.js').then(module => { engine = module; }, () => {});
+    regexEngine().then(module => { engine = module; });
     return message => {
         if (!engine) return message.mes;
         const all = context().chat || [], at = all.indexOf(message);

@@ -3,12 +3,15 @@
 // 둘이 같이 돌면 채팅을 열 때 설정을 두 번 맞추고, 서로 맞춘 것을 상대가 '사용자가 바꿨다'로 알고 다시 기억해 덮어쓴다.
 // 그 확장은 올라오면서 전역 표시(Symbol.for('chat-preset-memory.api'))에 자기 것을 넣는다. 이쪽도 같은 표시를 쓰므로(다른 확장이 읽는 창구라 이름을 바꾸지 않는다)
 // 표시에 든 것이 이쪽 것이 아니면 다른 쪽이 올라온 것이다. 확장이 올라오는 순서는 정해져 있지 않아서 시작할 때와, 채팅이 바뀔 때마다 본다.
-import { LOG, ctx, loadKo, settings, charKey, S } from './shared.js';
-import { STORE, ownerOf, loaded, dirty, lastOf, dirtyLast, gone, fileOf, readJson, writeJson, removeFile, noteFile, pruneFiles, loadOwner, putMemory, savingDone, warnSaveFailed } from './files.js';
+import { LOG, ctx, loadKo, settings, prepareSettings, setBarPainter, charKey, S } from './shared.js';
+import { STORE, ownerOf, loaded, dirty, lastOf, dirtyLast, gone, fileOf, readJson, writeJson, noteFile, pruneFiles, loadOwner, putMemory, savingDone, warnSaveFailed } from './files.js';
+import { removeUserFile } from '../lib/files.js';
 import { kindsOf, syncAuOption, refreshEntries } from './kinds.js';
 import { remember, onChatChanged, onPresetChanged } from './remember.js';
 import { renderBar, watchPromptManager, unwatchPromptManager } from './bar.js';
 import { renderChars } from './char_list.js';
+
+setBarPainter(renderBar);
 
 const API = Symbol.for('chat-preset-memory.api');
 const STYLE_ID = 'breeze-chat-memory-style';
@@ -29,6 +32,11 @@ const mine = {
 };
 /** 같은 일을 하는 다른 쪽이 이 화면에 올라와 있나 */
 export const otherRunning = () => !!globalThis[API] && globalThis[API] !== mine;
+
+// 로어북 저장마다 오는 신호를 몰아서 한 번만 다시 읽는 기다림
+const WI_SETTLE_MS = 400;
+// 프리셋이 다 바뀐 신호 뒤에도 실리태번이 설정을 마저 넣는 동안 기다림
+const PRESET_SETTLE_MS = 300;
 
 let bound = [];       // [신호, 처리] : 끌 때 뗌
 let wiTimer = null;
@@ -69,13 +77,13 @@ function bindEvents() {
         for (const id of Object.keys(ownerOf)) if (ownerOf[id] === key) { delete ownerOf[id]; delete STORE.chats[id]; dirty.delete(id); }
         loaded.delete(key);
         await savingDone();   // 이미 돌고 있는 저장이 끝난 뒤에 지움
-        await removeFile(fileOf(key)); noteFile(key, false);
+        await removeUserFile(fileOf(key)); noteFile(key, false);
     });
     on(t.CHARACTER_RENAMED, async (oldKey, newKey) => {
         if (!oldKey || !newKey || oldKey === newKey) return;
         try {
             const file = await readJson(fileOf(oldKey)); if (!file?.chats) return;
-            await writeJson(fileOf(newKey), { ...file, owner: newKey }); await removeFile(fileOf(oldKey)); noteFile(oldKey, false); noteFile(newKey, true);
+            await writeJson(fileOf(newKey), { ...file, owner: newKey }); await removeUserFile(fileOf(oldKey)); noteFile(oldKey, false); noteFile(newKey, true);
         } catch (err) { return void warnSaveFailed(err); }   // 옛 파일은 그대로 둠
         for (const id of Object.keys(ownerOf)) if (ownerOf[id] === oldKey) ownerOf[id] = newKey;
         loaded.delete(oldKey); loaded.delete(newKey);
@@ -85,10 +93,10 @@ function bindEvents() {
     // 캐릭터 카드 칸이 바뀌면(저장판 '사용' · 직접 고침) 캐릭터 AU 를 따라 기억
     on(t.CHARACTER_EDITED, () => { if (kindsOf().card) remember(); });
     // 로어북 항목을 켜고 끄면(월드인포 편집 창) 그 상태를 기억. 로어북을 저장할 때마다 오므로 몰아서 한 번만 다시 읽음
-    on(t.WORLDINFO_UPDATED, () => { if (S.restoring || !kindsOf().world) return; clearTimeout(wiTimer); wiTimer = setTimeout(() => refreshEntries().then(remember), 400); });
+    on(t.WORLDINFO_UPDATED, () => { if (S.restoring || !kindsOf().world) return; clearTimeout(wiTimer); wiTimer = setTimeout(() => refreshEntries().then(remember), WI_SETTLE_MS); });
     // 프리셋을 바꾸는 동안(설정이 여러 번 저장됨)은 기억하지 않다가, 다 바뀐 뒤 그 프리셋 기준으로 처리
     on(t.OAI_PRESET_CHANGED_BEFORE, () => { if (!S.restoring) S.switching = true; });
-    on(t.OAI_PRESET_CHANGED_AFTER, () => setTimeout(() => { if (live) onPresetChanged(); }, 300));
+    on(t.OAI_PRESET_CHANGED_AFTER, () => setTimeout(() => { if (live) onPresetChanged(); }, PRESET_SETTLE_MS));
     // 연결 프로필 · 공급자 · 모델을 바꾸면 (연결을 기억하는 채팅에서) 기억
     const onConnection = () => { if (kindsOf().connection) remember(); };
     on(t.CONNECTION_PROFILE_LOADED, onConnection);
@@ -113,7 +121,7 @@ export async function start(whenOther) {
     live = true;
     onOther = whenOther;
     if (!document.getElementById(STYLE_ID)) document.head.append(Object.assign(document.createElement('link'), { id: STYLE_ID, rel: 'stylesheet', href: new URL('./style.css', import.meta.url).href }));
-    settings();
+    prepareSettings();
     await loadKo();
     if (!live) return false;   // 글을 읽는 사이에 꺼짐
     loadOwner(charKey());
@@ -141,4 +149,3 @@ export function stop() {
     if (globalThis[API] === mine) delete globalThis[API];
 }
 
-export const running = () => live;

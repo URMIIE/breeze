@@ -6,7 +6,8 @@
 // 다른 캐릭터의 용어집은 그 줄을 펼 때만 읽는다(api.tools.books, store/terms-from.js): 판을 열 때마다 캐릭터 파일을 묻지 않게.
 
 import { registerScreen } from './screens.js';
-import { esc, SV } from './text.js';
+import { esc, SV, PLACE_NAME, PLACE_ORDER } from './text.js';
+import { contextOf, toast, iconHtml as icon } from '../dom.js';
 import { ownerOf } from '../../job/sources.js';
 import { oldSuggestions } from '../../job/terms-find.js';
 import { termsOn, setTermsOn, sortKey, setSortKey, sorted } from '../../store/terms-options.js';
@@ -14,16 +15,11 @@ import { planImport, applyImport } from '../../store/terms-move.js';
 import { skipsCardTerms } from '../../store/old-layers.js';
 import { SETTINGS_KEY } from '../../store/settings.js';
 
-const PLACE_NAMES = { all: '모든 채팅', card: '이 캐릭터', chat: '지금 채팅만' };
-const PLACE_ORDER = ['all', 'card', 'chat'];
 const SORTS = [['dst', '번역순'], ['src', '원문순']];
 // 옛 번역기가 쓰던 열쇠 그대로: 채팅 자료의 '캐릭터 용어집 안 씀' 표시와, 보내는 글 번역에도 용어집을 쓸지
 const NO_CARD_TERMS = 'llmt_chat_no_char_glossary';
 const APPLY_SEND = 'glossary_apply_send';
 
-const contextOf = api => (typeof api.context === 'function' ? api.context() : api.context ?? SillyTavern.getContext());
-const toast = (text, kind = 'info') => globalThis.toastr?.[kind]?.(text, '', { timeOut: 3500 });
-const icon = (name, cls = '') => `<i class="fa-solid fa-${name} ${cls}" aria-hidden="true"></i>`;
 const check = on => `<span class="chk ${on ? '' : 'off'}">${on ? icon('check') : ''}</span>`;
 
 /** 지금 고를 수 있는 쓰는 곳: 채팅이 없으면 모든 채팅뿐 */
@@ -39,7 +35,7 @@ function titleHtml(count, on) {
 
 function barHtml(rows, state, sort) {
     const count = place => rows.filter(row => row.place === place).length;
-    const filters = [['', '전부', ''], ...PLACE_ORDER.map(place => [place, PLACE_NAMES[place], ` <i>${count(place)}</i>`])];
+    const filters = [['', '전부', ''], ...PLACE_ORDER.map(place => [place, PLACE_NAME[place], ` <i>${count(place)}</i>`])];
     const sortName = SORTS.find(([id]) => id === sort)[1];
     return `<div class="gbar"><div class="gset">${filters.map(([id, name, n]) => `<span role="button" tabindex="0" data-filter="${id}" class="${state.filter === id ? 'on' : ''}">${name}${n}</span>`).join('')}</div>
 <button type="button" class="sel gsel" data-act="sort" aria-label="정렬 바꾸기">${icon('arrow-down-a-z')}<span class="sv">${sortName}</span></button></div>`;
@@ -47,7 +43,7 @@ function barHtml(rows, state, sort) {
 
 /** 쓰는 곳 고르기: 넣는 줄과 고치는 칸이 같은 꼴(펼침 목록) */
 function placeSelect(places, value, attr) {
-    const options = places.map(place => `<option value="${place}"${place === value ? ' selected' : ''}>${PLACE_NAMES[place]}</option>`).join('');
+    const options = places.map(place => `<option value="${place}"${place === value ? ' selected' : ''}>${PLACE_NAME[place]}</option>`).join('');
     return `<span class="gpick"><select class="sel gsel" ${attr} aria-label="쓰는 곳">${options}</select>${SV('down')}</span>`;
 }
 
@@ -59,7 +55,7 @@ function editHtml(edit, places) {
 
 function rowHtml(row, state, places) {
     if (state.edit?.vid === row.vid) return editHtml(state.edit, places);
-    return `<div class="term" role="button" tabindex="0" data-row="${esc(row.vid)}"><span>${esc(row.src)}</span><span>${esc(row.dst)}</span><b class="tag">${PLACE_NAMES[row.place]}</b></div>`;
+    return `<div class="term" role="button" tabindex="0" data-row="${esc(row.vid)}"><span>${esc(row.src)}</span><span>${esc(row.dst)}</span><b class="tag">${PLACE_NAME[row.place]}</b></div>`;
 }
 
 function addHtml(draft, places) {
@@ -98,7 +94,7 @@ function planHtml(plan, place, book) {
     const fresh = counted(plan.names.add, plan.people.add), same = counted(plan.names.keep, plan.people.keep);
     const kept = same ? `<br>이미 있어서 그대로 두는 것: ${same}` : '';
     if (!plan.changed) return `<div class="gplan">새로 들어올 것이 없어요.${kept}</div>`;
-    return `<div class="gplan">${PLACE_NAMES[place]}에 새로 들어오는 것: ${fresh}${planTerms(plan, book)}${kept}
+    return `<div class="gplan">${PLACE_NAME[place]}에 새로 들어오는 것: ${fresh}${planTerms(plan, book)}${kept}
 <div class="btns"><button type="button" class="go sm solid" data-act="from-go">가져오기</button></div></div>`;
 }
 

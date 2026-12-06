@@ -9,21 +9,21 @@
 import { onThemeCss, appliedTheme } from '../lib/theme-css.js';
 import { pickFile } from '../lib/files.js';
 import { addMaximize } from '../lib/textarea-max.js';
+import { esc, nfc } from '../lib/util.js';
 
 const WHEN = { theme: '이 테마에서만', series: '이름에 이 글자가 든 테마 전부', cssvar: '테마가 이 CSS 변수를 쓸 때', csstext: '테마 CSS 에 이 글자가 있을 때' };
-let api = null, off = null, running = new Map();   // 규칙 id → { style, cleanups }
+let api = null, off = null, running = new Map(), helperWait = 0;   // 규칙 id → { style, cleanups }
 
 const rules = () => (api.options().rules ??= []);
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name.startsWith('--') ? name : `--${name}`).trim();
-const html = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // getComputedStyle 결과는 늘 지금 값을 비추는 객체라 한 번 만들어 두고 다시 씀(규칙마다 새로 만들지 않게)
 let rootStyle = null;
 function matches(rule, css) {
     const v = String(rule.value || '').trim();
     if (!v) return false;
-    if (rule.when === 'theme') return appliedTheme().normalize('NFC') === v.normalize('NFC');
-    if (rule.when === 'series') return appliedTheme().normalize('NFC').includes(v.normalize('NFC'));
+    if (rule.when === 'theme') return nfc(appliedTheme()) === nfc(v);
+    if (rule.when === 'series') return nfc(appliedTheme()).includes(nfc(v));
     if (rule.when === 'cssvar') return (rootStyle ??= getComputedStyle(document.documentElement)).getPropertyValue(v.startsWith('--') ? v : `--${v}`).trim() !== '';
     return css.includes(v);
 }
@@ -226,7 +226,8 @@ function sync(css = lastCss) {
 }
 
 // 테마 이름만 바뀌고 CSS 가 같은 경우도 있어 테마를 고를 때도 한 번
-const onThemePick = () => setTimeout(() => sync(), 200);
+let pickTimer = 0;   // 끌 때 지움(끈 뒤에 맞추기가 돌지 않게)
+const onThemePick = () => { clearTimeout(pickTimer); pickTimer = setTimeout(() => sync(), 200); };
 
 export function start(a) {
     api = a;
@@ -235,12 +236,15 @@ export function start(a) {
     document.addEventListener('change', themePickListener, true);
     // 태번 헬퍼는 확장 중 늦게 뜰 수 있음 — 뜨면 한 번 맞춤(최대 30초 기다림)
     if (!helper() && rules().some(r => r.th?.length)) {
-        let n = 0; const t = setInterval(() => { if (helper()) { clearInterval(t); thSync(); } else if (++n > 60) clearInterval(t); }, 500);
+        let n = 0;
+        helperWait = setInterval(() => { if (helper()) { clearInterval(helperWait); thSync(); } else if (++n > 60) clearInterval(helperWait); }, 500);
     }
 }
 function themePickListener(e) { if (e.target?.id === 'themes') onThemePick(); }
 
 export function stop() {
+    clearInterval(helperWait); helperWait = 0;
+    clearTimeout(pickTimer); pickTimer = 0;
     off?.(); off = null;
     document.removeEventListener('change', themePickListener, true);
     for (const id of [...running.keys()]) turnOff(id);
@@ -286,9 +290,9 @@ async function editRule(rule) {
     else {
         box.querySelector('.etk-ts-num').textContent = '3';
         box.querySelector('.etk-ts-num-last').textContent = '4';   // 스크립트 확장 칸이 보이면 그 뒤 단계 번호가 하나씩 밀림(마지막 칸이 3 으로 고정돼 '3.' 이 둘이었음)
-        box.querySelector('.etk-ts-thlist').innerHTML = thAll.length ? thAll.map(x => `<label class="checkbox_label"><input type="checkbox" value="${html(x.id)}" ${chosen.has(x.id) ? 'checked' : ''}><span>${x.folder ? `<em>${html(x.folder)} /</em> ` : ''}${html(x.name)}</span></label>`).join('') : '<small>태번 헬퍼 전역 스크립트 0개</small>';
+        box.querySelector('.etk-ts-thlist').innerHTML = thAll.length ? thAll.map(x => `<label class="checkbox_label"><input type="checkbox" value="${esc(x.id)}" ${chosen.has(x.id) ? 'checked' : ''}><span>${x.folder ? `<em>${esc(x.folder)} /</em> ` : ''}${esc(x.name)}</span></label>`).join('') : '<small>태번 헬퍼 전역 스크립트 0개</small>';
     }
-    f('theme').innerHTML = themes.map(t => `<option>${html(t)}</option>`).join('');
+    f('theme').innerHTML = themes.map(t => `<option>${esc(t)}</option>`).join('');
     const owned = rule.thOwn ? unwrap(thScript(rule.thOwn)?.content || '') : null;   // 이 규칙이 태번 헬퍼에 만든 스크립트의 원래 코드
     for (const k of ['name', 'when', 'value', 'css', 'js', 'cleanupName', 'watch']) f(k).value = (owned && k in owned ? owned[k] : rule[k]) ?? (k === 'when' ? 'theme' : '');
     // CSS 칸은 새로 넣지 않음: 테마 하나에만 붙일 CSS 는 그 테마의 사용자 지정 CSS 칸에 넣으면 이미 그 테마일 때만 걸린다.
@@ -360,7 +364,7 @@ async function importRules(text) {
         th: Array.isArray(r.th) ? r.th.filter(x => x?.name).map(x => ({ id: '', name: String(x.name) })) : [],
     }));
     const withJs = [...list.filter(r => r.js.trim()), ...scripts];
-    const msg = `<b>스크립트 ${list.length}개를 불러올까요?</b><br>${list.map(r => `· ${html(r.name)}: ${html(WHEN[r.when])} ‘${html(r.value)}’${r.js.trim() ? ' <b>(JS 포함)</b>' : ''}`).join('<br>')}`
+    const msg = `<b>스크립트 ${list.length}개를 불러올까요?</b><br>${list.map(r => `· ${esc(r.name)}: ${esc(WHEN[r.when])} ‘${esc(r.value)}’${r.js.trim() ? ' <b>(JS 포함)</b>' : ''}`).join('<br>')}`
         + (withJs.length ? '<br><br>JS 가 든 스크립트는 그 테마일 때 실리태번 안에서 코드를 실행해요. 믿을 수 있는 곳에서 받은 것만 불러오세요.' : '');
     const ok = await withDialogHidden(() => c.callGenericPopup(msg, c.POPUP_TYPE.CONFIRM, '', { okButton: '불러오기', cancelButton: '취소' }));
     if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;

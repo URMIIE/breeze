@@ -7,10 +7,27 @@
 
 const MOUSE_SLOP = 5, TOUCH_SLOP = 8, HOLD_MS = 350;
 
-export function dragOrder(root, { item, key, onDrop }) {
-    let press = null;   // { el, x, y, touch, timer, dragging }
+/**
+ * 누름 하나가 끌기인지 가린다(이 파일과 reorder.js 가 같이 쓴다).
+ * hold 가 거짓(마우스)이면 MOUSE_SLOP 넘게 움직일 때 끌기, 참(손가락)이면 holdMs 누른 뒤 onHold 가 불린다. 그 전에 TOUCH_SLOP 넘게 움직이면 끌기가 아니다.
+ * @returns {{ move(event): 'drag' | 'cancel' | '', stop(): void }} move 는 아직 끌기 전의 움직임마다 부른다
+ */
+export function judgePress(event, { hold, holdMs, onHold }) {
+    const x = event.clientX, y = event.clientY, timer = hold ? setTimeout(onHold, holdMs) : 0;
+    return {
+        move(next) {
+            const far = Math.hypot(next.clientX - x, next.clientY - y);
+            if (hold) return far > TOUCH_SLOP ? 'cancel' : '';
+            return far > MOUSE_SLOP ? 'drag' : '';
+        },
+        stop: () => clearTimeout(timer),
+    };
+}
 
-    const stop = () => { clearTimeout(press?.timer); press?.el.classList.remove('btr-dragging'); press = null; };
+export function dragOrder(root, { item, key, onDrop }) {
+    let press = null;   // { el, judge, dragging }
+
+    const stop = () => { press?.judge.stop(); press?.el.classList.remove('btr-dragging'); press = null; };
     function begin() {
         press.dragging = true;
         press.el.classList.add('btr-dragging');
@@ -25,16 +42,14 @@ export function dragOrder(root, { item, key, onDrop }) {
     function onDown(event) {
         const el = event.target.closest?.(item);
         if (!el || !root.contains(el) || event.button > 0) return;
-        const touch = event.pointerType === 'touch';
-        press = { el, x: event.clientX, y: event.clientY, touch, dragging: false, timer: 0 };
-        if (touch) press.timer = setTimeout(() => press && begin(), HOLD_MS);
+        press = { el, dragging: false, judge: judgePress(event, { hold: event.pointerType === 'touch', holdMs: HOLD_MS, onHold: () => press && begin() }) };
     }
     function onMove(event) {
         if (!press) return;
-        const far = Math.hypot(event.clientX - press.x, event.clientY - press.y);
         if (!press.dragging) {
-            if (press.touch) { if (far > TOUCH_SLOP) stop(); return; }   // 길게 누르기 전에 움직이면 끌기가 아니다
-            if (far <= MOUSE_SLOP) return;
+            const said = press.judge.move(event);
+            if (said === 'cancel') { stop(); return; }   // 길게 누르기 전에 움직이면 끌기가 아니다
+            if (said !== 'drag') return;
             begin();
         }
         event.preventDefault();

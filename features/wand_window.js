@@ -1,15 +1,16 @@
 // 요술봉 앱 서랍: 마법봉 버튼을 누르면 원래 메뉴 대신 아이콘이 놓인 반투명 창을 띄운다. 옮기고 크기를 바꾸고 꾸밀 수 있다.
-// 원래 메뉴는 그대로 두고 안 보이게만 한다. 우리 아이콘을 누르면 원래 줄을 대신 눌러 준다(lib/wand-window/menu.js).
+// 원래 메뉴는 그대로 두고 안 보이게만 한다. 우리 아이콘을 누르면 원래 줄을 대신 눌러 준다(wand_window/menu.js).
 // 창이 닫혀 있는 동안은 감시 · 타이머가 없다: 메뉴는 창을 열 때 한 번 읽고, 열려 있는 동안에만 메뉴가 바뀌는지 본다.
 // 설정 칸(api.options()): look · color · clear · blur · icon · font · pinned · order · hidden · names · icons · folders · dock · place
 import { WAND_WINDOW_NAME } from '../features.js';
-import { menuRoot, readMenu, signature, press, clearProbe } from '../lib/wand-window/menu.js';
-import { fill, importOld, oldIsOn, bucket, colorOf, clearOf, TONES } from '../lib/wand-window/settings.js';
-import { paintGrid, esc } from '../lib/wand-window/grid.js';
-import { CSS } from '../lib/wand-window/style.js';
-import { dragWith, fit, MARGIN } from '../lib/wand-window/drag.js';
-import * as edit from '../lib/wand-window/edit.js';
-import * as dock from '../lib/wand-window/dock.js';
+import { menuRoot, readMenu, signature, press, clearProbe } from '../wand_window/menu.js';
+import { fill, importOld, oldIsOn, colorOf, clearOf, TONES } from '../wand_window/settings.js';
+import { paintGrid } from '../wand_window/grid.js';
+import { esc } from '../lib/util.js';
+import { CSS } from '../wand_window/style.js';
+import { dragWith, fit, MARGIN, bucket } from '../lib/window-drag.js';
+import * as edit from '../wand_window/edit.js';
+import * as dock from '../wand_window/dock.js';
 
 const S = { api: null, o: null, win: null, grid: null, sheet: null, items: [], sig: '', open: false, editing: false, folder: null, sheetMode: 'main' };
 let style = null, observer = null, watchRaf = 0;

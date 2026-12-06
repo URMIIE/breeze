@@ -1,4 +1,4 @@
-import { styledBy, fromSheet, theme } from '../lib/who.js';
+import { fromSheet, theme } from '../lib/who.js';
 // 로딩 화면 바꾸기 — 실리태번을 켤 때 뜨는 로딩 화면의 배경색 · 배경 그림 · 로고 · 문구를 바꾼다.
 // 로딩 화면은 확장이 불러와지기 전에 지나가므로 확장 코드로는 못 바꾼다. 그래서 고른 내용을 CSS 로 만들어 사용자 파일
 // (user/files/breeze-splash.css)로 저장해 두고, 실리태번이 가장 먼저 읽는 사용자 CSS(css/user.css)가 그 파일을 읽게 한다.
@@ -9,6 +9,7 @@ import { onThemeCss, appliedTheme, dropGoneThemes } from '../lib/theme-css.js';
 import { saveUserFile, pickFile, extOf, embedFiles, restoreFiles, downloadText } from '../lib/files.js';
 import { addMaximize } from '../lib/textarea-max.js';
 import { claimPlace, placeGuarded } from '../lib/own-place.js';
+import { idle } from '../lib/util.js';
 
 const FILE = 'breeze-splash.css';
 const IMPORT_LINE = `@import url("/user/files/${FILE}");`;
@@ -32,11 +33,6 @@ ${ON} #loader.splash-screen .splash-message::before { display: block; }
 ${ON} #loader.splash-screen #load-spinner { display: none !important; }
 @media (prefers-reduced-motion: reduce) { ${ON} #preloader, ${ON} #loader.splash-screen, ${ON} #loader.splash-screen * { animation: none !important; } }`;
 const SYSTEM = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-const CARD = 'position: fixed !important; left: 50% !important; top: 50% !important; transform: translate(-50%, -50%) !important; width: auto !important; height: auto !important; box-sizing: border-box;';
-// 글 뒤 점 셋이 하나씩 늘어남(글자 폭만큼 잘라 보이기)
-// 점 셋: ... → .. → . → .. → ... 처럼 줄었다 늘었다(같은 폭에서 오른쪽을 1/3씩 가림 — 폭을 바꾸면 점이 반쯤 잘리고 줄도 흔들렸음)
-const DOTS = 'content: "..."; display: block; white-space: nowrap; animation: etk-dots 1.6s infinite;';
-const DOTS_KF = '@keyframes etk-dots { 0%, 24.9% { clip-path: inset(0 0 0 0); } 25%, 49.9% { clip-path: inset(0 33.3% 0 0); } 50%, 74.9% { clip-path: inset(0 66.7% 0 0); } 75%, 100% { clip-path: inset(0 33.3% 0 0); } }';
 const LOOKS = {
     // 고양이: 둥근 작은 창 안을 도트 고양이가 걷고 발밑 땅이 뒤로 흘러감, 창 안 하늘(낮 구름 흐름 · 밤 달과 별 깜박임)은 로고 그림 자리에 그림.
     // 아래 줄 오른쪽 걸음 수는 1초마다 하나씩 올라감(실제 지난 초와 같게). 땅은 #load-spinner 를 빌려 씀(톱니 회전을 끄고 배경으로)
@@ -95,13 +91,11 @@ ${ON} #loader.splash-screen::after{content:"STEPS " counter(etk-steps)!important
 @media (prefers-reduced-motion:reduce){${ON} .popup:has(#loader.splash-screen),${ON} #loader.splash-screen::before,${ON} #loader.splash-screen #load-spinner,${ON} #loader.splash-screen .splash-message::before,${ON} #loader.splash-screen .splash-message::after{animation:none!important}}` },
     plain: { name: '실리태번 기본', note: '바꾸지 않은 원래 화면', css: '' },
 };
-const DEFAULT_LOOK = LOOKS.cat.css;
 let off = null, otherSplash = false, themeSplash = false, ignoreTheme = false, otherSheet = null;
 // 내 로딩 화면을 쓰는 테마 이름 목록(테마마다 정함)
 const ownHere = (o) => (o?.ownThemes || []).includes(appliedTheme());
 // 테마(또는 다른 확장)에 로딩 화면이 있으면 쉼 — ‘테마 로딩 화면 무시’를 켜면 늘 이 화면
-const applyThemeClass = () => applyThemeClassNow();
-const applyThemeClassNow = () => {
+const applyThemeClass = () => {
     const resting = !ignoreTheme && (themeSplash || otherSplash);
     document.documentElement.classList.toggle('etk-theme-splash', resting);
     muteThemeSplash();
@@ -398,15 +392,15 @@ export function start(api) {
         if (own !== ignoreTheme) { ignoreTheme = own; clearTimeout(syncT); syncT = setTimeout(() => syncFile(), 300); }
         const was = themeSplash ? lastThemeCss : null;
         themeSplash = THEME_SPLASH.test(css); lastThemeCss = css; applyThemeClass();
-        if (was !== (themeSplash ? css : null)) { clearTimeout(syncT); syncT = setTimeout(() => (window.requestIdleCallback || setTimeout)(() => syncFile()), 1500); }
+        if (was !== (themeSplash ? css : null)) { clearTimeout(syncT); syncT = setTimeout(() => idle(() => syncFile(), { fallbackMs: 0 }), 1500); }
     });
     // 화면이 한가할 때: 다른 확장 로딩 화면이 있는지 본 뒤, 저장된 파일이 지금 설정 · 상황과 다르면 다시 씀
-    (window.requestIdleCallback || setTimeout)(() => {
+    idle(() => {
         otherSplash = findOtherSplash();
         staticSplash = findOtherSplash(true);
         applyThemeClass();
         syncFile();
-    });
+    }, { fallbackMs: 0 });
 }
 
 // 끄면 파일을 빈 것으로 — 다음에 켤 때 로딩 화면이 원래대로
@@ -501,7 +495,7 @@ export function options(box, api) {
         const i = o.sets.findIndex(x => x.id === el.dataset.set); if (i < 0) return;
         if (e.target.closest('.etk-set-del')) {
             // 엑스가 작아 실수로 눌러 세트(그림 · CSS 포함)를 잃었음 — 한 번 묻고 지움
-            const c = SillyTavern.getContext(), id = o.sets[i].id, nm = String(o.sets[i].name).replace(/[<>&]/g, '');
+            const c = api.ctx(), id = o.sets[i].id, nm = String(o.sets[i].name).replace(/[<>&]/g, '');
             c.callGenericPopup(`<h3>‘${nm}’ 세트를 지울까요?</h3>지우면 되돌릴 수 없어요.`, c.POPUP_TYPE.CONFIRM, '', { okButton: '지우기', cancelButton: '그대로 두기' }).then(r => {
                 if (r !== c.POPUP_RESULT.AFFIRMATIVE) return;
                 const j = o.sets.findIndex(x => x.id === id); if (j < 0) return;
@@ -526,7 +520,7 @@ export function options(box, api) {
         let data = null;
         try { data = JSON.parse(await file.text()); } catch { /* 아래에서 알림 */ }
         if (data?.kind !== 'breeze-loading') return toastr.warning('breeze 로딩 화면 파일이 아니에요.', 'breeze');
-        const c = SillyTavern.getContext();
+        const c = api.ctx();
         const n = Array.isArray(data.sets) ? data.sets.length : 0;
         const r = await c.callGenericPopup(`<h3>로딩 화면을 불러올까요?</h3>지금 고른 로딩 화면이 파일의 것으로 바뀌고, 내 세트 ${n}개가 더해져요.`, c.POPUP_TYPE.CONFIRM, '', { okButton: '불러오기', cancelButton: '취소' });
         if (r !== c.POPUP_RESULT.AFFIRMATIVE) return;
@@ -596,7 +590,7 @@ export function options(box, api) {
     box.addEventListener('click', async e => {
         const look = e.target.closest('.etk-splash-look[data-look]');   // 내 세트 칸도 같은 모양 칸이라, data-look 이 있는 것만(없으면 모양이 비워졌음)
         if (look && e.target.closest('.etk-look-del')) {
-            const c = SillyTavern.getContext(), k = look.dataset.look, nm = String(LOOKS[k]?.name || k).replace(/[<>&]/g, '');
+            const c = api.ctx(), k = look.dataset.look, nm = String(LOOKS[k]?.name || k).replace(/[<>&]/g, '');
             const r = await c.callGenericPopup(`<h3>‘${nm}’ 보기를 목록에서 지울까요?</h3>지우면 되돌릴 수 없어요.`, c.POPUP_TYPE.CONFIRM, '', { okButton: '지우기', cancelButton: '그대로 두기' });
             if (r !== c.POPUP_RESULT.AFFIRMATIVE) return;
             if (!o.hiddenLooks.includes(k)) o.hiddenLooks.push(k);
