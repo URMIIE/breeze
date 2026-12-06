@@ -55,9 +55,21 @@ export async function start(a) {
     place();
 }
 
+// 세부 설정은 열 때마다 칸에 새로 그린다(breeze 설정 창과 확장 창의 빠른 칸, 둘이 같이 열려 있을 수 있다).
+// 그 칸에 앞서 그린 것과 화면에서 떨어진 칸의 설정 화면은 닫는다: 안 닫으면 번역기가 열 때마다 그 칸을 쌓아 두고 값이 바뀔 때마다 다시 그렸다
+const details = new Map();   // 세부 설정 칸 → 그 안에 그린 번역 설정 화면({ close })
+function closeDetails(box) {
+    for (const [each, part] of details) {
+        if (each !== box && each.isConnected) continue;
+        part?.close();
+        details.delete(each);
+    }
+}
+
 // 세부 설정 칸: '확장 창에도 보이기'와, 번역 설정 첫 화면(떠 있는 판을 열지 않고 여기서 바로 고친다)
 export function options(box, a) {
     api = a;
+    closeDetails(box);
     if (resting) { box.innerHTML = `<small>${resting.saw}. ${resting.back}</small>`; return; }
     if (!fresh) { box.innerHTML = '<small>번역을 켜지 못했어요. 새로고침해 주세요.</small>'; return; }
     const o = opts();
@@ -67,5 +79,5 @@ export function options(box, a) {
     const sep = box.querySelector('[data-k="separate"]');
     sep.checked = !!o.separate;
     sep.addEventListener('change', () => { o.separate = sep.checked; api.save(); place(); });
-    fresh.fillOptions(box.querySelector('.etk-translator-box'));
+    details.set(box, fresh.fillOptions(box.querySelector('.etk-translator-box')));
 }

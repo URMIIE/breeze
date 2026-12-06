@@ -71,9 +71,11 @@ export function createBooking({ context, queue, translate, paint, notice }) {
 
     /** 답의 글자가 왔다: 쓰이는 중인 그 답에 예약을 건다(글자마다 오는 신호라 이미 건 답은 바로 지나간다) */
     function onStreamToken() {
-        const p = context().streamingProcessor;
-        if (!p || p.isStopped || p.isFinished || !AUTO_TYPES.has(p.type) || !autoOn()) return;
-        const id = Number(p.messageId), message = context().chat?.[id];
+        const c = context(), p = c.streamingProcessor;
+        if (!p || p.isStopped || p.isFinished || !AUTO_TYPES.has(p.type)) return;
+        const id = Number(p.messageId), message = c.chat?.[id];
+        // 이미 예약을 건 답이면 설정을 읽기 전에 지나간다(글자마다 오는 신호: 설정 읽기는 그 답의 첫 글자에서만)
+        if (!message || booked?.message === message || !autoOn()) return;
         if (autoTarget(message)) book(id, message, true);
     }
 

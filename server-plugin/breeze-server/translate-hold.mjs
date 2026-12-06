@@ -27,6 +27,8 @@ const CLAIM_MS = 60 * 1000;
 const MEMORY_MS = 2 * 60 * 1000;
 // 화면이 준 meta 의 크기 상한(일 정보 파일이 커지지 않게)
 const META_MAX = 4096;
+// 받은 조각을 디스크에 모아 적는 간격. 끝날 때는 남은 것을 바로 적는다
+const FLUSH_MS = 500;
 // 안쪽 요청에 옮기는 머리글. 본체가 사람을 알아보는 것(쿠키 · CSRF 토큰 · 기본 인증)과 주소 확인에 쓰는 host 만
 const PASS_HEADERS = ['cookie', 'x-csrf-token', 'authorization', 'host', 'user-agent', 'accept', 'accept-language'];
 // 이 주소로는 안 닿는다: 다음 주소로
@@ -94,10 +96,12 @@ function newJob(dir, { id, meta }) {
         chunks: [], bytes: 0,
         clients: new Set(),
         upReq: null, upRes: null, fd: null,
+        pending: [], filePos: 0, flushTimer: null, writing: Promise.resolve(), openFd: null,
         createdAt: Date.now(), endedAt: 0, error: '', claim: null,
         abortAsked: false, removed: false,
     };
     job.fd = fs.openSync(rawPath(dir, id), 'w');
+    job.openFd = job.fd;
     writeInfo(job);
     return job;
 }
@@ -153,8 +157,11 @@ function onChunk(job, buf) {
     if (job.state !== 'running') return;
     job.bytes += buf.length;
     job.chunks?.push(buf);
-    // 한 조각씩 바로 디스크에: 서버가 갑자기 꺼져도 받은 데까지 남는다
-    try { if (job.fd !== null) fs.writeSync(job.fd, buf); } catch (e) { console.warn(`${tag} translate_hold: 받은 글을 적지 못함 — ${e.message}`); }
+    // 디스크에는 0.5초마다 모아서 비동기로(조각마다 동기로 적으면 스트리밍 동안 서버가 자주 멈춤). 서버가 꺼질 때는 exitTranslateHold 가 받은 것을 다 적는다
+    if (job.fd !== null) {
+        job.pending.push(buf);
+        if (!job.flushTimer) { job.flushTimer = setTimeout(() => flushFile(job), FLUSH_MS); job.flushTimer.unref?.(); }
+    }
     for (const client of job.clients) { client.write(buf); client.flush?.(); }
     if (job.bytes > MAX_BYTES) {
         job.abortAsked = true;
@@ -167,10 +174,35 @@ function stopUpstream(job) {
     try { job.upReq?.destroy(); } catch { /* 이미 끊김 */ }
     try { job.upRes?.destroy(); } catch { /* 이미 끊김 */ }
 }
+// 파일의 정해진 자리에 적음(자리를 정해 두어 앞 쓰기가 끝나기 전에 다음 쓰기가 나가도 순서가 섞이지 않음)
+function writeAt(fd, buf, at) {
+    return new Promise((ok, fail) => {
+        const step = (off) => fs.write(fd, buf, off, buf.length - off, at + off, (e, n) => {
+            if (e) return fail(e);
+            if (off + n < buf.length) return step(off + n);
+            ok();
+        });
+        step(0);
+    });
+}
+// 모아 둔 조각을 파일 뒤에 이어 적음(비동기, 앞 쓰기 다음에)
+function flushFile(job) {
+    if (job.flushTimer) { clearTimeout(job.flushTimer); job.flushTimer = null; }
+    if (job.fd === null || !job.pending.length) return;
+    const data = job.pending.length === 1 ? job.pending[0] : Buffer.concat(job.pending);
+    job.pending = [];
+    const fd = job.fd, at = job.filePos;
+    job.filePos += data.length;
+    job.writing = job.writing.then(() => writeAt(fd, data, at)).catch((e) => console.warn(`${tag} translate_hold: 받은 글을 적지 못함 — ${e.message}`));
+}
+// 남은 조각을 적고, 앞 쓰기가 다 끝난 뒤 닫음. 지울 일(done)이면 남은 조각은 버림
 function closeFile(job) {
     if (job.fd === null) return;
-    try { fs.closeSync(job.fd); } catch { /* 이미 닫힘 */ }
+    if (job.removed) job.pending = [];
+    flushFile(job);
+    const fd = job.fd;
     job.fd = null;
+    job.writing = job.writing.then(() => new Promise(ok => fs.close(fd, () => ok()))).then(() => { if (job.openFd === fd) job.openFd = null; });
 }
 
 function finish(job, state, why = '') {
@@ -312,14 +344,31 @@ export function translateHoldRoutes(router, route) {
             job.chunks = null;
             jobs.delete(keyOf(dir, id));
         }
-        removeFiles(dir, id);
+        // 파일은 닫힌 뒤에 지움(열린 파일은 윈도에서 안 지워짐)
+        if (job) job.writing.then(() => removeFiles(dir, id)); else removeFiles(dir, id);
         response.send({ ok: true });
     }));
 }
 
 // 서버가 꺼질 때: 받는 중이던 일은 interrupted 로 적는다(받은 데까지 붙일 수 있게)
+// 파일이 아직 열려 있는(비동기 쓰기가 남았을 수 있는) 일은 메모리에 모아 둔 바이트 전체를 같은 자리에 동기로 다시 적는다.
+// 같은 자리에 같은 바이트라 아직 안 끝난 비동기 쓰기와 겹쳐도 내용이 같다. 닫히는 중인 번호를 쓰지 않게 파일을 새로 열어 적음
+function writeAllNow(job) {
+    if (job.removed || job.openFd === null || !job.chunks) return;
+    if (job.flushTimer) { clearTimeout(job.flushTimer); job.flushTimer = null; }
+    job.pending = [];
+    let fd = null;
+    try {
+        const data = Buffer.concat(job.chunks);
+        fd = fs.openSync(rawPath(job.dir, job.id), 'r+');
+        let off = 0;
+        while (off < data.length) off += fs.writeSync(fd, data, off, data.length - off, off);
+    } catch (e) { console.warn(`${tag} translate_hold: 받은 글을 적지 못함 — ${e.message}`); }
+    if (fd !== null) { try { fs.closeSync(fd); } catch { /* 이미 닫힘 */ } }
+}
 export function exitTranslateHold() {
     for (const job of jobs.values()) {
+        writeAllNow(job);
         if (job.state !== 'running') continue;
         job.state = 'interrupted';
         job.error = '서버가 꺼져 끊김';

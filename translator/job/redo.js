@@ -272,7 +272,7 @@ async function redoPicked(work) {
  * 문단 자리(차례대로, 겹치지 않음)에 새 글을 끼운다.
  * @returns {{ text: string, paras: [number, number, string][] }} paras = 새 글에서의 자리와 그 자리의 옛 글(되돌리기용)
  */
-export function swapParagraphs(text, parts, bodies) {
+function swapParagraphs(text, parts, bodies) {
     const order = parts.map((part, k) => [part, bodies[k]]).sort((a, b) => a[0].start - b[0].start);
     let out = '', at = 0;
     const paras = [];

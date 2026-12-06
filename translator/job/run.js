@@ -64,7 +64,8 @@ export function refusalFilter(send) {
         if (bodies.length && bodies.every(body => refusedBodies.has(body))) return '';
         const lang = mostlyHangul(source) ? 'ko' : sourceLanguage(source);
         const own = o.onTail ? (text, final) => splitSpeech(text, final).text : text => text;
-        const onText = o.onText && (raw => o.onText(dropShort(own(raw, false), bodies, lang, false).text));
+        const shortened = o.onText && streamShort(own, bodies, lang, Boolean(o.onTail));
+        const onText = o.onText && (raw => o.onText(shortened(raw)));
         const raw = withoutTail(await send(prompt, { ...o, onText }), o.onTail);
         const why = notAnAnswer(raw, bodies.length);
         if (why) throw refusedError(`번역이 아닌 답이 왔어요: ${why}`);
@@ -72,6 +73,30 @@ export function refusalFilter(send) {
         for (const id of out.dropped) refusedBodies.add(bodies[id - 1]);
         if (out.dropped.length) console.info(`[번역] 원문보다 너무 짧게 온 문단 ${out.dropped.length}개는 번역이 아닌 것으로 보고 원문 그대로 둬요`);
         return out.text;
+    };
+}
+
+/**
+ * 받는 중 답: dropShort(own(raw, false), bodies, lang, false).text 와 늘 같은 글을 주되, 글 조각마다 답 전체를 처음부터 다시 읽지 않는다.
+ * 지난번 읽은 글 뒤에 글이 붙기만 했고, 붙은 글에 줄바꿈 · '¶'(문단 머리)가 없고, 지난번 마지막 줄이 쓰다 만 머리('¶' · '¶1')가 아니면
+ * (꼬리를 떼는 요청이면 붙은 글에 '[' 가 없고 마지막 줄에 닫히지 않은 '[' · 꼬리 여는 줄 '[Speech]' 도 없으면) 문단 나눔도 꼬리 자리도 그대로다:
+ * 꼬리를 뗀 글이면 지난 글 그대로, 아니면 지난 글 뒤에 붙은 글을 더한 것이다(붙은 글은 쓰는 중인 마지막 문단에 들고, 그 문단은 받는 중에 빼지 않는다)
+ */
+function streamShort(own, bodies, lang, tailed) {
+    let seen = null, tail = '', out = '', cut = false;
+    return raw => {
+        const text = String(raw ?? '');
+        if (seen !== null && text.startsWith(seen)) {
+            const more = text.slice(seen.length);
+            if (!/[\n\r¶]/.test(more) && !/^[ \t]*¶[ \t]*\d*$/.test(tail)
+                && !(tailed && (more.includes('[') || /\[[^\]]*$|\[speech\]/i.test(tail)))) return cut ? out : out + more;
+        }
+        const mine = own(text, false);
+        seen = text;
+        tail = text.slice(text.lastIndexOf('\n') + 1);
+        cut = mine !== text;
+        out = dropShort(mine, bodies, lang, false).text;
+        return out;
     };
 }
 

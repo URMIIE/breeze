@@ -101,5 +101,7 @@
     "What's new": "새로 바뀐 것",
     "Earlier updates": "지난 업데이트",
     "Update history": "업데이트 내역",
-    "Couldn't read the update history.": "업데이트 내역을 읽지 못했어요."
+    "Couldn't read the update history.": "업데이트 내역을 읽지 못했어요.",
+    "Changed": "바뀜",
+    "Changed ${0}": "바뀜 ${0}"
 }

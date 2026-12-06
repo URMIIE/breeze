@@ -30,7 +30,7 @@ const letters = text => (text.match(/[\p{L}\p{N}]/gu) || []).length;
  * 대사 문단인가. 따옴표가 한 글자라도 있으면 대사로 치면 따옴표로 낱말을 인용한 설명 덩이나 "이름": "값" 꼴의 자료 줄까지 올라왔다.
  * 대사로 보는 것: 줄이 따옴표로 시작하거나(앞에 짧은 이름표 `이름 | ` · `이름: ` 는 됨), 따옴표 안의 글이 문단 글자의 30% 이상.
  */
-export function isSaid(text) {
+function isSaid(text) {
     const lines = String(text ?? '').replace(/<[^>]*>/g, '').split('\n').filter(line => !KEY_LINE.test(line));
     const body = lines.join('\n');
     if (!QUOTE.test(body)) return false;

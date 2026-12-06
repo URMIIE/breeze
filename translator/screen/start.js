@@ -24,7 +24,9 @@ import { blocksOf } from './kept.js';
 import { profileSender } from '../send/profile.js';
 import { prefillSender } from '../send/prefill.js';
 import { screenWork, useFonts } from '../api.js';
-import { messageBody, regexEngine, watchSubtree } from '../ui/dom.js';
+import { messageBody, regexEngine, watchSubtree, watchIn, dropGone } from '../ui/dom.js';
+import { OURS } from '../ui/message/paragraphs.js';
+import { isSwapNode } from '../ui/message/view.js';
 import { pause } from '../../lib/util.js';
 
 const BUSY = 'btr-screen-busy';
@@ -190,8 +192,11 @@ function frameWatcher(later) {
             if (!doc?.body || watched.has(doc)) continue;
             watched.add(doc);
             let queued = false;
-            watchSubtree(doc.body, () => {
-                if (queued || generating()) return;
+            // 글 조각의 글자만 바뀐 것(characterData)은 넘긴다: 그 문서는 엔진(live.js paint)의 감시가 같이 지켜보다 바로 다시 입힌다.
+            // 여기서도 받으면 시계처럼 글자를 고쳐 쓰는 상태창과, 엔진이 번역을 써 넣은 것마다 메시지 전체를 다시 입혔다.
+            // 감시는 엔진 · 글꼴과 같은 것을 나눠 쓴다(같은 요소, 같은 옵션이면 하나)
+            watchIn(frame, doc.body, records => {
+                if (queued || generating() || records.every(record => record.type === 'characterData')) return;
                 queued = true;
                 setTimeout(() => { queued = false; later(id, false); }, 150);
             }, { characterData: true });
@@ -206,24 +211,30 @@ function frameWatcher(later) {
 function watchChat({ context, fonts, later }) {
     const changed = new Set();
     let timer = 0;
+    let removed = false;
     function flush() {
         timer = 0;
+        if (removed) { removed = false; dropGone(); }   // 다시 그려지거나 지워진 메시지의 iframe 에 붙인 감시를 뗀다
         const ids = [...changed], last = (context().chat?.length ?? 0) - 1;
         changed.clear();
         fonts.scan(ids);
         for (const id of ids) if (!(generating() && id === last)) later(id, false);
     }
-    const ours = record => [...record.addedNodes, ...record.removedNodes].every(n => n.classList?.contains(BUSY));
+    // 우리가 넣고 뺀 것은 다시 그려진 것으로 세지 않는다: 요청 중 표시, 보기 방식(ui/message/view.js)이 문단 옆에 단 칸과
+    // 그 칸 안의 바뀜, 문단을 원문과 번역 사이로 바꿔 끼운 마디(세면 번역된 답을 그리거나 문단을 누를 때마다 0.3초 뒤 상태창을 다시 입혔다)
+    const ownNode = n => isSwapNode(n) || n.nodeType === 1 && (n.classList.contains(BUSY) || n.matches(OURS));
+    const ours = (record, el) => Boolean(el.closest(OURS)) || [...record.addedNodes, ...record.removedNodes].every(ownNode);
     const chat = document.getElementById('chat');
     // 같은 #chat 감시를 보기 방식(ui/message/view.js)과 같이 쓴다
     watchSubtree(chat, records => {
         putBusy();
         for (const record of records) {
+            if (record.removedNodes.length) removed = true;
             const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-            if (el?.closest?.('.mes_text')) { if (!ours(record)) changed.add(Number(el.closest('.mes[mesid]')?.getAttribute('mesid'))); continue; }
+            if (el?.closest?.('.mes_text')) { if (!ours(record, el)) changed.add(Number(el.closest('.mes[mesid]')?.getAttribute('mesid'))); continue; }
             for (const n of record.addedNodes) if (n.nodeType === 1 && n.matches?.('.mes[mesid]')) changed.add(Number(n.getAttribute('mesid')));
         }
-        if (changed.size && !timer) timer = setTimeout(flush, 300);
+        if ((changed.size || removed) && !timer) timer = setTimeout(flush, 300);
     });
 
     // 이미 그려져 있는 메시지들
@@ -395,6 +406,10 @@ export function startScreen({ context, queue, layers, status }) {
 
     // 본문 칸이 다시 그려진 메시지를 지켜보고, 이미 그려져 있는 메시지들에도 한 번 입힌다(watchChat)
     watchChat({ context, fonts, later });
+    // 채팅이 바뀌면 앞 채팅의 메시지 번호로 기억한 정규식 견줌(matched)을 비우고, 앞 채팅의 iframe 에 붙인 감시를 뗀다.
+    // matched 는 메시지 글 전체가 든 열쇠를 들고 있어 비우지 않으면 열어 본 채팅마다 쌓였다
+    const { eventSource, eventTypes } = context();
+    eventSource?.on?.(eventTypes?.CHAT_CHANGED, () => { matched.clear(); dropGone(); });
     /**
      * 채팅이 바뀌어 저장 기록에 그 채팅의 옛 번역이 보태진 뒤 부른다(app.js). 엔진이 같은 기록을 쓰므로 넘길 것이 없다:
      * 보태진 줄은 다음에 입힐 때 그대로 쓰인다. @returns {Promise<number>} 0

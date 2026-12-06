@@ -283,7 +283,7 @@ function wrapFetch() {
         // 기능을 끈 뒤에도 불릴 수 있음(우리 뒤에 다른 코드가 또 감싸서 되돌리지 못한 때) → 그냥 지나가게만
         if (!hook.active() || !live) return origFetch.apply(this, arguments);
         const url = typeof input === 'string' ? input : input?.url || '';
-        if (!GEN.test(urlPath(url))) return origFetch.apply(this, arguments);
+        if (!url.includes('generate') || !GEN.test(urlPath(url))) return origFetch.apply(this, arguments);   // 주소를 떼어 보기 전에 글자로 먼저 거름
         // 확장이 직접 보낸 AI 요청(실리태번 생성 중이 아닐 때, 부른 코드가 그 확장 파일): 요청이 끝나면 그 확장 줄로 알림
         const ext = requesterOf(genBusy());
         pendingGen++;
@@ -406,14 +406,7 @@ function watchSignals() {
     unwatchSignals = () => { const a = emitHook.unwrap(), b = dispatchHook.unwrap(); unwatchSignals = null; return a && b; };
 }
 
-// 목록에 보이는 이름은 그 확장이 스스로 정한 이름(manifest)만 — 신호 이름 낱말로 무슨 일인지 짐작해 붙였더니 틀린 이름(화면 그리기 끝을 ‘답장 끝남’ 등)이 나왔음
-const signalLabel = async (name, from) => (from ? await extensionName(from) : '확장 이름 모름');
-
-
 const scanSignals = () => scanExtensionSignals(() => api.ctx(), OWN);
-
-// 여러 확장이 같은 신호를 내면 이름을 함께(가운뎃점으로 이어서)
-const folderLabel = async (folders) => (await Promise.all(String(folders).split('|').filter(Boolean).map(extensionName))).join(', ');
 
 // 확장 표시 이름(manifest)은 lib/who.js 가 기억해 둔 것을 같이 씀. 폴더가 없으면 빈 이름
 const extensionName = (folder) => (folder ? manifestName(folder) : Promise.resolve(''));

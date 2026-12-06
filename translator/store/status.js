@@ -25,7 +25,7 @@ export const statusFile = key => `translation-status-${hashOf(key || 'none')}.js
 export const oldStatusFile = key => `llmt-screen-${hashOf(key || 'none')}.json`;
 
 // 조각이 여럿인 줄(한 줄 안에서 태그로 나뉜 글)을 목록과 고치는 칸에서 한 줄로 보일 때 조각 사이에 두는 표시. 이것 하나만 쓴다
-export const PIECE_GAP = ' | ';
+const PIECE_GAP = ' | ';
 
 const DAY = 86400000;
 // 상한(줄 수). 정규식 틀 백여 개와 스크립트 백 개 가까이에서 나오는 번역 단위가 모두 3천 개 남짓이라,
@@ -336,8 +336,17 @@ function listRedo({ rows, put, today }) {
         /** 다시 번역받을 줄 표시 → 보낼 글 [{ id, text }](원문을 모르는 줄은 빼고) */
         markRedo(ids) {
             const asks = [];
+            let twin = null;
             for (const id of ids) {
-                const row = rows.get(id), text = row && askText(id, row);
+                let row = rows.get(id);
+                // 원문이 비어 있는 한 줄짜리 줄: 목록처럼 줄 id 에서 원문을 꺼내 적는다(줄은 숨은 쌍이 있으면 그 글 조각의 글이 원문 그대로라 그쪽,
+                //   글 조각은 id 가 곧 원문). 조각이 여럿인 줄은 id 로 조각을 나눌 수 없어 그대로 둔다
+                if (row && !hasSrc(row) && !Array.isArray(row.t) && !Array.isArray(row.src)) {
+                    twin ??= twinsOf(rows);
+                    const src = id.startsWith('s:') ? id.slice(2) : twin.has(id) ? twin.get(id).slice(2) : id.slice(2).replace(/#\d+$/, '');
+                    if (src) { row = { ...row, src }; put(id, row); }
+                }
+                const text = row && askText(id, row);
                 if (!text) continue;
                 if (!row.redo) put(id, { ...row, redo: 1 });
                 asks.push({ id, text });

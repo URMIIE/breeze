@@ -430,7 +430,11 @@ function placeEditor(ctx) {
     const line = state.mode === 'pick' ? null : findLine(state, state.cur);
     const row = line ? state.nodes?.get(line.id) : null;
     if (!row) { parts.editor.remove(); return; }
-    if (parts.editor.dataset.id !== line.id) { parts.edit.value = line.text; parts.editor.dataset.id = line.id; }
+    // 다른 줄을 열었거나, 저장된 번역이 바뀌었는데(재번역 · 저장) 칸을 고치던 중이 아니면(칸 글 = 지난번 저장된 번역) 칸도 새 번역으로
+    const was = parts.editor.dataset;
+    if (was.id !== line.id || (was.base !== line.text && parts.edit.value.trim() === was.base)) parts.edit.value = line.text;
+    was.id = line.id;
+    was.base = line.text;
     paintEditor(ctx, line);
     row.after(parts.editor);
 }

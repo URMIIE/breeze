@@ -16,6 +16,7 @@ import { wrapMethod } from '../lib/wrap.js';
 import { eventGroup } from '../lib/events.js';
 import { chipPopup } from '../lib/chip-pop.js';
 import { PRESET_REGEX_KEEP } from '../lib/shared-keys.js';
+import { chipPainted, chipText, useChips } from '../lib/name-chips.js';
 
 const AI_OUTPUT = regex_placement.AI_OUTPUT;
 const KINDS = [[SCRIPT_TYPES.GLOBAL, '전역'], [SCRIPT_TYPES.SCOPED, '캐릭터']];
@@ -246,10 +247,14 @@ function paint(mesEl) {
     chip.className = 'etk-rxu-chip interactable';
     chip.tabIndex = 0;
     chip._list = list;
-    chip.textContent = `정규식 ${list.length}`;
+    chip.textContent = chipText('rxu', list.length);
     // '월드인포 n' 표시가 있으면 그 뒤에, 없으면 그 표시가 놓이는 자리(시각 뒤의 모델 아이콘 뒤)에
-    const at = mesEl.querySelector('.ch_name .etk-wif-chip') || mesEl.querySelector('.ch_name .timestamp + .timestamp-icon') || mesEl.querySelector('.ch_name .timestamp') || mesEl.querySelector('.ch_name .name_text');
-    at?.after(chip);
+    // 두 칸을 모은 상자가 있으면 그 안(월드인포 칸 뒤)에(lib/name-chips.js)
+    const wif = mesEl.querySelector('.etk-wif-chip');
+    const box = mesEl.querySelector('.etk-name-chips');
+    const at = wif || box?.lastElementChild || mesEl.querySelector('.ch_name .timestamp + .timestamp-icon') || mesEl.querySelector('.ch_name .timestamp') || mesEl.querySelector('.ch_name .name_text');
+    if (box && !at) box.append(chip); else at?.after(chip);
+    chipPainted(mesEl);   // '월드인포 n' 과 한 상자에 모아 자리 잡기(lib/name-chips.js)
 }
 // 한꺼번에 다 계산하면 긴 채팅에서 멈춘다: 그려진 답을 아래(최근 답)부터 한가할 때 조금씩
 let queue = [], working = false;
@@ -303,10 +308,11 @@ function onChatKey(e) {
     showList(Number(chip.closest('.mes')?.getAttribute('mesid')), chip);
 }
 
-let running = false, hooked = false;
+let running = false, hooked = false, releaseChips = null;
 export function start(a) {
     api = a;
     running = true;
+    releaseChips ??= useChips();
     // 다른 프리셋의 정규식 표(이름을 적는 데 쓴다)가 오면 묶음 이름이 달라질 수 있어 다시 그린다
     loadPresetRegex();
     if (!hooked) { hooked = true; onPresetRegexLoaded(() => { if (!running) return; presetIds = null; cache.clear(); setTimeout(paintAll, 0); }); }   // 껐다 켜도 한 번만 건다
@@ -353,6 +359,7 @@ export function stop() {
     queue = []; working = false;
     document.querySelectorAll('.etk-rxu-chip').forEach(x => x.remove());
     pop.close();
+    releaseChips?.(); releaseChips = null;
     const all = unhookEngine();
     cache.clear(); compiled.clear();
     return all;

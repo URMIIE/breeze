@@ -9,7 +9,7 @@
 
 import { split, isSent } from '../core/split.js';
 import { mask, unmask } from '../core/protect.js';
-import { feed } from '../core/reply.js';
+import { streamFeed } from '../run/translate.js';
 import { sentBodies } from '../core/request.js';
 import { isKorean } from '../core/lang.js';
 import { replaceBanned } from '../core/banned.js';
@@ -68,9 +68,10 @@ export function tellClosed(send, plan, idOf) {
     const wrapped = (prompt, o = {}) => {
         const bodies = sentBodies(prompt), places = placesOf(bodies, paragraphs);
         let told = 0;
+        const closedOf = streamFeed(bodies.length);
         const onText = raw => {
             o.onText?.(raw);
-            const id = idOf(), closed = id < 0 ? [] : feed(raw, bodies.length);
+            const id = idOf(), closed = id < 0 ? [] : closedOf(raw);
             for (; told < closed.length; told++) {
                 const at = places[told];
                 // 다 받은 뒤 붙일 때와 같은 낱말 바꾸기를 거쳐야 받는 동안 보이는 글과 끝난 뒤 글이 같다

@@ -379,7 +379,9 @@ export function frameRules(extensionSettings, scripts, text) {
 
 // 스와이프로 같은 답에 돌아올 때마다 정규식마다 답 전체를 다시 훑지 않게, 최근 결과를 글 · 정규식 · 설정을 열쇠로 기억한다.
 // 셋 중 하나라도 다르면 열쇠가 달라 새로 만든다.
-const RECENT_LIMIT = 20;
+// 채팅을 열면 그려진 답마다(실리태번이 처음 그리는 답이 100개, 더 불러오면 그만큼 더) 한 번씩 불린다: 칸이 그보다 적으면
+// 앞 답의 결과가 밀려나 다음에 다시 그릴 때 모두 새로 만들었다(20칸일 때). 더 불러온 것까지 담되 끝없이 쌓이지는 않게 둔다
+const RECENT_LIMIT = 200;
 const recentRules = new Map();   // 열쇠 → RegExp[] (넣은 차례 = 오래된 것부터)
 
 const scriptKeys = new WeakMap();   // 정규식 → 열쇠 글과 그때의 값들(값이 바뀌면 다시 만든다)

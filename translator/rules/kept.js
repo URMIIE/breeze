@@ -33,7 +33,7 @@ function onScreen(script) {
 }
 
 /** 찾을 글('/본문/깃발' 꼴이나 맨 글) → 전부 찾는 정규식과, 원래 처음 것만 바꾸는지. 못 읽거나 빈 글에 맞으면 null */
-function finderOf(findRegex) {
+function readFinder(findRegex) {
     const raw = findRegex.trim(), slashed = /^\/([\s\S]+)\/([a-z]*)$/i.exec(raw), flags = slashed ? slashed[2] : '';
     try {
         const find = new RegExp(slashed ? slashed[1] : raw, [...new Set(flags.replace(/[dy]/g, '') + 'g')].join(''));
@@ -41,6 +41,19 @@ function finderOf(findRegex) {
     } catch {
         return null;
     }
+}
+
+// 채팅을 열 때 번역된 답마다 정규식마다 불려, 같은 찾을 글을 거듭 읽었다: 찾을 글을 열쇠로 읽은 결과를 기억한다.
+// 정규식은 lastIndex 를 품으므로 기억한 것은 그대로 내주지 않고 사본을 준다(부르는 쪽끼리 섞이지 않게)
+const FINDER_MAX = 300;   // 정규식을 고치는 동안 옛 찾을 글이 쌓이지 않게: 넘으면 가장 먼저 읽은 것부터 버린다
+const finders = new Map();   // 찾을 글 → { find, firstOnly } | null
+function finderOf(findRegex) {
+    if (!finders.has(findRegex)) {
+        finders.set(findRegex, readFinder(findRegex));
+        if (finders.size > FINDER_MAX) finders.delete(finders.keys().next().value);
+    }
+    const made = finders.get(findRegex);
+    return made && { find: new RegExp(made.find), firstOnly: made.firstOnly };
 }
 
 const literal = text => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');

@@ -91,7 +91,7 @@ const PEOPLE_RULE = [
 const HEARD_RULE = '"last line" is what that person actually said in the previous translation: keep the same speech level and way of address unless the source shows a change. "speaks" and "to X" win over it.';
 
 /** 사용자가 말투(누구에게나 · 상대별)를 적은 사람인가 */
-export const ownSpeech = person => Boolean(String(person?.style ?? '').trim()) || (person?.to || []).some(t => String(t?.style ?? '').trim());
+const ownSpeech = person => Boolean(String(person?.style ?? '').trim()) || (person?.to || []).some(t => String(t?.style ?? '').trim());
 
 /** 사람 목록에서 뺀 사람: 이름 표기는 그대로 두고 말투(누구에게나 · 상대별 · 이어 가기)만 없는 사람으로 */
 export const withoutSpeech = ({ carry, ...person }) => ({ ...person, style: '', to: [] });

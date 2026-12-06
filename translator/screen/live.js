@@ -11,12 +11,17 @@ import { ask as askModel, TOGETHER_NOTE } from './ask.js';
 import * as people from '../core/people.js';
 import * as terms from '../core/terms.js';
 import { proseIn } from '../ui/message/paragraphs.js';
-import { watchSubtree } from '../ui/dom.js';
+import { watchIn } from '../ui/dom.js';
 
 const books = new Map();      // 기록 이름 → { name, rec, handle(저장을 여는 손이 준 것), ready(약속) }
 const seen = new WeakMap();   // 글 조각 → 우리가 써 넣은 글
 const watched = new WeakSet();   // 감시를 붙인 iframe 문서
+/** 우리가 번역을 써 넣어 생긴 바뀜인가(그 글 조각의 글이 우리가 써 넣은 글 그대로) */
+const ownWrite = record => record.type === 'characterData' && seen.get(record.target) === record.target.nodeValue;
 
+// 열어 본 캐릭터마다 남기지 않고 최근 것만 둔다. 밀려난 캐릭터로 돌아오면 다시 연다: 여는 손(start.js 의 host.open)이
+// 캐릭터마다 같은 기록을 돌려주므로(bridge.js shared) 고친 것과 저장을 기다리는 것이 그대로 이어진다
+const BOOKS_MAX = 20;
 /** 캐릭터의 기록. 처음 한 번 저장을 여는 손(host.open)에서 받는다: 상태창 번역 목록과 같은 기록이다 */
 function book(host) {
     const name = host.recordName();
@@ -26,6 +31,7 @@ function book(host) {
             .then(handle => { entry.handle = handle; entry.rec = handle.rec; })
             .catch(error => console.debug('[번역] 상태창 기록을 열지 못했어요', error));   // 빈 기록으로 입힌다(저장은 안 한다)
         books.set(name, entry);
+        if (books.size > BOOKS_MAX) books.delete(books.keys().next().value);
     }
     return books.get(name);
 }
@@ -42,7 +48,7 @@ function roots(host, id, kept) {
     for (const frame of text.querySelectorAll('iframe')) {
         let doc = null;
         try { doc = frame.contentDocument; } catch { /* 다른 출처 */ }
-        if (doc?.body && !(kept && isKeptPage(doc, kept))) out.push({ root: doc.body, frame: true, doc });
+        if (doc?.body && !(kept && isKeptPage(doc, kept))) out.push({ root: doc.body, frame: true, doc, el: frame });
     }
     return out;
 }
@@ -93,10 +99,12 @@ function paint(host, id, entry, tpl, kept, again = false) {
         for (const line of result.missing) if (r.frame || tpl.keys.has(line.key)) missing.push(line);
         if (r.frame && r.doc && !watched.has(r.doc)) {
             watched.add(r.doc);
-            // 눌러야 뜨는 화면 · 스크립트가 나중에 채우는 글: 새로 생기거나 바뀐 곳만 다시 입힌다
+            // 눌러야 뜨는 화면 · 스크립트가 나중에 채우는 글: 새로 생기거나 바뀐 곳만 다시 입힌다.
+            // 글 조각의 글자가 바뀐 것(characterData)도 본다: 글 조각을 그대로 두고 글자만 고쳐 쓰는 상태창이 있다.
+            // 다만 우리가 번역을 써 넣은 것(seen 과 같은 글)뿐이면 넘긴다: 다시 입혀도 바꿀 것이 없다
             let queued = false;
-            watchSubtree(r.doc.body, () => {
-                if (queued || host.busy()) return;
+            watchIn(r.el, r.doc.body, records => {
+                if (queued || host.busy() || records.every(ownWrite)) return;
                 queued = true;
                 r.doc.defaultView.requestAnimationFrame(() => {
                     queued = false;

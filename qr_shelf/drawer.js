@@ -321,6 +321,8 @@ function groupKey(i, tab) {
     return null;
 }
 
+const SEARCH_WAIT_MS = 200;
+let searchTimer = 0;
 export function renderDrawer() {
     const d = document.getElementById('qrs_drawer');
     if (!d) return;
@@ -356,7 +358,14 @@ export function renderDrawer() {
       <div class="qrs-list"></div>`;
 
     const input = d.querySelector('.qrs-search input');
-    input.addEventListener('input', () => { shelfState.searchText = input.value; renderList(d, items); d.querySelectorAll('.qrs-tab').forEach(b => b.classList.toggle('on', !shelfState.searchText && b.dataset.tab === shelfState.currentTab)); });
+    // 글자마다 목록을 통째로 다시 만들지 않게 0.2초 묶음(QR 기록 검색과 같음). 그 사이 책장을 다시 그렸으면 옛 목록은 그리지 않음
+    input.addEventListener('input', () => {
+        shelfState.searchText = input.value;
+        d.querySelectorAll('.qrs-tab').forEach(b => b.classList.toggle('on', !shelfState.searchText && b.dataset.tab === shelfState.currentTab));
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => { if (input.isConnected) renderList(d, items); }, SEARCH_WAIT_MS);
+    });
+    bindListTouch(d.querySelector('.qrs-list'));
     d.querySelector('.qrs-sendmode').addEventListener('click', () => { s.sendMode = !s.sendMode; save(); renderDrawer(); toastr.info(s.sendMode ? 'send 모드: /gen QR을 /send + /trigger로 보내요.' : 'gen 모드: 원래대로 실행해요.'); });
     d.querySelector('.qrs-target').addEventListener('click', shelfHooks.openTargetSheet);
     d.querySelector('[data-act="archive"]').addEventListener('click', () => { closeDrawer(); void shelfHooks.openPanel(); });
@@ -373,7 +382,8 @@ export function renderDrawer() {
         const before = groupOfTab(shelfState.currentTab);
         shelfState.currentTab = b.dataset.tab; s.lastTab = shelfState.currentTab; save();
         shelfState.searchText = '';
-       
+        clearTimeout(searchTimer);
+
         // the second row depends on the group, so redraw when the group changes
         if (groupOfTab(shelfState.currentTab) !== before || before) { renderDrawer(); return; }
         input.value = '';
@@ -887,21 +897,16 @@ function saveCardOrder(grid) {
     if (list) list.scrollTop = scroll;
 }
 
-/**
- * Tap = run, drag = reorder, long press / right-click = onLong (책장 카드는 아무것도 안 함: QR 보기는 눈 모양 버튼 하나로 연다).
- * Mouse: drag starts after moving a few pixels with the button held.
- * Touch: hold to lift the card, then move to drag.
- */
-function bindCard(node, onTap, onLong, onReorder) {
-    let timer = null, armed = false, dragging = false, suppressClick = false, down = false;
-    let sx = 0, sy = 0, pointerType = 'mouse', ghost = null, pid = null, startIndex = -1;
+/** 칸 끌기: 들어 올린 칸의 그림자가 손을 따라가고, 놓으면 차례를 바꾸거나(자리가 그대로면) 길게 누르기로 친다. st 는 bindCard 와 같이 보는 누르기 상태 */
+function cardDrag(node, st, onLong, onReorder) {
+    let ghost = null, startIndex = -1;
     const indexOf = () => [...(node.parentElement?.children ?? [])].indexOf(node);
 
     const startDrag = (e) => {
         if (!onReorder) return;
-        dragging = true;
+        st.dragging = true;
         startIndex = indexOf();
-        clearTimeout(timer);
+        clearTimeout(st.timer);
         const r = node.getBoundingClientRect();
         ghost = node.cloneNode(true);
         ghost.classList.add('qrs-ghost');
@@ -919,31 +924,29 @@ function bindCard(node, onTap, onLong, onReorder) {
     };
     let lastMove = null, moveFrame = 0;
     const docMove = (e) => {
-        if (e.pointerId !== pid || !dragging) return;
+        if (e.pointerId !== st.pid || !st.dragging) return;
         e.preventDefault();
         // 휴대폰은 pointermove 가 화면 새로 그리는 것보다 자주 옴 → 한 화면에 한 번만 처리
         lastMove = { clientX: e.clientX, clientY: e.clientY };
-        if (!moveFrame) moveFrame = requestAnimationFrame(() => { moveFrame = 0; if (dragging && lastMove) moveDrag(lastMove); });
+        if (!moveFrame) moveFrame = requestAnimationFrame(() => { moveFrame = 0; if (st.dragging && lastMove) moveDrag(lastMove); });
     };
-    const docUp = (e) => { if (e.pointerId === pid && dragging) { e.stopPropagation(); clearTimeout(timer); endDrag(); } };
-    const docTouch = (e) => { if (dragging) e.preventDefault(); };
+    const docUp = (e) => { if (e.pointerId === st.pid && st.dragging) { e.stopPropagation(); clearTimeout(st.timer); endDrag(); } };
+    const docTouch = (e) => { if (st.dragging) e.preventDefault(); };
+    // 재기(elementFromPoint · 칸과 목록의 자리)를 먼저 다 하고 바꾸기(그림자 · 칸 옮기기 · 스크롤)를 뒤에: 한 화면에 배치 계산이 한 번만 일어나게
+    // (그림자는 pointer-events: none 이라 먼저 옮기지 않아도 elementFromPoint 에 걸리지 않음)
     const moveDrag = (e) => {
-        ghost.style.left = `${e.clientX - Number(ghost.dataset.dx)}px`;
-        ghost.style.top = `${e.clientY - Number(ghost.dataset.dy)}px`;
         const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('.qrs-card');
         const grid = node.parentElement;
-        if (under && under !== node && under.parentElement === grid) {
-            const ur = under.getBoundingClientRect();
-            const after = e.clientX > ur.left + ur.width / 2;
-            grid.insertBefore(node, after ? under.nextSibling : under);
-        }
-        // auto-scroll the list near its edges
+        const ur = under && under !== node && under.parentElement === grid ? under.getBoundingClientRect() : null;
         const list = node.closest('.qrs-list');
-        if (list) {
-            const lr = list.getBoundingClientRect();
-            if (e.clientY < lr.top + 30) list.scrollTop -= 12;
-            else if (e.clientY > lr.bottom - 30) list.scrollTop += 12;
-        }
+        const lr = list?.getBoundingClientRect();
+        const edge = !lr ? 0 : e.clientY < lr.top + 30 ? -12 : e.clientY > lr.bottom - 30 ? 12 : 0;
+        const top = edge ? list.scrollTop : 0;
+        ghost.style.left = `${e.clientX - Number(ghost.dataset.dx)}px`;
+        ghost.style.top = `${e.clientY - Number(ghost.dataset.dy)}px`;
+        if (ur) grid.insertBefore(node, e.clientX > ur.left + ur.width / 2 ? under.nextSibling : under);
+        // auto-scroll the list near its edges
+        if (edge) list.scrollTop = top + edge;
     };
     const endDrag = () => {
         document.removeEventListener('pointermove', docMove, true);
@@ -953,66 +956,91 @@ function bindCard(node, onTap, onLong, onReorder) {
         cancelAnimationFrame(moveFrame); moveFrame = 0; lastMove = null;
         ghost?.remove(); ghost = null;
         node.classList.remove('qrs-placeholder', 'qrs-lifted');
-        dragging = false; armed = false; down = false;
-        suppressClick = true;
+        st.dragging = false; st.armed = false; st.down = false;
+        st.suppressClick = true;
         // a held finger that wobbled but never left its spot is a long press, not a reorder
         if (indexOf() === startIndex) {
-            if (pointerType !== 'mouse') onLong();
+            if (st.pointerType !== 'mouse') onLong();
             return;
         }
         onReorder();
     };
+    return { startDrag, moveDrag };
+}
+
+/** 칸마다 단 누르기 상태(bindCard 의 st). 목록 칸의 touchmove 하나가 이것을 보고 스크롤을 막음 */
+const cardPress = new WeakMap();
+/**
+ * 휴대폰: 칸을 들어 올렸거나 끄는 동안 손가락 움직임이 목록 스크롤이 되지 않게 막음.
+ * 칸마다 passive:false 를 달지 않고 목록 칸에 하나만(터치가 시작될 때 이미 달려 있어야 막을 수 있어서 끌기 시작 때 붙이지 않음)
+ */
+function bindListTouch(list) {
+    list?.addEventListener('touchmove', e => {
+        const st = cardPress.get(e.target.closest?.('.qrs-card'));
+        if (st && (st.armed || st.dragging)) e.preventDefault();
+    }, { passive: false });
+}
+/**
+ * Tap = run, drag = reorder, long press / right-click = onLong (책장 카드는 아무것도 안 함: QR 보기는 눈 모양 버튼 하나로 연다).
+ * Mouse: drag starts after moving a few pixels with the button held.
+ * Touch: hold to lift the card, then move to drag.
+ */
+function bindCard(node, onTap, onLong, onReorder) {
+    // 누르기와 끌기가 같이 보는 상태
+    const st = { timer: null, armed: false, dragging: false, suppressClick: false, down: false, pointerType: 'mouse', pid: null };
+    let sx = 0, sy = 0;
+    const { startDrag, moveDrag } = cardDrag(node, st, onLong, onReorder);
 
     node.addEventListener('pointerdown', e => {
         if (e.button > 0) return;
-        pointerType = e.pointerType; pid = e.pointerId; down = true;
-        armed = false; dragging = false; suppressClick = false;
+        st.pointerType = e.pointerType; st.pid = e.pointerId; st.down = true;
+        st.armed = false; st.dragging = false; st.suppressClick = false;
         sx = e.clientX; sy = e.clientY;
-        timer = setTimeout(() => {
-            armed = true;
+        st.timer = setTimeout(() => {
+            st.armed = true;
             navigator.vibrate?.(12);
-            if (pointerType !== 'mouse' && onReorder) node.classList.add('qrs-lifted');
-            else { suppressClick = true; onLong(); }
+            if (st.pointerType !== 'mouse' && onReorder) node.classList.add('qrs-lifted');
+            else { st.suppressClick = true; onLong(); }
         }, 450);
     });
     node.addEventListener('pointermove', e => {
-        if (dragging || !down || e.pointerId !== pid) return; // drag moves are handled on the document
+        if (st.dragging || !st.down || e.pointerId !== st.pid) return; // drag moves are handled on the document
         // fingers wobble while holding, so touch needs a bigger move before it counts as a drag
-        const limit = pointerType === 'mouse' ? 6 : 14;
+        const limit = st.pointerType === 'mouse' ? 6 : 14;
         const moved = Math.abs(e.clientX - sx) > limit || Math.abs(e.clientY - sy) > limit;
         if (!moved) return;
-        if (pointerType === 'mouse' && e.buttons === 1 && !armed) { startDrag(e); moveDrag(e); return; }
-        if (pointerType !== 'mouse' && armed) { startDrag(e); moveDrag(e); return; }
-        clearTimeout(timer); // finger moved before the hold finished: it's a scroll
+        if (st.pointerType === 'mouse' && e.buttons === 1 && !st.armed) { startDrag(e); moveDrag(e); return; }
+        if (st.pointerType !== 'mouse' && st.armed) { startDrag(e); moveDrag(e); return; }
+        clearTimeout(st.timer); // finger moved before the hold finished: it's a scroll
     });
-    node.addEventListener('touchmove', e => { if (armed || dragging) e.preventDefault(); }, { passive: false });
+    cardPress.set(node, st);   // 들어 올린 동안 스크롤 막기는 목록 칸 하나가 맡음(bindListTouch)
     node.addEventListener('pointerup', () => {
-        clearTimeout(timer);
-        if (!dragging) down = false;
-        if (dragging) return; // handled on the document
-        if (armed && pointerType !== 'mouse') {
+        clearTimeout(st.timer);
+        if (!st.dragging) st.down = false;
+        if (st.dragging) return; // handled on the document
+        if (st.armed && st.pointerType !== 'mouse') {
             node.classList.remove('qrs-lifted');
-            armed = false; suppressClick = true;
+            st.armed = false; st.suppressClick = true;
             onLong();
         }
     });
     node.addEventListener('pointercancel', () => {
-        clearTimeout(timer);
-        if (!dragging) down = false;
-        if (dragging) return;
+        clearTimeout(st.timer);
+        if (!st.dragging) st.down = false;
+        if (st.dragging) return;
         node.classList.remove('qrs-lifted');
         // some phone browsers cancel the touch after a long hold: the hold still counts
-        if (armed && pointerType !== 'mouse') { armed = false; suppressClick = true; onLong(); return; }
-        armed = false;
+        if (st.armed && st.pointerType !== 'mouse') { st.armed = false; st.suppressClick = true; onLong(); return; }
+        st.armed = false;
     });
     node.addEventListener('click', e => {
         e.stopPropagation();
-        if (suppressClick) { suppressClick = false; return; }
+        if (st.suppressClick) { st.suppressClick = false; return; }
         onTap();
     });
     node.addEventListener('contextmenu', e => {
         e.preventDefault();
-        if (pointerType === 'mouse') { clearTimeout(timer); suppressClick = true; onLong(); }
+        if (st.pointerType === 'mouse') { clearTimeout(st.timer); st.suppressClick = true; onLong(); }
     });
 }
 

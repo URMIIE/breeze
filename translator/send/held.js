@@ -47,7 +47,7 @@ export async function claimHeld(id) {
     try { return (await post(`held/claim/${encodeURIComponent(id)}`, { owner: tabOwner() })).ok; } catch { return false; }
 }
 /** 받는 중인 서버 요청을 끊는다 */
-export function abortHeld(id) {
+function abortHeld(id) {
     if (leaving) return;
     post(`held/abort/${encodeURIComponent(id)}`).catch(() => {});
 }

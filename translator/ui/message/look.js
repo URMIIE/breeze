@@ -31,7 +31,7 @@ const drawn = style => { const mask = style.webkitMaskImage || style.maskImage |
 
 /** 같은 메시지의 버튼 가운데 테마가 그림으로 그린 것 하나의 ::before 값. 없으면 null */
 function pictureOf(mes) {
-    for (const el of mes.querySelectorAll('.mes_buttons .mes_button:not(.btr-button), .extraMesButtons .mes_button:not(.btr-button)')) {
+    for (const el of mes.querySelectorAll(NEIGHBORS)) {
         const before = getComputedStyle(el, '::before');
         if (drawn(before) && parseFloat(before.width) > 4) return before;
     }
@@ -58,18 +58,28 @@ function readThemed(mes) {
     for (const probe of probes) probe.remove();
 }
 
+// 옆 버튼의 꼴은 테마가 정해 메시지마다 같다: 한 번 재면 테마를 고르거나 채팅을 다시 그릴 때까지 다시 재지 않는다.
+// 메시지가 붙을 때마다 재면 ::before 를 읽고 시험 버튼을 넣고 빼느라 그때마다 화면 스타일을 다시 셈했다
+let measured = false;
+// breeze 스와이프 복사(etk_swipe_dup)도 뺀다: 이 버튼이 선 그림이던 때 테마는 꽉 찬 아이콘인데도 번역 버튼까지 선 그림으로 바뀌었음
+const NEIGHBORS = '.mes_buttons .mes_button:not(.btr-button, .etk_swipe_dup), .extraMesButtons .mes_button:not(.btr-button, .etk_swipe_dup)';
+
 /**
- * 옆 버튼을 재서 표시를 맞춘다. 메시지가 붙을 때와 테마를 고를 때 부른다(ui/message/buttons.js). 메시지가 하나도 없으면 아무것도 바꾸지 않는다.
+ * 옆 버튼을 재서 표시를 맞춘다. 메시지가 붙을 때와 테마를 고를 때, 채팅을 다시 그릴 때 부른다(ui/message/buttons.js).
+ * 이미 쟀으면 again 일 때만 다시 잰다. 옆 버튼이 붙은 메시지가 없으면 아무것도 바꾸지 않고 다음에 다시 잰다.
  * 잰 값이 앞과 같으면 <html> 에 다시 쓰지 않는다(같은 값을 써도 스타일을 다시 셈하게 만든다).
- * @returns {boolean} 선 그림으로 그리게 됐으면 true
+ * @param {{ again?: boolean }} [o]
+ * @returns {boolean} 이번에 쟀으면 true(테마가 그림을 입힌 우리 버튼 종류가 바뀌었을 수 있다)
  */
-export function matchNeighbors() {
+export function matchNeighbors({ again = false } = {}) {
+    if (measured && !again) return false;
     // 맨 끝 메시지에서 잰다(맨 앞은 버튼이 덜 붙는 안내 메시지일 수 있다)
     const all = document.querySelectorAll('#chat > .mes'), mes = all[all.length - 1];
-    if (!mes) return document.documentElement.classList.contains('btr-line-icons');
+    if (!mes?.querySelector(NEIGHBORS)) return false;
+    measured = true;
     const picture = pictureOf(mes), root = document.documentElement;
     if (root.classList.contains('btr-line-icons') !== !!picture) root.classList.toggle('btr-line-icons', !!picture);
-    if (!picture) { themed.clear(); return false; }
+    if (!picture) { themed.clear(); return true; }
     readThemed(mes);
     addSheet();
     const set = (name, value) => { if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value); };

@@ -641,52 +641,10 @@ function archivePanelHtml(items, c, closeBtn) {
         </div></div>`;
 }
 
-export function openPanel(startView = null) {
-    document.getElementById('qsp_line')?.remove();
-    const c = ctx();
-    const store = (c.chatMetadata.qrShelfArchive ??= []);
-    // 채팅에 남긴 QR: 메시지 번호 작은 것(오래된 것)이 위
-    const items = taggedChatItems(c.chat).sort((a, b) => a.id - b.id);
-    for (const it of items) it.viewIdx = it.current;
-    let view = startView === 'chat' && items.length ? 'chat' : 'line';
-    const closeBtn = '<button class="qln-x" title="닫기" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button>';
-    const root = el(archivePanelHtml(items, c, closeBtn));
-    // the theme's panel tint is see-through; the window takes the same color, solid, so the chat behind doesn't show
-    const tint = String(getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeBlurTintColor')).match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
-    if (tint && !document.body.classList.contains('salty')) root.style.setProperty('--qln-bg', `rgb(${tint[1]}, ${tint[2]}, ${tint[3]})`);
-    document.body.append(root);
-    hiddenRes = null;   // regexes may have changed since last time
-    loadHiddenRes().then(() => {
-        if (!root.isConnected) return;
-        if (view === 'line') renderDetail(); else { renderChat(); renderChatDetail(); }
-    });
-    const main = root.querySelector('.qln-main');
-    const list = root.querySelector('.qln-list');
-    const detail = root.querySelector('.qln-detail');
-    const search = root.querySelector('.qln-search');
-    const sub = root.querySelector('.qln-cur small');
-    const foot = root.querySelector('.qln-foot');
-    let sel = null;
-    let shown = [];
-    let page = 0;
-    // 여러 개 골라 한꺼번에 지우기: 고르는 동안엔 카드를 누르면 열지 않고 체크만
-    let picking = false;
-    const picked = new Set();
-    const selbar = root.querySelector('.qln-selbar');
-    const pickBtn = root.querySelector('.qln-pickbtn');
-
-    const close = () => { root.remove(); document.removeEventListener('keydown', onKey, true); };
-    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-    document.addEventListener('keydown', onKey, true);
-    const jumpTo = async (pos) => {
-        close();
-        try { await c.executeSlashCommandsWithOptions(`/chat-jump ${Math.max(0, pos)}`, { handleParserErrors: true }); }
-        catch { mesElement(pos)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-    };
-
+/** 보관함 목록: 찾기 · 세트 거르개로 기록을 고르고, 이야기 차례대로 시간 줄에 카드로 그림 */
+function panelLineView(P) {
+    const { c, store, root, list, search, sub, picked } = P;
     // ---- line ----
-    let stops = [];   // [{ en, pos }] in story order
-    let setFilter = '';
     const buildStops = () => {
         const place = makePlacer(c.chat);
         const q = search.value.trim().toLowerCase();
@@ -694,7 +652,7 @@ export function openPanel(startView = null) {
             .some(v => textHas(String(v ?? '').toLowerCase(), q));
         // in the order the QRs were used (oldest first)
         const usedAt = en => { const p = entryPages(en)[0]; const m = momentOf(p?.date ?? en.msgs?.[0]?.send_date, en.ts); return m.valueOf(); };
-        stops = store.filter(en => hit(en) && (!setFilter || (en.set || '') === setFilter))
+        P.stops = store.filter(en => hit(en) && (!P.setFilter || (en.set || '') === P.setFilter))
             .map(en => ({ en, pos: place(en), t: usedAt(en) }))
             .sort((a, b) => a.t - b.t || a.pos - b.pos);
     };
@@ -721,8 +679,8 @@ export function openPanel(startView = null) {
         for (const en of store) counts.set(en.set || '', (counts.get(en.set || '') ?? 0) + 1);
         const box = root.querySelector('.qln-filters');
         if (counts.size < 2) { box.innerHTML = ''; return; }
-        box.innerHTML = `<button data-set="" class="${setFilter === '' ? 'on' : ''}">전체 <b>${store.length}</b></button>`
-            + [...counts].sort((x, y) => y[1] - x[1]).map(([k, n]) => `<button data-set="${esc(k)}" class="${setFilter === k ? 'on' : ''}">${esc(k || '세트 모름')} <b>${n}</b></button>`).join('');
+        box.innerHTML = `<button data-set="" class="${P.setFilter === '' ? 'on' : ''}">전체 <b>${store.length}</b></button>`
+            + [...counts].sort((x, y) => y[1] - x[1]).map(([k, n]) => `<button data-set="${esc(k)}" class="${P.setFilter === k ? 'on' : ''}">${esc(k || '세트 모름')} <b>${n}</b></button>`).join('');
     };
     // when a search matched inside the answer (not the name), show the text around the match instead of the opening lines
     const searchSnip = (en, pages) => {
@@ -743,7 +701,7 @@ export function openPanel(startView = null) {
         // 채팅을 안 연 홈 화면에서는 이름 · 개수 대신 안내(홈 화면의 안내 글이 메시지로 세어졌음)
         sub.textContent = c.getCurrentChatId() ? ` 메시지 ${chat.length}개, QR ${store.length}개` : '채팅을 열면 QR 기록이 보여요';
         renderFilters();
-        if (!stops.length) {
+        if (!P.stops.length) {
             list.innerHTML = `<div class="qln-empty">${store.length ? '찾는 QR이 없어요.' : '이 채팅에선 아직 치운 QR 답이 없어요.<br><small>책장에서 QR을 돌리면 다음 메시지를 보낼 때 여기로 와요.</small>'}</div>`;
             return;
         }
@@ -752,7 +710,7 @@ export function openPanel(startView = null) {
         // the further the story moved on before the next QR, the more room on the line
         const NEAR = 2;
         const groups = [];
-        stops.forEach((s, i) => {
+        P.stops.forEach((s, i) => {
             const pages = entryPages(s.en);
             const mo = momentOf(pages[0]?.date ?? s.en.msgs?.[0]?.send_date, s.en.ts);
             const it = { s, i, pages, mo };
@@ -773,13 +731,13 @@ export function openPanel(startView = null) {
                 const first = pages[0];
                 const preview = first ? previewOf(first, first.trans ?? first.text) : '';
                 const snip = searchSnip(en, pages);
-                return `<div class="qln-card2 ${!picking && sel === en ? 'sel' : ''} ${picking && picked.has(en) ? 'picked' : ''}" data-i="${i}">
-                    <div class="qln-card2-top">${picking ? `<i class="qln-pick fa-${picked.has(en) ? 'solid fa-square-check' : 'regular fa-square'}"></i>` : ''}<span class="t">${esc(displayText(en.name) || en.label || 'QR')}</span><span class="tm">${esc(mo.format('HH:mm'))}</span></div>
+                return `<div class="qln-card2 ${!P.picking && P.sel === en ? 'sel' : ''} ${P.picking && picked.has(en) ? 'picked' : ''}" data-i="${i}">
+                    <div class="qln-card2-top">${P.picking ? `<i class="qln-pick fa-${picked.has(en) ? 'solid fa-square-check' : 'regular fa-square'}"></i>` : ''}<span class="t">${esc(displayText(en.name) || en.label || 'QR')}</span><span class="tm">${esc(mo.format('HH:mm'))}</span></div>
                     <div class="qln-card2-set">${esc([en.set, pages.length > 1 ? `답 ${pages.length}개` : '', many && s.pos !== g.firstPos ? `#${s.pos} 뒤` : ''].filter(Boolean).join(' · '))}</div>
                     ${snip ? `<div class="qln-card2-pv">${snip}</div>` : preview ? `<div class="qln-card2-pv">${esc(preview)}</div>` : preview === null ? '<div class="qln-card2-pv" data-wait>&nbsp;</div>' : ''}
                 </div>`;
             }).join('');
-            const sel_ = g.items.some(x => x.s.en === sel);
+            const sel_ = g.items.some(x => x.s.en === P.sel);
             rows.push(`<div class="qln-ev qr ${sel_ ? 'sel' : ''} ${many ? 'many' : ''}">
                 <div class="qln-when"><b>#${Math.max(0, g.firstPos)}</b><small>${esc(shortDate(anchor?.send_date, g.items[0].s.en.ts))}</small></div>
                 <div class="qln-pin"><i></i>${many ? `<em>${g.items.length}</em>` : ''}</div>
@@ -791,6 +749,12 @@ export function openPanel(startView = null) {
         rows.push(`<div class="qln-ev cap now"><div class="qln-when"></div><div class="qln-pin"></div><div class="qln-cap">지금 · #${chat.length - 1}</div></div>`, '</div>');
         list.innerHTML = rows.join('');
     };
+    Object.assign(P, { buildStops, plain, previewOf, renderList });
+}
+
+/** 답 본문(번역 · 원문 · 같이)을 그리고 그린 뒤 상태창 · 글꼴 · 원문 끼우기를 마무리 */
+function panelAnswerBody(P) {
+    const { c, detail } = P;
     // 답 본문: 번역 · 원문 · 같이(보관함 상세와 채팅에 남긴 QR 상세가 같이 씀)
     const answerBody = (pg, mode, fmt, bothPairs) => (!pg ? '<div class="qln-muted">내용이 없어요.</div>'
         // 카드 안 끼워 넣기는 짝 기록이 없을 때만(있으면 기록으로 문단 짝을 그림)
@@ -828,6 +792,12 @@ export function openPanel(startView = null) {
                         <button data-mode="trans" class="${mode === 'trans' ? 'on' : ''}">번역</button>
                         <button data-mode="orig" class="${mode === 'orig' ? 'on' : ''}">원문</button>
                         <button data-mode="both" class="${mode === 'both' ? 'on' : ''}">같이</button></div>` : '<span class="qln-muted small">번역 없음</span>');
+    Object.assign(P, { answerBody, finishBody, pairsHtml, segHtml });
+}
+
+/** 보관함 상세: 고른 기록의 답을 그리고, 보관 표에 안 적힌 옛 답을 쉬는 틈에 적음 */
+function panelLineDetail(P) {
+    const { c, store, root, closeBtn, main, list, detail } = P;
     // 휴대폰은 답을 여는 동안 머리 줄이 숨어 목록이 길어지고, 길어진 만큼 목록 끝자리가 당겨진다 → 닫을 때 보던 자리로
     let listTop = 0;
     const showDetail = () => {
@@ -840,8 +810,8 @@ export function openPanel(startView = null) {
         if (window.matchMedia('(max-width: 760px)').matches) list.scrollTop = listTop;
     };
     const renderDetail = () => {
-        const s = stops.find(x => x.en === sel);
-        const pg0 = s ? entryPages(s.en)[page] ?? entryPages(s.en)[0] : null;
+        const s = P.stops.find(x => x.en === P.sel);
+        const pg0 = s ? entryPages(s.en)[P.page] ?? entryPages(s.en)[0] : null;
         if (pg0 && keepPageRegex(c.chatMetadata, pg0)) vaultDirty = true;
         withPage(pg0 ? pageListOf(pg0, c.chatMetadata, true) : null, () => drawDetail(s));
         fillVault();
@@ -852,11 +822,11 @@ export function openPanel(startView = null) {
     const meta = c.chatMetadata;
     const idle = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 500 }) : setTimeout(() => fn({ timeRemaining: () => 8 }), 30));
     const fillCard = en => {
-        const i = stops.findIndex(x => x.en === en);
+        const i = P.stops.findIndex(x => x.en === en);
         const slot = i < 0 ? null : list.querySelector(`.qln-card2[data-i="${i}"] .qln-card2-pv[data-wait]`);
         if (!slot) return;
         const first = entryPages(en)[0];
-        const text = first ? previewOf(first, first.trans ?? first.text) : '';
+        const text = first ? P.previewOf(first, first.trans ?? first.text) : '';
         if (text) { slot.textContent = text; slot.removeAttribute('data-wait'); } else slot.remove();
     };
     const fillVault = () => {
@@ -883,15 +853,15 @@ export function openPanel(startView = null) {
         if (!s) { detail.innerHTML = '<div class="qln-empty">왼쪽 목록에서 QR을 골라 주세요.</div>'; return; }
         const en = s.en;
         const pages = entryPages(en);
-        if (page >= pages.length) page = 0;
-        const pg = pages[page];
+        if (P.page >= pages.length) P.page = 0;
+        const pg = pages[P.page];
         let mode = lineMode();
         if (!pg?.trans) mode = 'orig';
         const fmt = t => c.messageFormatting(t ?? '', pg.m.name, false, false, -1);
-        const bothPairs = () => pairsHtml(pg, fmt);
+        const bothPairs = () => P.pairsHtml(pg, fmt);
         const anchor = c.chat[s.pos];
         const meta = en.key ? S().meta?.[en.key] : null;
-        const body = answerBody(pg, mode, fmt, bothPairs);
+        const body = P.answerBody(pg, mode, fmt, bothPairs);
         // 자리 · 세트 · 답 수는 제목 아래 한 줄(옛 꼴)에만, 작은 칸에는 그 줄에 없는 쓴 때 · 원래 버튼만(같은 말이 두 번 나오지 않게)
         const headSub = [`${en.set || '세트 모름'} · #${Math.max(0, s.pos)}${anchor?.name ? ` ${anchor.name}` : ''} 메시지 뒤`, pages.length > 1 ? `답 ${pages.length}개` : ''].filter(Boolean).join(' · ');
         const chips = [shortDate(pg?.date, en.ts), en.label && displayText(en.name) && en.label !== en.name ? `원래 버튼 ${en.label}` : ''].filter(Boolean);
@@ -920,8 +890,8 @@ export function openPanel(startView = null) {
             </div>
             <div class="qln-body">
                 <div class="qln-bar">
-                    ${segHtml(pg, mode)}
-                    ${pages.length > 1 ? `<div class="qln-nav"><button data-nav="-1" title="이전 답"><i class="fa-solid fa-chevron-left"></i></button><span>${page + 1} / ${pages.length}</span><button data-nav="1" title="다음 답"><i class="fa-solid fa-chevron-right"></i></button><button data-act="delone" class="qln-delone" title="이 답만 지우기"><i class="fa-solid fa-trash-can"></i></button></div>` : ''}
+                    ${P.segHtml(pg, mode)}
+                    ${pages.length > 1 ? `<div class="qln-nav"><button data-nav="-1" title="이전 답"><i class="fa-solid fa-chevron-left"></i></button><span>${P.page + 1} / ${pages.length}</span><button data-nav="1" title="다음 답"><i class="fa-solid fa-chevron-right"></i></button><button data-act="delone" class="qln-delone" title="이 답만 지우기"><i class="fa-solid fa-trash-can"></i></button></div>` : ''}
                     <button class="qln-jump" data-act="mesbottom" title="답 맨 아래로"><i class="fa-solid fa-arrow-down"></i></button>
                 </div>
                 <div class="qln-mes">
@@ -929,24 +899,29 @@ export function openPanel(startView = null) {
                     ${body}
                     <div class="qln-mes-foot"><button class="qln-jump" data-act="mestop" title="답 맨 위로"><i class="fa-solid fa-arrow-up"></i></button></div>
                 </div>
-                ${anchor ? `<details class="qln-ctx"><summary><small>바로 앞 이야기 · #${s.pos} ${esc(anchor.name ?? '')}</small></summary><div>${esc(plain(anchor.extra?.display_text ?? anchor.mes, 160))}</div></details>` : ''}
+                ${anchor ? `<details class="qln-ctx"><summary><small>바로 앞 이야기 · #${s.pos} ${esc(anchor.name ?? '')}</small></summary><div>${esc(P.plain(anchor.extra?.display_text ?? anchor.mes, 160))}</div></details>` : ''}
             </div></div>`;
-        finishBody(pg, mode, fmt);
+        P.finishBody(pg, mode, fmt);
     };
+    Object.assign(P, { hideDetail, renderDetail, showDetail });
+}
+
+/** 채팅에 남긴 QR: 목록 줄과 상세, 상세 안 버튼 처리 */
+function panelChatView(P) {
+    const { c, items, closeBtn, list, detail, search, sub } = P;
     // 채팅에 남긴 QR 상세: 보관함 상세와 같은 꼴(번역 · 원문 · 같이, 답 본문). 답은 채팅의 그 메시지 그대로라 고치기 · 지우기는 없음
-    let chatSel = null, chatPage = 0;
     const chatPages = it => entryPages({ msgs: [c.chat[it.id]].filter(Boolean) });
     const renderChatDetail = () => {
-        const it = items.find(x => x.id === chatSel);
-        const pg0 = it && c.chat[it.id] ? chatPages(it)[chatPage] ?? chatPages(it)[0] : null;
+        const it = items.find(x => x.id === P.chatSel);
+        const pg0 = it && c.chat[it.id] ? chatPages(it)[P.chatPage] ?? chatPages(it)[0] : null;
         withPage(pg0 ? pageListOf(pg0) : null, drawChatDetail);
     };
     const drawChatDetail = () => {
-        const it = items.find(x => x.id === chatSel);
+        const it = items.find(x => x.id === P.chatSel);
         if (!it || !c.chat[it.id]) { detail.innerHTML = '<div class="qln-empty">왼쪽 목록에서 QR을 골라 주세요.</div>'; return; }
         const pages = chatPages(it);
-        if (chatPage >= pages.length) chatPage = 0;
-        const pg = pages[chatPage];
+        if (P.chatPage >= pages.length) P.chatPage = 0;
+        const pg = pages[P.chatPage];
         let mode = lineMode();
         if (!pg?.trans) mode = 'orig';
         const fmt = t => c.messageFormatting(t ?? '', pg.m.name, false, false, -1);
@@ -974,18 +949,67 @@ export function openPanel(startView = null) {
             </div>
             <div class="qln-body">
                 <div class="qln-bar">
-                    ${segHtml(pg, mode)}
-                    ${pages.length > 1 ? `<div class="qln-nav"><button data-nav="-1" title="이전 답"><i class="fa-solid fa-chevron-left"></i></button><span>${chatPage + 1} / ${pages.length}</span><button data-nav="1" title="다음 답"><i class="fa-solid fa-chevron-right"></i></button></div>` : ''}
+                    ${P.segHtml(pg, mode)}
+                    ${pages.length > 1 ? `<div class="qln-nav"><button data-nav="-1" title="이전 답"><i class="fa-solid fa-chevron-left"></i></button><span>${P.chatPage + 1} / ${pages.length}</span><button data-nav="1" title="다음 답"><i class="fa-solid fa-chevron-right"></i></button></div>` : ''}
                     <button class="qln-jump" data-act="mesbottom" title="답 맨 아래로"><i class="fa-solid fa-arrow-down"></i></button>
                 </div>
                 <div class="qln-mes">
                     ${answerNameHtml(pg)}
-                    ${answerBody(pg, mode, fmt, () => pairsHtml(pg, fmt))}
+                    ${P.answerBody(pg, mode, fmt, () => P.pairsHtml(pg, fmt))}
                     <div class="qln-mes-foot"><button class="qln-jump" data-act="mestop" title="답 맨 위로"><i class="fa-solid fa-arrow-up"></i></button></div>
                 </div>
             </div></div>`;
-        finishBody(pg, mode, fmt);
+        P.finishBody(pg, mode, fmt);
     };
+    const chatDetailClick = async (e) => {
+        const it = items.find(x => x.id === P.chatSel);
+        const nav = e.target.closest('[data-nav]')?.dataset.nav;
+        if (nav && it) {
+            const pages = chatPages(it), n = pages.length;
+            P.chatPage = (P.chatPage + Number(nav) + n) % n;
+            // 창에서 넘겨 본 답을 이 항목의 '펼친 답'으로: 아래 내보내기 '펼친 답만' · 목록 카드 이름 · 미리 보기가 이 답을 따른다
+            it.viewIdx = pages[P.chatPage]?.k ?? it.viewIdx;
+            const row = list.querySelector(`.qln-crow[data-id="${it.id}"]`);
+            if (row) { const fresh = rowFor(it); row.replaceWith(fresh); P.markSel(fresh); }
+            renderChatDetail();
+            return;
+        }
+        const md = e.target.closest('[data-mode]')?.dataset.mode;
+        if (md) { setLineMode(md); renderChatDetail(); return; }
+        const act = e.target.closest('[data-act]')?.dataset.act;
+        if (act === 'back') { P.hideDetail(); return; }
+        if (act === 'mesbottom' || act === 'mestop') { P.jumpInAnswer(act === 'mestop'); return; }
+        if (!it) return;
+        if (act === 'stamp') { askStamp(chatPages(it)[P.chatPage]); return; }
+        if (act === 'jump') await P.jumpTo(it.id);
+        if (act === 'copy') {
+            const pg = chatPages(it)[P.chatPage];
+            const text = lineMode() === 'orig' || !pg?.trans ? pg?.text : htmlToText(drawTranslation(() => c.messageFormatting(pg.trans, pg.m.name, false, false, -1)));
+            if (await copyText(String(text ?? ''))) toastr.success('복사했어요.'); else toastr.error('복사가 막혀 있어요.');
+        }
+    };
+    // ---- QR answers still in the chat: 한 줄 = QR 이름 · #번호 · 답 첫 줄, 누르면 그 메시지로 ----
+    const rowFor = (it) => {
+        const src = it.sources[it.viewIdx]?.label ?? '';
+        // 보관함 카드와 같은 길로(생각 글 · 코드 덩이 · 숨기는 정규식 대상 뺀 뒤 자름), 번역이 있으면 번역 글
+        const shownPage = chatPages(it).find(p => p.k === it.viewIdx);
+        const preview = withPage(shownPage ? pageListOf(shownPage) : null, () => P.plain(it.translations[it.viewIdx] ?? it.swipes[it.viewIdx] ?? '', 200));
+        return el(`<button class="qln-crow ${it.id === P.chatSel ? 'sel' : ''}" data-id="${it.id}"><span class="qln-crow-head"><span class="t">${esc(src || it.name)}</span><small>#${it.id}</small></span><span class="pv">${esc(preview || '(내용 없음)')}</span></button>`);
+    };
+    const renderChat = () => {
+        const q = search.value.trim().toLowerCase();
+        sub.textContent = c.getCurrentChatId() ? ` 채팅에 남은 QR 답 ${items.length}개` : '채팅을 열면 QR 기록이 보여요';
+        P.shown = items.filter(it => !q || textHas(`${it.name} ${it.sources.filter(Boolean).map(s => `${s.label} ${s.set ?? ''}`).join(' ')} ${it.swipes.join(' ')}`.toLowerCase(), q));
+        list.innerHTML = '';
+        if (!P.shown.length) { list.innerHTML = '<div class="qln-empty">찾는 답이 없어요.</div>'; return; }
+        P.shown.forEach(it => list.append(rowFor(it)));
+    };
+    Object.assign(P, { chatDetailClick, chatPages, renderChat, renderChatDetail });
+}
+
+/** 답 맨 위 · 맨 아래로 가기 */
+function panelAnswerJump(P) {
+    const { detail } = P;
     /**
      * 답의 맨 위나 맨 아래로: 답이 있는 칸(detail)만 움직인다(scrollIntoView 는 바깥 창까지 밀었다).
      * 화면 가까이 와야 불러와지는 상태창이 가는 동안 커져 목표가 밀리므로, 멈춘 뒤와 그 뒤 잠깐 크기가 바뀔 때 자리를 다시 맞춘다.
@@ -1018,33 +1042,12 @@ export function openPanel(startView = null) {
         move('smooth');
         wait();
     };
-    const chatDetailClick = async (e) => {
-        const it = items.find(x => x.id === chatSel);
-        const nav = e.target.closest('[data-nav]')?.dataset.nav;
-        if (nav && it) {
-            const pages = chatPages(it), n = pages.length;
-            chatPage = (chatPage + Number(nav) + n) % n;
-            // 창에서 넘겨 본 답을 이 항목의 '펼친 답'으로: 아래 내보내기 '펼친 답만' · 목록 카드 이름 · 미리 보기가 이 답을 따른다
-            it.viewIdx = pages[chatPage]?.k ?? it.viewIdx;
-            const row = list.querySelector(`.qln-crow[data-id="${it.id}"]`);
-            if (row) { const fresh = rowFor(it); row.replaceWith(fresh); markSel(fresh); }
-            renderChatDetail();
-            return;
-        }
-        const md = e.target.closest('[data-mode]')?.dataset.mode;
-        if (md) { setLineMode(md); renderChatDetail(); return; }
-        const act = e.target.closest('[data-act]')?.dataset.act;
-        if (act === 'back') { hideDetail(); return; }
-        if (act === 'mesbottom' || act === 'mestop') { jumpInAnswer(act === 'mestop'); return; }
-        if (!it) return;
-        if (act === 'stamp') { askStamp(chatPages(it)[chatPage]); return; }
-        if (act === 'jump') await jumpTo(it.id);
-        if (act === 'copy') {
-            const pg = chatPages(it)[chatPage];
-            const text = lineMode() === 'orig' || !pg?.trans ? pg?.text : htmlToText(drawTranslation(() => c.messageFormatting(pg.trans, pg.m.name, false, false, -1)));
-            if (await copyText(String(text ?? ''))) toastr.success('복사했어요.'); else toastr.error('복사가 막혀 있어요.');
-        }
-    };
+    Object.assign(P, { jumpInAnswer });
+}
+
+/** 여러 개 지우기에서 끌어서 고르기(마우스 끌기, 손가락 길게 누른 뒤 끌기) */
+function bindPanelPickDrag(P) {
+    const { list, picked } = P;
     // ── 여러 개 지우기: 끌어서 고르기 ──
     // 사진 앱처럼 지나간 카드를 한꺼번에 고르고, 이미 고른 카드에서 시작하면 한꺼번에 푼다. 처음 카드와 지금 카드 사이만 바뀌고,
     // 되돌아오면 벗어난 카드는 끌기 전 상태로 돌아간다. 마우스는 누른 채 끌면 바로. 손가락은 목록을 위아래로 넘기는 손짓과 겹치지 않게
@@ -1064,13 +1067,13 @@ export function openPanel(startView = null) {
         dragPick.cur = at;
         const [a, b] = dragPick.start < at ? [dragPick.start, at] : [at, dragPick.start];
         cards.forEach((cd, k) => {
-            const en = stops[Number(cd.dataset.i)]?.en;
+            const en = P.stops[Number(cd.dataset.i)]?.en;
             if (!en) return;
             const on = k >= a && k <= b ? dragPick.add : dragPick.before.has(en);
             if (on) picked.add(en); else picked.delete(en);
             if (cd.classList.contains('picked') !== on) paintPick(cd, on);
         });
-        updatePick();
+        P.updatePick();
     };
     const EDGE = 48;
     const autoScroll = () => {
@@ -1092,7 +1095,7 @@ export function openPanel(startView = null) {
         const cards = pickCards();
         dragPick.start = cards.indexOf(card);
         if (dragPick.start < 0) return false;
-        const en = stops[Number(card.dataset.i)]?.en;
+        const en = P.stops[Number(card.dataset.i)]?.en;
         dragPick.add = !picked.has(en);
         dragPick.before = new Set(picked);
         dragPick.cur = -1;
@@ -1111,7 +1114,7 @@ export function openPanel(startView = null) {
     };
     // 마우스: 누른 채 다른 카드로 넘어가면 끌기
     list.addEventListener('pointerdown', e => {
-        if (!picking || e.pointerType === 'touch' || e.button !== 0) return;
+        if (!P.picking || e.pointerType === 'touch' || e.button !== 0) return;
         const card = e.target.closest('.qln-card2[data-i]');
         if (!card) return;
         e.preventDefault();   // 끄는 동안 글자가 골라지지 않게
@@ -1130,7 +1133,7 @@ export function openPanel(startView = null) {
     const touch = { card: null, x: 0, y: 0, armed: false };
     list.addEventListener('touchstart', e => {
         touch.card = null;
-        if (!picking || e.touches.length !== 1) return;
+        if (!P.picking || e.touches.length !== 1) return;
         const card = e.target.closest('.qln-card2[data-i]');
         if (!card) return;
         const t = e.touches[0];
@@ -1148,7 +1151,13 @@ export function openPanel(startView = null) {
     const touchEnd = () => { touch.card = null; endDrag(); };
     list.addEventListener('touchend', touchEnd);
     list.addEventListener('touchcancel', touchEnd);
-    list.addEventListener('contextmenu', e => { if (picking && e.target.closest('.qln-card2[data-i]')) e.preventDefault(); });   // 길게 누를 때 뜨는 메뉴 막기
+    list.addEventListener('contextmenu', e => { if (P.picking && e.target.closest('.qln-card2[data-i]')) e.preventDefault(); });   // 길게 누를 때 뜨는 메뉴 막기
+    Object.assign(P, { dragPick, paintPick });
+}
+
+/** 목록 누르기: 카드를 열거나, 고르는 중이면 체크 */
+function bindPanelListClick(P) {
+    const { items, list, detail, picked } = P;
     const markSel = row => {
         for (const x of list.querySelectorAll('.qln-card2.sel, .qln-ev.qr.sel, .qln-crow.sel')) x.classList.remove('sel');
         row.classList.add('sel');
@@ -1159,47 +1168,53 @@ export function openPanel(startView = null) {
         if (f) return;
         const crow = e.target.closest('.qln-crow[data-id]');
         if (crow) {
-            chatSel = Number(crow.dataset.id);
-            chatPage = Math.max(0, chatPages(items.find(x => x.id === chatSel) ?? { id: -1 }).findIndex(p => p.k === (items.find(x => x.id === chatSel)?.viewIdx ?? 0)));
+            P.chatSel = Number(crow.dataset.id);
+            P.chatPage = Math.max(0, P.chatPages(items.find(x => x.id === P.chatSel) ?? { id: -1 }).findIndex(p => p.k === (items.find(x => x.id === P.chatSel)?.viewIdx ?? 0)));
             markSel(crow);
             detail.scrollTop = 0;
-            renderChatDetail();
-            showDetail();
+            P.renderChatDetail();
+            P.showDetail();
             return;
         }
         const row = e.target.closest('.qln-card2[data-i]');
         if (!row) return;
-        if (picking) {
-            if (dragPick.swallow) { dragPick.swallow = false; return; }   // 끌기로 이미 고름: 손을 뗄 때 오는 누름은 버림
-            const en = stops[Number(row.dataset.i)]?.en;
+        if (P.picking) {
+            if (P.dragPick.swallow) { P.dragPick.swallow = false; return; }   // 끌기로 이미 고름: 손을 뗄 때 오는 누름은 버림
+            const en = P.stops[Number(row.dataset.i)]?.en;
             if (!en) return;
             if (picked.has(en)) picked.delete(en); else picked.add(en);
-            paintPick(row, picked.has(en));
-            updatePick();
+            P.paintPick(row, picked.has(en));
+            P.updatePick();
             return;
         }
-        sel = stops[Number(row.dataset.i)]?.en ?? null;
-        page = 0;
+        P.sel = P.stops[Number(row.dataset.i)]?.en ?? null;
+        P.page = 0;
         // 고른 표시만 옮긴다: 목록 전체를 다시 그리면 항목이 많을 때 누를 때마다 멈췄다.
         // 맨 위로 되돌리기는 새 글을 넣기 전에(넣은 뒤에 하면 새 글 배치를 그 자리에서 다시 재야 해서 느림)
         markSel(row);
         detail.scrollTop = 0;
-        renderDetail();
-        showDetail();
+        P.renderDetail();
+        P.showDetail();
     });
+    Object.assign(P, { markSel });
+}
+
+/** 보관함 상세 안 버튼(넘기기, 이름 바꾸기, 답 지우기, 채팅에 넣기, 복사, 지우기) */
+function bindPanelDetailClick(P) {
+    const { c, store, detail } = P;
     detail.addEventListener('click', async e => {
-        if (view === 'chat') { await chatDetailClick(e); return; }
-        const s = stops.find(x => x.en === sel);
+        if (P.view === 'chat') { await P.chatDetailClick(e); return; }
+        const s = P.stops.find(x => x.en === P.sel);
         const nav = e.target.closest('[data-nav]')?.dataset.nav;
-        if (nav && s) { const n = entryPages(s.en).length; page = (page + Number(nav) + n) % n; renderDetail(); return; }
+        if (nav && s) { const n = entryPages(s.en).length; P.page = (P.page + Number(nav) + n) % n; P.renderDetail(); return; }
         const md = e.target.closest('[data-mode]')?.dataset.mode;
-        if (md) { setLineMode(md); renderDetail(); return; }
+        if (md) { setLineMode(md); P.renderDetail(); return; }
         const act = e.target.closest('[data-act]')?.dataset.act;
-        if (act === 'back') { hideDetail(); return; }
+        if (act === 'back') { P.hideDetail(); return; }
         // (2026-11-06) 긴 답: 답 맨 위 · 맨 아래로
-        if (act === 'mesbottom' || act === 'mestop') { jumpInAnswer(act === 'mestop'); return; }
+        if (act === 'mesbottom' || act === 'mestop') { P.jumpInAnswer(act === 'mestop'); return; }
         if (!s) return;
-        if (act === 'stamp') { askStamp(entryPages(s.en)[page]); return; }
+        if (act === 'stamp') { askStamp(entryPages(s.en)[P.page]); return; }
         if (act === 'rename') {
             const h = detail.querySelector('.qln-title');
             if (!h || h.querySelector('input')) return;
@@ -1212,7 +1227,7 @@ export function openPanel(startView = null) {
                 if (done) return; done = true;
                 const v = inp.value.trim();
                 if (keep && v && v !== (displayText(old) || s.en.label)) { s.en.name = v; await c.saveMetadata(); }
-                renderList(); renderDetail();
+                P.renderList(); P.renderDetail();
             };
             inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); } });
             inp.addEventListener('blur', () => finish(true));
@@ -1220,10 +1235,10 @@ export function openPanel(startView = null) {
         }
         if (act === 'delone') {
             const pages = entryPages(s.en);
-            const pg = pages[page];
+            const pg = pages[P.page];
             if (!pg) return;
             const last = pages.length <= 1;
-            const ok = await c.Popup.show.confirm(last ? '마지막 답이에요. 이 기록을 통째로 지울까요?' : `이 답(${page + 1}/${pages.length})만 지울까요?`, '지운 뒤 알림을 누르면 되돌릴 수 있어요.');
+            const ok = await c.Popup.show.confirm(last ? '마지막 답이에요. 이 기록을 통째로 지울까요?' : `이 답(${P.page + 1}/${pages.length})만 지울까요?`, '지운 뒤 알림을 누르면 되돌릴 수 있어요.');
             if (!ok) return;
             const en = s.en;
             const at = store.indexOf(en);
@@ -1231,24 +1246,24 @@ export function openPanel(startView = null) {
             if (last) store.splice(at, 1);
             else dropPage(en, pg);
             await c.saveMetadata();
-            if (last) sel = null; else page = Math.min(page, entryPages(en).length - 1);
-            render();
+            if (last) P.sel = null; else P.page = Math.min(P.page, entryPages(en).length - 1);
+            P.render();
             toastr.info('답을 지웠어요.<br><b><u>되돌리기</u></b>', 'QR 책장', {
                 timeOut: 10000, extendedTimeOut: 5000, escapeHtml: false,
                 onclick: async () => {
                     en.msgs = before;
                     if (!store.includes(en)) store.splice(Math.min(at, store.length), 0, en);
                     await c.saveMetadata();
-                    if (document.getElementById('qsp_line')) { sel = en; render(); }
+                    if (document.getElementById('qsp_line')) { P.sel = en; P.render(); }
                     toastr.success('되돌렸어요.');
                 },
             });
             return;
         }
-        if (act === 'jump') await jumpTo(s.pos);
-        if (act === 'restore') { await restoreEntry(s.en); sel = null; render(); }
+        if (act === 'jump') await P.jumpTo(s.pos);
+        if (act === 'restore') { await restoreEntry(s.en); P.sel = null; P.render(); }
         if (act === 'copy') {
-            const pg = entryPages(s.en)[page];
+            const pg = entryPages(s.en)[P.page];
             const text = lineMode() === 'orig' || !pg?.trans ? pg?.text : htmlToText(drawTranslation(() => c.messageFormatting(pg.trans, pg.m.name, false, false, -1)));
             if (await copyText(String(text ?? ''))) toastr.success('복사했어요.'); else toastr.error('복사가 막혀 있어요.');
         }
@@ -1257,87 +1272,79 @@ export function openPanel(startView = null) {
             if (!ok) return;
             store.splice(store.indexOf(s.en), 1);
             await c.saveMetadata();
-            sel = null; render();
+            P.sel = null; P.render();
         }
     });
+}
 
-    // ---- QR answers still in the chat: 한 줄 = QR 이름 · #번호 · 답 첫 줄, 누르면 그 메시지로 ----
-    const rowFor = (it) => {
-        const src = it.sources[it.viewIdx]?.label ?? '';
-        // 보관함 카드와 같은 길로(생각 글 · 코드 덩이 · 숨기는 정규식 대상 뺀 뒤 자름), 번역이 있으면 번역 글
-        const shownPage = chatPages(it).find(p => p.k === it.viewIdx);
-        const preview = withPage(shownPage ? pageListOf(shownPage) : null, () => plain(it.translations[it.viewIdx] ?? it.swipes[it.viewIdx] ?? '', 200));
-        return el(`<button class="qln-crow ${it.id === chatSel ? 'sel' : ''}" data-id="${it.id}"><span class="qln-crow-head"><span class="t">${esc(src || it.name)}</span><small>#${it.id}</small></span><span class="pv">${esc(preview || '(내용 없음)')}</span></button>`);
-    };
-    const renderChat = () => {
-        const q = search.value.trim().toLowerCase();
-        sub.textContent = c.getCurrentChatId() ? ` 채팅에 남은 QR 답 ${items.length}개` : '채팅을 열면 QR 기록이 보여요';
-        shown = items.filter(it => !q || textHas(`${it.name} ${it.sources.filter(Boolean).map(s => `${s.label} ${s.set ?? ''}`).join(' ')} ${it.swipes.join(' ')}`.toLowerCase(), q));
-        list.innerHTML = '';
-        if (!shown.length) { list.innerHTML = '<div class="qln-empty">찾는 답이 없어요.</div>'; return; }
-        shown.forEach(it => list.append(rowFor(it)));
-    };
-
+/** 탭 · 고르기 상태에 맞춰 창 전체를 다시 그림 */
+function panelRender(P) {
+    const { store, items, root, main, list, detail, foot, selbar, pickBtn } = P;
     const render = () => {
-        root.querySelectorAll('.qln-tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-        main.classList.toggle('is-chat', view === 'chat');
-        root.querySelector('.qln-filters').classList.toggle('qrs-hidden', view === 'chat');
-        hideDetail();
-        foot.classList.toggle('qrs-hidden', view !== 'chat');
-        if (view === 'chat') picking = false;
-        pickBtn.classList.toggle('qln-vacant', view === 'chat' || picking || !store.length);
-        selbar.classList.toggle('qrs-hidden', !picking);
-        main.classList.toggle('is-picking', picking);
+        root.querySelectorAll('.qln-tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === P.view));
+        main.classList.toggle('is-chat', P.view === 'chat');
+        root.querySelector('.qln-filters').classList.toggle('qrs-hidden', P.view === 'chat');
+        P.hideDetail();
+        foot.classList.toggle('qrs-hidden', P.view !== 'chat');
+        if (P.view === 'chat') P.picking = false;
+        pickBtn.classList.toggle('qln-vacant', P.view === 'chat' || P.picking || !store.length);
+        selbar.classList.toggle('qrs-hidden', !P.picking);
+        main.classList.toggle('is-picking', P.picking);
         // 상세 칸은 숨겨지기만 하니 그 안 상태창 iframe 을 치워 둔다(돌아오면 renderDetail 이 다시 그림)
-        if (view === 'chat') {
+        if (P.view === 'chat') {
             // 처음엔 맨 아래(최근) 항목을 골라 둠(휴대폰은 목록부터)
-            if (chatSel == null && !window.matchMedia('(max-width: 760px)').matches) chatSel = items[items.length - 1]?.id ?? null;
+            if (P.chatSel == null && !window.matchMedia('(max-width: 760px)').matches) P.chatSel = items[items.length - 1]?.id ?? null;
             detail.innerHTML = '';
-            renderChat(); renderChatDetail();
+            P.renderChat(); P.renderChatDetail();
             if (!chatShown) { chatShown = true; list.scrollTop = list.scrollHeight; }
             return;
         }
-        buildStops();
-        if (!sel || !stops.some(s => s.en === sel)) sel = window.matchMedia('(max-width: 760px)').matches ? null : stops[stops.length - 1]?.en ?? null;
-        renderList(); renderDetail();
+        P.buildStops();
+        if (!P.sel || !P.stops.some(s => s.en === P.sel)) P.sel = window.matchMedia('(max-width: 760px)').matches ? null : P.stops[P.stops.length - 1]?.en ?? null;
+        P.renderList(); P.renderDetail();
         // 위가 이야기 앞쪽: 처음 열면 맨 아래(최근)가 보이게
         if (!listShown) { listShown = true; list.scrollTop = list.scrollHeight; }
         else list.querySelector('.qln-card2.sel')?.scrollIntoView({ block: 'nearest' });
     };
     let listShown = false, chatShown = false;
+    Object.assign(P, { render });
+}
 
+/** 아래 줄: 채팅에 남긴 QR 내보내기, 여러 개 지우기 고르기 줄 */
+function bindPanelBars(P) {
+    const { c, store, foot, selbar, pickBtn, picked } = P;
     const exportText = () => {
-        if (!shown.length) { toastr.warning('내보낼 답이 없어요.'); return null; }
-        const withCursor = shown.map(it => ({ ...it, current: it.viewIdx ?? it.current }));
+        if (!P.shown.length) { toastr.warning('내보낼 답이 없어요.'); return null; }
+        const withCursor = P.shown.map(it => ({ ...it, current: it.viewIdx ?? it.current }));
         return exportItemsText(withCursor, { scope: foot.querySelector('.qsp-scope').value, text: foot.querySelector('.qsp-text').value, htmlToText });
     };
     foot.querySelector('[data-act="copy"]').addEventListener('click', async () => {
         const text = exportText();
         if (text == null) return;
-        if (await copyText(text)) toastr.success(`답 ${shown.length}개를 복사했어요.`); else toastr.error('복사가 막혀 있어요.');
+        if (await copyText(text)) toastr.success(`답 ${P.shown.length}개를 복사했어요.`); else toastr.error('복사가 막혀 있어요.');
     });
     foot.querySelector('[data-act="file"]').addEventListener('click', () => {
         const text = exportText();
         if (text == null) return;
         const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '_');
         downloadText(`QR답_${stamp}.txt`, text);
-        toastr.success(`답 ${shown.length}개를 저장했어요.`);
+        toastr.success(`답 ${P.shown.length}개를 저장했어요.`);
     });
     const updatePick = () => {
         for (const en of [...picked]) if (!store.includes(en)) picked.delete(en);
         selbar.querySelector('.qln-selcount').textContent = `${picked.size}개 골랐어요`;
-        const all = stops.length && stops.every(s => picked.has(s.en));
+        const all = P.stops.length && P.stops.every(s => picked.has(s.en));
         selbar.querySelector('[data-act="sel-all"]').textContent = all ? '전체 선택 풀기' : '보이는 것 전체 선택';
     };
-    const setPicking = on => { picking = on; picked.clear(); updatePick(); render(); };
+    const setPicking = on => { P.picking = on; picked.clear(); updatePick(); P.render(); };
     pickBtn.addEventListener('click', () => setPicking(true));
     selbar.addEventListener('click', async e => {
         const act = e.target.closest('[data-act]')?.dataset.act;
         if (act === 'sel-cancel') setPicking(false);
         if (act === 'sel-all') {
-            const all = stops.length && stops.every(s => picked.has(s.en));
-            for (const s of stops) { if (all) picked.delete(s.en); else picked.add(s.en); }
-            updatePick(); renderList();
+            const all = P.stops.length && P.stops.every(s => picked.has(s.en));
+            for (const s of P.stops) { if (all) picked.delete(s.en); else picked.add(s.en); }
+            updatePick(); P.renderList();
         }
         if (act === 'sel-del') {
             if (!picked.size) { toastr.info('지울 걸 먼저 골라 주세요.'); return; }
@@ -1346,34 +1353,99 @@ export function openPanel(startView = null) {
             if (!ok) return;
             for (const { en } of gone) store.splice(store.indexOf(en), 1);
             await c.saveMetadata();
-            if (picked.has(sel)) sel = null;
+            if (picked.has(P.sel)) P.sel = null;
             setPicking(false);
             toastr.info(`${gone.length}개를 지웠어요.<br><b><u>되돌리기</u></b>`, 'QR 책장', {
                 timeOut: 10000, extendedTimeOut: 5000, escapeHtml: false,
                 onclick: async () => {
                     for (const { en, at } of gone) if (!store.includes(en)) store.splice(Math.min(at, store.length), 0, en);
                     await c.saveMetadata();
-                    if (document.getElementById('qsp_line')) render();
+                    if (document.getElementById('qsp_line')) P.render();
                     toastr.success('되돌렸어요.');
                 },
             });
         }
     });
-    root.querySelectorAll('.qln-tabs button').forEach(b => b.addEventListener('click', () => { view = b.dataset.view; render(); }));
+    Object.assign(P, { updatePick });
+}
+
+export function openPanel(startView = null) {
+    document.getElementById('qsp_line')?.remove();
+    const c = ctx();
+    const store = (c.chatMetadata.qrShelfArchive ??= []);
+    // 채팅에 남긴 QR: 메시지 번호 작은 것(오래된 것)이 위
+    const items = taggedChatItems(c.chat).sort((a, b) => a.id - b.id);
+    for (const it of items) it.viewIdx = it.current;
+    const closeBtn = '<button class="qln-x" title="닫기" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button>';
+    const root = el(archivePanelHtml(items, c, closeBtn));
+    // the theme's panel tint is see-through; the window takes the same color, solid, so the chat behind doesn't show
+    const tint = String(getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeBlurTintColor')).match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
+    if (tint && !document.body.classList.contains('salty')) root.style.setProperty('--qln-bg', `rgb(${tint[1]}, ${tint[2]}, ${tint[3]})`);
+    document.body.append(root);
+    hiddenRes = null;   // regexes may have changed since last time
+    const search = root.querySelector('.qln-search');
+    // 창 안 화면들이 같이 쓰는 것: 칸과, 화면을 오가며 바뀌는 상태(고른 기록, 넘긴 답 등). 화면마다 나눈 함수가 여기에 처리기를 붙임
+    const P = {
+        c, store, items, root, closeBtn, search,
+        main: root.querySelector('.qln-main'),
+        list: root.querySelector('.qln-list'),
+        detail: root.querySelector('.qln-detail'),
+        sub: root.querySelector('.qln-cur small'),
+        foot: root.querySelector('.qln-foot'),
+        selbar: root.querySelector('.qln-selbar'),
+        pickBtn: root.querySelector('.qln-pickbtn'),
+        view: startView === 'chat' && items.length ? 'chat' : 'line',
+        sel: null,
+        shown: [],
+        page: 0,
+        // 여러 개 골라 한꺼번에 지우기: 고르는 동안엔 카드를 누르면 열지 않고 체크만
+        picking: false,
+        picked: new Set(),
+        stops: [],   // [{ en, pos }] in story order
+        setFilter: '',
+        chatSel: null,
+        chatPage: 0,
+    };
+    loadHiddenRes().then(() => {
+        if (!root.isConnected) return;
+        if (P.view === 'line') P.renderDetail(); else { P.renderChat(); P.renderChatDetail(); }
+    });
+
+    const close = () => { root.remove(); document.removeEventListener('keydown', onKey, true); };
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', onKey, true);
+    P.jumpTo = async (pos) => {
+        close();
+        try { await c.executeSlashCommandsWithOptions(`/chat-jump ${Math.max(0, pos)}`, { handleParserErrors: true }); }
+        catch { mesElement(pos)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    };
+    // 그리는 함수만 만들어 붙이는 것(아무것도 그리지 않음)
+    panelLineView(P);
+    panelAnswerBody(P);
+    panelLineDetail(P);
+    panelChatView(P);
+    panelAnswerJump(P);
+    panelRender(P);
+    // 처리기를 다는 것: 원래 차례대로(목록 끌기 → 목록 누르기 → 상세 누르기 → 아래 줄)
+    bindPanelPickDrag(P);
+    bindPanelListClick(P);
+    bindPanelDetailClick(P);
+    bindPanelBars(P);
+    root.querySelectorAll('.qln-tabs button').forEach(b => b.addEventListener('click', () => { P.view = b.dataset.view; P.render(); }));
     root.querySelector('.qln-filters').addEventListener('click', e => {
         const b = e.target.closest('[data-set]');
         if (!b) return;
-        setFilter = b.dataset.set;
-        sel = null;
-        render();
+        P.setFilter = b.dataset.set;
+        P.sel = null;
+        P.render();
     });
     let t = null;
-    search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(render, 200); });
+    search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(P.render, 200); });
     root.addEventListener('click', e => { if (e.target.closest('.qln-x')) close(); });
     const pop = root.querySelector('.qln-pop');
     const popSize = panelHeight(pop, 'record', () => Math.round(window.innerHeight - (matchMedia(PHONE).matches ? 0 : 32)));
     dragToClose(pop, '.qln-top', close, { height: popSize });
     edgeHeight(pop, popSize, { centered: true });
     root.querySelector('.qln-backdrop').addEventListener('click', close);
-    render();
+    P.render();
 }

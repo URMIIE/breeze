@@ -12,6 +12,7 @@ import { getPresetManager } from '../../../../preset-manager.js';
 import { tr, readBoxGroups, LIST_ID, currentOrder, ROW_SEL, presetKey, save, CONTAINER_ID, settings, presetData, makeTree, isCustomLayout, writeOrder, LOG, takeSnap, groupColor, splitName, hasEmo, rememberFolds, newId, nfcName, presetIndex, fileGroups, presetKeys, COLORS, ungroupNote, ungroupFrom, syncToPreset, loadKo, pruneSettings, setPersist, appHooks } from './core.js';
 import { promptSets, activeSet, BUILTIN_SETS, AI_GROUP_RULES, TRANS_RULES, aiPickersHtml, bindAiPickers } from './ai.js';
 import { openGroupEditor } from './editor.js';
+import { watchBox, dropOwnRecords } from './box-watch.js';
 
 appHooks.apply = apply;
 appHooks.offerRestore = offerRestore;
@@ -1701,34 +1702,9 @@ function syncRowLook(list) {
 }
 
 // ---------------- 프롬프트 목록 칸 지켜보기 ----------------
-// #completion_prompt_manager 하나를 관찰자 하나로 보고 바뀐 기록을 듣는 쪽마다 나눠 준다:
-// 그룹 다시 입히기 · 도구 줄 지키기(onBoxChange), 다른 코드가 목록을 맡았나 보기(../features/prompt_groups.js).
-// 같은 칸에 관찰자를 따로 셋 달면 실리태번이 목록을 다시 그릴 때마다 같은 기록 수천 개가 세 번 만들어졌음.
-// 듣는 쪽 fn(records, own): own 이 참이면 apply 가 줄을 옮기며 생긴 기록(apply 끝에서 거둔 것)
-const boxListeners = new Set();
-let boxWatch = null, unwatchOwn = null;
-function deliverBox(records, own) { for (const fn of boxListeners) fn(records, own); }
-/** 목록 칸이 바뀔 때마다 fn 을 부른다. 칸이 아직 없으면 null(나중에 다시 부르면 됨), 달았으면 떼는 함수 */
-export function watchBox(fn) {
-    const box = document.getElementById(CONTAINER_ID);
-    if (!box) return null;
-    if (!boxWatch) {
-        boxWatch = new MutationObserver(records => deliverBox(records, false));
-        boxWatch.observe(box, { childList: true, subtree: true });
-    }
-    boxListeners.add(fn);
-    return () => {
-        boxListeners.delete(fn);
-        if (boxListeners.size) return;
-        boxWatch?.disconnect();
-        boxWatch = null;
-    };
-}
-/** apply 가 줄을 옮긴 기록: 우리 쪽(다시 입히기 · 도구 줄 지키기)은 제가 한 일이라 버리고, 바깥 듣는 쪽엔 그대로 넘김 */
-function dropOwnRecords() {
-    const records = boxWatch?.takeRecords();
-    if (records?.length) deliverBox(records, true);
-}
+// 관찰자 하나를 여럿이 같이 씀(./box-watch.js). watchBox 는 ../features/prompt_groups.js 가 app.watchBox 로 부르므로 여기서도 내보냄
+let unwatchOwn = null;
+export { watchBox };
 // 목록 밖(다른 확장이 목록 위에 붙이는 줄 등)의 변화는 무시: 서로 다시 그리며 끝없이 도는 것을 막음
 const OWN_NODE_CLASSES = ['etk-pg-group', 'etk-pg-toolbar', 'etk-pg-offer', 'etk-pg-end-zone', 'ui-sortable-placeholder', 'cpm-bar', 'etk-pg-empty'];
 function onBoxChange(records, own) {

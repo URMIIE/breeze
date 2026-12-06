@@ -39,8 +39,9 @@ export function start(a) {
     if (fetchHook?.active()) return;
     const hook = wrapMethod(window, 'fetch', (orig) => async function (input, init) {
         const url = typeof input === 'string' ? input : input?.url || '';
+        if (!hook.active() || !on || !PATHS.some(p => url.includes(p))) return orig.apply(this, arguments);   // 주소를 떼어 보기 전에 글자로 먼저 거름
         const path = urlPath(url);
-        if (!hook.active() || !on || !PATHS.includes(path) || !calledByCore(CALLERS)) return orig.apply(this, arguments);
+        if (!PATHS.includes(path) || !calledByCore(CALLERS)) return orig.apply(this, arguments);
         const res = await orig.apply(this, arguments);
         if (!res.ok) return res;
         try {

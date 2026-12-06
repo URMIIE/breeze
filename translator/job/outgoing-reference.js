@@ -13,7 +13,7 @@
 const LIMIT = { persona: 1500, description: 2500, personality: 800, scenario: 800, note: 1500, world: 4000, message: 600 };
 const WORLD_BUDGET = 8192;
 
-export const REFERENCE_HEAD = '[Reference: use only to keep names, terms and speech style consistent. Do NOT translate or repeat it in the output]';
+const REFERENCE_HEAD = '[Reference: use only to keep names, terms and speech style consistent. Do NOT translate or repeat it in the output]';
 
 /** max 자에서 자른다(잘랐으면 끝에 …) */
 export function clip(value, max) {

@@ -63,7 +63,7 @@ export async function showMemory() {
         inp?.addEventListener('input', () => { const q = inp.value.trim().toLowerCase(); rows().forEach(li => { li.hidden = !!q && !li.textContent.toLowerCase().includes(q); }); });
     };
     // 칸마다 같은 꼴: 접는 줄(제목: 개수) 안에 검색 + 체크 목록
-    const group = (title, count, list, attrs = '') => `<details class="cpm-group"><summary><span class="cpm-g-title">${esc(title)}</span><span class="cpm-count">${esc(count)}</span></summary><input type="search" class="text_pole cpm-search" placeholder="${esc(tr`Search`)}"><ul class="cpm-checks" ${attrs}>${list}</ul></details>`;
+    const group = (title, count, list, attrs = '', changed = 0) => `<details class="cpm-group"><summary><span class="cpm-g-title">${esc(title)}</span><span class="cpm-count">${esc(count)}</span>${changed ? `<span class="cpm-changed">${esc(tr`Changed ${changed}`)}</span>` : ''}</summary><input type="search" class="text_pole cpm-search" placeholder="${esc(tr`Search`)}"><ul class="cpm-checks" ${attrs}>${list}</ul></details>`;
     const row = (key, name, on, extra = '') => `<li><label><input type="checkbox" data-k="${esc(key)}" ${on ? 'checked' : ''}><span>${esc(name)}</span>${extra}</label></li>`;
 
     // 프롬프트: 지금 프리셋 토글 켜고 끄기 + 다른 프리셋에 기억한 것 지우기
@@ -101,6 +101,10 @@ export async function showMemory() {
         box.querySelectorAll('details').forEach(d => search(d, () => d.querySelectorAll('.cpm-checks li')));
     };
 
+    // 채팅을 열며 기억대로 바꾼 줄(remember.js): 이 채팅 것만
+    const changedNow = () => (S.lastChanged?.chat === ctx().getCurrentChatId() ? S.lastChanged : null);
+    const changedTag = `<span class="cpm-changed">${esc(tr`Changed`)}</span>`;
+
     // 월드인포: 전역 선택 + 이 채팅에 걸린 로어북 항목
     const paintWorld = async () => {
         const box = sec('world');
@@ -114,7 +118,8 @@ export async function showMemory() {
             try { data = await ctx().loadWorldInfo(book); } catch { /* 없어진 로어북 */ }
             const entries = Object.entries(data?.entries || {});
             const on = entries.filter(([, x]) => !x.disable).length;
-            parts.push(group(book, tr`${on} on, ${entries.length - on} off`, entries.map(([uid, x]) => row(uid, x.comment || (Array.isArray(x.key) ? x.key.slice(0, 3).join(', ') : '') || `#${uid}`, !x.disable)).join(''), `data-book="${esc(book)}"`));
+            const ch = changedNow()?.entries, isCh = uid => !!ch?.has(`${book}\u0000${uid}`);
+            parts.push(group(book, tr`${on} on, ${entries.length - on} off`, entries.map(([uid, x]) => row(uid, x.comment || (Array.isArray(x.key) ? x.key.slice(0, 3).join(', ') : '') || `#${uid}`, !x.disable, isCh(uid) ? changedTag : '')).join(''), `data-book="${esc(book)}"`, entries.filter(([uid]) => isCh(uid)).length));
         }
         box.innerHTML = `
             <h4>${esc(tr`World info`)}</h4>
@@ -146,7 +151,8 @@ export async function showMemory() {
         box.hidden = !kinds.regex;
         if (!kinds.regex) { box.innerHTML = ''; return; }
         const groups = [[SCRIPT_TYPES.GLOBAL, tr`Global regex`], [SCRIPT_TYPES.PRESET, tr`Preset regex`]].map(([type, label]) => [type, label, getScriptsByType(type, { allowedOnly: false }) || []]);
-        box.innerHTML = `<h4>${esc(tr`Regex`)}</h4>` + groups.filter(g => g[2].length).map(([type, label, list]) => group(label, tr`${list.filter(x => !x.disabled).length} on, ${list.filter(x => x.disabled).length} off`, list.map(x => row(x.id, x.scriptName || x.id, !x.disabled)).join(''), `data-type="${type}"`)).join('');
+        const ch = changedNow()?.regex;
+        box.innerHTML = `<h4>${esc(tr`Regex`)}</h4>` + groups.filter(g => g[2].length).map(([type, label, list]) => group(label, tr`${list.filter(x => !x.disabled).length} on, ${list.filter(x => x.disabled).length} off`, list.map(x => row(x.id, x.scriptName || x.id, !x.disabled, ch?.has(x.id) ? changedTag : '')).join(''), `data-type="${type}"`, list.filter(x => ch?.has(x.id)).length)).join('');
         box.querySelectorAll('ul[data-type] input').forEach(cb => cb.addEventListener('change', async () => {
             const type = Number(cb.closest('ul').dataset.type);
             const list = getScriptsByType(type, { allowedOnly: false }) || [];

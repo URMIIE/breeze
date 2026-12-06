@@ -167,12 +167,17 @@ export function personaState() {
 export const personaName = avatar => power_user.personas?.[avatar] || String(avatar || '').replace(/\.[^.]+$/, '');
 export const personaLabel = st => st?.avatar ? personaName(st.avatar) + (st.au ? ` · ${st.au}` : '') : '';
 // 실리태번이 채팅을 열며 띄운 알림 하나를 지움 (곧바로 이 확장이 다시 바꿀 때: 알림이 틀린 말이 되지 않게)
-// 알림이 조금 늦게 뜰 수도 있어서 2초 동안 새로 뜨는 것도 봄
+// 알림이 조금 늦게 뜰 수도 있어서 2초 동안 새로 뜨는 것도 봄. 페이지 전체(body 안 전부)는 보지 않고
+// 알림 칸(#toast-container)과 그 칸이 붙는 자리(body, 열린 창: 실리태번은 창이 열려 있으면 알림 칸을 창 안으로 옮김)의 바로 아래만 봄.
+// 알림 칸은 비면 지워졌다가 새로 생기므로 새로 생긴 칸도 따라가 봄
 function dropToast(match, ms = 2000) {
     const sweep = () => { for (const el of document.querySelectorAll('#toast-container .toast')) if (match(el)) el.remove(); };
     sweep();
-    const mo = new MutationObserver(sweep);
-    mo.observe(document.body, { childList: true, subtree: true });
+    let box = null;
+    const follow = () => { const c = document.getElementById('toast-container'); if (c && c !== box) { box = c; mo.observe(c, { childList: true }); } };
+    const mo = new MutationObserver(() => { follow(); sweep(); });
+    for (const place of [document.body, ...document.querySelectorAll('dialog[open]')]) mo.observe(place, { childList: true });
+    follow();
     setTimeout(() => mo.disconnect(), ms);
 }
 /** 기억한 페르소나 · 버전으로 → 바꾼 것 설명(없으면 ''): 채팅에 잠근 페르소나가 있으면 그걸 따름 */
@@ -294,7 +299,7 @@ export function applyWorld(names) {
 }
 
 /** 기억한 로어북 항목 켜짐/꺼짐 → 바꾼 항목 수. 지금 이 채팅에 걸린 로어북만, 바뀐 로어북만 저장 */
-export async function applyEntries(state) {
+export async function applyEntries(state, changedKeys) {
     if (!state) return 0;
     let changed = 0;
     for (const name of activeBooks()) {
@@ -308,6 +313,7 @@ export async function applyEntries(state) {
             if (!e || !e.disable === on) continue;
             e.disable = !on;
             here++;
+            changedKeys?.add(`${name}\u0000${uid}`);
         }
         if (here) { await ctx().saveWorldInfo(name, data, true); ctx().reloadWorldInfoEditor?.(name); changed += here; }
     }
@@ -315,7 +321,7 @@ export async function applyEntries(state) {
 }
 
 /** 기억한 정규식 켜짐/꺼짐 (전역 · 프리셋) → 바꾼 개수. 기억에 없는 정규식은 그대로 */
-export async function applyRegex(state) {
+export async function applyRegex(state, changedKeys) {
     if (!state) return 0;
     let changed = 0;
     for (const type of REGEX_TYPES) {
@@ -325,6 +331,7 @@ export async function applyRegex(state) {
             if (!script?.id || !(script.id in state) || !script.disabled === state[script.id]) continue;
             script.disabled = !state[script.id];
             here++;
+            changedKeys?.add(script.id);
         }
         if (here) { await saveScriptsByType(scripts, type); changed += here; }
     }

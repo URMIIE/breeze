@@ -62,7 +62,7 @@ export function themeFontOff(on) {
 
 // 규칙을 칸마다 따로 둠: 하나를 바꿀 때 전체를 새로 쓰면 화면 전체 스타일을 처음부터 다시 계산했음(글꼴 규칙이 모든 칸에 걸려 있어 특히) →
 // 바뀐 칸의 규칙만 고치면 브라우저가 그 셀렉터에 맞는 칸만 다시 계산함. 순서: 화면 전체 값 · 글꼴 → 칸마다 → 숨기기 · 뒤 누르기
-export let fixStyle = null;
+let fixStyle = null;
 export const parts = new Map();   // sel → <style>
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 export function build() {
@@ -148,91 +148,127 @@ export function measurePad0(a) {
 const AV_S = 'html:not(#etk-tf-a):not(#etk-tf-b):not(#etk-tf-c) body #chat .mes';
 const shown = (e) => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 2 && r.height > 2 && c.display !== 'none' && c.visibility !== 'hidden' && parseFloat(c.opacity) > 0.05; };
 export function avatarMes() { return [...document.querySelectorAll('#chat .mes')].reverse().find(m => shown(m.querySelector('.avatar'))); }
-export async function fitAvatar(T) {
-    const t = themeOpt(true);
-    t.area ??= {};
-    const prev = t.area.avCss;
-    t.area.avCss = ''; build();
-    const R = (e) => e.getBoundingClientRect(), frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const undoTo = (why) => { t.area.avCss = prev; build(); return { ok: false, why }; };
-    const mes = avatarMes();
-    if (!mes) return undoTo('nomes');
-    const av = mes.querySelector('.avatar'), img = av.querySelector('img') || av, txt = mes.querySelector('.mes_text'), blk = mes.querySelector('.mes_block');
-    if (!txt) return undoTo('fail');
-    const S = AV_S, w0 = R(av).width, h0 = R(av).height, wrap = av.closest('.mesAvatarWrapper') || av;
-    t.area.avW0 = Math.round(w0);
-    const floatAv = /absolute|fixed/.test(getComputedStyle(av).position) || /absolute|fixed/.test(getComputedStyle(wrap).position);
-    const tm0 = parseFloat(getComputedStyle(txt).marginTop) || 0, avB0 = R(av).bottom, txtTop0 = R(txt).top;
-    const below = [...mes.querySelectorAll('.mes_timer, .tokenCounterDisplay, .mesIDDisplay')].filter(e => /absolute|fixed/.test(getComputedStyle(e).position) && R(e).height > 0 && R(e).top >= avB0 - 8 && R(e).top <= txtTop0).map(e => [...e.classList][0]);
-    const st = document.createElement('style');
-    document.head.append(st);
-    const hit = () => Math.abs(R(av).width - T) <= 15 || Math.abs(R(img).width - T) <= 15;
-    const base = `${S} .avatar, ${S} .avatar * { transition: none !important; }`;
-    const ways = [
+const rectOf = (e) => e.getBoundingClientRect();
+const isFloating = (e) => /absolute|fixed/.test(getComputedStyle(e).position);
+/** 두 사각형이 겹친 넓이 */
+const overlapArea = (x, y) => Math.max(0, Math.min(x.right, y.right) - Math.max(x.left, y.left)) * Math.max(0, Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top));
+/** 사진 밑과 글 위 사이에 떠 있는 시간 · 토큰 · 번호 표시의 첫 클래스들(사진이 커지면 같이 옮김) */
+const marksBelow = (mes, avB0, txtTop0) => [...mes.querySelectorAll('.mes_timer, .tokenCounterDisplay, .mesIDDisplay')].filter(e => isFloating(e) && rectOf(e).height > 0 && rectOf(e).top >= avB0 - 8 && rectOf(e).top <= txtTop0).map(e => [...e.classList][0]);
+/** 사진 크기를 거는 방법들(앞에서부터 해 봄): 통째로 확대 · 최대 폭 · 폭과 높이 고정 */
+function sizeWays(T, w0, h0) {
+    const S = AV_S, base = `${S} .avatar, ${S} .avatar * { transition: none !important; }`;
+    return [
         `${S} .avatar { zoom: ${(T / w0).toFixed(3)} !important; }`,
         `${S} .avatar { max-width: ${T}px !important; } ${S} .avatar img { max-width: 100% !important; height: auto !important; max-height: none !important; }`,
         `${S} .avatar { width: ${T}px !important; min-width: 0 !important; max-width: none !important; height: ${Math.round(h0 * T / w0)}px !important; }`,
-    ];
-    let css = null;
-    for (const w of ways) { st.textContent = base + w; await frame(); if (hit()) { css = st.textContent; break; } }
-    if (!css) { st.remove(); return undoTo('size'); }
-    const inter = (x, y) => Math.max(0, Math.min(x.right, y.right) - Math.max(x.left, y.left)) * Math.max(0, Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top));
-    st.textContent = css; await frame();
-    let tm = tm0;
-    if (floatAv) {
-        let dh = Math.round(R(av).height - h0);
-        if (dh < 0 && tm0 > 0) tm = Math.max(0, tm0 + dh);
-        // 떠 있는 사진은 메시지마다 같은 자리에 그려지는데, 일부 메시지에만 있는 줄(다른 확장이 이름 밑에 넣는 줄 등)이 그 자리를 지나가면 사진에 덮였음.
-        // 맨 아래 메시지 하나만 재면 그 줄이 없어 못 봤음 → 그려진 메시지 여러 개에서 사진 자리를 지나가는 글 줄을 찾아, 가장 아래 줄 밑으로 사진을 내림
-        const down = Math.max(0, ...[...document.querySelectorAll('#chat .mes')].slice(-15).map(m => {
-            const a = m.querySelector('.avatar'), t2 = m.querySelector('.mes_text');
-            if (!shown(a) || !t2) return 0;
-            const ar = R(a), tt = R(t2).top;
-            // 글자를 직접 가진 칸으로 찾음(아이콘이 같이 든 칸도 글 줄). 접힌 추론(닫힌 details)처럼 화면에 안 그려지는 글도 크기는 재져서 사진이 쓸데없이 내려갔음 → 그려지는 글만, 감싼 칸이 잘라 낸 부분은 빼고 잼
-            const seen = (e) => { let r = R(e), x = { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; for (let p = e.parentElement; p && p !== m; p = p.parentElement) { if (getComputedStyle(p).overflow === 'visible') continue; const q = R(p); x = { left: Math.max(x.left, q.left), right: Math.min(x.right, q.right), top: Math.max(x.top, q.top), bottom: Math.min(x.bottom, q.bottom) }; if (x.right - x.left < 2 || x.bottom - x.top < 2) return null; } return x; };
-            const lines = [...m.querySelectorAll('.mes_block *')].filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !e.closest('.mes_text, .ch_name, .avatar, .mesAvatarWrapper') && !/absolute|fixed/.test(getComputedStyle(e).position) && shown(e) && !e.closest('details:not([open]) > :not(summary)') && (e.checkVisibility?.({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true }) ?? true));
-            let need = 0;
-            for (const e of lines) { const r = seen(e); if (r && r.bottom <= tt + 1 && inter(ar, r) >= 40) need = Math.max(need, Math.round(r.bottom + 6 - ar.top)); }
-            return need;
-        }));
-        if (down) { css += ` ${S} .avatar { translate: 0 ${down}px !important; }`; dh += down; }
-        if (dh) css += below.map(c => ` ${S} .${c} { translate: 0 ${dh}px !important; }`).join('');
+    ].map(w => base + w);
+}
+/** 방법을 차례로 걸어 보고 목표 크기가 된 첫 CSS. 하나도 안 되면 null */
+async function firstWorkingSize(st, ways, hit) {
+    for (const w of ways) { st.textContent = w; await frame2(); if (hit()) return st.textContent; }
+    return null;
+}
+/** 화면에 실제로 그려지는 부분: 감싼 칸이 잘라 낸 곳은 뺀 사각형. 다 잘렸으면 null */
+function visibleBox(e, m) {
+    const r = rectOf(e);
+    let x = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    for (let p = e.parentElement; p && p !== m; p = p.parentElement) {
+        if (getComputedStyle(p).overflow === 'visible') continue;
+        const q = rectOf(p);
+        x = { left: Math.max(x.left, q.left), right: Math.min(x.right, q.right), top: Math.max(x.top, q.top), bottom: Math.min(x.bottom, q.bottom) };
+        if (x.right - x.left < 2 || x.bottom - x.top < 2) return null;
     }
-    // 커진 사진이 이름이나 글을 덮으면 비켜 놓음: 한 번 옮기면 다른 칸 자리도 바뀌어서, 겹침이 없어질 때까지 다시 재며 최대 5번.
-    // 이름은 메시지 칸 → 이름 줄 → 이름 글자 순으로 밀어 봄(테마가 칸을 크기 없는 칸(display: contents)으로 만들면 그 칸에 준 여백은 먹지 않았음)
-    const nameEl = mes.querySelector('.ch_name .name_text') || mes.querySelector('.ch_name');
+    return x;
+}
+/** 메시지 하나에서 떠 있는 사진 자리를 지나가는 글 줄 가운데 가장 아래 줄 밑까지 사진을 내려야 할 px */
+function avatarDropIn(m) {
+    const a = m.querySelector('.avatar'), text = m.querySelector('.mes_text');
+    if (!shown(a) || !text) return 0;
+    const ar = rectOf(a), tt = rectOf(text).top;
+    // 글자를 직접 가진 칸으로 찾음(아이콘이 같이 든 칸도 글 줄). 접힌 추론(닫힌 details)처럼 화면에 안 그려지는 글도 크기는 재져서 사진이 쓸데없이 내려갔음 → 그려지는 글만, 감싼 칸이 잘라 낸 부분은 빼고 잼
+    const lines = [...m.querySelectorAll('.mes_block *')].filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !e.closest('.mes_text, .ch_name, .avatar, .mesAvatarWrapper') && !isFloating(e) && shown(e) && !e.closest('details:not([open]) > :not(summary)') && (e.checkVisibility?.({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true }) ?? true));
+    let need = 0;
+    for (const e of lines) { const r = visibleBox(e, m); if (r && r.bottom <= tt + 1 && overlapArea(ar, r) >= 40) need = Math.max(need, Math.round(r.bottom + 6 - ar.top)); }
+    return need;
+}
+/** 떠 있는 사진: 바뀐 높이만큼 글 위 여백과 사진 밑 표시를 옮기고, 지나가는 글 줄이 있으면 사진을 내림. 덧붙일 CSS 와 글 위 여백 */
+function floatingShift(av, h0, tm0, below) {
+    const S = AV_S;
+    let dh = Math.round(rectOf(av).height - h0), tm = tm0, css = '';
+    if (dh < 0 && tm0 > 0) tm = Math.max(0, tm0 + dh);
+    // 떠 있는 사진은 메시지마다 같은 자리에 그려지는데, 일부 메시지에만 있는 줄(다른 확장이 이름 밑에 넣는 줄 등)이 그 자리를 지나가면 사진에 덮였음.
+    // 맨 아래 메시지 하나만 재면 그 줄이 없어 못 봤음 → 그려진 메시지 여러 개에서 사진 자리를 지나가는 글 줄을 찾아, 가장 아래 줄 밑으로 사진을 내림
+    const down = Math.max(0, ...[...document.querySelectorAll('#chat .mes')].slice(-15).map(m => avatarDropIn(m)));
+    if (down) { css += ` ${S} .avatar { translate: 0 ${down}px !important; }`; dh += down; }
+    if (dh) css += below.map(c => ` ${S} .${c} { translate: 0 ${dh}px !important; }`).join('');
+    return { css, tm };
+}
+// 커진 사진이 이름이나 글을 덮으면 비켜 놓음: 한 번 옮기면 다른 칸 자리도 바뀌어서, 겹침이 없어질 때까지 다시 재며 최대 5번.
+// 이름은 메시지 칸 → 이름 줄 → 이름 글자 순으로 밀어 봄(테마가 칸을 크기 없는 칸(display: contents)으로 만들면 그 칸에 준 여백은 먹지 않았음)
+/** 비켜 놓은 뒤의 CSS(st 에 걸린 글) */
+async function dodgeOverlaps({ mes, av, txt, blk, nameEl, st, css, tm, tm0, below }) {
+    const S = AV_S;
     const solidBox = (e) => e && getComputedStyle(e).display !== 'contents';
     const nameWays = [blk, mes.querySelector('.ch_name'), nameEl].filter(solidBox).filter((e, i, arr) => arr.indexOf(e) === i);
     const sel = (e) => (e === blk ? '.mes_block' : e === nameEl && nameEl.classList.contains('name_text') ? '.ch_name .name_text' : '.ch_name');
     const extra = new Map();   // 셀렉터 → 덧붙일 규칙
-    const write = async () => { st.textContent = css + [...extra.values()].join('') + (tm !== tm0 ? ` ${S} .mes_text { margin-top: ${tm}px !important; }` : ''); await frame(); };
+    const write = async () => { st.textContent = css + [...extra.values()].join('') + (tm !== tm0 ? ` ${S} .mes_text { margin-top: ${tm}px !important; }` : ''); await frame2(); };
     await write();
     for (let i = 0; i < 5; i++) {
         let moved = false;
-        if (nameEl && inter(R(av), R(nameEl)) >= 40 && R(av).left < R(nameEl).left) {
+        if (nameEl && overlapArea(rectOf(av), rectOf(nameEl)) >= 40 && rectOf(av).left < rectOf(nameEl).left) {
             const e = nameWays.shift();
             if (e) {
                 // 안쪽 여백으로 밀면 칸 자리는 그대로라 겹침이 안 풀려서, 바깥 여백으로 칸째 밈
-                const push = Math.round(R(av).right - R(nameEl).left + 8), k = sel(e), now = parseFloat(getComputedStyle(e).marginLeft) || 0;
+                const push = Math.round(rectOf(av).right - rectOf(nameEl).left + 8), k = sel(e), now = parseFloat(getComputedStyle(e).marginLeft) || 0;
                 extra.set(k, ` ${S} ${k} { margin-left: ${Math.round(now + push)}px !important; }`);
                 moved = true;
             }
         }
         // 사진 밑에 따라 내려간 시간 · 토큰 표시도 글을 덮으면 안 돼서, 사진과 그 표시 중 가장 아래를 기준으로 비킴
-        const low = Math.max(R(av).bottom, ...[...mes.querySelectorAll(below.map(c => '.' + c).join(', ') || ':not(*)')].filter(shown).map(e => R(e).bottom));
-        if ((inter(R(av), R(txt)) >= 80 || low > R(av).bottom) && low + 8 > R(txt).top) {
+        const low = Math.max(rectOf(av).bottom, ...[...mes.querySelectorAll(below.map(c => '.' + c).join(', ') || ':not(*)')].filter(shown).map(e => rectOf(e).bottom));
+        if ((overlapArea(rectOf(av), rectOf(txt)) >= 80 || low > rectOf(av).bottom) && low + 8 > rectOf(txt).top) {
             // 위 칸의 아래 여백과 겹쳐 합쳐지는 바람에(마진 겹침) 글 위 여백을 늘려도 덜 내려갔음 → 실제로 벌어진 여백에서 더함
             const prev = txt.previousElementSibling, prevMb = prev ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0;
-            tm = Math.round(Math.max(tm, prevMb) + low + 8 - R(txt).top);
+            tm = Math.round(Math.max(tm, prevMb) + low + 8 - rectOf(txt).top);
             moved = true;
         }
         if (!moved) break;
         await write();
     }
-    css = st.textContent;
-    // 확인
-    const a3 = R(av), nm = nameEl ? R(nameEl) : null;
-    const why = !hit() ? 'size' : !shown(av) || !shown(img) ? 'hidden' : a3.top < R(mes).top - 4 ? 'out' : nm && inter(a3, nm) >= 40 ? 'name' : inter(a3, R(txt)) >= 80 ? 'text' : '';
+    return st.textContent;
+}
+/** 다 건 뒤 다시 잼: 어긋난 까닭('size' · 'hidden' · 'out' · 'name' · 'text'), 괜찮으면 '' */
+function avatarProblem({ mes, av, img, txt, nameEl, hit }) {
+    const a3 = rectOf(av), nm = nameEl ? rectOf(nameEl) : null;
+    return !hit() ? 'size' : !shown(av) || !shown(img) ? 'hidden' : a3.top < rectOf(mes).top - 4 ? 'out' : nm && overlapArea(a3, nm) >= 40 ? 'name' : overlapArea(a3, rectOf(txt)) >= 80 ? 'text' : '';
+}
+export async function fitAvatar(T) {
+    const t = themeOpt(true);
+    t.area ??= {};
+    const prev = t.area.avCss;
+    t.area.avCss = ''; build();
+    const undoTo = (why) => { t.area.avCss = prev; build(); return { ok: false, why }; };
+    const mes = avatarMes();
+    if (!mes) return undoTo('nomes');
+    const av = mes.querySelector('.avatar'), img = av.querySelector('img') || av, txt = mes.querySelector('.mes_text'), blk = mes.querySelector('.mes_block');
+    if (!txt) return undoTo('fail');
+    const w0 = rectOf(av).width, h0 = rectOf(av).height, wrap = av.closest('.mesAvatarWrapper') || av;
+    t.area.avW0 = Math.round(w0);
+    const floatAv = isFloating(av) || isFloating(wrap);
+    const tm0 = parseFloat(getComputedStyle(txt).marginTop) || 0;
+    const below = marksBelow(mes, rectOf(av).bottom, rectOf(txt).top);
+    const st = document.createElement('style');
+    document.head.append(st);
+    const hit = () => Math.abs(rectOf(av).width - T) <= 15 || Math.abs(rectOf(img).width - T) <= 15;
+    let css = await firstWorkingSize(st, sizeWays(T, w0, h0), hit);
+    if (!css) { st.remove(); return undoTo('size'); }
+    st.textContent = css; await frame2();
+    let tm = tm0;
+    if (floatAv) { const shift = floatingShift(av, h0, tm0, below); css += shift.css; tm = shift.tm; }
+    const nameEl = mes.querySelector('.ch_name .name_text') || mes.querySelector('.ch_name');
+    css = await dodgeOverlaps({ mes, av, txt, blk, nameEl, st, css, tm, tm0, below });
+    const why = avatarProblem({ mes, av, img, txt, nameEl, hit });
     st.remove();
     if (why) return undoTo(why);
     t.area.av = T; t.area.avCss = css.replace(/\s+/g, ' ').trim();

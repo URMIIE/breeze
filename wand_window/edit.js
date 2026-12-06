@@ -1,7 +1,7 @@
 // 꾸미기: 창 안에서 바로(설정 창을 따로 띄우지 않음). 아이콘 끌어 차례 바꾸기 · 겹쳐서 폴더로 묶기, 빼기 표시로 숨기기,
 // 눌러서 이름 · 아이콘 바꾸기. 아래 칸은 버튼 넷(모양 · 크기 · 숨긴 것 · 더 보기)만 두고, 누른 것 하나만 그 아래에 펼친다
 // (값 줄 · 버튼을 한꺼번에 늘어놓았더니 어지러웠음). 값은 움직이는 대로 창에 보이고(CSS 변수) 놓을 때 저장.
-import { LIMITS, FOLDER_PREFIX, fill, resetLook, colorPair, clearOf } from './settings.js';
+import { LIMITS, FOLDER_PREFIX, resetLook, colorPair, clearOf } from './settings.js';
 import { appHtml, fillPictures, folderOf, folderToken, nameOf, settleOrder, moveBefore, topLevel } from './grid.js';
 import { esc } from '../lib/util.js';
 import { saveUserFile, pickFile, extOf } from '../lib/files.js';

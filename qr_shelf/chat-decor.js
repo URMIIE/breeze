@@ -100,22 +100,39 @@ export const sentReady = () => ctx().chat.some((m, i) => m?.is_user && m.extra?.
 let decorateTimer = null;
 const DECORATE_DELAY_MS = 50;   // 신호가 몰려 와도 한 번만 그림
 const AT_BOTTOM_PX = 60;        // 채팅 맨 아래에서 이만큼 안이면 '맨 아래에 있었음'(줄을 붙인 뒤 맨 아래로 붙여 둠)
+// 메시지 하나가 바뀐 신호(그려짐 · 넘김 · 고침)는 그 메시지의 QR 줄 · 치우기 버튼만 봄, 그 밖(채팅 열기 · 지움 · 더 불러오기 · 생성 끝 · 우리 쪽 처리)은 전부
+let decorateAll = false;
+const dirtyMes = new Set();
 export function decorateChat() {
+    decorateAll = true;
+    clearTimeout(decorateTimer);
+    decorateTimer = setTimeout(doDecorate, DECORATE_DELAY_MS);
+}
+/** 이벤트가 준 메시지 id 하나만 다시 봄(id 가 숫자가 아니면 전부) */
+export function decorateMessage(id) {
+    const n = id === '' || id == null ? NaN : Number(id);
+    if (!Number.isInteger(n) || n < 0) return decorateChat();
+    dirtyMes.add(n);
     clearTimeout(decorateTimer);
     decorateTimer = setTimeout(doDecorate, DECORATE_DELAY_MS);
 }
 function doDecorate() {
+    const ids = decorateAll ? null : [...dirtyMes];
+    decorateAll = false;
+    dirtyMes.clear();
     // QR 이 /send 로 올린 내 메시지는 답을 받는 동안에도 안 보이게(답이 오면 지움, 저장엔 안 남는 표시)
     // 채팅을 다시 열면 _qrsSent(저장 안 되는 표시)가 없어 지워지기 전까지 보였음 → 저장된 표시가 있고 뒤에 답이 왔거나 오는 중이면 바로 숨김
     ctx().chat.forEach((m, i) => { if (m?.is_user && (m._qrsSent || m.extra?.[SENT_KEY])) mesElement(i)?.classList.toggle('qrs-sent-hide', !!m._qrsSent || sentAnswered(i)); });
-    addToBoxButtons();
+    addToBoxButtons(ids);
     const chatEl = document.getElementById('chat');
     const atBottom = chatEl ? chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < AT_BOTTOM_PX : false;
     document.querySelectorAll('.qrs-runbar').forEach(n => n.remove());
     // QR answers left in the chat: a quiet line above the answer with the QR name and what was typed into /input
     // 채팅 메시지 밖에 남은 줄은 걷고, 메시지마다 바뀐 것만 다시 그림(addKeptBar 가 같은 줄은 그대로 둠)
     document.querySelectorAll('.qrs-keptbar').forEach(n => { if (!n.closest('#chat .mes[mesid]')) n.remove(); });
-    for (const mesEl of document.querySelectorAll('#chat .mes[mesid]')) addKeptBar(mesEl);
+    for (const mesEl of ids ? ids.map(mesElement).filter(Boolean) : document.querySelectorAll('#chat .mes[mesid]')) addKeptBar(mesEl);
+    // 메시지 하나만 볼 때도 다른 메시지의 펼친 입력은 전부 볼 때처럼 접음(펼친 것만 골라서)
+    if (ids) document.querySelectorAll('#chat .mes[mesid] .qrs-keptbar .qrs-runbar-full:not([hidden])').forEach(f => { f.hidden = true; });
     document.querySelectorAll('.mes.qrs-pending').forEach(n => n.classList.remove('qrs-pending'));
     const groups = pendingGroups();
     for (const [run, idxs] of groups) {

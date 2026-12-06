@@ -8,6 +8,11 @@
     opacity: 1;
 }
 
+/* 원문 전환(⇄) 글꼴 아이콘은 가는 화살표 둘이 칸 위쪽에 붙어 보여, 옆 아이콘과 높이가 같아도 떠 보였음 → 1px 내림(사용자 요청 2026-12-06).
+   선 그림으로 그리는 화면(btr-line-icons)은 그림이 칸 가운데라 그대로 */
+/* 아이콘 크기가 14px 이상인 테마에서만 1px 내림(13px 인 Fog Archive 에선 내리면 오히려 처져 보였음) */
+html:not(.btr-line-icons) #chat .mes .btr-button.fa-right-left::before { position: relative; top: clamp(0px, calc(1em - 13px), 1px); }
+
 /* 진행 표시: 내용만큼의 작은 알 모양. 판 색이 72% 비치고 뒤가 흐려진다 */
 .btr-bar {
     --btr-ink: var(--SmartThemeBodyColor);

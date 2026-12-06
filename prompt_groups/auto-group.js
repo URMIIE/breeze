@@ -371,6 +371,96 @@ function kinScore(a, b) {
     return Math.max(p, s, k);
 }
 
+// 같은 토글은 한 번만 셈 (토글 id → 값)
+const memoize = f => { const m = new Map(); return id => (m.has(id) ? m.get(id) : (m.set(id, f(id)), m.get(id))); };
+
+/** 자동 묶음 계획에서 토글마다 하위 구역 열쇠('i.j', 'i')와 큰 구역 번호 */
+function planSections(plan) {
+    const subOf = new Map(), topOf = new Map();
+    plan.forEach((n, i) => {
+        [...n.members, ...(n.children || []).flatMap(c => c.members)].forEach(id => topOf.set(id, i));
+        (n.children || []).forEach((c, j) => c.members.forEach(id => subOf.set(id, `${i}.${j}`)));
+        n.members.forEach(id => { if (!subOf.has(id)) subOf.set(id, `${i}`); });
+    });
+    return { subOf, topOf };
+}
+
+// 구역마다 토글 목록 (토글마다 목록 전체를 다시 훑지 않게)
+const listOf = (ids, map) => { const m = new Map(); ids.forEach(y => { const k = map.get(y); if (k != null) { if (!m.has(k)) m.set(k, []); m.get(k).push(y); } }); return m; };
+
+/** 이름이 가장 닮은(점수가 같으면 가까운) 처음부터 그룹에 든 토글의 그룹 */
+function kinGroup(id, grouped0, { at, home, nameOf, dividers }) {
+    if (dividers.has(id) || ST_MARKERS.has(id)) return null;
+    let best = null;
+    for (const y of grouped0) {
+        const s = kinScore(nameOf(id), nameOf(y));
+        if (!s) continue;
+        const d = Math.abs(at.get(id) - at.get(y));
+        if (!best || s > best.s || (s === best.s && d < best.d)) best = { s, d, g: home.get(y) };
+    }
+    return best?.g || null;
+}
+
+/** 이웃 점수: 앞, 뒤 이웃 그룹과 구역 끝 (점수는 add 로) → { P, N } */
+function scoreNeighbors(id, i, { w, ids, home, dividers }, add) {
+    let p = i - 1, q = i + 1;
+    while (p >= 0 && !home.has(ids[p])) p--;
+    while (q < ids.length && !home.has(ids[q])) q++;
+    const P = p >= 0 ? home.get(ids[p]) : null, N = q < ids.length ? home.get(ids[q]) : null;
+    // 이웃 그룹이 그 근처(앞 · 뒤 그룹 토글 몇 개)에서 대부분이 아니면(뜻으로 섞어 묶은 곳) 이웃 점수를 그만큼 낮춤
+    // (앞 이웃은 앞쪽 그룹 토글 w.win 개, 뒤 이웃은 뒤쪽 w.win 개 가운데 그 그룹 비율)
+    const side = (from, step) => { const got = []; for (let k = from; k >= 0 && k < ids.length && got.length < w.win; k += step) if (home.has(ids[k])) got.push(home.get(ids[k])); return got; };
+    const purity = (g, got) => (got.length ? got.filter(x => x === g).length / got.length : 0);
+    // 바로 뒤가 구분선이면 그건 다음 구역의 머리라 약하게
+    if (P) add(P, (i - p <= 2 ? w.near : w.far) * Math.min(1, purity(P, side(p, -1)) * w.pf), 'near');
+    if (N) add(N, (dividers.has(ids[q]) ? w.head : q - i <= 2 ? w.near : w.far) * Math.min(1, purity(N, side(q, 1)) * w.pf), 'near');
+    // 구역 끝: 바로 뒤가 다음 구역 머리(구분선)이고 앞이 한 그룹으로 이어져 있으면 그 그룹의 끝에 붙은 토글
+    if (P && N && P !== N && dividers.has(ids[q]) && !dividers.has(id) && i - p <= 2 && purity(P, side(p, -1)) >= 0.67) add(P, w.tail, 'near');
+    return { P, N };
+}
+
+/** 같은 구역 점수: 자동 묶음 계획의 같은 하위 구역, 큰 구역 토글이 든 그룹 비율 (groupsSeen 에 그 그룹들을 더함) */
+function scoreSections(id, { w, home, into, subOf, topOf, subIds, topIds }, groupsSeen, add) {
+    const sub = subOf.get(id), top = topOf.get(id);
+    const secCount = new Map(), secTotal = { sub: 0, top: 0 };
+    const tally = (list, key) => {
+        for (const y of list || []) {
+            const g = home.get(y); if (!g || into.has(y)) continue;
+            secTotal[key]++; groupsSeen.add(g);
+            const c = secCount.get(g) || { sub: 0, top: 0 }; c[key]++; secCount.set(g, c);
+        }
+    };
+    if (sub != null) tally(subIds.get(sub), 'sub');
+    if (top != null) tally(topIds.get(top), 'top');
+    for (const g of groupsSeen) {
+        const c = secCount.get(g);
+        if (c && secTotal.sub) add(g, w.sub * c.sub / secTotal.sub, 'section');
+        if (c && secTotal.top) add(g, w.top * c.top / secTotal.top, 'section');
+    }
+}
+
+/** 토글 하나의 후보 그룹 점수 → 뚜렷이 앞서는 그룹 { g, why } (없으면 null) */
+function bestGroupFor(id, ctx) {
+    const { w, at, into, kinOf, shapeOf } = ctx;
+    const i = at.get(id), score = new Map(), why = new Map();
+    const add = (g, v, k) => { if (!g || !v) return; score.set(g, (score.get(g) || 0) + v); if (!why.has(g) || v >= 1.5) why.set(g, k); };
+    const { P, N } = scoreNeighbors(id, i, ctx, add);
+    add(kinOf(id), w.kin, 'name');
+    const shape = shapeOf(id);
+    const groupsSeen = new Set([P, N, kinOf(id)].filter(Boolean));
+    scoreSections(id, ctx, groupsSeen, add);
+    // 이름 모양은 후보 가운데 한 그룹만 그 모양일 때만 (모두 🔹… 이면 가르는 힘이 없음)
+    if (shape) {
+        const frac = [...groupsSeen].map(g => { const ms = g.members.filter(x => !into.has(x)); return [g, ms.length ? ms.filter(x => shapeOf(x) === shape).length / ms.length : 0]; });
+        const hit = frac.filter(([, f]) => f >= 0.5);
+        if (hit.length === 1) add(hit[0][0], w.shape * hit[0][1], 'shape');
+    }
+    const ranked = [...score].sort((a, b) => b[1] - a[1]);
+    const [g, s] = ranked[0] || [];
+    if (!g || s < w.need || (ranked[1] && s - ranked[1][1] < w.gap)) return null;
+    return { g, why: why.get(g) };
+}
+
 /**
  * ‘그룹 없는 토글만’: 남은 토글을 먼저 지금 그룹에 넣음 → { groups, into: Map(토글 → { group, why }), rest: [남은 토글] }
  * 토글마다 후보 그룹(앞 · 뒤 이웃 그룹, 이름이 닮은 토글의 그룹, 같은 구역 토글의 그룹)에 점수를 매겨 뚜렷이 앞서는 것만 넣음:
@@ -384,81 +474,18 @@ export function fitIntoGroups(order, groups, plan, nameOf, dividers = new Set(),
     const home = new Map();
     out.forEach(g => g.members.forEach(id => { if (!home.has(id)) home.set(id, g); }));
     const into = new Map();
-    const memo = f => { const m = new Map(); return id => (m.has(id) ? m.get(id) : (m.set(id, f(id)), m.get(id))); };
     // 이름 모양: 글자를 빼고 남은 꾸밈 (‘ Lite ’ → ‘’, ! 영어 ! → !!)
-    const shapeOf = memo(id => graphemes(nameOf(id)).filter(g => !isWordG(g) && !/\s/u.test(g)).join(''));
-    const subOf = new Map(), topOf = new Map();
-    plan.forEach((n, i) => {
-        [...n.members, ...(n.children || []).flatMap(c => c.members)].forEach(id => topOf.set(id, i));
-        (n.children || []).forEach((c, j) => c.members.forEach(id => subOf.set(id, `${i}.${j}`)));
-        n.members.forEach(id => { if (!subOf.has(id)) subOf.set(id, `${i}`); });
-    });
-    // 구역마다 토글 목록 (토글마다 목록 전체를 다시 훑지 않게)
-    const listOf = (map) => { const m = new Map(); ids.forEach(y => { const k = map.get(y); if (k != null) { if (!m.has(k)) m.set(k, []); m.get(k).push(y); } }); return m; };
-    const subIds = listOf(subOf), topIds = listOf(topOf);
+    const shapeOf = memoize(id => graphemes(nameOf(id)).filter(g => !isWordG(g) && !/\s/u.test(g)).join(''));
+    const { subOf, topOf } = planSections(plan);
+    const subIds = listOf(ids, subOf), topIds = listOf(ids, topOf);
     const grouped0 = ids.filter(id => home.has(id));
-    const kinOf = memo(id => {
-        if (dividers.has(id) || ST_MARKERS.has(id)) return null;
-        let best = null;
-        for (const y of grouped0) {
-            const s = kinScore(nameOf(id), nameOf(y));
-            if (!s) continue;
-            const d = Math.abs(at.get(id) - at.get(y));
-            if (!best || s > best.s || (s === best.s && d < best.d)) best = { s, d, g: home.get(y) };
-        }
-        return best?.g || null;
-    });
-    const scoreFor = id => {
-        const i = at.get(id), score = new Map(), why = new Map();
-        const add = (g, v, k) => { if (!g || !v) return; score.set(g, (score.get(g) || 0) + v); if (!why.has(g) || v >= 1.5) why.set(g, k); };
-        let p = i - 1, q = i + 1;
-        while (p >= 0 && !home.has(ids[p])) p--;
-        while (q < ids.length && !home.has(ids[q])) q++;
-        const P = p >= 0 ? home.get(ids[p]) : null, N = q < ids.length ? home.get(ids[q]) : null;
-        // 이웃 그룹이 그 근처(앞 · 뒤 그룹 토글 몇 개)에서 대부분이 아니면(뜻으로 섞어 묶은 곳) 이웃 점수를 그만큼 낮춤
-        // (앞 이웃은 앞쪽 그룹 토글 w.win 개, 뒤 이웃은 뒤쪽 w.win 개 가운데 그 그룹 비율)
-        const side = (from, step) => { const got = []; for (let k = from; k >= 0 && k < ids.length && got.length < w.win; k += step) if (home.has(ids[k])) got.push(home.get(ids[k])); return got; };
-        const purity = (g, got) => (got.length ? got.filter(x => x === g).length / got.length : 0);
-        // 바로 뒤가 구분선이면 그건 다음 구역의 머리라 약하게
-        if (P) add(P, (i - p <= 2 ? w.near : w.far) * Math.min(1, purity(P, side(p, -1)) * w.pf), 'near');
-        if (N) add(N, (dividers.has(ids[q]) ? w.head : q - i <= 2 ? w.near : w.far) * Math.min(1, purity(N, side(q, 1)) * w.pf), 'near');
-        // 구역 끝: 바로 뒤가 다음 구역 머리(구분선)이고 앞이 한 그룹으로 이어져 있으면 그 그룹의 끝에 붙은 토글
-        if (P && N && P !== N && dividers.has(ids[q]) && !dividers.has(id) && i - p <= 2 && purity(P, side(p, -1)) >= 0.67) add(P, w.tail, 'near');
-        add(kinOf(id), w.kin, 'name');
-        const shape = shapeOf(id);
-        const groupsSeen = new Set([P, N, kinOf(id)].filter(Boolean));
-        const sub = subOf.get(id), top = topOf.get(id);
-        const secCount = new Map(), secTotal = { sub: 0, top: 0 };
-        const tally = (list, key) => {
-            for (const y of list || []) {
-                const g = home.get(y); if (!g || into.has(y)) continue;
-                secTotal[key]++; groupsSeen.add(g);
-                const c = secCount.get(g) || { sub: 0, top: 0 }; c[key]++; secCount.set(g, c);
-            }
-        };
-        if (sub != null) tally(subIds.get(sub), 'sub');
-        if (top != null) tally(topIds.get(top), 'top');
-        for (const g of groupsSeen) {
-            const c = secCount.get(g);
-            if (c && secTotal.sub) add(g, w.sub * c.sub / secTotal.sub, 'section');
-            if (c && secTotal.top) add(g, w.top * c.top / secTotal.top, 'section');
-        }
-        // 이름 모양은 후보 가운데 한 그룹만 그 모양일 때만 (모두 🔹… 이면 가르는 힘이 없음)
-        if (shape) {
-            const frac = [...groupsSeen].map(g => { const ms = g.members.filter(x => !into.has(x)); return [g, ms.length ? ms.filter(x => shapeOf(x) === shape).length / ms.length : 0]; });
-            const hit = frac.filter(([, f]) => f >= 0.5);
-            if (hit.length === 1) add(hit[0][0], w.shape * hit[0][1], 'shape');
-        }
-        const ranked = [...score].sort((a, b) => b[1] - a[1]);
-        const [g, s] = ranked[0] || [];
-        if (!g || s < w.need || (ranked[1] && s - ranked[1][1] < w.gap)) return null;
-        return { g, why: why.get(g) };
-    };
+    const kinOf = memoize(id => kinGroup(id, grouped0, { at, home, nameOf, dividers }));
+    const ctx = { w, ids, at, home, into, dividers, kinOf, shapeOf, subOf, topOf, subIds, topIds };
     for (let again = true; again;) {
         again = false;
         for (const id of ids) {
             if (home.has(id)) continue;
-            const r = scoreFor(id);
+            const r = bestGroupFor(id, ctx);
             if (r) { r.g.members.push(id); home.set(id, r.g); into.set(id, { group: r.g.id, why: r.why }); again = true; }
         }
     }

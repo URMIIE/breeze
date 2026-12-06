@@ -5,6 +5,7 @@ import { memory } from './files.js';
 import { kindList, kindsOf, refreshEntries, snapshot, rawKinds } from './kinds.js';
 import { store, remember } from './remember.js';
 import { showMemory } from './memory_window.js';
+import { watchBox } from '../prompt_groups/box-watch.js';
 
 /** 막대 자리: top = 목록 바로 위 · head = '프롬프트' 제목 줄 안 · under = 제목 줄 바로 아래 · bottom = 목록 맨 밑 */
 const BAR_SPOTS = ['top', 'head', 'under', 'bottom'];
@@ -115,10 +116,10 @@ function bindBar(bar) {
 }
 
 let barTimer = null;
-let barWatch = null;
+let unwatchBar = null;
 /** 줄과 감시를 걷음(기능을 끌 때) */
 export function unwatchPromptManager() {
-    barWatch?.disconnect(); barWatch = null;
+    unwatchBar?.(); unwatchBar = null;
     clearTimeout(barTimer);
     barKey = '';
     document.querySelectorAll('.cpm-bar').forEach(el => el.remove());
@@ -128,7 +129,8 @@ const FIND_RETRY_MS = 1000, REDRAW_MS = 20;
 export function watchPromptManager() {
     const host = document.getElementById('completion_prompt_manager');
     if (!host) return void (barTimer = setTimeout(watchPromptManager, FIND_RETRY_MS));
-    barWatch = new MutationObserver(() => {
+    // 목록 칸 관찰자는 프롬프트 그룹과 같이 씀(그룹 기능이 꺼져 있어도 이것만으로 돎)
+    unwatchBar = watchBox(() => {
         if (!settings().showBar || !document.getElementById('completion_prompt_manager_list')) return;
         const toolbar = sharedToolbar(host);
         // 도구 줄이 같은 자리에 있으면 그 안에, 없으면 목록 위에 우리 막대가 있는지 (도구 줄은 다시 그려질 때 통째로 바뀜)
@@ -136,6 +138,5 @@ export function watchPromptManager() {
         clearTimeout(barTimer);
         barTimer = setTimeout(renderBar, REDRAW_MS);
     });
-    barWatch.observe(host, { childList: true, subtree: true });
     renderBar();
 }

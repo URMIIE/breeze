@@ -11,7 +11,7 @@ import { buildRoot, applyLayout, renderDrawer, openDrawer, closeDrawer, filterIt
 import { autoImport } from './transfer.js';
 import { openSettingsSheet, openSubmenu, openSheet, openTargetSheet, openQuickEdit, deleteQr } from './sheets.js';
 import { keepEntryRegex, openPanel } from './archive-panel.js';
-import { sentReady, decorateChat, watchKeptBars } from './chat-decor.js';
+import { sentReady, decorateChat, decorateMessage, watchKeptBars } from './chat-decor.js';
 
 // 아래 파일이 shelfHooks 로 부르는 함수들
 Object.assign(shelfHooks, { openSubmenu, closeDrawer, decorateChat, keepEntryRegex, runQr, openSheet, openTargetSheet, openPanel, openSettingsSheet, renderDrawer, filterItems, tabsFor, openQuickEdit, deleteQr, renderFavStrip });
@@ -149,7 +149,9 @@ export async function init() {
     on(ev.CHAT_CHANGED, onChatChanged);
     on(ev.CHARACTER_MESSAGE_RENDERED, onCharacterRendered);
     on(ev.USER_MESSAGE_RENDERED, onUserRendered);
-    for (const e of [ev.CHARACTER_MESSAGE_RENDERED, ev.USER_MESSAGE_RENDERED, ev.MESSAGE_SWIPED, ev.MESSAGE_UPDATED, ev.MESSAGE_DELETED, ev.MORE_MESSAGES_LOADED, ev.MESSAGE_EDITED, ev.GENERATION_ENDED]) on(e, decorateChat);
+    // 메시지 id 를 주는 신호는 그 메시지만, 지움(남은 수를 줌) · 더 불러오기 · 생성 끝은 전부
+    for (const e of [ev.CHARACTER_MESSAGE_RENDERED, ev.USER_MESSAGE_RENDERED, ev.MESSAGE_SWIPED, ev.MESSAGE_UPDATED, ev.MESSAGE_EDITED]) on(e, decorateMessage);
+    for (const e of [ev.MESSAGE_DELETED, ev.MORE_MESSAGES_LOADED, ev.GENERATION_ENDED]) on(e, () => decorateChat());
     // While a shelf QR runs, hide its output before memory/summary extensions see it.
     // makeFirst puts our listener ahead of memory extensions that record on MESSAGE_RECEIVED.
     const first = (e, fn) => (typeof c.eventSource.makeFirst === 'function' ? c.eventSource.makeFirst(e, fn) : c.eventSource.on(e, fn));

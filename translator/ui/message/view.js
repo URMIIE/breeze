@@ -63,16 +63,26 @@ function slotFor(data, at, own, el) {
     return { at, pair, own, orig: same ? null : orig, same };
 }
 
+// 문단을 원문과 번역 사이로 바꿔 끼울 때 넣고 빼는 마디. 같은 #chat 감시를 쓰는 상태창 번역(screen/start.js)이
+// 이 바꿈을 메시지가 다시 그려진 것으로 세지 않게 알려 준다(세면 문단을 누를 때마다 그 메시지의 상태창을 다시 입혔다)
+const swapNodes = new WeakSet();
+const keepSwapNodes = nodes => { for (const node of nodes) swapNodes.add(node); };
+/** 보기 방식이 문단을 바꿔 끼울 때 넣거나 뺀 마디인가 */
+export const isSwapNode = node => swapNodes.has(node);
+
 /** 문단 자리의 글을 원문으로 바꾼다. 원래 마디는 그대로 들고 있다가 되돌린다(다른 기능이 단 버튼과 듣기가 남게) */
 function swap(v, state, el, orig) {
     state.kept.set(el, [...el.childNodes]);
+    keepSwapNodes(el.childNodes);
     el.innerHTML = v.api.clean && /<[a-z]/i.test(orig) ? v.api.clean(richHtml(orig)) : lightHtml(orig);
+    keepSwapNodes(el.childNodes);
     el.dataset.btrSwapped = '';
     v.dirty = true;
 }
 
 function unswap(v, state) {
     for (const [el, nodes] of state.kept) {
+        keepSwapNodes(el.childNodes);
         el.replaceChildren(...nodes);
         delete el.dataset.btrSwapped;
         v.dirty = true;
@@ -229,6 +239,7 @@ function keepTranslation(v, state, el, slot) {
     const holder = document.createElement('div');
     holder.innerHTML = html;
     state.kept.set(el, [...holder.childNodes]);
+    keepSwapNodes(holder.childNodes);
     el.dataset.btrSwapped = '';
 }
 

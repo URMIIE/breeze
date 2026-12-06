@@ -738,6 +738,7 @@ function watchSearch() {
     const hook = wrapMethod(window, 'fetch', (base) => { orig = base; return function (input, init) {
         if (!hook.active()) return base.apply(this, arguments);
         const url = typeof input === 'string' ? input : input?.url || '';
+        if (!url.includes('/api/chats/')) return base.apply(this, arguments);   // 아래에서 보는 주소는 모두 /api/chats/ 아래: 떼어 보기 전에 글자로 먼저 거름
         const path = urlPath(url);
         if (on && !ownDelete && GUARDED.has(path)) {
             const self = this, args = arguments;

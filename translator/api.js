@@ -85,7 +85,7 @@ export function signalCached(context, messageId) {
  * @param {{ result?: object | null, error?: any }} outcome
  * @param {{ layers?: object, inBatch?: () => boolean }} [o]
  */
-export function detailOf(context, job, { result, error } = {}, { layers, inBatch } = {}) {
+function detailOf(context, job, { result, error } = {}, { layers, inBatch } = {}) {
     const end = endOf({ result, error }), stopped = end === 'stopped';
     // 멈추면서 그만둔 것(cancelled 와 stopped 가 같이 선 오류)도 내지 않는다
     if (error?.cancelled || end === 'error') return null;

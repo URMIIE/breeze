@@ -205,10 +205,12 @@ export async function foldPending(onlyRun = null) {
 
 /** ⋯ menu button on every AI message: put that one message into a box, wherever it came from. */
 const TOBOX_HTML = '<div class="mes_button qsp-tobox fa-solid fa-box-archive" title="QR 책장: 이 답을 채팅에서 치워 QR 기록에 두기"></div>';
-export function addToBoxButtons() {
+/** ids: 이 메시지들만 봄(없으면 채팅 전부) */
+export function addToBoxButtons(ids = null) {
     const tpl = document.querySelector('#message_template .extraMesButtons');
     if (tpl && !tpl.querySelector('.qsp-tobox')) tpl.insertAdjacentHTML('beforeend', TOBOX_HTML);
-    document.querySelectorAll('#chat .mes .extraMesButtons').forEach(box => {
+    const boxes = ids ? ids.map(i => mesElement(i)?.querySelector('.extraMesButtons')).filter(Boolean) : document.querySelectorAll('#chat .mes .extraMesButtons');
+    boxes.forEach(box => {
         if (!box.querySelector('.qsp-tobox')) box.insertAdjacentHTML('beforeend', TOBOX_HTML);
     });
 }

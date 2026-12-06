@@ -11,7 +11,7 @@
 import { mark } from './pairs.js';
 import { extras, translationOf } from './message.js';
 
-export const BEFORE_FIELD = 'llmt_before';
+const BEFORE_FIELD = 'llmt_before';
 
 /** 보관한다. after = 보관한 뒤의 번역문 */
 export function keepBefore(message, after, slot) {

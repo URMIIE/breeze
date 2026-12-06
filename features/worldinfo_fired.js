@@ -12,6 +12,7 @@ import { esc, idle, nfc } from '../lib/util.js';
 import { eventGroup } from '../lib/events.js';
 import { chipPopup } from '../lib/chip-pop.js';
 import { WI_FIRED_KEY } from '../lib/shared-keys.js';
+import { chipPainted, chipText, useChips } from '../lib/name-chips.js';
 
 // 예전 답(이 기능을 켜기 전에 만든 답): 실리태번이 이 기기 브라우저에 남긴 프롬프트 내역(그 답을 만들 때 보낸 프롬프트 전체)에
 // 지금 이 채팅에 걸린 월드인포 항목의 내용이 들어 있는지 대조해 찾음. 찾은 것은 r: 1 로 표시(새 답의 기록과 구분).
@@ -96,7 +97,7 @@ function attachStored(id) {
     return true;
 }
 const RV = 2;   // 예전 답 찾기 방식 판(바꾸면 예전 방식으로 찾아 둔 목록을 다시 찾음)
-let api = null, pending = null, events = null, observer = null, genType = null;
+let api = null, pending = null, events = null, observer = null, genType = null, releaseChips = null;
 const ctx = () => api.ctx();
 
 function paint(mesEl) {
@@ -109,11 +110,14 @@ function paint(mesEl) {
     const chip = document.createElement('span');
     chip.className = 'etk-wif-chip interactable';
     chip.tabIndex = 0;
-    chip.textContent = `월드인포 ${list.length}`;
+    chip.textContent = chipText('wif', list.length);
     // 실리태번은 시간 바로 뒤에 모델 아이콘(사용자 지정 연결이면 물음표 그림)을 두고, 다시 그릴 때 '시간 바로 뒤'에서 그 아이콘을 찾아 바꿈
     // → 표시를 시간과 아이콘 사이에 넣으면 아이콘이 표시 뒤로 밀려 표시에 붙은 물음표처럼 보이고, 다시 그릴 때 아이콘이 하나 더 생김. 그래서 아이콘 뒤에
-    const at = mesEl.querySelector('.ch_name .timestamp + .timestamp-icon') || mesEl.querySelector('.ch_name .timestamp') || mesEl.querySelector('.ch_name .name_text');
-    at?.after(chip);
+    // 두 칸을 모은 상자가 있으면 그 안 맨 앞에(lib/name-chips.js)
+    const box = mesEl.querySelector('.etk-name-chips');
+    if (box) box.prepend(chip);
+    else (mesEl.querySelector('.ch_name .timestamp + .timestamp-icon') || mesEl.querySelector('.ch_name .timestamp') || mesEl.querySelector('.ch_name .name_text'))?.after(chip);
+    chipPainted(mesEl);   // '정규식 n' 과 한 상자에 모아 자리 잡기(lib/name-chips.js)
 }
 const paintAll = () => document.querySelectorAll('#chat > .mes').forEach(paint);
 
@@ -142,6 +146,7 @@ function onChatClick(e) {
 
 export function start(a) {
     api = a;
+    releaseChips ??= useChips();
     const ev = events = eventGroup(ctx());
     const onStart = (type, _o, dryRun) => {
         if (dryRun) return;
@@ -188,5 +193,6 @@ export function stop() {
     observer?.disconnect(); observer = null;
     document.getElementById('chat')?.removeEventListener('click', onChatClick, true);
     document.querySelectorAll('.etk-wif-chip').forEach(x => x.remove());
+    releaseChips?.(); releaseChips = null;
     pop.close();
 }

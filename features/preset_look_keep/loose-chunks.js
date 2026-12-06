@@ -42,9 +42,14 @@ function compileAll(s) {
 
 // 같은 정규식을 같은 글에 다시 돌린 자리는 기억해 쓴다: 기록 창은 열고 탭을 바꾸고 항목을 누를 때마다 같은 답들의 목록을 다시 정해
 // 긴 답에 정규식 수십 개를 거듭 돌렸다(한 번 열 때 약 0.8초). 열쇠가 실제로 돌린 식(매크로를 바꾼 뒤) · 글이라, 둘 중 하나가 바뀌면 새로 잰다
+// 답을 받는 동안에는 토큰마다 늘어난 답 글 전체가 새 열쇠가 되어 기억에 쌓였다(글 하나에 수천 자, 4000개까지).
+// 그래서 개수와 함께 기억이 붙든 글자 수(서로 다른 글만 셈)도 상한을 둔다. 기록 창처럼 같은 답들을 거듭 재는 쓰임은 이 안에 든다
 const rangeMemo = new Map();   // 식 → Map(글 → 자리)
 let rangeMemoSize = 0;
 const RANGE_MEMO_MAX = 4000;
+const RANGE_TEXT_MAX = 1_000_000;   // 기억이 붙든 글자 수 상한(약 2MB)
+const memoTexts = new Set();
+let memoChars = 0;
 export function rangesOf(s, text) {
     const re = compileAll(s);
     if (!re) return [];
@@ -57,7 +62,11 @@ export function rangesOf(s, text) {
         if (m[0]) out.push({ start: m.index, end: m.index + m[0].length });
         if (out.length > 200) break;
     }
-    if (++rangeMemoSize > RANGE_MEMO_MAX) { rangeMemo.clear(); rangeMemoSize = 1; byText = null; }
+    const newText = !memoTexts.has(text);
+    if (++rangeMemoSize > RANGE_MEMO_MAX || (newText && memoChars + text.length > RANGE_TEXT_MAX)) {
+        rangeMemo.clear(); memoTexts.clear(); rangeMemoSize = 1; memoChars = 0; byText = null;
+    }
+    if (!memoTexts.has(text)) { memoTexts.add(text); memoChars += text.length; }
     if (!byText) rangeMemo.set(key, byText = new Map());
     byText.set(text, out);
     return out;

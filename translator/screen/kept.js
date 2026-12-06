@@ -80,11 +80,13 @@ function alike(screen, block) {
 }
 
 const codeLines = new Map();   // 틀 글 → 그 틀의 코드 줄들
+const CODE_LINES_MAX = 200;   // 정규식을 고치는 동안 옛 틀 글이 쌓이지 않게: 넘으면 가장 먼저 읽은 것부터 버린다(live.js 틀 기억과 같은 수)
 /** 틀의 style · script 안 줄들. 값이 들어가는 자리($1 · {{…}})가 든 줄은 뺀다 */
 function codeOf(template) {
     if (!codeLines.has(template)) {
         const code = [...template.matchAll(/<(style|script)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => m[2]).join('\n');
         codeLines.set(template, [...new Set(code.split('\n').map(line => line.trim()))].filter(line => line.length >= CODE_LINE && !/\$(?:\d|<)|\{\{/.test(line)));
+        if (codeLines.size > CODE_LINES_MAX) codeLines.delete(codeLines.keys().next().value);
     }
     return codeLines.get(template);
 }

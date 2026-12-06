@@ -135,15 +135,17 @@ async function applyKinds(mem, kinds, stale, notes) {
         if (changed) notes.push([tr`Toggles`, tr`${changed} changed`, 'toggles', S.lastToggleChanges]);
     }
     if (stale()) return STOPPED;
+    // 무엇이 바뀌었는지는 알림엔 개수만, ⓘ 창에서 그 줄에 '바뀜'(사용자: 알림은 가볍게, 궁금할 때만 열어 봄)
+    S.lastChanged = { chat: ctx().getCurrentChatId(), entries: new Set(), regex: new Set() };
     if (kinds.world) {
         const books = applyWorld(mem.world);
-        const entries = await applyEntries(mem.entries);
+        const entries = await applyEntries(mem.entries, S.lastChanged.entries);
         if (books || entries) note(tr`World info`, entries ? tr`${entries} entries` : tr`Selection changed`, 'world');
         await refreshEntries();
     }
     if (stale()) return STOPPED;
     if (kinds.regex) {
-        regexChanged = await applyRegex(mem.regex);
+        regexChanged = await applyRegex(mem.regex, S.lastChanged.regex);
         if (regexChanged) note(tr`Regex`, tr`${regexChanged} changed`, 'regex');
     }
     return regexChanged;
@@ -181,6 +183,7 @@ async function undoRestore(before, kinds, chatId) {
         if (kinds.persona) await applyPersona(before.persona);
         if (kinds.toggles && nfc(before.preset) !== nfc(currentPreset())) await switchPreset(before.preset);
         if (kinds.toggles) await applyToggles(before.toggles);
+        S.lastChanged = null;   // 되돌렸으면 '바뀜' 표시도 지움
         if (kinds.world) { applyWorld(before.world); await applyEntries(before.entries); await refreshEntries(); }
         if (kinds.regex) regexChanged = await applyRegex(before.regex);
     } finally {

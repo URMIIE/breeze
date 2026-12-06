@@ -37,7 +37,7 @@ export function start(a) {
     if (fetchHook?.active()) return;
     const hook = wrapMethod(window, 'fetch', (orig) => async function (input, init) {
         const url = typeof input === 'string' ? input : input?.url || '';
-        if (!hook.active() || !on || urlPath(url) !== PATH || !calledByCore(['welcome-screen.js'])) return orig.apply(this, arguments);
+        if (!hook.active() || !on || !url.includes(PATH) || urlPath(url) !== PATH || !calledByCore(['welcome-screen.js'])) return orig.apply(this, arguments);   // 주소를 떼어 보기 전에 글자로 먼저 거름
         // 방금 뒤에서 받아 둔 진짜 목록이 있으면(다시 그리는 중) 그걸 줌 — 요청을 또 보내지 않음
         if (fresh !== null) { const text = fresh; fresh = null; return reply(text); }
         sawHome = true;

@@ -104,10 +104,13 @@ export function talkOf(text) {
 
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const shapes = new Map();   // 틀 → 그 틀에 맞는지 보는 식
+// 캐릭터를 바꿔 가며 열면 기록마다의 틀이 계속 쌓였다: 넘으면 가장 먼저 만든 것부터 버린다(한 캐릭터 기록의 틀이 다 들어가게 넉넉히)
+const SHAPES_MAX = 2000;
 const shapeOf = key => {
     if (!shapes.has(key)) {
         const body = key.split(/(\{\d\})/).map(part => (/^\{\d\}$/.test(part) ? '(.+?)' : escape(part))).join('');
         shapes.set(key, new RegExp(`^${body}$`, 's'));
+        if (shapes.size > SHAPES_MAX) shapes.delete(shapes.keys().next().value);
     }
     return shapes.get(key);
 };

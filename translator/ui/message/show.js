@@ -17,7 +17,7 @@
 import { mount as mountView } from './view.js';
 import { mount as mountEdit } from './edit.js';
 import { mount as mountLive } from './live.js';
-import { createPlace } from './place.js';
+import { createPlace } from '../../../lib/keep-place.js';
 import { applyOrigSize } from './prefs.js';
 import { onClosed } from '../../job/closed.js';
 import { match, mark, guess } from '../../store/pairs.js';

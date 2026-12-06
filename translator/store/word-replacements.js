@@ -6,7 +6,7 @@
 import { SETTINGS_KEY } from './settings.js';
 import { useWords } from '../core/banned.js';
 
-export const WORDS_KEY = 'word_replacements';
+const WORDS_KEY = 'word_replacements';
 
 const stored = extensionSettings => extensionSettings?.[SETTINGS_KEY]?.[WORDS_KEY];
 

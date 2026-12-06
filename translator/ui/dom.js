@@ -63,3 +63,24 @@ export function watchSubtree(target, fn, { characterData = false } = {}) {
         byKey.delete(key);
     };
 }
+
+const frameOffs = new Map();   // iframe 요소 → 그 안 문서에 붙인 감시를 떼는 함수들
+/**
+ * iframe 안 문서의 요소에 watchSubtree 를 붙이고, 떼는 함수를 그 iframe 에 묶어 둔다: iframe 이 화면에서 떨어지면 dropGone 이 뗀다.
+ * 메시지가 다시 그려지거나 채팅이 바뀌어 사라진 iframe 의 감시와, 그 감시가 붙잡은 함수를 남기지 않으려고.
+ */
+export function watchIn(frame, target, fn, options) {
+    const off = watchSubtree(target, fn, options);
+    if (!frameOffs.has(frame)) frameOffs.set(frame, []);
+    frameOffs.get(frame).push(off);
+    return off;
+}
+
+/** 화면에서 떨어진 iframe 에 watchIn 으로 붙인 감시를 뗀다(#chat 이 다시 그려질 때와 채팅이 바뀔 때 상태창 번역이 부른다) */
+export function dropGone() {
+    for (const [frame, offs] of frameOffs) {
+        if (frame.isConnected) continue;
+        for (const off of offs) off();
+        frameOffs.delete(frame);
+    }
+}

@@ -237,25 +237,32 @@ export function mountButtons({ stateOf, on }) {
     document.addEventListener(HIDDEN_CHANGED, hiddenChanged);
     const paint = mes => {
         if (mes) { add(mes); paintOne(mes); return; }
-        matchNeighbors();
+        matchNeighbors({ again: true });
         applyHidden();
         applyOrder();
         const hidden = hiddenNow();
         for (const each of chat.querySelectorAll(':scope > .mes')) { add(each); paintOne(each, hidden); }
     };
-    // 채팅이 열려 메시지가 붙은 뒤에야 옆 버튼을 잴 수 있다: 붙은 묶음마다 한 번만(화면을 한 번 그린 뒤)
-    let matching = false;
-    const matchSoon = () => {
+    // 채팅이 열려 메시지가 붙은 뒤에야 옆 버튼을 잴 수 있다: 붙은 묶음마다 한 번만(화면을 한 번 그린 뒤).
+    // 이미 쟀으면 테마를 고를 때(again)만 다시 재고, 새로 잰 때만 붙어 있는 버튼 전부를 다시 맞춘다(새 메시지의 버튼은 add 가 맞춘다)
+    let matching = false, again = false;
+    const matchSoon = (force = false) => {
+        again ||= force;
         if (matching) return;
         matching = true;
-        requestAnimationFrame(() => { matching = false; matchNeighbors(); for (const el of chat.querySelectorAll('.btr-button')) dress(el); });
+        requestAnimationFrame(() => {
+            matching = false;
+            const measured = matchNeighbors({ again });
+            again = false;
+            if (measured) for (const el of chat.querySelectorAll('.btr-button')) dress(el);
+        });
     };
     new MutationObserver(records => {
         for (const record of records) for (const node of record.addedNodes) add(node);
         matchSoon();
     }).observe(chat, { childList: true, subtree: false });
 
-    document.getElementById('themes')?.addEventListener('change', matchSoon);
+    document.getElementById('themes')?.addEventListener('change', () => matchSoon(true));
 
     const kinds = { 'btr-button-first': 'first', 'btr-button-edit': 'edit', 'btr-button-erase': 'erase', 'btr-button-settings': 'settings' };
     const press = event => {

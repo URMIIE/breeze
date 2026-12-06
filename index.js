@@ -6,15 +6,12 @@ import { onThemeCss } from './lib/theme-css.js';
 import { esc, readStore as readLocal, writeStore as writeLocal } from './lib/util.js';
 import { pluginPost } from './lib/plugin-api.js';
 // 설정 창(목록 · 세부 설정)과 그 바깥 갈래(서버 플러그인 화면, 문제 보고 창, 창 틀, 업데이트 내역, 런처)는 panel/ 에. 그쪽이 쓰는 이 파일의 것은 아래 connect 로 넘김
+// 시작할 때 쓰는 것(서버 상태 · 다시 켜기 알림, 런처 버튼, 업데이트 내역)만 바로 불러오고, 설정 창 목록 · 창 틀 · 문제 보고 창은 아래 loadDialog 가 창을 처음 열 때 불러옴
 import * as serverPanel from './panel/server-plugin.js';
 import { askServer, isOn, serverData, serverOf, setServer, setServerNames, usable, autoRestartServer, showRestartNotice } from './panel/server-plugin.js';
-import * as reportWindow from './panel/problem-report-window.js';
-import * as windowFrame from './panel/window-frame.js';
 import * as changelog from './panel/changelog.js';
 import * as launcher from './panel/launcher.js';
 import { addLauncher, fitBrandWeight, refreshLauncher } from './panel/launcher.js';
-import * as settingsDialog from './panel/settings-dialog.js';
-import { NARROW_W, WIDE_W, bundleMembers, bundleRowHtml, hasMore, iconHtml, newBadge, openDialog, renderDialog, rerenderList, rowHtml, sheet, wide } from './panel/settings-dialog.js';
 
 const KEY = 'breeze';
 const BASE = new URL('.', import.meta.url).href;
@@ -160,8 +157,8 @@ function paintState(id) {
     if (!root) return;
     // 줄은 통째로 다시 그림: 상태가 생기거나 없어지면 표시뿐 아니라 '눌러서 이유 보기'(자세히 ›)도 같이 바뀜. 묶음에 든 기능이면 묶음 줄도
     const me = FEATURES.find(x => x.id === id);
-    if (me) for (const row of root.querySelectorAll(`.etk-row[data-id="${id}"]`)) row.outerHTML = rowHtml(me, row.classList.contains('etk-row-sub'));
-    if (me?.bundle) for (const row of root.querySelectorAll('.etk-row[data-bundle]')) if (row.dataset.bundle === me.bundle) row.outerHTML = bundleRowHtml(me.bundle, row.classList.contains('etk-opened'));
+    if (me) for (const row of root.querySelectorAll(`.etk-row[data-id="${id}"]`)) row.outerHTML = dlg.rowHtml(me, row.classList.contains('etk-row-sub'));
+    if (me?.bundle) for (const row of root.querySelectorAll('.etk-row[data-bundle]')) if (row.dataset.bundle === me.bundle) row.outerHTML = dlg.bundleRowHtml(me.bundle, row.classList.contains('etk-opened'));
     for (const box of root.querySelectorAll(`.etk-detail[data-id="${id}"]`)) {
         box.querySelector(':scope > .etk-card-state')?.remove();
         (box.querySelector(':scope > .etk-detail-desc') || box.querySelector(':scope > .etk-detail-on'))?.insertAdjacentHTML('afterend', stateHtml(id));
@@ -336,13 +333,15 @@ function placeWandCheck(box, f) {
     const after = above?.nextElementSibling?.tagName === 'SMALL' ? above.nextElementSibling : above;
     if (after) after.after(label, note); else box.prepend(label, note);
 }
-function openOptions(id) {
+async function openOptions(id) {
     const f = FEATURES.find(x => x.id === id);
     if (!f) return;
+    const d = await loadDialog().catch(dialogLoadFailed);
+    if (!d) return;
     ui.tab = f.group; ui.query = '';
     if (f.bundle) ui.open.add(f.bundle);
-    ui.view = hasMore(f) ? id : null;
-    if (dialog()) renderDialog(); else openDialog();
+    ui.view = d.hasMore(f) ? id : null;
+    if (dialog()) renderDialog(); else d.openDialog();
 }
 
 
@@ -436,7 +435,7 @@ async function setManyEnabled(ids, on) {
 }
 // 묶음 체크: 안의 것을 전부 같은 쪽으로(서버 기능은 켜고 끌 수 있을 때만)
 async function setBundle(name, on) {
-    const members = bundleMembers(name).filter(usable);
+    const members = dlg.bundleMembers(name).filter(usable);
     // 기능마다 setEnabled 를 기다리면 하나 바꿀 때마다 창 전체를 다시 그려서, 한꺼번에 바꾸고 끝에 한 번만 그림
     const needsReload = (await setManyEnabled(members.filter(m => !isServer(m) && isOn(m) !== on).map(m => m.id), on)) > 0;
     const srv = members.filter(m => isServer(m) && isOn(m) !== on);
@@ -445,12 +444,34 @@ async function setBundle(name, on) {
     renderDialog();   // 바뀐 기능이 없었어도 줄 모양(체크 · '일부만 켜짐')을 지금 상태로
 }
 
+// 설정 창 목록 · 창 틀 · 문제 보고 창: 처음 열 때 한 번 불러와 이 파일의 것을 넘김. 설정 창이 떠 있으면(dialog()) 이미 불러온 것이라,
+// 창이 열려 있을 때만 하는 일(다시 그리기 · 줄 그리기)은 불러오지 않았으면 할 일이 없다
+let dlg = null, dlgLoading = null;
+function loadDialog() {
+    dlgLoading ??= Promise.all([import('./panel/settings-dialog.js'), import('./panel/window-frame.js'), import('./panel/problem-report-window.js')]).then(([d, windowFrame, reportWindow]) => {
+        reportWindow.connect({ dialog, settings });
+        windowFrame.connect({ NARROW_W: d.NARROW_W, WIDE_W: d.WIDE_W, dialog, rememberUi, sheet: d.sheet, ui, wide: d.wide });
+        d.connect({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, onCount, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, setManyEnabled, settings, shownState, stateHtml, togglePause, ui });
+        dlg = d;
+        return d;
+    }).catch((error) => { dlgLoading = null; throw error; });   // 못 불러왔으면 다음에 열 때 다시
+    return dlgLoading;
+}
+function dialogLoadFailed(error) {
+    console.warn('[Breeze] 설정 창 불러오기', error);
+    toastr.error('설정 창을 불러오지 못했어요. 새로고침한 뒤 다시 열어 주세요.', 'breeze');
+    return null;
+}
+function openDialog() { loadDialog().then(d => d.openDialog(), dialogLoadFailed); }
+function renderDialog(opts) { dlg?.renderDialog(opts); }
+const rerenderList = () => dlg?.rerenderList();
+const iconHtml = (name) => dlg?.iconHtml(name) ?? '';
+const newBadge = (on) => dlg?.newBadge(on) ?? '';
+const wide = () => dlg?.wide() ?? false;
+
 // panel/ 파일에 이 파일의 것을 넘김: 위의 const 들이 다 정해진 뒤(모듈이 읽힐 때 한 번), 쓰이는 것은 그 뒤 화면을 열 때부터
 serverPanel.connect({ ctx, dialog, iconHtml, isNewServerName, markServerSeen, newBadge, pauseServer, serverOn, settings, verNum, isNewFeature, isServer, rerenderList });
-reportWindow.connect({ dialog, settings });
-windowFrame.connect({ NARROW_W, WIDE_W, dialog, rememberUi, sheet, ui, wide });
 changelog.connect({ BASE, ctx, dialog, save, settings, verNum, wide });
-settingsDialog.connect({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, onCount, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, setManyEnabled, settings, shownState, stateHtml, togglePause, ui });
 launcher.connect({ LOGO, WAND_SELF, addWandCheck, dialog, inWand, makeApi, openDialog, quick, rememberUi, running, setEnabled, settings, toggleWand, ui });
 
 // 다른 코드(시험 · 다른 확장)가 기능을 켜고 끄거나 세부 설정을 열 수 있게

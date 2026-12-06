@@ -27,7 +27,7 @@ export function withCast(list, cast) {
 }
 
 /** 내 규칙 → 요청의 [House rules] 글 */
-export const rulesText = rules => rules.map(r => `- ${String(r.text).trim()}`).filter(line => line.length > 2).join('\n');
+const rulesText = rules => rules.map(r => `- ${String(r.text).trim()}`).filter(line => line.length > 2).join('\n');
 
 /**
  * 지금 쓰는 곳 셋의 값으로 재료를 모은다(layers.ready() 가 끝난 뒤에 부른다).

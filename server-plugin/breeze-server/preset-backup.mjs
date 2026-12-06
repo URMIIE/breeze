@@ -3,6 +3,7 @@
 // 사본은 사용자 backups 폴더 아래 breeze-presets/<api>/<프리셋 이름>/<시각>.json. 사본 · 되돌리기 모두 파일을 글로 다시 만들지 않고 바이트째 복사한다.
 // 사본을 남길지(enabled) · 프리셋마다 남길 개수(keep, 비면 기본 30)는 사용자마다 breeze-presets/settings.json, 메모는 notes.json.
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
@@ -72,25 +73,25 @@ function newSnapshotName(dir) {
     return name;
 }
 
-// 크기가 다르면 내용도 다르므로, 크기가 같을 때만 글을 버퍼로 만들거나 파일을 읽어 견줌(큰 프리셋에서 저장마다 파일 크기만큼 읽기 · 버퍼를 줄임)
-const sameAsText = (buf, text) => buf.length === Buffer.byteLength(text, 'utf8') && buf.equals(Buffer.from(text, 'utf8'));
-function sameAsFile(buf, file) {
-    const st = fs.statSync(file, { throwIfNoEntry: false });
-    return st?.size === buf.length && buf.equals(fs.readFileSync(file));
-}
-
-// 지금 파일을 사본으로 남김. nextText 가 주어지면(저장 요청) 그 글이 지금 파일과 같을 때 안 남김
-function snapshot(user, api, name, nextText = null) {
+// 지금 파일을 사본으로 남김. nextText 가 주어지면(저장 요청) 그 글이 지금 파일과 같을 때 안 남김.
+// 비동기로 읽고, 크기가 다르면 내용도 다르므로 크기가 같을 때만 파일을 읽어 견줌(큰 프리셋에서 저장마다 파일을 통째로 읽지 않게)
+async function snapshot(user, api, name, nextText = null) {
     const src = presetFile(user, api, name);
-    let current;
-    try { current = fs.readFileSync(src); } catch { return null; }   // 새로 만드는 프리셋: 남길 앞 내용이 없음
-    if (nextText !== null && sameAsText(current, nextText)) return null;
+    const st = await fsp.stat(src).catch(() => null);
+    if (!st?.isFile()) return null;   // 새로 만드는 프리셋: 남길 앞 내용이 없음
+    let current = null;
+    const readCurrent = async () => (current ??= await fsp.readFile(src));
+    if (nextText !== null && st.size === Buffer.byteLength(nextText, 'utf8') && (await readCurrent()).equals(Buffer.from(nextText, 'utf8'))) return null;
     const dir = snapshotDir(user, api, name);
     const latest = snapshotsIn(dir).at(-1);
-    if (latest && sameAsFile(current, path.join(dir, latest))) return null;
-    fs.mkdirSync(dir, { recursive: true });
+    if (latest) {
+        const last = path.join(dir, latest);
+        const lst = await fsp.stat(last).catch(() => null);
+        if (lst?.size === st.size && (await readCurrent()).equals(await fsp.readFile(last))) return null;
+    }
+    await fsp.mkdir(dir, { recursive: true });
     const file = newSnapshotName(dir);
-    fs.copyFileSync(src, path.join(dir, file), fs.constants.COPYFILE_EXCL);
+    await fsp.copyFile(src, path.join(dir, file), fs.constants.COPYFILE_EXCL);
     return file;
 }
 
@@ -106,7 +107,9 @@ function prune(user, api, name, keep, spare = '') {
     while (plain.length > keep) fs.rmSync(path.join(dir, plain.shift()), { force: true });
 }
 
-function onSave(request, isInstalled) {
+// 저장 요청이 겹치면 사본 이름이 겹치지 않게 차례로
+let saveChain = Promise.resolve();
+async function onSave(request, isInstalled) {
     const user = request.user;
     const body = request.body;
     if (!user?.directories?.backups || !body?.preset) return;
@@ -115,7 +118,7 @@ function onSave(request, isInstalled) {
     const name = sanitize(String(body.name || ''));
     if (!checkName(api, name)) return;
     // 실리태번이 파일에 쓰는 글과 같은 꼴(presets.js: JSON.stringify(preset, null, 4))
-    const file = snapshot(user, api, name, JSON.stringify(body.preset, null, 4));
+    const file = await snapshot(user, api, name, JSON.stringify(body.preset, null, 4));
     if (file) prune(user, api, name, settingsOf(user).keep);
 }
 
@@ -125,11 +128,12 @@ export async function setupPresetBackup({ load, root, putFirst, makeLayer, isPau
         sanitize = createRequire(path.join(root, 'package.json'))('sanitize-filename');
         const router = (await load('src/endpoints/presets.js')).router;
         if (!router?.stack?.some(l => l.route?.path === '/save' && l.route.methods?.post)) throw new Error('프리셋 저장 처리기를 못 찾음');
+        // 사본을 다 남긴 뒤에 원래 처리기로 넘김(원래 처리기가 파일을 덮어쓰기 전에)
         putFirst(router, makeLayer('post', '/save', (request, response, next) => {
-            if (!isPaused()) {
-                try { onSave(request, isInstalled); } catch (e) { console.warn(`${tag} 프리셋 사본을 남기지 못함 — ${e.message}`); }
-            }
-            next();
+            if (isPaused()) return next();
+            const run = saveChain.then(() => onSave(request, isInstalled)).catch((e) => console.warn(`${tag} 프리셋 사본을 남기지 못함 — ${e.message}`));
+            saveChain = run;
+            run.then(() => next());
         }));
         hooked = true;
     } catch (e) {
@@ -156,10 +160,10 @@ function listAll(user) {
 }
 
 // 되돌리기: 지금 파일도 사본으로 남긴 뒤(되돌린 것을 다시 되돌릴 수 있게), 사본을 옆 파일로 복사하고 이름을 바꿔 한 번에 갈아 끼움
-function restore(user, { api, name, file }) {
+async function restore(user, { api, name, file }) {
     const from = path.join(snapshotDir(user, api, name), file);
     if (!fs.existsSync(from)) return { status: 404 };
-    const saved = snapshot(user, api, name);
+    const saved = await snapshot(user, api, name);
     const target = presetFile(user, api, name);
     const tmp = `${target}.breeze-restore`;
     fs.copyFileSync(from, tmp);
@@ -204,10 +208,10 @@ function readRoute(request, response) {
     response.send({ text: fs.readFileSync(from, 'utf8'), current });
 }
 
-function restoreRoute(request, response) {
+async function restoreRoute(request, response) {
     const t = checkTarget(request.body);
     if (!t) return response.sendStatus(400);
-    const out = restore(request.user, t);
+    const out = await restore(request.user, t);
     if (out.status) return response.sendStatus(out.status);
     response.send(out);
 }

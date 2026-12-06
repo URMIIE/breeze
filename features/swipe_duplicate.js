@@ -39,7 +39,7 @@ const BTN = 'etk_swipe_dup';
 function addButtons() {
     const make = () => {
         const b = document.createElement('div');
-        b.className = `mes_button ${BTN} interactable`;   // 아이콘은 style.css 의 가는 선 화살표(테마가 가는 선으로 그리는 다른 버튼들과 굵기를 맞춤)
+        b.className = `mes_button ${BTN} fa-solid fa-angles-right interactable`;   // 옆 버튼처럼 글꼴 아이콘. 테마가 선 그림으로 그리면(html.btr-line-icons) style.css 의 가는 선 화살표
         b.title = '지금 메시지를 새 스와이프로 복사';
         b.tabIndex = 0;
         return b;

@@ -259,7 +259,7 @@ button.etk-sel-item:hover { background: color-mix(in srgb, currentColor 10%, tra
 
 /* 스와이프 복사 버튼은 메시지 틀에 넣어 두어 내 말 · 시스템 메시지에도 따라 붙음 — 복사할 답이 없는 그 메시지에선 감춤 */
 #chat .mes:is([is_user="true"], [is_system="true"]) .etk_swipe_dup { display: none !important; }
-.etk_swipe_dup::before { content: ""; display: inline-block; width: 1em; height: 1em; vertical-align: -.125em; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 17l5-5-5-5'/%3E%3Cpath d='M13 17l5-5-5-5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 17l5-5-5-5'/%3E%3Cpath d='M13 17l5-5-5-5'/%3E%3C/svg%3E") center / contain no-repeat; }
+html.btr-line-icons .etk_swipe_dup::before { content: ""; display: inline-block; width: 1em; height: 1em; vertical-align: -.125em; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 17l5-5-5-5'/%3E%3Cpath d='M13 17l5-5-5-5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 17l5-5-5-5'/%3E%3Cpath d='M13 17l5-5-5-5'/%3E%3C/svg%3E") center / contain no-repeat; }
 /* 스와이프 복사 버튼: 꽉 찬 아이콘 글자 대신 가는 선 화살표 둘(글자색으로 칠함) */
 
 /* 로딩 화면 설정: 모양 줄(기본 모양 + 내 세트) → 미리보기(가로 큰 칸 + 휴대폰 칸 나란히) → 꾸미기 · 고급(접힘) → 세트 · 저장 한 줄 */
@@ -1700,3 +1700,25 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #breeze_report .bzr-row .menu_button { flex: 1; gap: 6px; margin: 0; min-height: 32px; white-space: nowrap; }
 #breeze_report .bzr-fail { margin: 10px 0 6px; }
 #breeze_report .bzr-text { width: 100%; height: 120px; box-sizing: border-box; margin: 0; font: 12px monospace; resize: none; }
+
+/* 메시지 버튼 관리(features/message_pins/strays.js): 이름 줄을 격자로 푸는 테마(낭만 고양이 등)에서 줄에 나온 버튼을 모은 상자, 가로 한 줄.
+   줄바꿈을 허용하면 칸이 좁을 때 마지막 버튼 하나만 아랫줄로 넘어가 ⋯ 상자 옆에 어긋나 보였음 → 한 줄, 넘치면 왼쪽 빈 곳으로 (확장 창 꾸미기에서 옮김) */
+.mes_buttons > .etk-strays { display: inline-flex; align-items: center; justify-content: flex-end; justify-self: end; gap: 2px; flex-wrap: nowrap; min-width: 0; }
+/* 빈칸이 좁을 때(strays.js fit): 상자를 ⋯ 상자가 쓰는 줄의 맨 위 오른쪽으로, ⋯ 상자는 그 아래로 밀어 서로 안 겹치게 */
+#chat.etk-strays-narrow .mes.etk-strays-down .mes_buttons > .etk-strays { grid-row: var(--etk-ex-row) !important; grid-column: 1 / -1 !important; justify-self: end !important; align-self: start !important; margin: calc(-1 * var(--etk-row2-up, 0px)) 0 0 !important; flex-wrap: wrap; max-width: 100%; }
+/* 내린 버튼 줄은 이름 바로 밑까지 끌어올림(--etk-row2-up, strays.js lift). ⋯ 상자는 그 버튼 줄 바로 아래(버튼 줄 높이 + 6px). 테마의 ⋯ 상자 위 여백을 그대로 쓰면 너무 내려가 보였음 */
+#chat.etk-strays-narrow .mes.etk-strays-down .mes_buttons > .extraMesButtons:not(.visible) { margin-top: calc(var(--etk-strays-h, 30px) + 6px - var(--etk-row2-up, 0px)) !important; }
+/* 이름 줄을 통째로 푸는 테마(낭만 고양이 PC 넓이): '월드인포 n' · '정규식 n' 을 이름 바로 아랫줄에 나란히(자리는 message_pins/strays.js 가 이름 칸을 재서 정함) */
+.etk-name-chips { display: inline-flex; align-items: center; gap: 5px; justify-self: start; align-self: start; width: max-content; margin-left: 8px; white-space: nowrap; }
+.etk-name-chips:empty { display: none; }
+#chat.etk-strays-narrow .etk-name-chips { min-height: var(--etk-strays-h, auto); }
+.etk-name-chips.etk-name-chips-grid { margin-top: calc(-1 * var(--etk-row2-up, 0px)); }
+.etk-name-chips > :is(.etk-wif-chip, .etk-rxu-chip) { margin-left: 0; }
+/* 날짜가 안 보이는 테마: 이름 밑 줄 왼쪽(flex 줄이면 한 줄을 다 쓰게, 글 흐름이면 블록으로 줄바꿈) */
+.etk-name-chips.etk-name-chips-below:not(:empty) { display: flex; flex: 0 0 100%; width: 100%; margin: 2px 0 0; }
+/* 보통 테마: 두 칸을 날짜 줄에 이어 테두리만 있는 작은 칸으로(바탕 없이. 앞에 점을 붙였더니 날짜와 줄이 갈리면 줄 맨 앞에 점만 남아 이상했음). 칸 바탕이 있으면 이름이 긴 테마(Fog Archive 등)에서 날짜 줄에 안 들어가
+   셋째 줄 왼쪽에 따로 떨어져 답답해 보였음. 누르면 목록이 열리는 것은 그대로, 마우스를 올리면 진해짐(위 :hover) */
+.etk-name-chips:not(.etk-name-chips-grid) { gap: 6px; margin-left: 6px; align-self: baseline; }   /* 위 align-self: start 가 줄의 글자 높이 맞춤(baseline)을 깨서 날짜보다 14px 떠 있었음 */
+.etk-name-chips:not(.etk-name-chips-grid) > :is(.etk-wif-chip, .etk-rxu-chip) { padding: 0 5px; background: none; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 4px; line-height: 1.4; }
+/* 번호가 글자 줄 안인 테마(시네마노트 베이지): 칸과 같이 버튼 줄 가운데로 내림(lib/name-chips.js idDownOf) */
+#chat.etk-id-down .mes .mesIDDisplay { transform: translateY(var(--etk-id-down, 0px)); }

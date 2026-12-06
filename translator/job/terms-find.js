@@ -20,9 +20,9 @@ import { profileSender } from '../send/profile.js';
 // 첫 메시지 가장 긴 것 5,367자, 월드인포 파일 스무 개 남짓의 켜진 항목 본문 합이 열에 아홉은 84,910자 아래(가장 긴 것 182,246자).
 // 카드 전부와 월드인포 파일 열에 아홉이 통째로 들어가고, 전부 한자여도(1.5자 = 1토큰) 8만 토큰이라 입력 12만 8천 토큰 모델에 들어간다.
 // 넘치는 월드인포 항목은 싣지 않고 몇 개를 못 실었는지 돌려준다.
-export const MATERIAL_MAX = 120000;
+const MATERIAL_MAX = 120000;
 // 번역된 대사 짝의 몫(글자). 잰 근거 없이 정한 값이다(재료 전체의 10분의 1)
-export const LINES_MAX = 12000;
+const LINES_MAX = 12000;
 
 const CARD_FIELDS = [['description', 'Description'], ['personality', 'Personality'], ['scenario', 'Scenario'], ['first_mes', 'Opening message'], ['mes_example', 'Example dialogue']];
 const QUOTE = /["“”„‟「」『』«»]/;

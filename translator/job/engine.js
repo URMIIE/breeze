@@ -89,7 +89,7 @@ export function paragraphMark(p, src, who = null, { listOrder = false } = {}) {
  * 하나라도 사람 목록에서 못 찾거나 모델이 모른다고 했거나, 대사가 있는데 아무도 안 적혔으면 null(모름: 늘 넣는 사람 전부로 본다)
  * @returns {string[] | null}
  */
-export function speakerIds(cast, piece) {
+function speakerIds(cast, piece) {
     const names = piece.speakers ?? [];
     if (!names.length) return null;
     const ids = names.map(name => (name ? people.resolve(cast, name)?.id : null));

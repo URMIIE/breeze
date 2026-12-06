@@ -7,6 +7,9 @@
 import { shouldRest } from '../translator/overlap.js';
 import { idle } from '../lib/util.js';
 import { eventGroup } from '../lib/events.js';
+import { onChatAdded, skipOwnChanges } from '../lib/chat-added.js';
+import { onThemeCss } from '../lib/theme-css.js';
+import { group as groupStrays, ungroup as ungroupStrays, forget as forgetRows } from './message_pins/strays.js';
 
 const GENERIC = new Set(['mes_button', 'interactable', 'etk-pinned', 'extraMesButtonsHint', 'mes_edit_cancel', 'mes_edit_done']);
 // 메시지 상태에 따라 둘 중 하나만 보이는 짝 버튼 — 늘 앞 버튼 자리에 붙여 자리가 바뀌지 않게
@@ -19,7 +22,7 @@ let takenByOther = false;
 // ⋯ 메뉴 버튼 자신의 자리: 고정 목록 안에 이 이름이 있으면 그 앞의 버튼은 ⋯ 앞에, 뒤의 버튼은 ⋯ 뒤에 붙임(없으면 예전처럼 모두 ⋯ 앞)
 const HINT = 'extraMesButtonsHint';
 const slots = new WeakMap();
-let api = null, observer = null, events = null, hideStyle = null;
+let api = null, unwatch = null, events = null, hideStyle = null;
 
 // breeze 번역의 맨 앞 버튼은 하나인데 번역이 있으면 종류 이름만 바뀐다 → 목록에서 한 줄로 보이고 두 종류를 함께 다룬다.
 // 같은 종류 이름을 쓰는 다른 번역 확장은 실제로 버튼이 둘이라, breeze 번역을 켰고 그런 확장에 밀려 쉬지 않을 때만
@@ -59,10 +62,63 @@ function foldExpanded(hintHidden) {
 }
 // ⋯ 를 눌러 펼친 메뉴는 ⋯ 바로 아래 떠 있는 상자로: 실리태번은 같은 줄 옆으로 펼쳐서, 꺼내 둔 버튼까지 줄이 길어지며 메시지 번호 같은 다른 글자와 겹쳐 가려졌음.
 // 버튼 줄 높이는 그대로 두고 상자만 메시지 글 위에 겹쳐 띄움(버튼 줄이 넘친 것을 자르는 설정이라 펼친 동안만 풀어 줌)
-const OPEN_BELOW = '#chat .mes .mes_buttons:has(> .extraMesButtons.visible) { position: relative; overflow: visible !important; z-index: 30; }'
+// 상자 자리 기준은 버튼 줄. position: relative 는 :where 로 세기 0 에 둬서, 테마가 버튼 줄에 position(absolute 등)을 준 것은 덮지 않음(덮으면 떠 있던 버튼 줄이 이름 아래로 내려왔음)
+const OPEN_BELOW = ':where(#chat .mes .mes_buttons:has(> .extraMesButtons.visible)) { position: relative; }'
+    + '#chat .mes .mes_buttons:has(> .extraMesButtons.visible) { overflow: visible !important; z-index: 30; }'
     + '#chat .mes .mes_buttons > .extraMesButtons.visible { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; flex-wrap: wrap; justify-content: flex-end;'
     + ' width: max-content; max-width: min(320px, 80vw); padding: 6px; gap: 6px; border-radius: 10px;'
-    + ' background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }';
+    + ' background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); box-shadow: 0 6px 18px rgba(0, 0, 0, .18);'
+    // 실리태번 style.css 가 이 상자에 transition: all 을 걸어, 아래 fitMenu 가 넣는 translate 까지 0.25초 미끄러지며 밖에서 들어왔음 → 흐려지고 밝아지는 것만 움직임
+    + ' transition-property: opacity !important; }';
+// 상자는 ⋯ 오른쪽 끝에 맞춰 왼쪽으로 펼쳐지므로, ⋯ 를 가운데 · 왼쪽으로 옮긴 테마에선 #chat 밖으로 나가 잘렸음(제보).
+// 열린 직후 재서 #chat 밖으로 넘친 만큼만 안쪽으로 민다(translate 라 실리태번이 쓰는 opacity · display 와 안 겹침). 안 넘치면 그대로, 닫히면 민 값을 지움
+const EDGE = 6;
+// 상자는 ⋯ 쪽에 붙여 펼친다: 버튼 줄이 #chat 왼쪽 절반에 있으면(⋯ 를 왼쪽에 둔 테마) 왼쪽 끝에 붙이고 버튼도 왼쪽부터, 아니면 기본(오른쪽)대로
+const SIDE_PROPS = ['translate', 'left', 'right', 'justify-content', 'top'];
+function fitMenu(menu) {
+    for (const k of SIDE_PROPS) menu.style.removeProperty(k);
+    const chat = document.getElementById('chat');
+    if (!chat || !menu.classList.contains('visible')) return;
+    const box = chat.getBoundingClientRect(), row = menu.parentElement?.getBoundingClientRect();
+    // 버튼 줄이 가운데 있는 테마(베리팝: 이름 줄을 세로로 쌓아 가운데 정렬)는 오른쪽 끝에 맞추면 상자가 왼쪽으로만 길게 뻗어 치우쳐 보였음
+    // → 줄 가운데가 #chat 가운데에서 폭의 15% 안이면 상자도 줄 가운데 아래로(넘치면 아래 dx 가 안쪽으로 밂)
+    const rowMid = row?.width ? row.left + row.width / 2 : 0, chatMid = box.left + box.width / 2;
+    const centered = row?.width && Math.abs(rowMid - chatMid) < box.width * 0.15;
+    if (centered) menu.style.justifyContent = 'center';
+    else if (row?.width && rowMid < chatMid) {
+        menu.style.left = '0'; menu.style.right = 'auto'; menu.style.justifyContent = 'flex-start';
+    }
+    // 버튼 줄을 display: contents 로 푸는 테마(낭만 고양이 PC 넓이)는 줄 자체에 상자가 없어 top: 100% 가 메시지 전체 기준이 되어
+    // 상자가 본문 한가운데에 떴음 → 그때는 보이는 버튼 상자(내린 버튼 줄) 또는 ⋯ 의 바로 아래로
+    if (row && !row.width) {
+        const anchor = [menu.parentElement.querySelector(':scope > .etk-strays'), menu.parentElement.querySelector(':scope > .extraMesButtonsHint')]
+            .map(e => e?.getBoundingClientRect()).filter(a => a?.width).sort((a, b) => b.bottom - a.bottom)[0];
+        // 기준 상자를 계산해 맞추지 않고 top 0 에 놓고 잰 차이만큼 옮김: 버튼 줄이 display: contents 라 offsetParent 가 크기 0 인 줄을 돌려줘
+        // 기준을 잘못 잡았음(8001 낭만 고양이에서 아이콘 줄보다 94px 아래)
+        if (anchor) {
+            menu.style.top = '0px';
+            const at0 = menu.getBoundingClientRect().top;
+            menu.style.top = `${Math.round(anchor.bottom + 4 - at0)}px`;
+        }
+    }
+    const r = menu.getBoundingClientRect();
+    if (!r.width) return;
+    let dx = centered ? Math.round(rowMid - (r.left + r.width / 2)) : 0;
+    if (r.left + dx < box.left + EDGE) dx = box.left + EDGE - r.left;
+    else if (r.right + dx > box.right - EDGE) dx = Math.max(box.right - EDGE - r.right, box.left + EDGE - r.left);
+    if (Math.abs(dx) >= 1) menu.style.translate = `${Math.round(dx)}px 0`;
+}
+// ⋯ 를 눌렀을 때만 잰다(평소엔 아무 일도 안 함). 실리태번은 ⋯ 를 흐리게 지운 뒤(애니메이션) .visible 을 붙이므로,
+// 그 상자 하나의 class 만 잠깐 지켜보다 붙는 즉시(화면에 그리기 전) 잰다. 1초 안에 안 붙으면 그만
+function onHintClick(e) {
+    const menu = e.target.closest?.('#chat .extraMesButtonsHint')?.parentElement?.querySelector(':scope > .extraMesButtons');
+    if (!menu) return;
+    for (const k of SIDE_PROPS) menu.style.removeProperty(k);
+    const watch = new MutationObserver(() => { if (!menu.classList.contains('visible')) return; done(); fitMenu(menu); });
+    const timer = setTimeout(() => done(), 1000);
+    const done = () => { watch.disconnect(); clearTimeout(timer); };
+    watch.observe(menu, { attributes: true, attributeFilter: ['class'] });
+}
 // 위 설정이 켜져 있으면 실리태번은 바깥을 눌러도 펼친 ⋯ 메뉴를 닫지 않음(늘 펼쳐 두는 설정이라서): 그때만 여기서 닫고 ⋯ 를 다시 보이게
 function closeMenus(e) {
     if (!document.body.classList.contains('expandMessageActions')) return;
@@ -197,7 +253,7 @@ function placeOne(mes, list, hiddenElsewhere, taken, backSel = '') {
     const wanted = [...new Set(list.map(lead).flatMap(k => [k, ...(PAIRS[k] || [])]))].filter(k => !mine.has(k) && !taken.has(lead(k)));
     unplace(row, extra, wanted);
     // ⋯ 뒤에 붙일 버튼은 ⋯ 다음에 원래 있던 버튼(편집 등) 앞에 차례로
-    let after = false, anchor = hint.nextElementSibling;
+    let after = false, anchor = hint.nextElementSibling, prevInBox = null;
     while (anchor?.classList.contains('etk-pinned')) anchor = anchor.nextElementSibling;
     for (const key of wanted) {
         if (key === HINT) { after = true; continue; }
@@ -213,7 +269,12 @@ function placeOne(mes, list, hiddenElsewhere, taken, backSel = '') {
         }
         // 다른 쪽이 줄의 버튼들을 상자 하나로 묶어 두었으면(줄을 격자로 푸는 테마에서 겹침을 막는 묶음) 이미 꺼낸 버튼은 그 안에 그대로 둠 —
         // 다시 줄로 빼면 그쪽이 또 묶어, 둘이 번갈아 옮겼음
-        if (btn.classList.contains('etk-pinned') && btn.parentElement !== row && btn.parentElement?.parentElement === row) continue;
+        // 다만 상자 안에서도 고정한 차례는 맞춘다: 전엔 상자에 들어간 차례대로 남아 고정한 순서와 달랐음. 차례가 맞으면 옮기지 않음
+        if (btn.classList.contains('etk-pinned') && btn.parentElement !== row && btn.parentElement?.parentElement === row) {
+            if (prevInBox && prevInBox.parentElement === btn.parentElement && prevInBox.nextElementSibling !== btn) prevInBox.after(btn);
+            prevInBox = btn;
+            continue;
+        }
         row.insertBefore(btn, after ? anchor : hint);
     }
     // ⋯ 메뉴 칸에 둔 확장 버튼이 이름 줄에 나와 있으면 ⋯ 메뉴로 되돌림(메뉴 안 차례는 applyHidden 의 order 가 맞춤).
@@ -235,6 +296,8 @@ function placeAll(mesList = document.querySelectorAll('#chat .mes')) {
         if (others.size) taken = true;
         placeOne(mes, list, hidden, others, backSel);
     }
+    // 이름 줄을 격자로 푸는 테마에서 줄에 나온 버튼을 상자 하나로(message_pins/strays.js, 보통 테마에선 아무 일 없음)
+    groupStrays(mesList);
     // 다른 쪽이 버튼 몇 개를 꺼내 두면 그 버튼만 맡기고 나머지 꺼내기 · 숨기기 · 순서는 그대로 함
     if (taken) api?.rest?.('part', { saw: '원래 ⋯ 메뉴 안에만 있는 버튼 몇 개가, breeze가 꺼내지 않았는데 이름 줄에 나와 있어요', who: { kind: 'unknown' }, back: '그쪽에서 그 버튼을 메뉴로 돌려놓으면 다음에 채팅을 열 때 breeze가 맡아요.' });
     else if (takenByOther) api?.rest?.(null);
@@ -243,42 +306,66 @@ function placeAll(mesList = document.querySelectorAll('#chat .mes')) {
 
 // 기다리지 않고 지금 하던 일이 끝나는 대로(화면에 나가기 전) 한 번 — 신호가 여러 번 와도 한 번만.
 // 타이머로 미루면 채팅을 열 때처럼 바쁠 때 밀려 버튼 줄이 한참 뒤에 바뀜. 확장이 늦게 붙이는 버튼은 아래 감시가 붙는 순간 바로 옮김
-let queued = false;
-function schedule() {
+// 메시지 하나에 대한 신호(그림 · 고침 · 스와이프)는 그 메시지만 다시 놓음: 신호마다 모든 메시지를 다시 놓으면 긴 채팅에서 메시지 수만큼 돌았음.
+// 채팅을 열 때 · 앞 메시지를 더 불러올 때와 번호를 못 알아본 신호는 전부 다시
+let queued = false, queuedAll = false;
+const queuedIds = new Set();
+function flush() {
+    queued = false;
+    const all = queuedAll, ids = [...queuedIds];
+    queuedAll = false; queuedIds.clear();
+    if (!api) return;
+    if (all) return placeAll();
+    const chat = document.getElementById('chat');
+    const list = ids.map(id => chat?.querySelector(`:scope > .mes[mesid="${id}"]`)).filter(Boolean);
+    if (list.length) placeAll(list);
+}
+function schedule(id) {
+    if (id === undefined) queuedAll = true;
+    else queuedIds.add(id);
     if (queued) return;
     queued = true;
-    queueMicrotask(() => { queued = false; if (api) placeAll(); });
+    queueMicrotask(flush);
+}
+const scheduleAll = () => schedule();
+const scheduleOne = (mesId) => { const id = Number(mesId); if (Number.isInteger(id) && id >= 0) schedule(id); else schedule(); };
+
+// 메시지가 새로 붙거나 다른 확장이 이름 줄에 버튼을 늦게 붙이면 그 메시지만 다시.
+// 우리가 옮기며 생긴 변화(.etk-pinned)는 거르고, 끝난 뒤 남은 기록을 버려(다른 기능에는 넘김) 자기 변화에 다시 반응하지 않음
+function onAdded(records) {
+    const pending = new Set();
+    for (const r of records) {
+        for (const n of r.addedNodes) {
+            if (n.nodeType !== 1) continue;
+            if (n.classList.contains('mes')) pending.add(n);
+            else if (n.classList.contains('mes_button') && !n.classList.contains('etk-pinned') && r.target.closest?.('.mes_buttons')) {
+                const mes = r.target.closest('.mes'); if (mes) pending.add(mes);
+            }
+        }
+    }
+    if (!pending.size) return;
+    // 기다리지 않고 바로(화면에 나가기 전) 옮김 — 0.08초 뒤로 미루면 채팅을 열 때 다른 확장 일에 밀려 1초 넘게 늦게 옮겨져,
+    // 메시지가 뜬 뒤에 버튼 줄이 뒤늦게 바뀌며 덜컥였음
+    placeAll([...pending]);
+    skipOwnChanges(onAdded);
 }
 
 export function start(a) {
     api = a;
     applyHidden();
     document.addEventListener('click', closeMenus);
+    document.addEventListener('click', onHintClick);
     const ev = events = eventGroup(a.ctx());
-    for (const name of ['CHAT_CHANGED', 'CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MORE_MESSAGES_LOADED', 'MESSAGE_EDITED']) ev.on(name, schedule);
-    schedule();
-    // 메시지가 새로 붙거나 다른 확장이 이름 줄에 버튼을 늦게 붙이면 그 메시지만 다시.
-    // 우리가 옮기며 생긴 변화(.etk-pinned)는 거르고, 끝난 뒤 takeRecords 로 버려 자기 변화에 다시 반응하지 않음
-    const chat = document.getElementById('chat');
-    if (!chat) return;
-    const pending = new Set();
-    observer = new MutationObserver(records => {
-        for (const r of records) {
-            for (const n of r.addedNodes) {
-                if (n.nodeType !== 1) continue;
-                if (n.classList.contains('mes')) pending.add(n);
-                else if (n.classList.contains('mes_button') && !n.classList.contains('etk-pinned') && r.target.closest?.('.mes_buttons')) {
-                    const mes = r.target.closest('.mes'); if (mes) pending.add(mes);
-                }
-            }
-        }
-        if (!pending.size) return;
-        // 기다리지 않고 바로(화면에 나가기 전) 옮김 — 0.08초 뒤로 미루면 채팅을 열 때 다른 확장 일에 밀려 1초 넘게 늦게 옮겨져,
-        // 메시지가 뜬 뒤에 버튼 줄이 뒤늦게 바뀌며 덜컥였음
-        placeAll([...pending]); pending.clear(); observer?.takeRecords();
-    });
-    observer.observe(chat, { childList: true, subtree: true });
+    for (const name of ['CHAT_CHANGED', 'MORE_MESSAGES_LOADED']) ev.on(name, scheduleAll);
+    for (const name of ['CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MESSAGE_EDITED']) ev.on(name, scheduleOne);
+    scheduleAll();
+    unwatch = onChatAdded(onAdded);
+    // 테마나 창 너비가 바뀌면 이름 줄 배치 방식이 달라질 수 있어 다시 재고 다시 놓음(바로 한 번 부르는 첫 호출은 위 scheduleAll 과 같은 일)
+    unwatchTheme = onThemeCss(relayout);
+    window.addEventListener('resize', relayout);
 }
+let unwatchTheme = null, relayoutTimer = 0;
+function relayout() { clearTimeout(relayoutTimer); relayoutTimer = setTimeout(() => { forgetRows(); if (api) scheduleAll(); }, 150); }
 
 // 다른 기능(번역 설정의 버튼 숨기기)이 같은 숨김 목록을 고칠 때: 이 기능이 켜져 있을 때만 됨(꺼져 있으면 null)
 export const isHidden = (key) => (api ? hidden().includes(key) : null);
@@ -306,13 +393,17 @@ export function setOrder({ pins: nextPins, menuOrder } = {}) {
 export function stop() {
     hideStyle?.remove(); hideStyle = null;
     document.removeEventListener('click', closeMenus);
-    observer?.disconnect(); observer = null;
+    document.removeEventListener('click', onHintClick);
+    unwatch?.(); unwatch = null;
     events?.off(); events = null;
+    unwatchTheme?.(); unwatchTheme = null;
+    window.removeEventListener('resize', relayout); clearTimeout(relayoutTimer);
+    ungroupStrays();
     // 한가할 때 다시 재기로 잡아 둔 것도 거둠(끈 뒤에 버튼을 다시 놓지 않게). lib/util.js idle 이 고른 쪽과 같은 쪽으로 지움
     if (remeasure) { (typeof window.requestIdleCallback === 'function' ? cancelIdleCallback : clearTimeout)(remeasure); remeasure = 0; }
     for (const row of document.querySelectorAll('#chat .mes_buttons')) {
         const extra = row.querySelector('.extraMesButtons');
-        if (extra) unplace(row, extra);
+        if (extra) { unplace(row, extra); for (const k of SIDE_PROPS) extra.style.removeProperty(k); }
     }
     api = null;
     document.dispatchEvent(new Event('breeze-message-buttons-hidden'));   // 꺼서 숨김이 풀린 것도 알린다

@@ -5,7 +5,13 @@
 // 다른 확장 · 테마가 같은 일을 하면 쉰다(둘이 스크롤을 번갈아 당기지 않게). 채팅이 바뀐 직후 우리가 손대기 전에 한 번만 본다:
 // 그쪽이 ‘읽던 자리로 옮기는 중’ 신호(chat-reading-resume)를 냈거나, 채팅을 인라인 opacity 로 가려 두었거나, 이미 맨 아래가 아닌 자리로 옮겨 놨으면 그쪽 것.
 // 가리기는 우리 클래스로만 — 채팅의 인라인 opacity 를 떠 두었다 되돌리면, 다른 코드가 잠깐 가려 둔 값을 원래 값으로 알고 가린 채로 남는다.
+// 테마를 바꿀 때도 읽던 자리를 지킨다: 테마가 바뀌면 메시지 높이가 달라지는데 스크롤 값은 그대로라 다른 곳이 보였음.
+// 굴리기를 멈추면(0.3초 뒤 한 번) 화면 맨 위 문단과 그 높이를 기억해 두고(메모리에만), 테마 CSS 가 바뀌면 그 문단을 같은 높이로 돌린다.
+// 늦게 커지는 그림 · 상태창은 번역 수정 화면과 같은 방식(lib/keep-place.js)으로 몇 초 더 맞춘다. 굴리는 동안에는 재지 않는다
 import { eventGroup } from '../lib/events.js';
+import { onThemeCss } from '../lib/theme-css.js';
+import { createPlace } from '../lib/keep-place.js';
+import { proseIn } from '../lib/prose.js';
 
 const STORE = 'breeze.reading-positions';
 const MAX_CHATS = 300;
@@ -38,14 +44,39 @@ function capture() {
     const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
     if (atBottom) { entries[key] = { bottom: true, at: Date.now() }; return schedulePersist(); }
     const top = chat.getBoundingClientRect().top;
-    let first = null;
-    for (const mes of chat.querySelectorAll(':scope > .mes')) {
-        if (mes.getBoundingClientRect().bottom > top + 1) { first = mes; break; }
-    }
+    const first = firstShown(chat.querySelectorAll(':scope > .mes'), top);
     if (!first) return;
     const id = Number(first.getAttribute('mesid'));
     entries[key] = { id, stamp: stamp(api.ctx().chat?.[id]), offset: Math.round(top - first.getBoundingClientRect().top), at: Date.now() };
     schedulePersist();
+}
+// 화면 맨 위에 걸친 첫 메시지(아래 끝이 채팅 칸 위보다 아래인 첫 메시지). 굴릴 때마다 맨 앞 메시지부터 재면 긴 채팅 아래쪽에서
+// 메시지 수만큼 재야 해서, 지난번 찾은 자리부터 앞뒤로 조금만 잰다. 숨긴 메시지(display: none, 크기 0)는 순서를 따질 수 없어 건너뛰고,
+// 시작 자리가 숨긴 메시지면 처음부터 잰다(맨 앞부터 재던 것과 같은 답)
+let lastIndex = 0;
+const hiddenRect = r => r.width === 0 && r.height === 0;
+const below = (r, top) => r.bottom > top + 1;
+function firstShown(list, top) {
+    const n = list.length;
+    if (!n) return null;
+    let i = Math.min(lastIndex, n - 1);
+    const r = list[i].getBoundingClientRect();
+    if (hiddenRect(r)) i = 0;
+    else if (below(r, top)) {
+        // 앞쪽으로 가며 아직 걸친 메시지가 있으면 그쪽이 더 앞
+        for (let j = i - 1; j >= 0; j--) {
+            const rj = list[j].getBoundingClientRect();
+            if (hiddenRect(rj)) continue;
+            if (!below(rj, top)) break;
+            i = j;
+        }
+        lastIndex = i;
+        return list[i];
+    }
+    for (; i < n; i++) {
+        if (below(list[i].getBoundingClientRect(), top)) { lastIndex = i; return list[i]; }
+    }
+    return null;
 }
 function schedulePersist() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 300); }
 
@@ -174,6 +205,33 @@ function onChatChildren() {
     restore();
 }
 
+// ── 테마를 바꿀 때 읽던 자리 ──
+let view = null, viewTimer = 0, keeper = null, unwatchTheme = null, lastCss = null;
+function noteView() {
+    if (!chat?.querySelector(':scope > .mes')) { view = null; return; }
+    const frame = chat.getBoundingClientRect();
+    if (chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40) { view = { bottom: true }; return; }
+    const mes = firstShown(chat.querySelectorAll(':scope > .mes'), frame.top);
+    if (!mes) { view = null; return; }
+    const body = mes.querySelector('.mes_text');
+    const para = body && proseIn(body).find(el => el.getClientRects().length && el.getBoundingClientRect().bottom > frame.top + 1);
+    const el = para && para.getBoundingClientRect().top < frame.bottom ? para : mes;
+    view = { el, top: el.getBoundingClientRect().top - frame.top, mesTop: mes.getBoundingClientRect().top - frame.top };
+}
+const noteViewSoon = () => { clearTimeout(viewTimer); viewTimer = setTimeout(noteView, 300); };
+function onThemeChange(css) {
+    const first = lastCss === null;
+    lastCss = css;
+    if (first || !view || !chat || job || generating) return;
+    if (view.bottom) { chat.scrollTop = chat.scrollHeight; return; }
+    if (!view.el.isConnected) return;
+    keeper ??= createPlace(chat);
+    const place = keeper.capture(view.el);
+    if (!place) return;
+    place.top = view.top; place.mesTop = view.mesTop;   // 바뀌기 전 높이로(capture 는 바뀐 뒤 배치로 잼)
+    keeper.restore(place);
+}
+
 const GESTURES = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
 const onOtherSignal = () => { otherSignal = Date.now(); };
 function onLeave() { if (userMoved && !job) capture(), persist(); }
@@ -194,6 +252,9 @@ export function start(a) {
     for (const name of ['MESSAGE_SENT', 'MESSAGE_SWIPED', 'MESSAGE_DELETED']) ev.on(name, () => { finish(); userMoved = false; });
     for (const g of GESTURES) document.addEventListener(g, onGesture, { capture: true, passive: true });
     chat.addEventListener('scroll', onScroll, { passive: true });
+    chat.addEventListener('scroll', noteViewSoon, { passive: true });
+    ev.on('CHAT_CHANGED', () => { view = null; noteViewSoon(); });
+    unwatchTheme = onThemeCss(onThemeChange);
     chat.addEventListener('scroll', holdPlace, { passive: true });
     window.addEventListener('pagehide', onLeave);
     document.addEventListener('visibilitychange', onVisibility);
@@ -206,6 +267,10 @@ export function stop() {
     events?.off(); events = null;
     for (const g of GESTURES) document.removeEventListener(g, onGesture, true);
     chat?.removeEventListener('scroll', onScroll);
+    chat?.removeEventListener('scroll', noteViewSoon);
+    clearTimeout(viewTimer); view = null;
+    unwatchTheme?.(); unwatchTheme = null; lastCss = null;
+    keeper?.stop(); keeper = null;
     chat?.removeEventListener('scroll', holdPlace);
     early?.disconnect(); early = null;
     window.removeEventListener('pagehide', onLeave);

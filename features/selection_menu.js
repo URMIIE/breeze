@@ -174,10 +174,12 @@ function livePick() {
 
 const clickable = 'button, [role="button"], .interactable, .menu_button, a[href]';
 
+// 이 안의 요소는 떠 있는 버튼으로 보지 않음(우리 것 · 알림 · 채팅 글 · 메시지 버튼 줄)
+const NOT_POPUP = `.${OURS}-chip, .${OURS}-menu, #toast-container, .btr-bar, #chat .mes_text, .mes_buttons`;
 // 떠 있는 버튼 · 작은 창으로 볼 것: 화면에 보이고, 위치가 떠 있고, 누를 것이 있고, 채팅 글 · 알림 · 우리 것이 아님
 // 떠 있고 화면에 보이는 요소면 그 자리 · 크기를, 아니면 null
 function shownRect(el) {
-    if (!(el instanceof HTMLElement) || !el.isConnected || el.closest(`.${OURS}-chip, .${OURS}-menu, #toast-container, .btr-bar, #chat .mes_text, .mes_buttons`)) return null;
+    if (!(el instanceof HTMLElement) || !el.isConnected || el.closest(NOT_POPUP)) return null;
     const cs = getComputedStyle(el);
     if (!/fixed|absolute/.test(cs.position) || cs.display === 'none' || cs.visibility === 'hidden') return null;
     const r = el.getBoundingClientRect();
@@ -195,6 +197,15 @@ function isPopup(el) {
 
 const skippedShown = () => skipped().some(sel => { try { return [...document.querySelectorAll(sel)].some(el => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden'); } catch { return false; } });
 
+// 고른 채 답을 받으면 채팅 글 요소가 계속 붙어 모아 둔 것이 끝없이 늘었음 → 떠 있는 버튼이 될 수 없는 자리(NOT_POPUP 안)는 처음부터 안 모으고,
+// 많아지면 문서에서 빠진 것을 덜어 냄(둘 다 popups() 가 어차피 버리는 것)
+const FOUND_MAX = 300;
+function keep(el) {
+    if (found.has(el) || el.closest(NOT_POPUP)) return;
+    if (found.size >= FOUND_MAX) for (const x of found) if (!x.isConnected) found.delete(x);
+    found.add(el);
+}
+
 function watchStart() {
     if (watcher) return;
     hookInsert();
@@ -204,8 +215,8 @@ function watchStart() {
     watcher = new MutationObserver(records => {
         let hit = false;
         for (const r of records) {
-            if (r.type === 'attributes') { if (r.target.nodeType === 1) { found.add(r.target); hit ||= familiar(r.target); } continue; }
-            for (const n of r.addedNodes) if (n.nodeType === 1) { found.add(n); hit ||= familiar(n); }
+            if (r.type === 'attributes') { if (r.target.nodeType === 1) { keep(r.target); hit ||= familiar(r.target); } continue; }
+            for (const n of r.addedNodes) if (n.nodeType === 1) { keep(n); hit ||= familiar(n); }
         }
         // 원래 자리에 두는 버튼이 있으면 그 버튼이 실제로 보일 때까지 화면 그리기마다 확인(붙는 순간엔 아직 크기가 0이라 한 번만 보면 놓쳤음, 최대 30번 ≈ 0.5초)
         // ⋯ 메뉴를 이미 열어 둔 뒤에 늦게 뜬 버튼(처음 고를 때 늦게 준비되는 확장)도 메뉴에 들어가게 메뉴를 다시 만듦
@@ -254,11 +265,18 @@ function press(btn) {
 // 우리 버튼을 눌러도 고른 글이 풀리지 않게
 // 다른 확장이 '바깥을 누르면 내 창 닫기'를 문서 단계(capture)에 걸어 두면, ⋯ 를 누르는 순간 모아 둔 그 창이 지워져 메뉴에서 빠졌음
 //   → 우리 버튼을 누를 땐 창(window) 단계에서 먼저 막아 그 처리가 돌지 않게
+const SHIELD_EVENTS = ['pointerdown', 'mousedown', 'touchstart'];
 let shieldOn = false;
+function onShield(e) { if (e.target instanceof Element && e.target.closest(`.${OURS}-chip, .${OURS}-menu`)) { holdUntil = Date.now() + 1500; e.stopImmediatePropagation(); } }
 function shieldEarly() {
     if (shieldOn) return;
     shieldOn = true;
-    for (const t of ['pointerdown', 'mousedown', 'touchstart']) window.addEventListener(t, e => { if (e.target instanceof Element && e.target.closest(`.${OURS}-chip, .${OURS}-menu`)) { holdUntil = Date.now() + 1500; e.stopImmediatePropagation(); } }, true);
+    for (const t of SHIELD_EVENTS) window.addEventListener(t, onShield, true);
+}
+function shieldOff() {
+    if (!shieldOn) return;
+    shieldOn = false;
+    for (const t of SHIELD_EVENTS) window.removeEventListener(t, onShield, true);
 }
 function shielded(el) {
     shieldEarly();
@@ -548,6 +566,7 @@ export function stop() {
     cancelAnimationFrame(quietRaf); quietRaf = 0; reshow = false;
     hideAll();
     const all = watchStop();   // 다른 코드가 위에 씌워 못 뗀 겹이 있으면 새로고침해야 완전히 빠짐
+    shieldOff();
     knownStyle?.remove();
     document.removeEventListener('selectionchange', onSelection);
     document.removeEventListener('pointerdown', onPointerDown, true);

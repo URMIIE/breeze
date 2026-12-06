@@ -35,6 +35,8 @@ function personRow(person, people, spoken) {
         id: person.id, src: person.names?.[0] ?? '', name: person.ko || '',
         alts: (person.names || []).slice(1), tones, lines: hits.reduce((sum, h) => sum + h.lines, 0),
         scope: person.place === 'chat' ? 'chat' : 'card', kind: 'person', used: new Set(hits.map(h => fold(h.name))),
+        // 사람 화면에서 넣은 그림: 빠뜨리면 목록 줄은 저장한 그림을 몰라 캐릭터 카드 · 페르소나 그림만 찾았음(person.js faceOf)
+        ...(person.face ? { face: person.face } : {}),
     };
 }
 

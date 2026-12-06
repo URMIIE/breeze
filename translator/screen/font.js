@@ -5,7 +5,8 @@
 //   iframe 카드는 그 안 전부, 본문에 바로 그려진 카드(custom- 클래스)는 본문 칸과 다른 글꼴을 쓴 곳만.
 // 자리(명조, 필기체, 고딕, 코딩체)마다 고른 글꼴은 옛 설정 칸(koFonts)에서 읽기만 한다.
 
-import { messageBody, watchSubtree } from '../ui/dom.js';
+import { messageBody, watchIn } from '../ui/dom.js';
+import { viewOf } from '../store/message.js';
 import { LLMT_KEY } from '../store/settings.js';
 
 // 옛 번역 확장의 설정 칸(extension_settings.llmt). 글꼴 고르기 화면(ui/panel/status-options.js)이 koFonts · keepScripts 를 적는다
@@ -23,6 +24,7 @@ const KO_FAMILY = /pretendard|gowun|nanum|batang|myeongjo|myungjo|apple ?sd ?got
 const GENERIC_FAMILY = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|math|emoji|fangsong|inherit|initial|unset|-apple-system|blinkmacsystemfont)$/i;
 const DEFAULT_FAMILY = /^(times|times new roman|-webkit-standard|-webkit-body)$/i;   // 카드가 글꼴을 정하지 않았을 때 iframe 의 기본값
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'NOSCRIPT', 'CODE']);
+const HANGUL = /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]/;
 export const FONT_FILE = /\.(woff2?|ttf|otf)(\?|#|$)/i;
 export const cssQuote = name => `"${String(name).replace(/["\\]/g, '')}"`;
 
@@ -137,28 +139,47 @@ export function createFonts(context) {
         }
     }
 
-    /** iframe 카드: 다 불러온 문서 전부에 끼우고, 나중에 생기는 글도 따라 끼운다 */
-    function dressFrame(frame) {
+    /**
+     * 이 채팅 iframe 에 한글이 보이나: 번역이 보이는 답이거나 그 안에 한글이 있다. 아니면 나중에 생기는 글을 따라 끼울 까닭이 없다
+     * (번역이 붙으면 메시지가 다시 그려져 새 iframe 으로 다시 본다)
+     */
+    function koreanFrame(frame, doc) {
+        const message = context().chat?.[Number(frame.closest('.mes')?.getAttribute('mesid'))];
+        return viewOf(message) === 'shown' || HANGUL.test(doc.body.textContent);
+    }
+    /** 글이 든 요소가 새로 생겼을 수 있는 바뀜인가: 이미 읽은 요소 안의 글자만 바뀐 것(우리 번역, 시계처럼 고쳐 쓰는 글)은 다시 읽을 것이 없다 */
+    const unread = record => record.type !== 'characterData' || !done.has(record.target.parentElement);
+
+    /**
+     * iframe 카드: 다 불러온 문서 전부에 끼우고, 나중에 생기는 글도 따라 끼운다.
+     * inChat: 채팅의 답이면 한글이 보이는 카드에만 따라 끼우기를 붙인다(채팅 밖에 그린 답은 늘 붙인다)
+     */
+    function dressFrame(frame, inChat = false) {
         let doc = null;
         try { doc = frame.contentDocument; } catch { return; /* 다른 출처 */ }
         if (!doc?.body || doc.readyState !== 'complete' || doc.btrFonts) return;
         const run = () => { const todo = []; read(doc.body, null, todo); apply(todo, doc); };
         doc.btrFonts = { run, restore: () => restore(doc) };
         run();
+        if (inChat && !koreanFrame(frame, doc)) return;
         let timer = 0;
-        watchSubtree(doc.body, () => { clearTimeout(timer); timer = setTimeout(run, 300); }, { characterData: true });
+        watchIn(frame, doc.body, records => {
+            if (!records.some(unread)) return;
+            clearTimeout(timer);
+            timer = setTimeout(run, 300);
+        }, { characterData: true });
     }
     // 화면 가까이 온 iframe 만 읽는다(긴 채팅을 열 때 안 보이는 카드까지 글꼴을 읽지 않게)
     function watchFrame(frame) {
         if (hooked.has(frame)) return;
         hooked.add(frame);
-        frame.addEventListener('load', () => { if (frame.dataset.btrNear) dressFrame(frame); });
+        frame.addEventListener('load', () => { if (frame.dataset.btrNear) dressFrame(frame, true); });
         near ??= new IntersectionObserver(entries => {
             for (const entry of entries) {
                 if (!entry.isIntersecting) continue;
                 near.unobserve(entry.target);
                 entry.target.dataset.btrNear = '1';
-                dressFrame(entry.target);
+                dressFrame(entry.target, true);
             }
         }, { root: document.getElementById('chat'), rootMargin: '800px 0px' });
         near.observe(frame);

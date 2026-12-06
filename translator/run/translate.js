@@ -97,6 +97,25 @@ function speakersIn(src, sent, got, table) {
     return [...new Set([...labeled(src), ...said.known.map(person => (typeof person === 'string' ? person : shownOf(person))).filter(Boolean), ...said.names, ...(said.unknown ? [''] : [])])];
 }
 
+/**
+ * 받는 중 닫힌 조각: feed(raw, count) 와 늘 같은 값을 주되, 글 조각마다 답 전체를 처음부터 다시 읽지 않는다. job/closed.js 도 쓴다.
+ * 지난번 읽은 글 뒤에 글이 붙기만 했고, 붙은 글에 줄바꿈 · '¶'(문단 머리) · '<'(머리 앞 생각 블록)가 없고, 지난번 마지막 줄이
+ * 쓰다 만 머리('¶' · '¶1' 뒤에 숫자가 더 올 수 있다)나 쓰다 만 태그('<thi')가 아니면 문단 나눔이 그대로다
+ * (닫힌 조각은 그대로, 쓰는 중인 마지막 조각만 길어진다): 지난 값을 그대로 준다
+ */
+export function streamFeed(count) {
+    let seen = null, tail = '', last = [];
+    return raw => {
+        const text = String(raw ?? '');
+        if (seen !== null && text.startsWith(seen) && !/[\n\r¶<]/.test(text.slice(seen.length))
+            && !/^[ \t]*¶[ \t]*\d*$/.test(tail) && !/<[^>]*$/.test(tail)) return last;
+        seen = text;
+        tail = text.slice(Math.max(text.lastIndexOf('\n'), text.lastIndexOf('\r')) + 1);
+        last = feed(text, count);
+        return last;
+    };
+}
+
 /** 답 하나를 그 조각에 붙인다. 이미 번역이 붙은 조각은 그대로 둔다(받는 중에 붙인 것) */
 function accept(run, item, got, table) {
     const piece = run.pieces[item.index];
@@ -144,8 +163,9 @@ async function sendRound(run, items, { extras = null } = {}) {
     //   번호가 어긋난 답인지는 답이 끝나야 아는데, 그때는 dropRound 가 받는 중에 넘긴 것까지 되돌린다(extras.undo)
     const mark = run.extras?.mark?.() ?? 0;
     let shown = 0;
+    const closedOf = streamFeed(bodies.length);
     const onText = soFar => {
-        const closed = feed(soFar, bodies.length);
+        const closed = closedOf(soFar);
         for (; shown < closed.length; shown++) take(shown, closed[shown]);
     };
     // 조각 번호가 본문 것이면 본문에 붙이고, 덧붙인 글이면 그쪽으로 넘긴다(받는 중에 넘긴 것은 끝에서 다시 넘기지 않는다)

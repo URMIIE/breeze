@@ -29,6 +29,10 @@ let added = null, wasBottom = true, openedAt = 0, known = 0, openedChat = null; 
 const OPEN_MS = 8000;       // 채팅을 연 뒤 이 사이에 붙은 답은 맨 아래가 아니었어도 챙김(보러 가서 열자마자 붙는 답)   // 우리가 마지막으로 첫머리로 옮겨 둔 scrollTop. 사람이 안 굴려 그대로면 다음 답도 챙김
 
 const atBottom = () => chat.scrollHeight - chat.scrollTop - chat.clientHeight < AT_BOTTOM;
+const gap = () => Math.round(chat.scrollHeight - chat.scrollTop - chat.clientHeight);
+const topOf = mes => Math.round(mes.getBoundingClientRect().top - chat.getBoundingClientRect().top);
+// 왜 옮겼는지 · 안 옮겼는지는 콘솔 디버그에 '[Breeze] 첫 줄로: …'로 남긴다(숫자만, 채팅 글 없음). 문제 보고가 기록 중이면 담는다
+const log = (why) => console.debug(`[Breeze] 첫 줄로: ${why}`);
 
 function startFollow() {
     stopFollow();
@@ -45,6 +49,7 @@ function onStarted(type, _opts, dryRun) {
     const stay = jumpedTo != null && Math.abs(chat.scrollTop - jumpedTo) < AT_BOTTOM;
     jumpedTo = null;
     armed = atBottom() || stay ? { from: api.ctx().chat.length, type } : null;
+    log(`답 받기 시작(${type}), 맨 아래에서 ${gap()}px${stay ? ', 앞 답 첫머리에 둔 그대로' : ''} → ${armed ? '끝나면 옮김' : '안 옮김(맨 아래가 아님)'}`);
     startFollow();   // 실리태번도 답 받기를 시작할 때 맨 아래로 내린다(script.js generate 의 scrollLock = false)
 }
 
@@ -52,6 +57,7 @@ function disarm() { armed = null; jumpedTo = null; endHold(); stopFollow(); }
 
 function onGesture(e) {
     if (e.type === 'keydown' && (!NAV_KEYS.test(e.key) || e.target?.closest?.('input, textarea, select, [contenteditable]'))) return;
+    if (armed || hold || follow) log(`만져서 그만둠(${e.type})`);
     disarm();
 }
 
@@ -74,26 +80,28 @@ function offStart(top, height, view) {
     return Math.abs(top) >= AT_BOTTOM;
 }
 
-function jump(message) {
+function jump(message, why) {
     const mes = mesOf(message);
-    if (!mes) return;
+    if (!mes) return log(`${why}: 답 칸을 못 찾음`);
     const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top;
-    if (!offStart(top, mes.offsetHeight, chat.clientHeight)) return;
+    if (!offStart(top, mes.offsetHeight, chat.clientHeight)) { if (why !== '되돌림') log(`${why}: 안 옮김(통째로 보이거나 첫머리가 이미 위), 첫머리 ${Math.round(top)}px · 높이 ${mes.offsetHeight} · 화면 ${chat.clientHeight}`); return; }
     chat.scrollTop += top;
     jumpedTo = chat.scrollTop;
+    log(`${why}: ${Math.round(top)}px 옮김 → 첫머리 ${topOf(mes)}px, 맨 아래에서 ${gap()}px`);
 }
 
 /** 첫머리로 옮기고, 잠깐 동안 다른 코드가 맨 아래 · 다른 자리로 옮기면 되돌린다(사람이 만지면 disarm 이 그만두게 함) */
-function jumpAndHold(message) {
-    jump(message);
+function jumpAndHold(message, why) {
+    jump(message, why);
     endHold();
     const onScroll = () => {
         const mes = mesOf(message);
         if (!mes) return;
         const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top;
-        if (atBottom() || offStart(top, mes.offsetHeight, chat.clientHeight)) jump(message);
+        if (atBottom() || offStart(top, mes.offsetHeight, chat.clientHeight)) jump(message, '되돌림');
     };
-    hold = { timer: setTimeout(endHold, HOLD_MS), onScroll };
+    const done = () => { const mes = mesOf(message); log(`지키기 끝(${HOLD_MS / 1000}초): 첫머리 ${mes ? topOf(mes) : '?'}px, 맨 아래에서 ${gap()}px`); endHold(); };
+    hold = { timer: setTimeout(done, HOLD_MS), onScroll };
     chat.addEventListener('scroll', onScroll, { passive: true });
 }
 
@@ -118,7 +126,7 @@ function onAdded(records) {
     const message = api.ctx().chat[id];
     requestAnimationFrame(() => requestAnimationFrame(() => {
         if (!message || chat.querySelector('#curEditTextarea')) return;
-        jumpAndHold(message);
+        jumpAndHold(message, '새 칸');
     }));
 }
 
@@ -143,8 +151,8 @@ function onRendered(id, type) {
     const message = list[id];
     if (!message || message.is_user || message.is_system) return;
     requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (chat.querySelector('#curEditTextarea')) return;
-        jumpAndHold(message);
+        if (chat.querySelector('#curEditTextarea')) return log('채운 답: 안 옮김(수정 칸 열림)');
+        jumpAndHold(message, '채운 답');
     }));
 }
 
@@ -169,18 +177,20 @@ function endHold() {
 function onEnded() {
     // 답을 아직 받는 중인데 끝 신호가 왔으면(다른 요청의 끝) 기다림
     const p = api.ctx().streamingProcessor;
-    if (p && !p.isFinished && !p.isStopped) return;
+    if (p && !p.isFinished && !p.isStopped) { if (armed || follow) log('끝 신호가 왔지만 아직 받는 중 → 기다림'); return; }
+    const ours = Boolean(armed || follow);
     stopFollow();
     const run = armed;
-    if (!run) return;
+    if (!run) { if (ours) log('답 끝: 안 옮김(시작 때 맨 아래가 아니었거나 만져서 그만둠)'); return; }
     // 실리태번의 맨 아래 내리기는 다음 화면 직전에 돌므로 그 뒤에 옮김.
     // 멈춤을 누르면 끝 신호 바로 뒤에 멈춤 신호가 와서 armed 가 비므로 여기서 걸러짐
     requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (armed !== run) return;
+        if (armed !== run) return log('답 끝: 안 옮김(그사이 멈춤 · 만짐 · 새 요청)');
         armed = null;
         const message = replyOf(run);
-        if (!message || chat.querySelector('#curEditTextarea')) return;
-        jumpAndHold(message);
+        if (!message) return log('답 끝: 안 옮김(답 메시지를 못 찾음)');
+        if (chat.querySelector('#curEditTextarea')) return log('답 끝: 안 옮김(수정 칸 열림)');
+        jumpAndHold(message, '답 끝');
     }));
 }
 
