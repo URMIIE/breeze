@@ -143,5 +143,13 @@ export function createBatch(deps) {
         resumable: () => paused?.key === deps.chatKey() && pending(paused.from).length > 0,
         /** 이어서 할 것을 버린다(채팅을 새로 셀 때) */
         forget() { paused = null; },
+        /** 도는 중인 셈(새로고침 뒤 이어 가려고 적어 둘 것: store/held-batch.js). 안 돌면 null */
+        snapshot: () => (run ? { from: run.from, done: run.done, failed: run.failed, reused: run.reused } : null),
+        /** 적어 둔 셈으로 지금 채팅에 이어서 할 것을 되살린다(다음 start 가 세던 수를 이어서 센다). 도는 중이면 하지 않는다 */
+        restore({ from = 'first', done = 0, failed = 0, reused = 0 } = {}) {
+            if (run) return false;
+            paused = { key: deps.chatKey(), from: from === 'last' ? 'last' : 'first', done: Number(done) || 0, failed: Number(failed) || 0, reused: Number(reused) || 0 };
+            return true;
+        },
     };
 }

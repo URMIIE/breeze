@@ -19,6 +19,7 @@ import { bilingualOn, setBilingual } from '../../rules/bilingual.js';
 import { prefillNow, setPrefillOn, setPrefillText } from '../../send/prefill.js';
 import { useListHtml, useListClick, useListKey } from './use-list.js';
 import { connectionOf } from './open-data.js';
+import { holdAvailable, holdKnown } from '../../send/held.js';
 
 // 프리필 칸 아래 안내: 모델이 프리필을 그대로 쓰지 않거나 받지 않을 때(받지 않으면 빼고 보낸다: send/profile.js)
 // 어느 모델 이야기인지 이름을 앞에 적는다
@@ -157,10 +158,10 @@ ${promptRow('prompt', '입력 번역 프롬프트', s.prompt, sub === 'prompt')}
 /** 고급의 지금 값 */
 function advancedNow(es) {
     const s = readSettings(es), prefill = prefillNow(es);
-    return { korean: s.keepKorean, paren: bilingualOn(es), prefill, stall: { stall_idle: s.stallIdle, stall_retries: s.stallRetries, stall_first: s.stallFirst } };
+    return { auto: s.bookNewReplies, hold: s.holdOnServer, korean: s.keepKorean, paren: bilingualOn(es), prefill, stall: { stall_idle: s.stallIdle, stall_retries: s.stallRetries, stall_first: s.stallFirst } };
 }
 // 고급 줄 오른쪽: 켜 둔 것의 이름(하나도 안 켰으면 비운다)
-const advancedValue = a => [a.korean && '한국어 건너뛰기', a.paren && '괄호 빼기', a.prefill.on && '프리필'].filter(Boolean).join(', ');
+const advancedValue = a => [a.auto && '새 답 자동 번역', a.korean && '한국어 건너뛰기', a.paren && '괄호 빼기', a.prefill.on && '프리필', a.hold && holdKnown() === true && '번역 이어 받기'].filter(Boolean).join(', ');
 // 켜고 끄는 줄: 줄 오른쪽의 체크칸을 누르면 바로 켜고 끈다. 줄의 나머지를 누르면 본보기가 펴진다
 function flipLine(id, icon, name, key, on, body, open) {
     const flip = `<span class="v btr-more-flip" data-ck="${key}" role="switch" tabindex="0" aria-checked="${on}" aria-label="${name}">${chk(on)}</span>`;
@@ -185,16 +186,22 @@ function prefillBody(a) {
     return `<div class="btr-more-req"><small>보내는 순서</small><ol><li>번역 프롬프트</li><li>번역할 글</li><li class="on">프리필<code>${esc(a.prefill.text || '<translation>')}</code></li></ol></div>
 <div class="lab">프리필</div><textarea class="input btr-more-area btr-more-code" data-text="prefill" rows="${prefillRows(a.prefill.text)}" placeholder="&lt;translation&gt;" spellcheck="false" aria-label="프리필">${esc(a.prefill.text)}</textarea>${a.prefillNote ? `<div class="note">${a.prefillNote}</div>` : ''}${a.prefillList}`;
 }
+const AUTO_BODY = `<div class="note">AI 답이 써지기 시작하면 번역을 예약하고, 답이 끝나면 바로 번역해요. 답을 멈추거나 다른 스와이프로 넘기면 번역하지 않아요. 예약된 답의 번역 버튼을 누르면 그 답만 풀려요.</div>`;
 const stallCell = (name, input) => `<div><div class="lab">${name}</div>${input}</div>`;
 const stallBody = a => `<div class="btr-more-stall">${stallCell('중간에 멈추면', num('stall_idle', a.stall.stall_idle, '초'))}${stallCell('자동 다시 요청', num('stall_retries', a.stall.stall_retries, '번', 5))}${stallCell('첫 글자가 안 오면', num('stall_first', a.stall.stall_first, '초'))}</div>
 <div class="note">정한 시간 동안 글이 오지 않으면 끊어요. 중간에 멈춘 답은 정한 번수만큼 다시 요청해요. 0초로 두면 끊지 않고 기다려요.</div>`;
 const stallValue = a => `${a.stall.stall_idle}초, ${a.stall.stall_retries}번`;
+// 번역 이어 받기: breeze 서버 플러그인에 그 기능이 있을 때만 줄을 보인다(send/held.js)
+const HOLD_BODY = '<div class="note btr-more-top">받는 중에 새로고침하거나 창을 닫아도 서버가 끝까지 받고, 다시 열면 붙여요.</div>';
+const holdLine = (a, sub) => (holdKnown() === true ? flipLine('adv:hold', 'cloud-arrow-down', '번역 이어 받기', 'hold', a.hold, HOLD_BODY, sub) : '');
 function advancedBody(a, open) {
     const sub = open.startsWith('adv:') ? open : '';
-    return flipLine('adv:korean', 'spell-check', '이미 한국어인 부분은 보내지 않기', 'korean', a.korean, koreanBody(a), sub)
+    return flipLine('adv:auto', 'bolt', '새 답 자동 번역', 'auto', a.auto, AUTO_BODY, sub)
+        + flipLine('adv:korean', 'spell-check', '이미 한국어인 부분은 보내지 않기', 'korean', a.korean, koreanBody(a), sub)
         + flipLine('adv:paren', 'quote-right', '이중언어 대사 괄호 빼기', 'paren', a.paren, parenBody(a), sub)
         + flipLine('adv:prefill', 'i-cursor', '프리필 사용', 'prefill', a.prefill.on, prefillBody(a), sub)
-        + lineHtml('adv:stall', 'stopwatch', '멈춤 감지', stallValue(a), stallBody(a), sub);
+        + lineHtml('adv:stall', 'stopwatch', '멈춤 감지', stallValue(a), stallBody(a), sub)
+        + holdLine(a, sub);
 }
 
 // ── 데이터 ──
@@ -269,8 +276,10 @@ function renderMore(box, api) {
     const CHECKS = {
         context_include_user: () => write('context_include_user', !contextOptions(c().extensionSettings).includeUser),
         context_exclude_last: () => write('context_exclude_last', !contextOptions(c().extensionSettings).excludeLast),
+        auto: () => write('book_new_replies', !readSettings(c().extensionSettings).bookNewReplies),
         korean: () => write('keep_korean_source', !readSettings(c().extensionSettings).keepKorean),
         paren: () => setBilingual(c(), !bilingualOn(c().extensionSettings)),
+        hold: () => write('hold_on_server', !readSettings(c().extensionSettings).holdOnServer),
         prefill: () => setPrefillOn(c(), !prefillNow(c().extensionSettings).on),
     };
     function check(key) {
@@ -382,6 +391,8 @@ function renderMore(box, api) {
     // 포커스는 판이 그려진 root(shadow root 또는 문서)에서 읽는다: 문서의 activeElement 는 shadow 의 겉 칸이라 적는 칸을 못 알아본다
     const typing = () => { const now = root.getRootNode().activeElement; return Boolean(now && root.contains(now) && now.matches('input, textarea')); };
     const refresh = () => { if (!typing()) paint(); };
+    // 서버 플러그인에 번역 이어 받기가 있는지 아직 모르면 물어 보고, 있으면 그 줄을 넣어 다시 그린다
+    if (holdKnown() === undefined) holdAvailable().then(on => { if (on && root.isConnected) refresh(); });
     return { refresh, close: () => { offDrag(); root.remove(); } };
 }
 

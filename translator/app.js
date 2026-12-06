@@ -12,6 +12,9 @@ import { remembered, forget, offerPrior, rememberEdited } from './job/engine.js'
 import { gatherNow } from './job/sources.js';
 import { chatName, pinChat, findAgain, rowOf, createReturn, keepAnswer, keptAnswer, forgetKept } from './job/away.js';
 import { createLater } from './store/later.js';
+import { createResume } from './job/resume.js';
+import { saveBatch, clearBatch } from './store/held-batch.js';
+import { holdAvailable, holdKnown, holdLeaving } from './send/held.js';
 import { readRedoPrompt } from './store/redo-prompts.js';
 import { fillSlot } from './job/earlier.js';
 import { picturesOnly } from './core/picture.js';
@@ -43,6 +46,7 @@ const guards = createGuards(context);
 let ui = null, show = null;
 let screen = null;   // 상태창 번역(screen/start.js startScreen 이 내준 것). 켜지 못했으면 null
 let booked = null;   // 답이 써지는 동안 누른 번역: { message, swipe, timer }
+let noAuto = null;   // 새 답 자동 번역이 다시 걸지 않을 답: 사용자가 멈춘 답, 예약을 손으로 푼 답(다음 생성이 시작되면 지운다)
 let doneSignal = '';   // 번역 끝 신호의 이름(api.js 를 켠 뒤에 안다)
 const later = createLater();   // 다른 채팅에 있는 동안 받아, 그 채팅을 열면 붙일 답(store/later.js)
 
@@ -107,12 +111,49 @@ function checkBooked(mine) {
     if (!stopped) translate(message);
 }
 
-function book(id, message) {
+/** 답이 끝나면 번역하도록 예약한다. quiet: 새 답 자동 번역이 건 예약(답마다 알림이 뜨지 않게) */
+function book(id, message, quiet = false) {
     unbook();
     const mine = booked = { message, swipe: message.swipe_id ?? 0, timer: 0 };
     mine.timer = setInterval(() => checkBooked(mine), 500);
     paintMessage(id);
-    notice('답이 끝나면 바로 번역할게요. 한 번 더 누르면 풀어요.');
+    if (!quiet) notice('답이 끝나면 바로 번역할게요. 한 번 더 누르면 풀어요.');
+}
+
+// ── 새 답 자동 번역 ──
+// 켜 두면 사용자가 버튼을 누르지 않아도 새 AI 답에 위 예약을 건다. 예약이 하는 일(끝나면 번역, 멈추거나 넘기면 풀기, 다시 누르면 풀기)은 그대로다.
+// 스트리밍 답은 첫 글자가 올 때 예약하고, 스트리밍이 아닌 답과 /sendas 로 넣은 답은 받은 뒤 바로 번역한다.
+// 걸리는 답의 종류만 고른다: 이어 쓰기 · 대신 쓰기 · 그리팅 · 다른 확장이 따로 만든 답은 종류가 달라 걸리지 않는다
+const AUTO_TYPES = new Set(['normal', 'swipe', 'regenerate', 'command']);
+const autoOn = () => readSettings(context().extensionSettings).bookNewReplies;
+
+/** 자동으로 번역할 만한 AI 답인가: 내 메시지 · 시스템 메시지가 아니고, 이미 번역했거나 번역 중 · 예약 중이 아니다 */
+function autoTarget(message) {
+    if (!message || message.is_user || message.is_system) return false;
+    return message !== noAuto && booked?.message !== message && !queue.find(message) && viewOf(message) === 'none';
+}
+
+/** 답의 글자가 왔다: 쓰이는 중인 그 답에 예약을 건다(글자마다 오는 신호라 이미 건 답은 바로 지나간다) */
+function onStreamToken() {
+    const p = context().streamingProcessor;
+    if (!p || p.isStopped || p.isFinished || !AUTO_TYPES.has(p.type) || !autoOn()) return;
+    const id = Number(p.messageId), message = context().chat?.[id];
+    if (autoTarget(message)) book(id, message, true);
+}
+
+/** 답을 다 받았다: 예약 없이 들어온 답(스트리밍이 아닌 답, /sendas)을 번역한다. 멈춘 답도 이 신호가 와서 거른다 */
+function onReplyReceived(id, type) {
+    if (!AUTO_TYPES.has(type) || !autoOn()) return;
+    const c = context(), at = Number(id), message = c.chat?.[at], p = c.streamingProcessor;
+    if (p?.isStopped && Number(p.messageId) === at) return;
+    if (!autoTarget(message) || writing(at, message)) return;
+    translatePlaced(message);
+}
+
+/** 스트리밍이 아닌 새 답은 받기 신호 뒤에 스와이프 번호가 붙는다(script.js saveReply): 번호가 붙은 뒤 번역해야 '다른 스와이프'로 잘못 보지 않는다 */
+function translatePlaced(message, tries = 20) {
+    if (message.swipe_id === undefined && tries > 0) { setTimeout(() => translatePlaced(message, tries - 1), 100); return; }
+    if (autoTarget(message)) translate(message);
 }
 
 // ── 번역 ──
@@ -160,18 +201,43 @@ const keepFor = pin => (guard, plan, out) => {
  * @returns {Promise<{ result?, error? }>}
  */
 function translate(message, pin = holdChat([message])) {
+    // 창을 떠나는 중(번역 이어 받기로 받던 답을 서버에 맡긴 뒤)에는 새로 보내지 않는다: 채팅 전부 번역이 다음 답으로 넘어가지 않게
+    if (holdLeaving()) return Promise.resolve({ error: Object.assign(new Error('창을 떠나는 중이에요.'), { name: 'AbortError', stopped: true }) });
     const guard = guards.capture(message, { sameText: picturesOnly, home: { key: pin.key, index: pin.context.chat.indexOf(message) } });
+    const held = heldFor(message, pin);
     const job = {
         guard,
         holds: item => guard.holds(item),
         run: (signal, notify) => translateMessage({
             context: context(), guard, signal, notify, hash: getStringHash, layers, memory, extrasFor: screen?.extrasFor,
             holdFor: holdWithPrior(message, guard), spacersFor, pinned: pin, keep: keepFor(pin),
-            writing: target => writing(context().chat?.indexOf(target) ?? -1, target), onNames: saveNames, onSpeech: saveSpeech, redraw: drawPlaced,
+            writing: target => writing(context().chat?.indexOf(target) ?? -1, target), onNames: saveNames, onSpeech: saveSpeech, redraw: drawPlaced, held,
         }),
     };
     return queue.add(job, message);
 }
+
+// ── 번역 이어 받기(설정 '번역 이어 받기', send/held.js) ──
+
+const holdOn = () => readSettings(context().extensionSettings).holdOnServer;
+
+/**
+ * 이 번역에 줄 이어 받기 정보: 켜 두었고 서버 플러그인에 그 기능이 있을 때만(아니면 null, 지금과 같은 요청).
+ * 새로고침 전에 보낸 요청에 다시 붙을 답이면 그 일을 같이 넘긴다(job/resume.js)
+ */
+function heldFor(message, pin) {
+    const again = resumer.take(message);
+    if (!again && !(holdOn() && holdKnown() === true)) return null;
+    return { chat: pin.home, batch: Boolean(batch.running()), resume: again };
+}
+
+/** 새로고침 뒤 다시 붙기. 채팅 전부 번역 중이었으면 적어 둔 셈으로 이어 간다 */
+const resumer = createResume({
+    context, on: holdOn, ready: () => layers.ready(),
+    busy: message => Boolean(queue.find(message)) || booked?.message === message,
+    translate: message => translate(message),
+    startBatch: saved => { if (batch.restore(saved)) batch.start({ from: saved.from }); },
+});
 
 /**
  * 번역이 막 붙은 답을 화면에 한 번에 그린다(job/run.js place 가 부른다).
@@ -198,7 +264,7 @@ const sourceEditingNow = id => Boolean(document.querySelector(`#chat .mes[mesid=
 /** 다시 그린 메시지를 알린다: 실리태번의 메시지 다시 그리기는 알림을 내지 않아, 카드 상태창을 iframe 으로 그리는 쪽이 알림 전까지 스크립트를 글자로 둔다 */
 function announce(id) {
     const c = context();
-    guardCoreTranslate();
+    guardOtherTranslators();
     c.eventSource.emit(c.eventTypes.MESSAGE_UPDATED, id);
 }
 
@@ -210,23 +276,66 @@ function announce(id) {
 let coreTranslateGuarded = false;
 function guardCoreTranslate() {
     if (coreTranslateGuarded) return;
-    const { eventSource, eventTypes } = context();
-    const list = eventSource?.events?.[eventTypes.MESSAGE_UPDATED];
-    if (!Array.isArray(list)) return;
+    const { eventTypes } = context();
+    coreTranslateGuarded = wrapListener(eventTypes.MESSAGE_UPDATED,
+        text => /shouldTranslateFunction\s*\(\s*\)/.test(text) && /translateFunction\s*\(/.test(text),
+        message => owned(message));
+}
+
+// ── 다른 번역 확장 llm-translator-custom 과 같이 켜 둔 경우 ──
+// 그 확장은 '메시지 갱신' 알림을 메시지 수정으로 보고, 자기가 적은 원문(original_text_for_translation)과 같지 않으면 display_text 를 지운다.
+// 우리 번역에는 그 원문이 없어서 번역을 붙여 알림을 낼 때마다 지워졌다(제보 2026-12-06, 진단 결과 handleMessageEdit).
+// 스와이프 알림에서도 display_text 를 무조건 지워, 번역해 둔 스와이프로 돌아가도 원문으로 보였다.
+// 두 함수를 한 겹 싸서, 우리 번역이 붙어 있고 원문이 번역한 때와 같은 메시지는 건너뛰게 한다.
+// 원문을 실제로 고친 메시지(해시가 다름), 그 확장이 붙인 번역, 번역 없는 메시지는 그 확장이 하던 대로 한다.
+let llmEditGuarded = false;
+let llmSwipeGuarded = false;
+function guardLlmTranslator() {
+    const { eventTypes } = context();
+    if (!llmEditGuarded) {
+        llmEditGuarded = wrapListener(eventTypes.MESSAGE_UPDATED,
+            text => text.includes('original_text_for_translation') && text.includes('display_text'),
+            ownedAsTranslated);
+    }
+    if (!llmSwipeGuarded) {
+        llmSwipeGuarded = wrapListener(eventTypes.MESSAGE_SWIPED,
+            text => text.includes('display_text') && text.includes('showing-original'),
+            ownedAsTranslated);
+    }
+}
+
+/** 함께 켠 번역 확장들이 우리 번역을 지우지 않게 한다. 그 확장들이 나중에 켜질 수 있어 알림을 낼 때와 채팅을 열 때마다 부른다(찾은 뒤엔 바로 끝) */
+function guardOtherTranslators() {
+    guardCoreTranslate();
+    guardLlmTranslator();
+}
+
+/** 우리 번역이 붙어 있고, 원문이 번역한 때 그대로다 */
+function ownedAsTranslated(message) {
+    if (!owned(message)) return false;
+    return String(message.extra.original_text_hash) === String(getStringHash(sourceOf(message)));
+}
+
+/**
+ * 그 알림을 받는 남의 함수 가운데 글이 match 에 맞는 것을 한 겹 싸서, skip 이 참인 메시지에서는 부르지 않게 한다.
+ * @returns {boolean} 싸 두었나(못 찾으면 false, 다음에 다시 찾는다)
+ */
+function wrapListener(eventName, match, skip) {
+    const list = context().eventSource?.events?.[eventName];
+    if (!Array.isArray(list)) return false;
     const at = list.findIndex((fn) => {
         if (typeof fn !== 'function' || fn.breezeGuard) return false;
-        const text = Function.prototype.toString.call(fn);
-        return /shouldTranslateFunction\s*\(\s*\)/.test(text) && /translateFunction\s*\(/.test(text);
+        return match(Function.prototype.toString.call(fn));
     });
-    if (at < 0) return;
+    if (at < 0) return false;
     const inner = list[at];
     const guard = function (id) {
-        if (owned(context().chat?.[Number(id)])) return undefined;
+        if (skip(context().chat?.[Number(id)])) return undefined;
         return inner.apply(this, arguments);
     };
     guard.breezeGuard = true;
     list[at] = guard;
-    coreTranslateGuarded = true;
+    return true;
 }
 
 /** 이 채팅에서 기본 번역 확장이 지워 둔 우리 번역을 되살린다(store/message.js heal). 채팅을 열 때 한 번 */
@@ -398,9 +507,31 @@ function batchEnded({ done, failed, left, end, away, kept }, label) {
 let batchLabel = '';   // 채팅 전부 번역을 시작한 채팅의 이름(끝 알림에 쓴다)
 let batchShown = null;   // 채팅 전부 번역 중 진행 표시에 줄 것: { answers: { at, total }, onStop, onJump }
 
+let batchHome = '';   // 채팅 전부 번역을 시작한 채팅(job/away.js chatName): 이어 받기의 셈을 그 채팅 이름으로 적는다
+let batchBeat = null;   // 이어 받기를 켠 채 도는 동안 셈을 다시 적는 시계(다른 탭이 도는 중인 셈을 가져가지 않게: store/held-batch.js)
+
+/** 이어 받기를 켰으면 채팅 전부 번역의 셈을 적어 둔다(새로고침 뒤 그 채팅을 열면 이어 간다) */
+function noteBatch() {
+    if (holdOn()) saveBatch(batchHome, batch.snapshot());
+}
+
 function onBatch(event) {
-    if (event.type === 'start') batchLabel = context().groupId ? '' : context().name2 || '';
-    if (event.type === 'end') { batchShown = null; batchEnded(event, batchLabel); return; }
+    if (event.type === 'start') {
+        batchLabel = context().groupId ? '' : context().name2 || '';
+        batchHome = chatName(context());
+        clearInterval(batchBeat);
+        batchBeat = setInterval(noteBatch, 20000);
+    }
+    if (event.type === 'start' || event.type === 'progress') noteBatch();
+    if (event.type === 'end') {
+        clearInterval(batchBeat);
+        batchBeat = null;
+        // 창을 떠나는 중에 끝난 것(받던 답을 서버에 맡기고 끊김)은 셈을 남긴다: 다시 열면 이어 간다
+        if (!holdLeaving()) { clearBatch(); resumer.release(); }
+        batchShown = null;
+        batchEnded(event, batchLabel);
+        return;
+    }
     if (event.type !== 'message') return;
     const jump = () => scrollChatTo(document.querySelector(`#chat > .mes[mesid="${context().chat.indexOf(event.message)}"]`));
     batchShown = { answers: { at: event.at, total: event.total }, onStop: () => batch.stop({ now: true }), onJump: jump };
@@ -485,7 +616,7 @@ function pressFirst(id) {
     if (!message) return;
     // 번역하는 중이면 멈추기만 한다. 곧바로 다시 요청하지 않는다(끊은 요청을 공급자가 처리 중이면 두 번 청구된다)
     if (queue.stop(message)) return;
-    if (booked?.message === message) { unbook(); notice('번역 예약을 풀었어요.'); return; }
+    if (booked?.message === message) { unbook(); noAuto = message; notice('번역 예약을 풀었어요.'); return; }
     if (writing(id, message)) { book(id, message); return; }
     if (viewOf(message) !== 'none') { swap(id, message); return; }
     translate(message);
@@ -599,7 +730,7 @@ function onChatChangedFirst() {
 
 function onChatChanged() {
     show?.closeEdit();
-    guardCoreTranslate();
+    guardOtherTranslators();
     try { healChat(); } catch (error) { console.warn('[번역] 지워진 번역을 되살리지 못했어요', error); }
     // 쓰는 곳 셋(이 채팅의 보기 설정)을 다 읽은 뒤에 보기 방식을 그린다
     layers.ready().then(showAgain);
@@ -611,6 +742,7 @@ function onChatChanged() {
     if (!batch.running() && !queue.size()) bar.hide();
     else if (queue.running()?.guard?.away?.()) notice('번역은 계속 받고 있어요. 그 채팅을 다시 열면 붙어요. 멈추려면 진행 표시의 멈추기를 누르세요.');
     attachReturned();
+    resumer.run();   // 새로고침 전에 이 채팅에서 받던 번역(번역 이어 받기)
 }
 
 /** 다른 채팅에 있는 동안 받은 번역을 붙인 뒤: 그 답을 다시 그리고, 요청 없이 붙였다고 알린다(api.js 의 번역 끝 신호와 같은 꼴) */
@@ -640,7 +772,9 @@ function listen() {
     // 스와이프로 넘긴 것은 번역을 끊지 않는다: 번역하던 스와이프의 글이 그대로인지는 붙잡은 쪽이 스스로 본다(job/guard.js otherSwipe)
     eventSource.on(eventTypes.MESSAGE_SWIPED, id => { if (show?.editingId() === Number(id)) show.closeEdit({ back: false }); repaint(id); });
     eventSource.on(eventTypes.MESSAGE_UPDATED, id => { onMessageUpdated(id); repaint(id); });
-    guardCoreTranslate();
+    eventSource.on(eventTypes.STREAM_TOKEN_RECEIVED, onStreamToken);
+    eventSource.on(eventTypes.MESSAGE_RECEIVED, onReplyReceived);
+    guardOtherTranslators();
     // 이어 쓰기는 글이 늘어도 MESSAGE_UPDATED 를 내지 않는다: 여기서 원문이 바뀐 것으로 다뤄야 옛 번역이 다 된 번역처럼 남지 않는다
     const CONTINUED = new Set(['continue', 'append', 'appendFinal']);
     for (const type of [eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.USER_MESSAGE_RENDERED]) eventSource.on(type, (id, how) => { if (CONTINUED.has(how)) onMessageUpdated(id); repaint(id); });
@@ -648,7 +782,9 @@ function listen() {
     eventSource.on(eventTypes.MESSAGE_DELETED, () => { show?.closeEdit({ back: false }); paintAll(); });
     eventSource.on(eventTypes.MORE_MESSAGES_LOADED, paintAll);
     // 답을 멈추면 예약한 번역도 푼다(멈추기는 isFinished 만 켜서 checkBooked 가 다 쓴 답으로 본다). 다른 확장이 자기 생성을 멈출 때는 생성 id 글이 딸려 온다: 그것은 무시
-    eventSource.on(eventTypes.GENERATION_STOPPED, generation => { if (!(typeof generation === 'string' && generation)) unbook(); });
+    // 멈춘 답에도 실리태번은 다 받았다는 신호를 낸다(멈춤은 isStopped 를 켜지 않는다): 멈춘 그 답은 새 답 자동 번역이 걸지 않게 적어 둔다
+    eventSource.on(eventTypes.GENERATION_STOPPED, generation => { if (!(typeof generation === 'string' && generation)) { const p = context().streamingProcessor; if (p) noAuto = context().chat?.[Number(p.messageId)] ?? noAuto; unbook(); } });
+    eventSource.on(eventTypes.GENERATION_STARTED, () => { noAuto = null; });
     // 실리태번 메시지 수정(연필)에 들어가는 것: 잡는 단계에서 번호만 적는다(onMessageUpdated 가 읽는다)
     document.getElementById('chat')?.addEventListener('click', event => {
         const mes = event.target.closest?.('.mes_edit') && event.target.closest('.mes');
@@ -692,6 +828,7 @@ async function start() {
     listen();
     layers.ready().then(showAgain);
     attachReturned();   // 새로고침 전에 다른 채팅에 있는 동안 받아 둔 번역
+    if (holdOn()) { holdAvailable(); resumer.run(); }   // 번역 이어 받기: 서버에 물어 두고, 이미 열린 채팅이면 다시 붙는다
     console.info('[번역] 새 번역기를 켰어요');
 }
 

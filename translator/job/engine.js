@@ -288,7 +288,7 @@ export async function run(p) {
     //   안 그러면 받은 알림부터는 전체 수가 비어 진행 표시에서 수가 사라졌다
     let total = 0;
     const onEvent = event => {
-        if (event.type === 'start') total = event.total;
+        if (event.type === 'start') { total = event.total; p.send?.keep?.(event.kept ?? []); }
         if (event.type === 'start' || event.type === 'piece') p.onProgress?.({ stage: 'segments', done: event.done ?? event.ready, total });
     };
     let result;

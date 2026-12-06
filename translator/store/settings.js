@@ -62,7 +62,7 @@ function promptFor(s, lang) {
 
 /**
  * @param {object} extensionSettings 실리태번 extension_settings
- * @returns {{ profileId: string, model: string, temperature: number | null, keepKorean: boolean,
+ * @returns {{ profileId: string, model: string, temperature: number | null, keepKorean: boolean, bookNewReplies: boolean, holdOnServer: boolean,
  *   stallFirst: number, stallIdle: number, stallRetries: number, reasoning: string, userRules: string[], charRules: Record<string, string[]>, prompt: (lang: string) => { title: string, text: string } }}
  *   최대 토큰 칸은 읽지 않는다(요청마다 보내는 글에 맞춰 정한다: send/room.js). stallFirst · stallIdle 초, 0 이면 그 시계를 걸지 않음. reasoning '' = 프로필의 값 그대로
  */
@@ -76,6 +76,10 @@ export function readSettings(extensionSettings) {
         model: String(s.profile_model || '').trim(),
         temperature: finite(parseFloat(s.profile_temperature)),
         keepKorean: s.keep_korean_source !== false,
+        // 새 답 자동 번역(기본 꺼짐). 같은 저장 칸을 쓰는 옛 번역 확장이 auto_translate_new_messages 같은 이름을 지우므로 겹치지 않는 이름이다
+        bookNewReplies: s.book_new_replies === true,
+        // 번역 이어 받기(기본 꺼짐): 번역 요청을 breeze 서버 플러그인이 끝까지 받게 한다(send/held.js). 플러그인이 없으면 켜 있어도 쓰지 않는다
+        holdOnServer: s.hold_on_server === true,
         // 첫 글을 기다리는 한도(초). 기본은 걸지 않는다(0): 생각을 흘려 주지 않는 모델은 긴 답 앞에서 오래 조용한데,
         //   그것과 멈춘 서버를 가를 길이 없고 얼마나 조용한지 재 둔 값도 없다. 옛 번역기의 프로필 길도 글이 온 뒤에만 시계를 걸었다.
         //   멈춘 요청은 진행 표시의 멈추기로 끊는다

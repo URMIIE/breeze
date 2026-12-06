@@ -9,6 +9,8 @@
 .btr-plan .pscreen button.go:disabled { opacity:.45; cursor:default; }
 .btr-plan .pscreen button.add, .btr-plan .pscreen button.quiet, .btr-plan .pscreen button.phead { border:0; background:none; padding:0; }
 .btr-plan .pscreen button.quiet { justify-content:flex-start; width:auto; }
+/* 이 사람 지우기 · 목록에서 빼기: 저장 줄 아래 오른쪽 끝에 */
+.btr-plan .pscreen button.quiet[data-act="remove"] { width:fit-content; margin-left:auto; }
 
 /* 머리: 그림(또는 사람 모양 + 더하기)과 이름. 누르면 그 아래로 그림 고르기가 펼쳐진다 */
 .btr-plan .pscreen .phead { display:flex; gap:12px; align-items:center; color:var(--ink); text-align:left; }
@@ -39,12 +41,16 @@
 .btr-plan .pscreen .ptone { margin-top:8px; }
 .btr-plan .pscreen .pto { margin:0 0 8px; }
 .btr-plan .pscreen .pkind { grid-template-columns:1fr 1fr; }
-.btr-plan .pscreen .ptail { margin-top:12px; }
+.btr-plan .pscreen .ptail { margin-top:12px; justify-content:flex-end; }   /* 저장, 재번역 버튼은 오른쪽 끝에 */
 /* 말투 줄: 상대 이름표 · 말투 칸 · 지우기. 이름 줄(세 칸) 꼴을 그대로 받으면 말투 칸이 가운데 좁은 칸에 들어가 글이 잘리고 오른쪽이 비었다.
    이름표 칸은 이름 줄의 원문 칸과 같은 38%, 말투 칸이 남은 폭을 다 쓴다 */
 /* 이름표 칸은 상대 이름이 들어갈 만큼만(38% 는 휴대폰에서 '누구에게나' 뒤가 비었다), 말투 칸은 글 길이만큼 늘어난다(person.js fitTone) */
 .btr-plan .pscreen .pair.ptonerow { grid-template-columns:7.5em minmax(0, 1fr) 32px; align-items:start; }
 .btr-plan .pscreen .pair.ptonerow > .ptarget, .btr-plan .pscreen .pair.ptonerow > .pdel { align-self:center; }
+/* 말투 칸은 줄 끝까지: 지우기 버튼 자리를 비워 두면 칸이 짧게 끊겨 보여서, 버튼은 칸 안 오른쪽 끝에 얹는다(버튼이 나타나도 칸 길이가 그대로) */
+.btr-plan .pscreen .pair.ptonerow > .ptarget { grid-row:1; grid-column:1; }
+.btr-plan .pscreen .pair.ptonerow > .ptonein { grid-row:1; grid-column:2 / -1; padding-right:34px; }
+.btr-plan .pscreen .pair.ptonerow > .pdel { grid-row:1; grid-column:3; z-index:1; }
 .btr-plan .pscreen textarea.ptonein { display:block; height:auto; resize:none; overflow-y:auto; line-height:1.45; field-sizing:content; max-height:12em; }
 /* 한 줄일 때 글이 칸 가운데 오게: textarea 는 세로 가운데 맞춤이 안 돼, 위아래 여백으로 칸 높이(넓은 판 36px · 좁은 판 44px)를 채운다 */
 .btr-plan .pscreen textarea.ptonein { padding-top:11px; padding-bottom:11px; }

@@ -10,7 +10,7 @@ const API_NAMES = {
     openai: 'Chat Completion', textgenerationwebui: 'Text Completion', kobold: 'KoboldAI', novel: 'NovelAI',
     instruct: '지시 템플릿', context: '컨텍스트 템플릿', sysprompt: '시스템 프롬프트', reasoning: 'Reasoning',
 };
-const NO_SERVER = { saw: '서버 플러그인이 없거나 옛 판이라 사본을 남길 수 없어요' };
+const NO_SERVER = { saw: '서버 플러그인이 없거나 옛 버전이라 사본을 남길 수 없어요' };
 let api = null;
 
 const post = (path, body) => fetch(`${BASE}/${path}`, { method: 'POST', headers: SillyTavern.getContext().getRequestHeaders(), body: JSON.stringify(body) });

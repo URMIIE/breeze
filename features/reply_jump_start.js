@@ -10,6 +10,10 @@
 //   맨 위 메시지를 붙잡음 → 그 스크롤에 실리태번도 따라 내리기를 멈춰 화면이 앞 답에 남았다.
 //   글이 바뀐 즉시(MutationObserver, 다음 화면보다 먼저) 맨 아래로 두면 그 확장도 맨 아래로 보고 같이 내려간다.
 // 굴림은 scrollTop 에 값을 넣는 것만 쓴다(부드럽게 굴리기는 안 씀).
+// 다른 길로 붙은 답(스크립트의 /sendas, 백그라운드 답장, 그 밖의 확장): 실리태번이 직접 답을 받지 않으면 위의 시작 · 끝 신호가 없다.
+//   그래서 채팅 맨 끝에 새 AI 메시지 칸이 생기는 것을 지켜본다(어디서 붙였든 같은 규칙). 붙기 직전 맨 아래였거나 채팅을 연 지 얼마 안 됐으면
+//   첫머리로 옮기고, 잠깐 동안은 다른 코드가 맨 아래 · 가운데로 옮기면 다시 첫머리로 돌린다.
+//   채팅을 열어 통째로 그릴 때(칸이 한꺼번에 여럿 생김)와 실리태번이 답을 받는 중(위의 길이 맡음)은 보지 않는다.
 const TYPES = new Set(['normal', 'regenerate', 'swipe']);
 const AT_BOTTOM = 5;        // 실리태번이 '맨 아래'로 보는 거리(채팅 스크롤 처리와 같은 값)
 const HOLD_MS = 3000;       // 끝난 뒤 맨 아래로 다시 내리는 것을 되돌리는 한도. 스크립트 끝의 메시지 지우기가 내린 것이 끝난 뒤 0.95초(PC에서 잼, 휴대폰은 안 잼)
@@ -18,7 +22,9 @@ const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/;
 
 let api = null, chat = null, listeners = [];
 let armed = null, hold = null, follow = null;
-let jumpedTo = null;   // 우리가 마지막으로 첫머리로 옮겨 둔 scrollTop. 사람이 안 굴려 그대로면 다음 답도 챙김
+let jumpedTo = null;
+let added = null, wasBottom = true, openedAt = 0, known = 0, openedChat = null;   // 다른 길로 붙은 답 지켜보기
+const OPEN_MS = 8000;       // 채팅을 연 뒤 이 사이에 붙은 답은 맨 아래가 아니었어도 챙김(보러 가서 열자마자 붙는 답)   // 우리가 마지막으로 첫머리로 옮겨 둔 scrollTop. 사람이 안 굴려 그대로면 다음 답도 챙김
 
 const atBottom = () => chat.scrollHeight - chat.scrollTop - chat.clientHeight < AT_BOTTOM;
 
@@ -55,15 +61,100 @@ function replyOf(run) {
     return null;
 }
 
-function jump(message) {
+function mesOf(message) {
     const id = api.ctx().chat.indexOf(message);
-    if (id < 0) return;
-    const mes = chat.querySelector(`:scope > .mes[mesid="${id}"]`);
+    return id < 0 ? null : chat.querySelector(`:scope > .mes[mesid="${id}"]`);
+}
+
+/** 첫머리로 옮길 만큼 어긋났나: 통째로 보이면 아니고, 화면보다 긴데 첫머리가 화면 위에 붙어 있지 않으면 그렇다 */
+export function offStart(top, height, view) {
+    if (top >= 0 && top + height <= view) return false;
+    return Math.abs(top) >= AT_BOTTOM;
+}
+
+function jump(message) {
+    const mes = mesOf(message);
     if (!mes) return;
     const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top;
-    if (top >= 0 && top + mes.offsetHeight <= chat.clientHeight) return;   // 통째로 보임
+    if (!offStart(top, mes.offsetHeight, chat.clientHeight)) return;
     chat.scrollTop += top;
     jumpedTo = chat.scrollTop;
+}
+
+/** 첫머리로 옮기고, 잠깐 동안 다른 코드가 맨 아래 · 다른 자리로 옮기면 되돌린다(사람이 만지면 disarm 이 그만두게 함) */
+function jumpAndHold(message) {
+    jump(message);
+    endHold();
+    const onScroll = () => {
+        const mes = mesOf(message);
+        if (!mes) return;
+        const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top;
+        if (atBottom() || offStart(top, mes.offsetHeight, chat.clientHeight)) jump(message);
+    };
+    hold = { timer: setTimeout(endHold, HOLD_MS), onScroll };
+    chat.addEventListener('scroll', onScroll, { passive: true });
+}
+
+/** 칸이 하나 · 둘 붙은 것만 새 답으로 본다(채팅을 열어 통째로 그리면 여럿이 한꺼번에 붙는다) */
+export function newReplyIn(nodes, chatLength, knownLength) {
+    const mes = nodes.filter(n => n.nodeType === 1 && n.classList?.contains('mes'));
+    if (!mes.length || mes.length > 2) return null;
+    const last = mes[mes.length - 1], id = Number(last.getAttribute('mesid'));
+    if (!Number.isInteger(id) || id !== chatLength - 1 || id < knownLength) return null;
+    if (last.getAttribute('is_user') === 'true' || last.getAttribute('is_system') === 'true') return null;
+    return id;
+}
+
+function onAdded(records) {
+    const nodes = records.flatMap(r => [...r.addedNodes]);
+    const length = api.ctx().chat.length;
+    const id = newReplyIn(nodes, length, known);
+    if (nodes.some(n => n.classList?.contains('mes'))) known = Math.max(known, length);
+    if (id == null || armed || follow) { wasBottom = atBottom(); return; }
+    const stay = jumpedTo != null && Math.abs(chat.scrollTop - jumpedTo) < AT_BOTTOM;   // 앞 답 첫머리에 둔 채 그대로면 이 답도 챙김
+    if (!wasBottom && !stay && Date.now() - openedAt > OPEN_MS) return;
+    const message = api.ctx().chat[id];
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!message || chat.querySelector('#curEditTextarea')) return;
+        jumpAndHold(message);
+    }));
+}
+
+/** 채팅을 연 뒤 이미 있던 마지막 AI 칸을 나중에 채운 답(백그라운드 답장 등): 새 칸이 붙지 않아 onAdded 가 못 봄.
+ *  채운 뒤 그려졌다는 신호로 잡아 첫머리로 옮기고 지킨다(다른 코드가 가운데 · 맨 아래로 옮겨도 되돌림). */
+const chatNow = () => api.ctx().getCurrentChatId?.() ?? null;
+/** 채팅이 바뀌었는데 열림 신호(CHAT_CHANGED)가 아직 안 왔으면 지금을 연 때로 친다(답 채우기가 열림 신호보다 먼저 올 때가 있음) */
+function noteOpen() {
+    const id = chatNow();
+    if (id === openedChat) return;
+    openedChat = id;
+    openedAt = Date.now();
+    known = api.ctx().chat.length;
+}
+
+function onRendered(id, type) {
+    noteOpen();
+    if (type === 'first_message' || armed || follow) return;
+    if (Date.now() - openedAt > OPEN_MS) return;
+    const list = api.ctx().chat;
+    if (Number(id) !== list.length - 1) return;
+    const message = list[id];
+    if (!message || message.is_user || message.is_system) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (chat.querySelector('#curEditTextarea')) return;
+        jumpAndHold(message);
+    }));
+}
+
+function onChatScroll() { if (!hold) wasBottom = atBottom(); }
+
+function onChatChanged() {
+    // 같은 채팅을 막 연 것으로 이미 쳤으면(답 채우기가 먼저 옴) 그때 건 첫머리 지키기는 두고, 연 때도 그대로
+    if (chatNow() === openedChat && hold) { armed = null; stopFollow(); }
+    else { disarm(); openedAt = Date.now(); }
+    openedChat = chatNow();
+    known = api.ctx().chat.length;
+    wasBottom = true;
 }
 
 function endHold() {
@@ -87,11 +178,7 @@ function onEnded() {
         armed = null;
         const message = replyOf(run);
         if (!message || chat.querySelector('#curEditTextarea')) return;
-        jump(message);
-        endHold();
-        const onScroll = () => { if (atBottom()) jump(message); };
-        hold = { timer: setTimeout(endHold, HOLD_MS), onScroll };
-        chat.addEventListener('scroll', onScroll, { passive: true });
+        jumpAndHold(message);
     }));
 }
 
@@ -104,7 +191,13 @@ export function start(a) {
     on('GENERATION_STARTED', onStarted);
     on('GENERATION_ENDED', onEnded);
     on('GENERATION_STOPPED', disarm);
-    on('CHAT_CHANGED', disarm);
+    on('CHAT_CHANGED', onChatChanged);
+    on('CHARACTER_MESSAGE_RENDERED', onRendered);
+    known = a.ctx().chat?.length ?? 0;
+    openedChat = a.ctx().getCurrentChatId?.() ?? null;
+    added = new MutationObserver(onAdded);
+    added.observe(chat, { childList: true });
+    chat.addEventListener('scroll', onChatScroll, { passive: true });
     for (const g of GESTURES) chat.addEventListener(g, onGesture, { capture: true, passive: true });
     document.addEventListener('keydown', onGesture, { capture: true, passive: true });
 }
@@ -115,5 +208,7 @@ export function stop() {
     listeners = [];
     for (const g of GESTURES) chat?.removeEventListener(g, onGesture, true);
     document.removeEventListener('keydown', onGesture, true);
+    added?.disconnect(); added = null;
+    chat?.removeEventListener('scroll', onChatScroll);
     disarm();
 }

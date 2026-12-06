@@ -11,6 +11,8 @@
 //   api.open(id, args)        화면 열기
 //   api.shown(): string|null  지금 오른쪽 칸에 보이는 화면 id
 //   api.inside(id, box)       그 화면을 box 안에 그린다(휴대폰의 그 자리 펼침) → { refresh?, close? }
+//   api.batch?()              채팅 전부 번역의 시작 전 확인을 연다
+//   api.batchBusy?(): boolean 채팅 전부 번역이 도는 중인가(도는 중에는 맨 위 줄을 숨긴다: 진행 줄에 보인다)
 
 import { screenOf } from './screens.js';
 import { esc, SV, IC } from './text.js';
@@ -20,6 +22,7 @@ import { promptInUse, LANGUAGES } from '../../store/prompts.js';
 import { fold as foldName } from '../../core/find.js';
 import { isMultiCast, setMultiCast } from '../../store/multi-cast.js';
 import { wireReorder } from './reorder.js';
+import { needsTranslation } from '../../job/batch.js';
 
 const UNFOLDS = ['view', 'rules'];          // 휴대폰에서 그 줄 아래로 펴지는 화면
 const PEOPLE_SHOWN = { phone: 3, pc: 2 }, TERMS_SHOWN = 2;
@@ -45,6 +48,16 @@ function values(context, layers) {
     };
 }
 const TOP = [['connection', '연결', 'plug'], ['prompts', '번역 프롬프트', 'pen-nib'], ['view', '보기 방식', 'book-open'], ['rules', '내 규칙', 'scroll']];
+
+/** 맨 위 '채팅 전부 번역' 줄: 지금 채팅에 번역 안 된 답이 있을 때만(시안 mock5 T1) */
+function batchHtml(context, wide, busy) {
+    if (busy || !hasChat(context)) return '';
+    const left = (context.chat || []).filter(needsTranslation).length;
+    if (!left) return '';
+    const value = `번역 안 된 답 ${left}개`;
+    if (wide) return `<div class="group"><div class="line" data-batch role="button" tabindex="0">${IC('language')}<div class="k">채팅 전부 번역<small>${value}</small></div></div></div>`;
+    return `<div class="group"><div class="line" data-batch role="button" tabindex="0">${IC('language')}<div class="k">채팅 전부 번역</div><span class="v">${value}</span>${SV('right')}</div></div>`;
+}
 
 function topHtml(v, wide, shown) {
     return TOP.map(([id, name, icon], i) => {
@@ -163,7 +176,7 @@ export function mountHome(box, api) {
 
     function facesOf() {
         const cast = castFaces(context()), own = screenOf('person')?.face;
-        return person => { try { const url = own?.(person); if (url) return url; } catch { /* 그림 없이 그린다 */ } return cast.get(foldName(person.name)) || cast.get(foldName(person.src)) || ''; };
+        return person => { try { const url = own?.(person); if (url) return url; } catch { /* 그림 없이 그린다 */ } return [person.name, person.src, ...(person.alts ?? [])].map(n => n && cast.get(foldName(n))).find(Boolean) || ''; };   // 다른 표기로 합친 사람도 캐릭터 카드의 등장인물 그림을 찾게
     }
     function closeInside() { for (const handle of inside.values()) handle?.close?.(); inside.clear(); }
 
@@ -187,6 +200,23 @@ export function mountHome(box, api) {
         const tops = new Map([...part.querySelectorAll('.btr-home-people-all')].map(list => [spotOf(list), list.scrollTop]));
         part.innerHTML = peopleNowHtml(state.wide, state.wide ? api.shown() : null);
         for (const list of part.querySelectorAll('.btr-home-people-all')) list.scrollTop = tops.get(spotOf(list)) ?? 0;
+    }
+    /** 나온 사람들을 펴고 접을 때: 다시 그린 뒤 묶음 높이를 옛 높이에서 새 높이로 감속하며 바꾸고, 새로 나온 줄은 흐렸다가 선명하게(움직임 줄이기면 바로) */
+    function smoothly(redraw) {
+        const groupOf = () => root.querySelector('.btr-home-people > .group');
+        const keyOf = row => row.dataset.person ?? row.querySelector('[data-restore]')?.dataset.restore;
+        const rowsOf = group => [...(group?.querySelectorAll('.person, .left-out') ?? [])];
+        const old = groupOf(), before = old?.getBoundingClientRect().height, had = new Set(rowsOf(old).map(keyOf));
+        redraw();
+        const group = groupOf();
+        if (!group || !before || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const after = group.getBoundingClientRect().height;
+        if (Math.abs(after - before) < 2) return;
+        const ease = 'cubic-bezier(.2,.8,.2,1)';
+        group.style.overflow = 'clip';   // 움직이는 동안만 넘치는 줄을 자른다(평소엔 빼기 버튼이 위아래로 넘친다)
+        group.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 260, easing: ease })
+            .finished.catch(() => {}).then(() => { group.style.overflow = 'visible'; });
+        for (const row of rowsOf(group)) if (!had.has(keyOf(row))) row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, easing: ease, fill: 'backwards' });
     }
     /** 다시 그려 사라진 버튼 대신 그 자리의 버튼에 초점을 둔다(키보드로 이어서 누를 수 있게) */
     function focusOn(...selectors) {
@@ -248,7 +278,7 @@ export function mountHome(box, api) {
         if (state.wide !== wide || !open.length) {
             closeInside();
             state.wide = wide;
-            root.innerHTML = `<div class="group" style="overflow:visible">${topHtml(values(ctx, api.layers), wide, shown)}</div>
+            root.innerHTML = `<div class="btr-home-batch">${batchHtml(ctx, wide, api.batchBusy?.())}</div><div class="group" style="overflow:visible">${topHtml(values(ctx, api.layers), wide, shown)}</div>
 <div class="btr-home-people">${chat ? peopleNowHtml(wide, shown) : ''}</div><div class="btr-home-terms">${termsHtml(view.names, shown)}</div>${footHtml(shown)}`;
             return;
         }
@@ -256,6 +286,8 @@ export function mountHome(box, api) {
         const v = values(ctx, api.layers);
         for (const [id] of TOP) { const el = root.querySelector(`[data-t="${id}"] .v, [data-go="${id}"] .v`); if (el && v[id]) el.textContent = v[id]; }
         paintTerms();
+        const batchPart = root.querySelector('.btr-home-batch');
+        if (batchPart) batchPart.innerHTML = batchHtml(ctx, wide, api.batchBusy?.());
         if (chat) paintPeople();   // 사람을 고치고 돌아왔을 때 사람 줄도 새 값으로
         for (const id of open) inside.get(id)?.refresh?.();
     }
@@ -277,20 +309,21 @@ export function mountHome(box, api) {
         const hiding = event.target.closest('[data-hide]'), restoring = event.target.closest('[data-restore]');
         if (hiding) { hide(hiding.dataset.hide); return; }
         if (restoring) { restore(restoring.dataset.restore); return; }
+        if (event.target.closest('[data-batch]')) { api.batch?.(); return; }
         if (event.target.closest('[data-add-ok]')) { addPerson(); return; }
         if (event.target.closest('[data-add-cancel]')) { setAdding(false); return; }
         if (event.target.closest('[data-add-person]')) { setAdding(true); return; }
         if (event.target.closest('[data-add-name]')) return;
         if (event.target.closest('[data-hidden-list]')) {
             state.hiddenOpen = !state.hiddenOpen;
-            paintPeople();
+            smoothly(paintPeople);
             focusOn('[data-hidden-list]');
             return;
         }
         const more = event.target.closest('[data-more]'), person = event.target.closest('[data-person]'), go = event.target.closest('[data-go]');
-        if (event.target.closest('[data-less]')) { state.allPeople = false; state.wide = null; paint(); return; }
+        if (event.target.closest('[data-less]')) { state.allPeople = false; state.wide = null; smoothly(paint); return; }
         if (event.target.closest('[data-unmulti]')) { setMultiCast(context(), false); state.wide = null; paint(); return; }
-        if (more) { state.allPeople = true; closeInside(); state.wide = null; paint(); }
+        if (more) { state.allPeople = true; closeInside(); state.wide = null; smoothly(paint); }
         else if (person) api.open('person', person.dataset.person);
         else if (go) api.open(go.dataset.go);
     }

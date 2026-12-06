@@ -4,9 +4,10 @@
 // mount(host, api) → { paint, flush, refresh, close }
 //   host  메시지들이 든 요소(#chat). 누름은 여기 하나에서 듣는다. 자리 지키기도 이 요소의 스크롤로 한다
 //   api
-//     view()                  { main: 'tr' | 'src', when: 'tap' | 'bubble' | 'every' | 'said' }
+//     view()                  { main: 'tr' | 'src', when: 'tap' | 'bubble' | 'every' | 'said', keep?: boolean }
 //                             main 평소 보이는 글(번역, 원문), when 다른 쪽 글이 보이는 때
 //                             (문단을 누르면 아래에, 누르면 말풍선으로, 문단마다 늘, 대사에만 늘)
+//                             keep 문단 열어두기(when 이 tap 일 때만): 눌러서 연 칸을 여러 개 두고, 그 문단을 다시 눌러야 닫는다
 //     onEdit(hit)             '이 문단 수정'을 눌렀을 때. 그 문단을 고치는 화면을 연다
 //     onRedo?(hit)            '대사 다시 번역'을 눌렀을 때. 주면 대사 문단에서 버튼이 하나 더 뜬다
 //                             hit = { body, el, at, pair, source, translation }
@@ -150,7 +151,8 @@ function moveBoxes(v, state, from, el, slot) {
     if (!place) return;
     place.append(...old.childNodes);
     for (const box of place.querySelectorAll(`.${BOX}`)) Object.assign(v.made.get(box), { el, slot, state });
-    if (v.open?.el === from) { v.open.el = el; el.dataset.btrView = 'picked'; }
+    const moved = v.opened.get(from);
+    if (moved) { v.opened.delete(from); v.opened.set(el, moved); el.dataset.btrView = 'picked'; }
 }
 
 /** 묶인 대사마다 자리를 적고 늘 붙는 칸을 넣는다. slots 는 slotsOf 가 준 것, 묶음이 새로 그려졌으면 앞 대사 칸의 것을 옮긴다 */
@@ -246,14 +248,25 @@ function clipOutside(el, on) {
     }
 }
 
+/** 눌러서 연 칸 하나를 닫는다. 그 칸에 버튼 줄이 떠 있으면 같이 거둔다 */
+function closeOne(v, el) {
+    const box = v.opened.get(el);
+    if (!box) return;
+    if (v.acts?.box === box) closeActs(v);
+    if (box.classList.contains(BUBBLE)) clipOutside(el, false);
+    box.remove();
+    delete el.dataset.btrView;
+    v.opened.delete(el);
+}
+
+/** 눌러서 연 칸을 다 닫는다 */
 function closeOpen(v) {
     closeActs(v);
-    if (!v.open) return;
-    if (v.open.box.classList.contains(BUBBLE)) clipOutside(v.open.el, false);
-    v.open.box.remove();
-    delete v.open.el.dataset.btrView;
-    v.open = null;
+    for (const el of [...v.opened.keys()]) closeOne(v, el);
 }
+
+/** 문단 열어두기: 문단을 누르면 그 아래에 보는 방식에서만(말풍선은 겹쳐서 하나만 띄운다) */
+const keeps = v => { const view = v.api.view(); return view.when === 'tap' && Boolean(view.keep); };
 
 /** 화면 맨 위쪽에 보이는 문단. 맨 위 점이 문단 사이나 메시지 머리에 걸리면 조금씩 아래를 더 본다(메시지 칸을 잡으면 그 안에 칸이 붙어도 자리가 안 변해 못 지킨다) */
 function topParagraph(host) {
@@ -291,7 +304,7 @@ function fresh(v, { body, data }, mode) {
 /** 떼기: 눌러서 뜬 칸, 원문으로 바꾼 문단. 늘 붙는 칸은 다시 쓸 수 있게 두고 적어만 둔다 */
 function strip(v, job) {
     const { body } = job, state = v.painted.get(body);
-    if (v.open && body.contains(v.open.el)) closeOpen(v);
+    for (const el of [...v.opened.keys()]) if (body.contains(el)) closeOne(v, el);
     if (v.acts && body.contains(v.made.get(v.acts.box).el)) closeActs(v);
     if (state) unswap(v, state);
     clearLines(v, state);
@@ -410,15 +423,16 @@ function paragraphAt(v, target) {
     return slot && lettersOf(slot.own) ? { el, state, slot } : null;
 }
 
-/** 문단을 누름: 다른 쪽 글을 그 아래에(말풍선 방식이면 말풍선으로). 한 번에 하나, 다시 누르면 닫는다 */
+/** 문단을 누름: 다른 쪽 글을 그 아래에(말풍선 방식이면 말풍선으로). 한 번에 하나(문단 열어두기면 여러 개), 다시 누르면 닫는다 */
 function toggle(v, { el, state, slot }) {
-    const mine = v.open?.el === el;
-    closeOpen(v);
+    const mine = v.opened.has(el);
+    if (keeps(v)) closeOne(v, el);
+    else closeOpen(v);
     if (mine || fixedOf(el) || slot.same) return;
     const box = makeBox(v, state, el, slot, v.api.view().when === 'bubble' ? 'bubble' : 'peek');
     put(v, el, box);
     el.dataset.btrView = 'picked';
-    v.open = { el, box };
+    v.opened.set(el, box);
     if (box.classList.contains(BUBBLE)) clipOutside(el, true);
 }
 
@@ -431,7 +445,7 @@ function toggleActs(v, box) {
     if (v.acts?.box === box) { closeActs(v); return; }
     if (slot.at < 0) return;
     closeActs(v);
-    if (v.open && v.open.box !== box) closeOpen(v);
+    if (!keeps(v)) for (const [el, open] of [...v.opened]) if (open !== box) closeOne(v, el);
     const row = document.createElement('aside');
     row.className = ACTS;
     row.innerHTML = EDIT + (v.api.onRedo && isDialogue(slot.own) ? REDO : '');
@@ -461,8 +475,12 @@ function click(v, event) {
     const box = target.closest(`.${BOX}`);
     // 말풍선에서는 버튼 줄이 칸 안에 든다: 버튼 사이 빈 곳을 누른 것은 칸을 누른 것으로 세지 않는다
     if (box && v.made.has(box)) { if (!target.closest(`${BUSY}, .${ACTS}`)) toggleActs(v, box); return; }
-    const hit = target.closest(BUSY) ? null : paragraphAt(v, outer);
-    if (hit) toggle(v, hit); else closeOpen(v);
+    // 링크와 버튼(다른 확장이 문단에 넣은 것도)은 그쪽의 몫이다: 칸을 열지도 닫지도 않는다
+    if (target.closest(BUSY)) return;
+    const hit = paragraphAt(v, outer);
+    if (hit) toggle(v, hit);
+    else if (keeps(v)) closeActs(v);
+    else closeOpen(v);
 }
 
 function clearAll(v) {
@@ -476,7 +494,7 @@ function clearAll(v) {
 }
 
 export function mount(host, api) {
-    const v = { host, api, skip: api.skip || SKIP, painted: new Map(), waiting: new Map(), made: new WeakMap(), lines: new WeakSet(), open: null, acts: null, frame: 0, dirty: false };
+    const v = { host, api, skip: api.skip || SKIP, painted: new Map(), waiting: new Map(), made: new WeakMap(), lines: new WeakSet(), opened: new Map(), acts: null, frame: 0, dirty: false };
     const onClick = event => click(v, event);
     host.classList.add('btr-view');
     host.addEventListener('click', onClick);

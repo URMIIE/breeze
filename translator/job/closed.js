@@ -53,7 +53,19 @@ function placesOf(bodies, paragraphs) {
 export function tellClosed(send, plan, idOf) {
     if (!listeners.size) return send;
     const paragraphs = sentParagraphs(plan), sources = paragraphs.map(p => p.src);
-    return (prompt, o = {}) => {
+    // 기억에서 채운 문단(보내지 않는 문단): 요청을 알린 뒤 다 받은 문단으로 알린다. 안 그러면 받는 동안 그 문단만 원문으로 남았다
+    let ready = [];
+    const tellKept = id => {
+        const used = new Set();
+        for (const { src, text } of ready) {
+            const at = paragraphs.findIndex((p, i) => !used.has(i) && p.src === src);
+            if (at < 0 || typeof text !== 'string') continue;
+            used.add(at);
+            tell({ type: 'piece', id, at, text: replaceBanned(text) });
+        }
+        ready = [];
+    };
+    const wrapped = (prompt, o = {}) => {
         const bodies = sentBodies(prompt), places = placesOf(bodies, paragraphs);
         let told = 0;
         const onText = raw => {
@@ -66,7 +78,10 @@ export function tellClosed(send, plan, idOf) {
             }
         };
         const id = idOf();
-        if (id >= 0) tell({ type: 'wait', id, sources, ats: places.filter(at => at >= 0) });
+        if (id >= 0) { tell({ type: 'wait', id, sources, ats: places.filter(at => at >= 0) }); tellKept(id); }
         return send(prompt, { ...o, onText });
     };
+    /** 엔진이 번역을 시작할 때 기억에서 채운 문단을 넘긴다(run/translate.js 의 start 알림) */
+    wrapped.keep = list => { ready = Array.isArray(list) ? list : []; };
+    return wrapped;
 }

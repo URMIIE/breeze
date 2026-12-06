@@ -579,9 +579,10 @@ async function menuAction(act) {
     if (act === 'log') return showChangelog();
 }
 
-// 문제 보고: … 목록 자리에 뜨는 작은 칸. 기록은 '기록 시작'을 누른 뒤부터만(lib/problem-report.js 가 그때 감시를 걸고 '기록 끝'에 모두 되돌림).
-//   그 파일은 이 칸을 처음 열 때 불러온다(평소엔 읽지도 않음). 칸이나 설정 창을 닫아도 기록은 이어지고, 새로고침하면 사라진다
-let reportMod = null, reportTimer = 0, reportCopied = null;
+// 문제 보고: 설정 창과 따로 떠 있는 작은 칸(#breeze_report). 설정 창을 닫아도 남고, 머리줄을 끌어 옮기며, 접으면 상태 한 줄만 보인다.
+// 기록은 '기록 시작'을 누른 뒤부터만(lib/problem-report.js 가 그때 감시를 걸고 '기록 끝'에 모두 되돌림). 칸을 닫아도 기록은 이어진다.
+let reportMod = null, reportTimer = 0, reportCopied = null, reportFolded = false, reportAt = null;
+const REPORT_POS = 'breeze-report-pos';   // 옮긴 자리(이 기기에서만)
 const reportOn = () => !!reportMod?.recordingState().on;
 function reportTime(ms) {
     return ms < 60000 ? `${Math.floor(ms / 1000)}초` : `${Math.floor(ms / 60000)}분`;
@@ -593,57 +594,139 @@ function reportStatus() {
     if (st.has) return `기록 ${reportTime(st.ms)}, 신호 ${st.count}개. 복사해서 보내 주세요`;
     return '기록 시작을 누르고 문제를 다시 일으킨 뒤 복사해요';
 }
-function paintReport(menu) {
+const reportBox = () => document.getElementById('breeze_report');
+function paintReport() {
+    const box = reportBox();
+    if (!box) return;
     const st = reportMod.recordingState();
     const failed = typeof reportCopied === 'string' && reportCopied !== 'done' ? reportCopied : null;
-    menu.innerHTML = `<div class="etk-report" style="height: 200px; display: flex; flex-direction: column;">
-        <div class="etk-pane-head"><b class="etk-pane-title">문제 보고</b><div class="etk-pane-close fa-solid fa-xmark interactable" tabindex="0" title="닫기"></div></div>
-        <div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 10px 10px 4px;">
-            <div class="etk-report-status" style="margin-bottom: 4px;">${esc(reportStatus())}</div>
-            <div class="etk-detail-desc">채팅 글과 이름은 담지 않아요. 새로고침하면 기록이 사라져요</div>
-            <div style="display: flex; gap: 8px;">
-                <div class="menu_button etk-report-rec interactable" tabindex="0" style="flex: 1; gap: 6px; margin: 0; min-height: 32px; white-space: nowrap;"><i class="fa-solid fa-${st.on ? 'stop' : 'circle'}"></i>${st.on ? '기록 끝' : '기록 시작'}</div>
-                <div class="menu_button etk-report-copy interactable" tabindex="0"${st.has ? '' : ' disabled'} style="flex: 1; gap: 6px; margin: 0; min-height: 32px; white-space: nowrap;"><i class="fa-solid fa-copy"></i>복사</div>
-            </div>
-            ${failed ? '<div class="etk-detail-desc" style="margin: 10px 0 6px;">복사가 안 됐어요. 아래 글을 길게 눌러 전체 선택한 뒤 복사해 주세요</div><textarea class="text_pole etk-report-text" readonly style="width: 100%; flex: 1; min-height: 60px; box-sizing: border-box; margin: 0; font: 12px monospace; resize: none;"></textarea>' : ''}
+    box.classList.toggle('bzr-folded', reportFolded);
+    box.innerHTML = `<div class="bzr-head">
+            <i class="fa-solid fa-grip-vertical bzr-grip"></i>
+            <b class="bzr-title">${reportFolded ? esc(reportStatus()) : '문제 보고'}</b>
+            <div class="bzr-btn bzr-fold fa-solid fa-chevron-${reportFolded ? 'down' : 'up'} interactable" tabindex="0" title="${reportFolded ? '펼치기' : '접기'}"></div>
+            <div class="bzr-btn bzr-close fa-solid fa-xmark interactable" tabindex="0" title="닫기"></div>
         </div>
-    </div>`;
-    const area = menu.querySelector('.etk-report-text');
+        ${reportFolded ? '' : `<div class="bzr-body">
+            <div class="bzr-status">${esc(reportStatus())}</div>
+            <div class="bzr-desc">채팅 내용과 이름은 담지 않아요. 새로고침하면 기록이 사라져요</div>
+            <div class="bzr-row">
+                <div class="menu_button bzr-rec interactable" tabindex="0"><i class="fa-solid fa-${st.on ? 'stop' : 'circle'}"></i>${st.on ? '기록 끝' : '기록 시작'}</div>
+                <div class="menu_button bzr-copy interactable" tabindex="0"${st.has ? '' : ' disabled'}><i class="fa-solid fa-copy"></i>복사</div>
+            </div>
+            ${failed ? '<div class="bzr-desc bzr-fail">복사가 안 됐어요. 아래 글을 길게 눌러 전체 선택한 뒤 복사해 주세요</div><textarea class="text_pole bzr-text" readonly></textarea>' : ''}
+        </div>`}`;
+    const area = box.querySelector('.bzr-text');
     if (area) { area.value = failed; area.focus({ preventScroll: true }); area.select(); }
+    placeReport();
+}
+// 화면 안에 들어오게 자리를 맞춤(처음은 오른쪽 위)
+function placeReport() {
+    const box = reportBox();
+    if (!box) return;
+    let pos = null;
+    try { pos = JSON.parse(localStorage.getItem(REPORT_POS) || 'null'); } catch { /* 깨진 값 */ }
+    const first = !pos && !reportAt;
+    pos ??= reportAt;
+    const w = box.offsetWidth, h = box.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    let x = Number.isFinite(pos?.x) ? pos.x : vw - w - 12;
+    let y = Number.isFinite(pos?.y) ? pos.y : 60;
+    // 처음 뜰 때(옮긴 적 없음) 설정 창의 머리줄(닫기 · ⋯ 버튼)을 덮지 않게: 창 왼쪽에 자리가 있으면 왼쪽, 없으면 창 머리줄 아래로
+    const win = first ? document.querySelector('#etk_dialog .etk-window')?.getBoundingClientRect() : null;
+    if (win && x < win.right && x + w > win.left && y < win.bottom && y + h > win.top) {
+        if (win.left - w - 8 >= 4) x = win.left - w - 8;
+        else y = Math.max(y, win.top + (document.querySelector('#etk_dialog .etk-top')?.offsetHeight ?? 56) + 8);
+    }
+    box.style.left = `${Math.max(4, Math.min(x, vw - w - 4))}px`;
+    box.style.top = `${Math.max(4, Math.min(y, vh - h - 4))}px`;
+    if (first) reportAt = { x, y };   // 처음 정한 자리는 다시 그려도 그대로(설정 창을 닫아도 칸이 튀지 않게)
+}
+function closeReport() {
+    clearInterval(reportTimer);
+    reportBox()?.remove();
+    window.removeEventListener('resize', placeReport);
 }
 async function openReport() {
     reportMod ??= await import('./lib/problem-report.js');
-    const menu = dialog()?.querySelector('.etk-menu');
-    if (!menu) return;
     reportCopied = null;
-    paintReport(menu);
-    menu.style.top = `${dialog().querySelector('.etk-top').offsetHeight - 4}px`;
-    menu.hidden = false;
-    // 기록 중엔 상태 줄의 시간 · 신호 수만 1초마다 고침. 칸이 닫히면 멈춤
+    let box = reportBox();
+    if (!box) {
+        box = Object.assign(document.createElement('div'), { id: 'breeze_report', className: 'bzr' });
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', '문제 보고');
+        document.body.append(box);
+        // 실리태번은 열린 패널 바깥을 누르면 패널을 닫음(html 의 mousedown · touchstart) → 이 칸 안에서 누른 건 올라가지 않게
+        for (const k of ['mousedown', 'touchstart']) box.addEventListener(k, (e) => e.stopPropagation());
+        box.addEventListener('click', onReportClick);
+        box.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const el = e.target.closest('.bzr-btn, .menu_button');
+            if (!el || e.target !== el) return;
+            e.preventDefault();
+            el.click();
+        });
+        wireReportMove(box);
+        window.addEventListener('resize', placeReport);
+    }
+    paintReport();
+    // 기록 중엔 상태 줄(접었으면 머리줄)의 시간 · 신호 수만 1초마다 고침. 칸이 닫히면 멈춤
     clearInterval(reportTimer);
     reportTimer = setInterval(() => {
-        const line = menu.querySelector('.etk-report-status');
-        if (!line || menu.hidden || !menu.isConnected) return clearInterval(reportTimer);
-        if (reportOn()) line.textContent = reportStatus();
+        const b = reportBox();
+        if (!b) return clearInterval(reportTimer);
+        if (!reportOn()) return;
+        const line = b.querySelector(reportFolded ? '.bzr-title' : '.bzr-status');
+        if (line) line.textContent = reportStatus();
     }, 1000);
 }
-function onReportClick(t) {
-    const menu = t.closest('.etk-menu');
-    if (t.closest('.etk-pane-close')) return closeMenu();
-    if (t.closest('.etk-report-rec')) {
+// 머리줄을 끌어 옮김(버튼에서 누른 건 빼고). 조금만 움직이고 뗐으면 누름: 접혀 있으면 펼침
+function wireReportMove(box) {
+    let drag = null;
+    box.addEventListener('pointerdown', (e) => {
+        const head = e.target.closest('.bzr-head');
+        if (!head || e.target.closest('.bzr-btn') || e.button > 0) return;
+        drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: box.offsetLeft, y: box.offsetTop, moved: false };
+        head.setPointerCapture?.(e.pointerId);
+    });
+    box.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+        if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+        drag.moved = true;
+        box.classList.add('bzr-dragging');
+        const w = box.offsetWidth, h = box.offsetHeight;
+        box.style.left = `${Math.max(4, Math.min(drag.x + dx, window.innerWidth - w - 4))}px`;
+        box.style.top = `${Math.max(4, Math.min(drag.y + dy, window.innerHeight - h - 4))}px`;
+    });
+    const end = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const moved = drag.moved;
+        drag = null;
+        box.classList.remove('bzr-dragging');
+        if (moved) { try { localStorage.setItem(REPORT_POS, JSON.stringify({ x: box.offsetLeft, y: box.offsetTop })); } catch { /* 저장 못 함 */ } return; }
+        if (e.type === 'pointerup' && reportFolded) { reportFolded = false; paintReport(); }
+    };
+    box.addEventListener('pointerup', end);
+    box.addEventListener('pointercancel', end);
+}
+function onReportClick(e) {
+    const t = e.target;
+    if (t.closest('.bzr-close')) return closeReport();
+    if (t.closest('.bzr-fold')) { reportFolded = !reportFolded; return paintReport(); }
+    if (t.closest('.bzr-rec')) {
         reportCopied = null;
         if (reportOn()) reportMod.stopRecording();
         else reportMod.startRecording({ translator: !!settings().enabled.translator, describe: () => ({ features: FEATURES.filter(f => settings().enabled[f.id]).map(f => f.id), paused: !!settings().paused?.length }) });
-        return paintReport(menu);
+        return paintReport();
     }
-    const copy = t.closest('.etk-report-copy');
+    const copy = t.closest('.bzr-copy');
     if (!copy || copy.hasAttribute('disabled')) return;
     // 누른 그 차례에 바로 복사(기다림이 끼면 사파리가 막음). 안 되면 칸 안에 글 상자를 띄움
     const text = reportMod.reportText();
-    const fail = () => { reportCopied = text; paintReport(menu); };
+    const fail = () => { reportCopied = text; paintReport(); };
     try {
         if (!navigator.clipboard?.writeText) return fail();
-        navigator.clipboard.writeText(text).then(() => { reportCopied = 'done'; paintReport(menu); }, fail);
+        navigator.clipboard.writeText(text).then(() => { reportCopied = 'done'; paintReport(); }, fail);
     } catch { fail(); }
 }
 
@@ -808,7 +891,6 @@ function onStar(star) {
 }
 async function onDialogClick(e, close) {
     const t = e.target;
-    if (t.closest('.etk-report')) return onReportClick(t);
     if (!t.closest('.etk-menu, .etk-more')) closeMenu();
     if (t.closest('.etk-close')) return close();
     if (t.closest('.etk-back, .etk-pane-close')) return go(null);
@@ -888,7 +970,7 @@ function openDialog() {
     root.addEventListener('click', (e) => onDialogClick(e, close));
     root.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const el = e.target.closest('.etk-st-btn, .etk-row, .etk-tab, .etk-menu-item, .etk-back, .etk-pane-close, .etk-close, .etk-more, .etk-star, .etk-report .menu_button');
+        const el = e.target.closest('.etk-st-btn, .etk-row, .etk-tab, .etk-menu-item, .etk-back, .etk-pane-close, .etk-close, .etk-more, .etk-star');
         if (!el || e.target !== el) return;
         e.preventDefault();
         // 줄에서 Enter: 세부 설정은 '설정 ›' 을 눌러야만 열리므로, 키보드로는 그 줄의 '설정 ›' 을 대신 누른다(없으면 줄 그대로)
@@ -1051,7 +1133,7 @@ async function showChangelog() {
     try { log = await (await fetch(`${BASE}CHANGELOG.json`, { cache: 'no-cache' })).json(); } catch { /* 아래에서 알림 */ }
     if (!Array.isArray(log) || !log.length) return toastr.info('업데이트 내역을 읽지 못했어요.', 'breeze');
     // 판마다 items(한 목록) 또는 groups(기능별로 접는 묶음: {title, items}), headline 은 판 번호 아래 한 줄 제목
-    const list = items => `<ul>${(items || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+    const list = items => `<ul>${(items || []).map(t => `<li>${esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</li>`).join('')}</ul>`;   // **이름** 은 굵게(옵션 이름이 눈에 띄게)
     // 묶음에 subs(소제목마다 {title, items})가 있으면 그 안을 소제목으로 나눠 그린다(버그 고침 묶음: 어느 기능의 버그였는지)
     const count = g => Array.isArray(g.subs) ? g.subs.reduce((n, s) => n + (s.items || []).length, 0) : (g.items || []).length;
     const inside = g => Array.isArray(g.subs) ? g.subs.map(s => `<div class="etk-cl-sub">${esc(s.title)}</div>${list(s.items)}`).join('') : list(g.items);
@@ -1246,7 +1328,7 @@ const pv = (v) => (typeof v === 'number' ? v : verNum(v));
 const pvText = (v) => (typeof v === 'string' && v.includes('.') ? v : '예전 버전');
 const newPlugin = (d) => !!d && (!d.plugin || pv(d.available) > Math.max(pv(d.plugin), pv(d.updated || 0)));
 // 서버 플러그인 판마다 달라진 것(… 의 N 을 보고 들어왔을 때 무엇이 새로운지 보이게: 기능 줄이 늘지 않는 판은 목록만 봐서는 알 수 없었음)
-const SERVER_NOTES = { '1.2.3': '‘전부 잠시 끄기’를 누르면 서버 플러그인 기능도 같이 쉬어요.', '1.2.4': '서버 플러그인 화면의 ‘서버 다시 켜기’ 버튼으로 실리태번 서버를 다시 켤 수 있어요.' , '1.2.5': '화면 전체를 자주 다시 계산하게 하는 CSS 규칙을 가볍게 바꿔서 버벅임이 줄었어요(CSS 규칙 가볍게 바꾸기).', '1.2.6': '캐릭터를 바꾸거나, 스와이프하거나, 수정한 뒤 새 메시지를 먼저 그려서 화면이 덜 멈춰요(메시지를 먼저 그리기).', '1.2.7': '자동 업데이트를 켜 두면, 새로고침할 때 서버 플러그인이 바뀌었으면 실리태번 서버를 저절로 다시 켜요.', '1.2.8': '서버 플러그인 화면에 서버 끄기 버튼이 생겼고, 서버를 다시 켤 때 받는 중인 답과 저장이 끝나길 기다려요.', '1.2.9': '로딩 화면, 확장 창, 추론 칸이 테마나 다른 확장과 부딪히지 않고 breeze 에서 고른 모양으로 보여요.', '1.2.10': '윈도우에서 실리태번 폴더 경로에 한글이나 띄어쓰기가 있어도 서버 플러그인이 켜지고, 안드로이드 앱이 띄운 서버도 서버 플러그인 화면에서 끌 수 있어요.' };
+const SERVER_NOTES = { '1.2.3': '‘전부 잠시 끄기’를 누르면 서버 플러그인 기능도 같이 쉬어요.', '1.2.4': '서버 플러그인 화면의 ‘서버 다시 켜기’ 버튼으로 실리태번 서버를 다시 켤 수 있어요.' , '1.2.5': '화면 전체를 자주 다시 계산하게 하는 CSS 규칙을 가볍게 바꿔서 버벅임이 줄었어요(CSS 규칙 가볍게 바꾸기).', '1.2.6': '캐릭터를 바꾸거나, 스와이프하거나, 수정한 뒤 새 메시지를 먼저 그려서 화면이 덜 멈춰요(메시지를 먼저 그리기).', '1.2.7': '자동 업데이트를 켜 두면, 새로고침할 때 서버 플러그인이 바뀌었으면 실리태번 서버를 저절로 다시 켜요.', '1.2.8': '서버 플러그인 화면에 서버 끄기 버튼이 생겼고, 서버를 다시 켤 때 받는 중인 답과 저장이 끝나길 기다려요.', '1.2.9': '로딩 화면, 확장 창, 추론 칸이 테마나 다른 확장과 부딪히지 않고 breeze 에서 고른 모양으로 보여요.', '1.2.10': '윈도우에서 실리태번 폴더 경로에 한글이나 띄어쓰기가 있어도 서버 플러그인이 켜지고, 안드로이드 앱이 띄운 서버도 서버 플러그인 화면에서 끌 수 있어요.', '1.2.11': '번역 설정의 고급 설정에서 ‘번역 이어 받기’를 켜면, 번역을 받는 중에 새로고침하거나 창을 닫아도 서버가 끝까지 받아 두었다가 다시 열 때 붙여요.' };
 const notesBetween = (from, to) => Object.entries(SERVER_NOTES).filter(([v]) => pv(v) > pv(from) && pv(v) <= pv(to)).map(([, t]) => t);
 const SERVER_NAMES = Object.fromEntries(SERVER_FEATURES.flatMap(f => f.server.map(k => [k, f.name])));
 // 다시 켜면 달라지는 것: 바꿔 둔 새 판의 바뀐 내용 + 켜고 끈 서버 기능(목록 줄 이름으로, 같은 줄은 한 번)
@@ -1412,13 +1494,14 @@ function allSwitchHtml(d) {
 }
 // 설정 갈래에서 일부러 뺀 서버 기능의 이름과 까닭(서버 목록에 영어 이름과 '꺼짐'만 보이면 왜 그런지 모름)
 const UNLISTED_SERVER = {
+    translate_hold: { icon: 'language', name: '번역 이어 받기', desc: '번역 설정의 고급 설정에서 켜면, 번역을 받는 중에 새로고침해도 서버가 끝까지 받아 둬요' },
 };
-// 서버는 알려 주는데 위 목록에 없는 기능: 맨 아래에 한 줄씩, 상태와 이름 · 까닭(모르는 것은 플러그인이 breeze 보다 새 판일 때)
+// 서버는 알려 주는데 위 목록에 없는 기능: 맨 아래에 한 줄씩, 상태와 이름 · 까닭(모르는 것은 플러그인이 breeze 보다 새 버전일 때)
 function extraUsesHtml(d) {
     const known = new Set(SERVER_USES.flatMap(u => u.members));
     return Object.keys(d.features).filter(k => !known.has(k)).map(k => {
-        const about = UNLISTED_SERVER[k] ?? { name: k, desc: '이 breeze 판이 모르는 서버 기능이에요. breeze 를 업데이트하면 이름이 보여요' };
-        return `<div class="etk-row etk-use-plain">${iconHtml('plug')}<div class="etk-row-text"><div class="etk-row-name">${esc(about.name)}</div><div class="etk-row-desc">${esc(about.desc)}</div></div>${stHtml(d, partState(d, k).kind, [k])}${arrowHtml()}</div>`;
+        const about = UNLISTED_SERVER[k] ?? { name: k, desc: '이 breeze 버전이 모르는 서버 기능이에요. breeze 를 업데이트하면 이름이 보여요' };
+        return `<div class="etk-row etk-use-plain">${iconHtml(about.icon || 'plug')}<div class="etk-row-text"><div class="etk-row-name">${esc(about.name)}</div><div class="etk-row-desc">${esc(about.desc)}</div></div>${stHtml(d, partState(d, k).kind, [k])}${arrowHtml()}</div>`;
     }).join('');
 }
 function usesHtml(d) {

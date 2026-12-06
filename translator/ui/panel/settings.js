@@ -62,24 +62,28 @@ export function viewSum({ main, when }) {
     return `${self} (${when === 'every' ? '문단마다' : '대사에'} ${other} 붙임)`;
 }
 
-/** 예시 문단 둘. open: 눌러서 다른 쪽 글이 떠 있는 문단 번호(없으면 null) */
+/** 예시 문단 둘. open: 눌러서 다른 쪽 글이 떠 있는 문단 번호들(Set) */
 function viewDemoHtml(view, size, open) {
     const self = VIEW_DEMO[view.main], other = VIEW_DEMO[view.main === 'tr' ? 'src' : 'tr'];
     const small = size === 'small' ? ' btr-view-small' : '';
     const box = (cls, i) => `<div class="orig ${cls}${view.main === 'src' ? ' tr' : ''}${small}">${esc(other[i])}</div>`;
     return self.map((text, i) => {
-        const on = tapped(view.when) && open === i, fixed = view.when === 'every' || (view.when === 'said' && i === 0);
+        const on = tapped(view.when) && open.has(i), fixed = view.when === 'every' || (view.when === 'said' && i === 0);
         const bubble = on && view.when === 'bubble' ? `<div class="bub${small}">${esc(other[i])}</div>` : '';
         const below = on && view.when === 'tap' ? box('on', i) : fixed ? box('', i) : '';
         return `<div class="para${on ? ' picked' : ''}" data-p="${i}">${esc(text)}${bubble}</div>${below}`;
     }).join('') + (tapped(view.when) ? '<small class="btr-view-hint">문단을 눌러 보세요</small>' : '');
 }
 
+/** 문단 열어두기 줄: '문단을 누르면 그 아래에'일 때만 보인다(말풍선은 겹쳐서 하나만) */
+const keepHtml = on => `<div class="keep btr-view-keep" data-keep role="button" tabindex="0" aria-pressed="${on}"><span class="chk${on ? '' : ' off'}">${on ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : ''}</span><span>문단 열어두기<small>다른 문단을 눌러도 열린 칸이 남고, 그 문단을 다시 누르면 닫혀요</small></span></div>`;
+
 function viewHtml(view, size) {
     const seg = (attr, list, cur) => `<div class="seg h">${list.map(([value, name]) => `<span data-${attr}="${value}" role="button" tabindex="0"${value === cur ? ' class="s"' : ''}>${name}</span>`).join('')}</div>`;
     return `<div class="lab btr-view-first">먼저 보이는 글</div>${seg('main', [['tr', '번역 먼저'], ['src', '원문 먼저']], view.main)}
 <div class="lab">${view.main === 'src' ? '번역' : '원문'}은 언제 보이나요</div>
 <div class="group btr-view-when">${WHEN.map(([id, name]) => `<div class="rule" data-when="${id}" role="button" tabindex="0"><span>${name}</span><i class="radio${id === view.when ? ' on' : ''}"></i></div>`).join('')}</div>
+${view.when === 'tap' ? keepHtml(Boolean(view.keep)) : ''}
 <div class="lab two2 btr-view-demo-lab"><span>이렇게 보여요</span><span class="btr-view-size"><span>${view.main === 'src' ? '번역' : '원문'} 글자</span>${seg('size', origSizeChoices().map(each => [each.value, each.name]), size)}</span></div>
 <div class="demo vd"></div>
 <div data-where></div>`;
@@ -105,9 +109,15 @@ function renderView(box, api) {
     const root = document.createElement('div');
     root.className = 'btr-view';
     box.append(root);
-    let open = null;   // 예시에서 눌러 둔 문단. 처음과 보이는 때를 바꾼 직후에는 없다(누르지 않았는데 떠 있으면 늘 붙어 있는 것처럼 보였다)
+    let open = new Set();   // 예시에서 눌러 둔 문단들. 처음과 보이는 때를 바꾼 직후에는 없다(누르지 않았는데 떠 있으면 늘 붙어 있는 것처럼 보였다)
 
-    const valueOf = view => ({ main: view.main, when: view.when });
+    const valueOf = view => ({ main: view.main, when: view.when, ...(view.keep ? { keep: true } : {}) });
+    /** 예시 문단을 누름: 문단 열어두기면 그 문단만 열고 닫고, 아니면 하나만 */
+    function pickDemo(view, i) {
+        const wasOpen = open.has(i);
+        if (!(view.when === 'tap' && view.keep)) open.clear();
+        if (wasOpen) open.delete(i); else open.add(i);
+    }
     function paintDemo(view) {
         root.querySelector('.vd').innerHTML = viewDemoHtml(view, origSize(), open);
     }
@@ -132,9 +142,10 @@ function renderView(box, api) {
         const t = event.target, view = viewNow(api.layers);
         const main = t.closest('[data-main]'), when = t.closest('[data-when]'), size = t.closest('[data-size]'), para = t.closest('.vd .para');
         if (main) change(() => saveView(api, { ...valueOf(view), main: main.dataset.main }));
-        else if (when) { open = null; change(() => saveView(api, { ...valueOf(view), when: when.dataset.when })); }
+        else if (when) { open = new Set(); change(() => saveView(api, { ...valueOf(view), when: when.dataset.when })); }
+        else if (t.closest('[data-keep]')) { open = new Set(); change(() => saveView(api, { ...valueOf(view), keep: !view.keep })); }
         else if (size) change(() => setOrigSize(size.dataset.size));
-        else if (para && tapped(view.when)) { open = open === +para.dataset.p ? null : +para.dataset.p; paintDemo(view); }
+        else if (para && tapped(view.when)) { pickDemo(view, +para.dataset.p); paintDemo(view); }
     }
 
     root.addEventListener('click', onClick);

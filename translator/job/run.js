@@ -29,6 +29,8 @@ import { withBilingualRule } from '../rules/bilingual.js';
 import { watch, cancelled } from './guard.js';
 import { tellClosed, tell } from './closed.js';
 import { isMultiCast } from '../store/multi-cast.js';
+import { createHold } from '../send/held.js';
+import { hashOf } from '../store/memory.js';
 
 // 목표어가 한국어인 프롬프트일 때만 이미 한국어인 문단을 보내지 않는다(한국어를 다른 말로 옮기는 프롬프트에서는 그 문단이 옮길 글이다)
 const KOREAN_TARGET = /(?:to|into)\s+korean|한국어로|한글로/i;
@@ -333,6 +335,8 @@ function connectionOf(context, guard, layers) {
  * @param {(id: number, message: object, o: { fromSource: boolean }) => void} [o.redraw] 붙인 답을 화면에 다시 그린다(place). 없으면 실리태번의 메시지 다시 그리기만
  * @param {(names: { id: string, ko: string }[]) => void} [o.onNames] 이번 답에서 정해진 이름 표기(그 채팅이 열려 있을 때만 부른다)
  * @param {(speech: { lines: object[], fresh: object[] }) => void} [o.onSpeech] 이번 답의 사람마다 마지막 대사와 사람 목록에 없던 화자(말투 이어 가기를 켰을 때, 그 채팅이 열려 있을 때만 부른다)
+ * @param {{ chat: string, batch: boolean, resume: { id: string, fp: string } | null } | null} [o.held] 번역 이어 받기(send/held.js)를 켰을 때: 그 답의 채팅 이름(job/away.js chatName),
+ *   채팅 전부 번역의 답인가, 새로고침 전에 보낸 요청(다시 붙을 것). 없으면 이어 받기 없이 보낸다
  * @param {(guard: object, plan: object, out?: object) => void} [o.keep] 다 받았는데 그 채팅이 열려 있지 않을 때: 그 채팅을 열면 붙일 답으로 적어 둔다.
  *   out = 받은 번역(translateOnce 의 값: text · pairs). 붙이지 않은 채로 끝났을 때만 넘긴다
  * @returns {Promise<{ failed: number, retryRequests: number, requests: number, prompt: string, away?: true } | null>} null = 번역할 글이 없음.
@@ -351,7 +355,8 @@ export async function translateMessage(o) {
     const id = guard.index(), idNow = () => (guard.index() === id ? id : -1);
     // 보내기 한 줄에 감기는 차례(안쪽부터): 프리필을 싣고 답 머리의 되풀이를 뗀다 → 거절을 가린다(되풀이를 뗀 글로) →
     // 같이 실은 상태창 글의 답 알림 → 다 받은 문단 알림
-    const guarded = refusalFilter(spacedSender(prefillSender(context, settings), spacersFor?.(guard.target()) ?? []));
+    const hold = o.held ? createHold({ meta: holdMeta(o.held, guard, plan), resume: o.held.resume ?? null }) : null;
+    const guarded = refusalFilter(spacedSender(prefillSender(context, hold ? { ...settings, held: hold } : settings), spacersFor?.(guard.target()) ?? []));
     const send = tellClosed(withExtras(guarded, extras, guard), plan, idNow);
     // 번역하는 동안 연결 · 모델이나 이 채팅의 사람 · 이름 · 규칙이 바뀌면 멈춘다(바뀐 뒤의 결과와 섞이지 않게)
     const connection = connectionOf(context, guard, o.layers);
@@ -376,11 +381,21 @@ export async function translateMessage(o) {
             throw await keepPartial(context, guard, plan, why, hash, o.redraw);
         } finally {
             if (id >= 0) tell({ type: 'end', id });
+            hold?.finish();
         }
     });
     if (names.length && !away && !guard.away?.()) o.onNames?.(names);
     if (speech && !away && !guard.away?.()) o.onSpeech?.(speech);
     return result;
+}
+
+/**
+ * 서버 일에 같이 적을 것: 새로고침 뒤 어느 채팅의 어느 답이었는지 찾고(자리 · 보낸 날짜 · 스와이프), 그새 글이 바뀌었는지 견준다(원문 지문).
+ * 글은 적지 않는다(지문만)
+ */
+function holdMeta(held, guard, plan) {
+    const { index, sent, swipe, mes } = guard.note();
+    return { chat: held.chat, row: { index, sent, swipe, hash: hashOf(mes) }, source: hashOf(plan.original), mark: plan.memory.mark, batch: Boolean(held.batch) };
 }
 
 /**

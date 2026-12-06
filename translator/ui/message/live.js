@@ -13,7 +13,7 @@
 //   api.clean?(html) → string         허용한 글자 꾸밈 태그만 남긴 HTML
 //   api.keepSource?() → boolean       원문을 먼저 보는 보기인가(그러면 받은 문단도 원문 그대로 두고 흐림만 걷는다)
 
-import { proseIn, ownText, alignTo, lightHtml, richHtml, lettersOf } from './paragraphs.js';
+import { proseIn, ownText, alignTo, lightHtml, richHtml, lettersOf, itemLines } from './paragraphs.js';
 
 const WAIT = 'btr-live-wait', GOT = 'btr-live-got';
 
@@ -28,8 +28,8 @@ function placesIn(body, paragraphs) {
 
 /** 번역을 시작할 때 한 번: 그릴 수 없으면 빈 것을 적어 둔다(도중에 메시지가 다시 그려져도 새로 맞추지 않고 건너뛴다) */
 function begin(api, { id, sources }) {
-    const body = api.bodyOf(id);
-    return { body, places: body ? placesIn(body, sources.map(text => api.shown(text, id))) : new Map(), kept: new Map() };
+    const body = api.bodyOf(id), shown = body ? sources.map(text => api.shown(text, id)) : [];
+    return { body, shown, places: body ? placesIn(body, shown) : new Map(), kept: new Map() };
 }
 
 const usable = run => Boolean(run?.body?.isConnected);
@@ -40,16 +40,24 @@ function dim(run, ats) {
 }
 
 /**
- * 문단 하나를 번역으로. 한 문단이 화면에서 여러 요소로 그려졌으면(목록 항목들) 어느 줄이 어느 요소인지 알 수 없어 원문 그대로 밝히기만 한다.
+ * 문단 하나를 번역으로. 한 문단이 화면에서 여러 요소로 그려졌으면(목록 항목들) 원문 줄과 번역 줄을 같은 차례로 짝지어 항목마다 바꾼다.
+ * 줄 수가 다르거나 짝을 못 찾은 항목이 있으면(엉뚱한 항목에 넣지 않게) 원문 그대로 밝히기만 한다. 안에 작은 목록이 든 항목도 그대로 둔다.
  * 원문을 먼저 보는 보기면 글은 바꾸지 않고 밝히기만 한다: 번역으로 바꿨다가 끝날 때 원문으로 되돌리면 문단마다 글과 높이가 두 번 바뀐다
  */
 function swap(api, run, { id, at, text }) {
     const els = (usable(run) ? run.places.get(at) : null) ?? [];
-    const shown = api.shown(text, id), [el] = els;
-    if (els.length === 1 && el.isConnected && lettersOf(shown) && !api.keepSource?.()) {
+    const shown = api.shown(text, id);
+    const put = (el, html) => {
         if (!run.kept.has(el)) run.kept.set(el, [...el.childNodes]);
-        el.innerHTML = api.clean && /<[a-z]/i.test(shown) ? api.clean(richHtml(shown)) : lightHtml(shown);
+        el.innerHTML = api.clean && /<[a-z]/i.test(html) ? api.clean(richHtml(html)) : lightHtml(html);
         el.classList.add(GOT);
+    };
+    if (els.length && els.every(el => el.isConnected) && lettersOf(shown) && !api.keepSource?.()) {
+        if (els.length === 1) put(els[0], shown);
+        else {
+            const lines = els.map(el => (el.querySelector('ul, ol') ? null : itemLines(shown, run.shown[at] ?? '', ownText(el))));
+            if (lines.every(line => line && lettersOf(line))) els.forEach((el, i) => put(el, lines[i]));
+        }
     }
     for (const each of els) each.classList.remove(WAIT);
 }

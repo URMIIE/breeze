@@ -1378,9 +1378,35 @@ function watchKeptBars() {
     if (!chatEl || keptObserver) return;
     onThemeCss(resetGridRows);
     window.addEventListener('resize', () => { clearTimeout(gridResizeT); gridResizeT = setTimeout(resetGridRows, 150); });   // 좁은 화면에서 칸 나눔을 바꾸는 테마
-    keptObserver = new MutationObserver(rs => { for (const r of rs) for (const n of r.addedNodes) if (n.nodeType === 1 && n.matches('.mes[mesid]') && !n.querySelector('.qrs-keptbar')) addKeptBar(n); });
+    // 메시지 칸이 그려지는 그 순간에: 답 칸 표시를 붙이고, QR 이 올린 내 메시지(답이 왔거나 오는 중)는 바로 숨김(채팅을 다시 열 때 채팅 열림 신호를 기다리면 잠깐 보였음)
+    keptObserver = new MutationObserver(rs => {
+        for (const r of rs) for (const n of r.addedNodes) {
+            if (n.nodeType !== 1 || !n.matches('.mes[mesid]')) continue;
+            if (!n.querySelector('.qrs-keptbar')) addKeptBar(n);
+            const i = Number(n.getAttribute('mesid')), m = ctx().chat[i];
+            if (m?.is_user && (m._qrsSent || sentAnswered(i))) n.classList.add('qrs-sent-hide');
+        }
+    });
     keptObserver.observe(chatEl, { childList: true });
 }
+/** QR 이 올린 내 메시지(i) 뒤에 그 지시의 답이 와 있거나 오는 중인가(settleSent 가 지울 것) */
+function sentAnswered(i) {
+    const chat = ctx().chat, t = chat[i]?.extra?.[SENT_KEY];
+    if (!t) return false;
+    for (let j = i + 1; j < chat.length; j++) {
+        const m = chat[j];
+        if (!m) continue;
+        if (m.is_user) { if (m.extra?.[SENT_KEY]?.run === t.run) continue; return false; }
+        if (stillComing(m)) return true;
+        if (!String(m.mes ?? '').trim()) continue;
+        const q = m.extra?.qrShelf;
+        if (q ? q.run !== t.run : (m.is_system || m.extra?.isSmallSys)) continue;
+        return true;
+    }
+    return false;
+}
+/** 지울 내 메시지의 답이 이미 와 있음(채팅을 열 때 답 채우기가 열림 신호보다 먼저 왔으면 2.5초를 기다리지 않고 곧 정리) */
+const sentReady = () => ctx().chat.some((m, i) => m?.is_user && m.extra?.[SENT_KEY] && sentAnswered(i));
 let decorateTimer = null;
 function decorateChat() {
     clearTimeout(decorateTimer);
@@ -1388,7 +1414,8 @@ function decorateChat() {
 }
 function doDecorate() {
     // QR 이 /send 로 올린 내 메시지는 답을 받는 동안에도 안 보이게(답이 오면 지움, 저장엔 안 남는 표시)
-    ctx().chat.forEach((m, i) => { if (m?.is_user && (m._qrsSent || m.extra?.[SENT_KEY])) mesElement(i)?.classList.toggle('qrs-sent-hide', !!m._qrsSent); });
+    // 채팅을 다시 열면 _qrsSent(저장 안 되는 표시)가 없어 지워지기 전까지 보였음 → 저장된 표시가 있고 뒤에 답이 왔거나 오는 중이면 바로 숨김
+    ctx().chat.forEach((m, i) => { if (m?.is_user && (m._qrsSent || m.extra?.[SENT_KEY])) mesElement(i)?.classList.toggle('qrs-sent-hide', !!m._qrsSent || sentAnswered(i)); });
     addToBoxButtons();
     const chatEl = document.getElementById('chat');
     const atBottom = chatEl ? chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 60 : false;
@@ -5335,10 +5362,10 @@ export async function init() {
 
     const ev = c.eventTypes;
     watchKeptBars();
-    c.eventSource.on(ev.CHAT_CHANGED, () => { healRerunHide(); scheduleSettle(2500); currentTab = null; needArchive = false; buildRoot(); applyLayout(); decorateChat(); if (!document.getElementById('qrs_drawer')?.classList.contains('qrs-hidden')) renderDrawer(); });
+    c.eventSource.on(ev.CHAT_CHANGED, () => { healRerunHide(); scheduleSettle(sentReady() ? 300 : 2500); currentTab = null; needArchive = false; buildRoot(); applyLayout(); decorateChat(); if (!document.getElementById('qrs_drawer')?.classList.contains('qrs-hidden')) renderDrawer(); });
     // 깜빡임 없이 바로 숨김(decorateChat 은 조금 뒤에 돎)
     // 답이 다 그려진 뒤가 정리하기 안전한 때(그 전에 내 메시지를 지우면 답을 붙이는 쪽이 자리를 놓침)
-    c.eventSource.on(ev.CHARACTER_MESSAGE_RENDERED, () => { if (!busy && !lateRuns.size && ctx().chat.some(x => x?.extra?.[SENT_KEY])) scheduleSettle(1500); });
+    c.eventSource.on(ev.CHARACTER_MESSAGE_RENDERED, () => { if (!busy && !lateRuns.size && ctx().chat.some(x => x?.extra?.[SENT_KEY])) scheduleSettle(300); });   // 답이 그려진 뒤 곧바로 정리(1.5초는 지워질 때까지 내 메시지가 보여 느려 보였음)
     c.eventSource.on(ev.USER_MESSAGE_RENDERED, (id) => { if (ctx().chat[Number(id)]?._qrsSent) mesElement(Number(id))?.classList.add('qrs-sent-hide'); });
     for (const e of [ev.CHARACTER_MESSAGE_RENDERED, ev.USER_MESSAGE_RENDERED, ev.MESSAGE_SWIPED, ev.MESSAGE_UPDATED, ev.MESSAGE_DELETED, ev.MORE_MESSAGES_LOADED, ev.MESSAGE_EDITED, ev.GENERATION_ENDED]) {
         if (e) c.eventSource.on(e, decorateChat);

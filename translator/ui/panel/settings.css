@@ -39,3 +39,5 @@
 /* 지우기 표시는 줄의 글 칸처럼 늘어나지 않는다(공통 규칙이 줄 안의 span 을 전부 늘린다) */
 .btr-plan .btr-rules .rule .btr-rules-del { flex: none; display: grid; place-items: center; width: 32px; height: 32px; cursor: pointer; }
 .btr-plan .btr-rules .rule .tag > span { flex: none; }
+/* 문단 열어두기 줄: 바로 위 고르는 묶음에 붙어 보였다. 묶음과 조금 띄운다 */
+.btr-plan .btr-view .btr-view-keep { margin-top: 12px; }

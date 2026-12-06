@@ -239,6 +239,7 @@ function homePage() {
                 wide: () => floating.frame?.isSplit() ?? false,
                 shown: () => floating.shown,
                 inside: (id, box) => renderScreen(id, undefined, box, false),
+                batch: () => openBatch(), batchBusy: () => Boolean(api.batch?.running?.()),
             });
             return floating.home;
         },

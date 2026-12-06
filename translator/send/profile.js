@@ -9,6 +9,7 @@
 
 import { outputRoom, learnFromCut, learnCap } from './room.js';
 import { limitsOf } from '../core/model-limits.js';
+import { holdLeaving, RESUME_MISS } from './held.js';
 
 /** 오류 글: 실리태번은 'API request failed' 로 감싸고 진짜 까닭을 cause 에 둔다 */
 const errorText = error => [error?.message, error?.cause?.message, error?.cause?.cause?.message].filter(Boolean).join(' / ');
@@ -126,10 +127,15 @@ function failure(error) {
  */
 async function sendOnce(context, settings, prompt, { onText, signal, model, room }) {
     const profile = profileOf(context, settings);
+    // 번역 이어 받기(send/held.js): 표시 칸을 실으면 서버가 끝까지 받는다. 새로고침 전에 받던 것과 같은 문단이면 새 요청 대신 다시 붙는다(attach)
+    const ticket = settings.held?.open(prompt) ?? null;
+    if (ticket?.miss) throw Object.assign(new Error(RESUME_MISS), { cancelled: true, reason: 'held' });
     const controller = new AbortController();
     const forward = () => controller.abort(signal.reason);
     signal?.addEventListener('abort', forward, { once: true });
     if (signal?.aborted) forward();
+    // 이 화면에서 끊으면(멈추기 · 멈춤 감지) 서버가 받던 요청도 끊는다
+    if (ticket) controller.signal.addEventListener('abort', () => settings.held.drop(ticket.id), { once: true });
     let stalled = '';
     const clock = stallClock({ firstMs: settings.stallFirst * 1000, idleMs: settings.stallIdle * 1000, onStall: kind => { stalled = kind; controller.abort(); } });
     const custom = { stream: true, signal: controller.signal, extractData: true, includePreset: true };
@@ -138,14 +144,23 @@ async function sendOnce(context, settings, prompt, { onText, signal, model, room
         clock.start();
         // 프리필(send/prefill.js 가 설정에 얹은 글)이 있으면 맨 끝에 모델의 말로 붙인다. 맨 끝이 AI 의 말인 요청을 거절하는 모델에는 붙이지 않는다
         const prefill = settings.prefill && limitsOf(model).prefill !== 'rejected';
-        const messages = [{ role: 'user', content: prompt }, ...(prefill ? [{ role: 'assistant', content: settings.prefill }] : [])];
-        const stream = await context.ConnectionManagerRequestService.sendRequest(profile.id, messages, room, custom, payloadFor(context, settings, profile, model));
+        // 다시 붙기는 서버가 본체로 넘기지 않으므로 보내는 글이 쓰이지 않는다: 짧게 보낸다
+        const messages = ticket?.attach ? [{ role: 'user', content: '.' }]
+            : [{ role: 'user', content: prompt }, ...(prefill ? [{ role: 'assistant', content: settings.prefill }] : [])];
+        const payload = payloadFor(context, settings, profile, model);
+        if (ticket) payload.breeze_hold = ticket.field;
+        const stream = await context.ConnectionManagerRequestService.sendRequest(profile.id, messages, ticket?.attach ? 1 : room, custom, payload);
         if (typeof stream !== 'function') throw new Error('연결 프로필이 흘려 주는 답을 내주지 않았어요.');
         await readStream(stream, { onText, clock, got });
         if (!got.text.trim()) throw Object.assign(new Error('연결 프로필에서 빈 답을 받았어요.'), { empty: true });
-        learnFromCut(prompt, model, got.text, room);
+        // 다시 붙은 답은 실은 최대 출력 토큰(1)과 상관없이 온 것이라 잘림을 배우지 않는다
+        if (!ticket?.attach) learnFromCut(prompt, model, got.text, room);
+        if (ticket) settings.held.received(ticket.id);
         return got.text;
     } catch (error) {
+        // 창을 떠나는 중에 끊긴 것: 서버가 끝까지 받으니 받은 데까지를 붙이지 않는다(다시 열면 붙는다)
+        if (ticket && holdLeaving()) throw Object.assign(new Error('창을 떠나 번역을 서버에 맡겼어요.'), { cancelled: true, reason: 'held' });
+        if (ticket && !controller.signal.aborted) settings.held.drop(ticket.id);
         if (signal?.aborted) throw signal.reason ?? error;
         if (stalled) throw stallError(stalled, settings);
         if (error?.empty) throw error;

@@ -166,7 +166,7 @@ const lineKey = line => lettersOf(String(line).replace(LIST_MARK, ''));
 const filled = text => String(text).split('\n').filter(line => line.trim());
 
 /** 한 문단이 여러 줄(목록 항목들)이면 그 항목과 같은 차례의 원문 줄만. 줄 수가 같을 때만 */
-function itemLines(source, translation, own) {
+export function itemLines(source, translation, own) {
     const tr = filled(translation), src = filled(source), mine = lettersOf(own);
     if (tr.length < 2 || tr.length !== src.length || !mine) return null;
     let at = tr.findIndex(line => lineKey(line) === mine);

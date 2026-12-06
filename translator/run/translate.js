@@ -45,7 +45,9 @@ import { sourceLanguage } from '../core/lang.js';
 export async function translate(job) {
     const run = plan(job);
     const { pieces, todo, onEvent } = run;
-    onEvent({ type: 'start', total: pieces.filter(isSent).length, ready: pieces.filter(p => p.from === 'kept').length, sending: todo.length });
+    // kept: 기억에서 채운 문단(보내지 않는다). 받는 동안 미리 보기가 처음부터 번역으로 보여 주게 같이 싣는다(job/closed.js)
+    const kept = pieces.filter(p => p.from === 'kept').map(p => ({ src: p.src, text: p.out }));
+    onEvent({ type: 'start', total: pieces.filter(isSent).length, ready: kept.length, sending: todo.length, kept });
     try {
         await sendGroups(run);
     } catch (error) {

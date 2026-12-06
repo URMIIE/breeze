@@ -4,7 +4,7 @@
 // 견주는 동안은 옛 방식 옆에서 돈다: 이 브라우저에서 켰을 때만(localStorage llmt_screen2 = '1'), 옛 방식의 글자 모으기 · 입히기는 그때 한꺼번에 쉰다.
 
 import { scan, ask, answer, holes, isLetterRun, keyOf, linePairs } from './lines.js';
-import { stringsOf, valuesOf, talkOf } from './strings.js';
+import { stringsOf, valuesOf, talkOf, readable } from './strings.js';
 import { open } from './records.js';
 import { dress } from './dress.js';
 import { drawnBy, leaver } from './kept.js';
@@ -94,6 +94,7 @@ function readTemplates(templates) {
 function paint(host, id, entry, tpl, kept, again = false) {
     const missing = [], base = dressing(host, entry, tpl, kept), how = again ? { ...base, again } : base;
     for (const r of roots(host, id, kept)) {
+        dressCss(stylesIn(r), entry.rec);
         const result = dress(r.root, entry.rec, how);
         for (const line of result.missing) if (r.frame || tpl.keys.has(line.key)) missing.push(line);
         if (r.frame && r.doc && !watched.has(r.doc)) {
@@ -105,12 +106,41 @@ function paint(host, id, entry, tpl, kept, again = false) {
                 queued = true;
                 r.doc.defaultView.requestAnimationFrame(() => {
                     queued = false;
-                    if (enabled() && r.doc.body) dress(r.doc.body, entry.rec, base);
+                    if (enabled() && r.doc.body) { dressCss(stylesIn(r), entry.rec); dress(r.doc.body, entry.rec, base); }
                 });
             }).observe(r.doc.body, { subtree: true, childList: true, characterData: true });
         }
     }
     return missing;
+}
+
+// CSS 가 그리는 글(content: "状态："). 글자 마디가 아니라 줄 뽑기(scan)가 못 본다:
+//   따로 모아 글 조각으로 묻고(gather), 번역이 있으면 <style> 안의 그 글을 바꿔 끼운다(paint).
+//   원문으로 되돌릴 때는 메시지를 다시 그리므로 <style> 도 원래대로 돌아온다. 역슬래시가 든 글(아이콘 글꼴 코드)은 건드리지 않는다
+const CSS_CONTENT = /(\bcontent\s*:\s*)(["'])((?:(?!\2)[^\\\n])*)\2/g;
+const cssDone = new WeakMap();   // <style> → 우리가 써 넣은 글(같으면 다시 보지 않는다)
+const stylesIn = r => [...(r.doc ?? r.root).querySelectorAll('style')];
+const cssQuote = (text, q) => text.replace(/\\/g, '\\\\').replace(/\s*\n\s*/g, ' ').replace(q === '"' ? /"/g : /'/g, `\\${q}`);
+
+/** <style> 들의 content 글 가운데 번역할 것 */
+export function cssTexts(styles) {
+    const out = new Set();
+    for (const style of styles) for (const hit of (style.textContent || '').matchAll(CSS_CONTENT)) if (readable(hit[3])) out.add(hit[3]);
+    return [...out];
+}
+
+/** <style> 들의 content 글을 기록의 번역으로 바꾼다 */
+export function dressCss(styles, rec) {
+    for (const style of styles) {
+        const before = style.textContent || '';
+        if (cssDone.get(style) === before) continue;
+        const after = before.replace(CSS_CONTENT, (all, head, q, text) => {
+            const t = readable(text) ? rec.strings.get(text) : undefined;
+            return t ? head + q + cssQuote(t, q) + q : all;
+        });
+        if (after !== before) style.textContent = after;
+        cssDone.set(style, after);
+    }
 }
 
 /** 화면(iframe 문서) 안에 숨어 있는 글: 숨긴 자료 칸의 값 · 대화와 스크립트의 문자열. 눌러야 뜨는 화면의 글이 여기서 나온다 */
@@ -146,7 +176,10 @@ function gather(host, id, entry, tpl, missing, kept) {
         strings.push(text);
     };
     for (const frame of tpl.frames) frame.fixed.forEach(addString);
-    for (const r of roots(host, id, kept)) if (r.frame) hiddenTexts(r.doc).forEach(addString);
+    for (const r of roots(host, id, kept)) {
+        cssTexts(stylesIn(r)).forEach(addString);
+        if (r.frame) hiddenTexts(r.doc).forEach(addString);
+    }
     return { lines, strings };
 }
 

@@ -23,10 +23,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
 const TAG = '[breeze]';
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 같게 둠(둘이 다른 이름을 쓰면 헷갈려서). 배포할 때 manifest 버전과 함께 올림
-const PLUGIN_VERSION = '1.2.10';
+const PLUGIN_VERSION = '1.2.11';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
-const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'package.json'];
+const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'package.json'];
 let updatedTo = 0;
 // 플러그인 파일 내용의 지문. 판 번호가 같아도 파일을 고쳐 넣으면 지금 도는 코드와 디스크 코드가 달라지는데, 판 번호로는 그걸 몰랐음
 // → 이 모듈을 읽은 순간의 지문을 적어 두고 /status 때 디스크 지문과 견줌(다르면 서버를 다시 켜야 새 코드가 돎)
@@ -121,19 +121,21 @@ function updateInfo() {
     try { available = newestCopy()?.version || 0; } catch { /* 못 찾음 */ }
     return { plugin: PLUGIN_VERSION, updated: updatedTo, available, autoUpdate: readConfig().autoUpdate === true };
 }
-const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash'];
+const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold'];
 /** 기능 → 'on' | 'off' | 'mismatch: 까닭' */
 const status = {};
 // 잠시 끔: breeze 설정 창의 '전부 잠시 끄기'가 켜고 끔. 켜져 있으면 가로챈 요청을 전부 원래 처리기로 넘기고 파일도 원본 그대로 보냄
 // (서버를 다시 켜지 않아도, 화면을 새로고침하면 원본을 받아 감). 화면이 따로 부르는 우리 주소(/status · /chat-peek 등)는 그대로 답함
 let paused = readConfig().paused === true;
 const undo = [];   // 서버를 끌 때 되돌릴 일
+let translateHold = null;   // 번역 이어 받기(translate-hold.mjs). 못 불러왔으면 null
 
 function config() {
     try { return JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8')).features || {}; } catch { return {}; }
 }
 // 다른 기능이 쓰는 받침(연결 지점 · 로딩 화면 파일 읽기)은 설정과 상관없이 늘 켬: 화면에 줄이 없어 꺼 둔 채로 남으면 켤 길이 없음
-const ALWAYS_ON = new Set(['regex_hook', 'loading_screen']);
+// translate_hold 는 번역기 설정 창의 '번역 이어 받기'가 켜고 끈다(표시 칸을 실은 요청만 맡으므로 서버 쪽은 늘 켜 둠)
+const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold']);
 // breeze 모양 먼저: 서버 기능 → 지킬 자리(light-has.js PLACES 의 key). 화면 쪽 기능이 html 에 표시를 달 때만 효과가 있고,
 // 표시가 없으면 고친 규칙도 원래와 똑같이 맞음
 const OWN_PLACES = [['own_reasoning', 'reasoning'], ['own_extensions', 'extensions'], ['own_splash', 'splash']];
@@ -725,6 +727,13 @@ export async function init(router) {
     } catch (e) { console.warn(`${TAG} 프리셋 사본 준비 실패 — ${e.message}`); }
     try { (await import('./ext-update-why.mjs')).extUpdateWhyRoutes(router, ROOT); } catch (e) { console.warn(`${TAG} 업데이트 실패 까닭 찾기 준비 실패 — ${e.message}`); }
     try { await (await import('./preset-prompt.mjs')).presetPromptRoutes(router, { load, root: ROOT }); } catch (e) { console.warn(`${TAG} 프리셋 프롬프트 하나만 저장 준비 실패 — ${e.message}`); }
+    // 번역 이어 받기: 따로 둔 파일이라 빠진 설치여도 나머지는 돎. 끼울 자리를 못 찾으면 이 기능만 쉼
+    try {
+        translateHold = await import('./translate-hold.mjs');
+        translateHold.translateHoldRoutes(router);
+        await translateHold.setupTranslateHold({ load, putFirst, makeLayer, isPaused: () => paused, tag: TAG });
+        status.translate_hold = 'on';
+    } catch (e) { rest('translate_hold', e.message); }
 
     let appDone = false;
     const withApp = (app) => {
@@ -916,5 +925,6 @@ export async function init(router) {
 }
 
 export async function exit() {
+    try { translateHold?.exitTranslateHold(); } catch (e) { console.warn(`${TAG} 번역 이어 받기 정리 실패 — ${e.message}`); }
     for (const fn of undo.reverse()) { try { fn(); } catch { /* 끄는 중 */ } }
 }

@@ -224,7 +224,14 @@ function signals() {
 // 이미 끝난 일을 채팅에 들여오는 신호는 소리 안 냄 — 예: 홈에 있을 때 끝난 백그라운드 답장은 끝날 때 그 확장이 직접 알리고,
 // 채팅에 들어가면 답을 넣으며 ‘답장 도착’ 신호가 한 번 더 와서 소리가 두 번 났음. 신호에 메시지 번호가 있으면 그 답이 끝난 시각
 // (gen_finished)을 보고, 지금 채팅을 열기 전에 끝난 답이면 넘김. 시간으로 어림하지 않으므로 다른 신호 · 확장이 없을 때는 그대로.
-let chatOpenedAt = 0, appReadyAt = 0;
+let chatOpenedAt = 0, appReadyAt = 0, openedChat = null;
+/** 채팅이 바뀌었는데 열림 신호(CHAT_CHANGED)가 아직 안 왔으면 지금을 연 때로 친다(백그라운드 답 채우기가 열림 신호보다 먼저 올 때가 있음) */
+function noteOpen() {
+    const id = api.ctx().getCurrentChatId?.() ?? null;
+    if (id === openedChat) return;
+    openedChat = id;
+    chatOpenedAt = Date.now();
+}
 function finishedBeforeOpen(detail) {
     const d = detail?.detail ?? detail;
     const i = Number(d?.index);
@@ -338,7 +345,9 @@ function wrapFetch() {
             if (ext && res.ok) extResponseArrived(ext, res.clone()); else if (ext) extRequestEnded(ext, 'cut');
             return res;
         } catch (e) {
-            lastGen = e?.name === 'AbortError' ? 'aborted' : 'error';
+            // 실리태번은 멈출 때 abort('Clicked stop button')처럼 글자만 붙여 끊어서 AbortError 가 아닌 글자가 온다: 요청의 멈춤 신호로도 본다
+            const signal = arguments[1]?.signal ?? input?.signal;
+            lastGen = e?.name === 'AbortError' || signal?.aborted ? 'aborted' : 'error';
             if (lastGen === 'error') notifyError('요청 연결 끊김');
             if (ext) extRequestEnded(ext, 'cut');
             throw e;
@@ -545,6 +554,7 @@ export function start(a) {
     genBusy = () => main.active || quiet.active;
     const settle = () => { if (!busy()) keepAlive(false); };
     const on = (name, fn) => { if (name) { eventSource.on(name, fn); listeners.push([name, fn]); } };
+    openedChat = a.ctx().getCurrentChatId?.() ?? null;
     if (document.getElementById('preloader')) on(ev.APP_READY, () => { appReadyAt = Date.now(); }); else appReadyAt = Date.now();
     on(ev.GENERATION_STARTED, (t, _o, dryRun) => {
         if (dryRun) return;
@@ -564,6 +574,9 @@ export function start(a) {
         if (!RENDER.has(String(type))) return;
         const stopped = main.active && main.stopped;
         resetMain();
+        // 채팅을 열기 전에 이미 끝난 답을 채팅에 들여올 때(백그라운드 답장을 보러 들어감)는 끝날 때 그 확장이 알렸으므로 다시 안 울림
+        noteOpen();
+        if (!stopped && finishedBeforeOpen({ index: Number(_id) })) { log('열기 전에 끝난 답이라 안 울림'); settle(); return; }
         // 채팅을 옮겨 뒤에서 마저 받은 답이 나중에 붙을 때도 이 신호가 와서 울림
         if (stopped) log('멈춘 메시지라 안 울림'); else notify(`메시지 다 그림(${type})`);
         settle();
@@ -595,7 +608,8 @@ export function start(a) {
             settle();
         })();
     });
-    on(ev.CHAT_CHANGED, () => { resetMain(); chatOpenedAt = Date.now(); firstSignal.clear(); settle(); });
+    // 같은 채팅을 방금(5초 안) 답 채우기 때 연 것으로 쳤으면 그 시각 그대로, 아니면 전처럼 지금
+    on(ev.CHAT_CHANGED, () => { resetMain(); const before = openedChat, at = chatOpenedAt; noteOpen(); if (openedChat !== before || Date.now() - at > 5000) chatOpenedAt = Date.now(); firstSignal.clear(); settle(); });
     for (const t of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) document.addEventListener(t, unlock, { capture: true, passive: true });
     listenSignals();
     if (!origPlay) {
