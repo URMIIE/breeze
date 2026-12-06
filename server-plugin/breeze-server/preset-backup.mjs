@@ -237,3 +237,6 @@ export function presetBackupRoutes(router, route) {
     router.post('/preset-backups/restore', guard(restoreRoute));
     router.post('/preset-backups/note', guard(noteRoute));
 }
+
+// 자동 시험(patches/tests)만 쓰는 손잡이. 동작에는 안 쓰임
+export const forTest = { snapshot, prune, settingsOf, byAge, setSanitize: (f) => { sanitize = f; } };

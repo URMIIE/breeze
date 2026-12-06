@@ -200,6 +200,8 @@ function screenApi(id, args, wide, setHead) {
     return {
         context: contextBoth, layers, memory: api.memory, tools: api, notice, args, wide, setHead,
         close, refresh: refreshAll, open: openScreen,
+        // 휴대폰 한 칸에서 앞 화면(첫 화면)으로 돌아간다. PC 두 칸에서는 첫 화면이 늘 왼쪽에 있어 하지 않는다(채우기가 넣은 뒤 씀)
+        toHome: () => { if (!(floating.frame?.isSplit() ?? false)) floating.frame?.back(); },
         where: (box, value, onPick, options = {}) => wherePick(box, value, onPick, { places: hasChat(context()) ? PLACE_ORDER : ['all'], ...options }),
     };
 }

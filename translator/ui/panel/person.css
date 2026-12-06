@@ -66,6 +66,10 @@
 .btr-plan .pscreen .pheadrow .phead { flex:1; min-width:0; }
 .btr-plan .pscreen .pheadrow .pmulti { flex:none; white-space:nowrap; display:inline-flex; align-items:center; gap:7px; }
 /* 말투 이어 가기 켜고 끄기: 말투 칸 아래 오른쪽에 작게(여러 인물 카드 버튼과 같은 꼴), 설명은 옆 화살표로 펼친다 */
+/* 말투 채우기: 말투 줄 아래 왼쪽에 버튼과 요청 수(채우기 화면의 버튼과 같은 꼴) */
+.btr-plan .pscreen .ptonefill { display:flex; align-items:center; gap:10px; margin-top:10px; }
+.btr-plan .pscreen .ptonefill .fcost { font-size:12.5px; color:var(--mute); }
+.btr-plan .pscreen .ptonefill .fa-spinner { color:var(--rose); }
 .btr-plan .pscreen .pspeechrow { display:flex; justify-content:flex-end; align-items:center; gap:2px; margin-top:10px; }
 .btr-plan .pscreen .pspeech { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; height:26px; padding:0 10px; font:500 12px/1 inherit; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:13px; cursor:pointer; }
 .btr-plan .pscreen .pspeech .chk { width:14px; height:14px; }

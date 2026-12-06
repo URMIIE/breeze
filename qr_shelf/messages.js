@@ -307,23 +307,57 @@ export function findItemAnySection(key) {
     return qr ? { set, qr, key, meta: S().meta[key] ?? null, section: 'general' } : null;
 }
 
-export async function restoreEntry(entry) {
+/**
+ * 기록의 답을 채팅으로 꺼냄. pos 는 그 QR 을 쓴 자리 바로 위 메시지 번호(기록창 연표의 #번호, -1 = #0 앞).
+ * pos 가 있으면 그 메시지 바로 뒤에 끼우고(실리태번 /sendas at= 과 같은 길: 끼우고 저장한 뒤 채팅을 다시 그림),
+ * 없거나 맨 끝이면 예전처럼 끝에 붙인다.
+ */
+export async function restoreEntry(entry, pos) {
     if (shelfState.busy || isGenerating()) { toastr.info('생성이 끝난 뒤에 해주세요.'); return; }
     const c = ctx();
-    for (const m of entry.msgs) {
+    const msgs = entry.msgs.map(m => {
         const msg = structuredClone(m);
         msg.extra.qrShelf = { ...msg.extra.qrShelf, state: 'kept' };
         applyHiddenFlags(msg, false);
-        c.chat.push(msg);
-        c.addOneMessage(msg);
-    }
+        return msg;
+    });
+    const at = S().restoreAtUse && Number.isInteger(pos) ? Math.max(0, pos + 1) : c.chat.length;
+    const middle = at < c.chat.length;
+    if (middle) c.chat.splice(at, 0, ...msgs);
+    else for (const msg of msgs) { c.chat.push(msg); c.addOneMessage(msg); }
     const store = c.chatMetadata.qrShelfArchive ?? [];
     const i = store.indexOf(entry);
     if (i >= 0) store.splice(i, 1);
+    if (middle) shiftOtherIds(at, msgs.length);
     await c.saveChat();
     await c.saveMetadata();
+    if (middle) await c.reloadCurrentChat();
     shelfHooks.decorateChat();
-    toastr.success('채팅으로 꺼냈어요.');
+    toastr.success(middle ? `#${at} 자리에 넣었어요.` : '채팅으로 꺼냈어요.');
+}
+
+/**
+ * 중간에 끼우면 그 뒤 메시지 번호가 n 씩 밀린다. 번호로만 기억하는 다른 확장의 기록을 같이 민다.
+ * - SillyTavern-Highlighter: 형광펜 · 책갈피를 채팅 파일마다 mesId 로 저장(extension_settings, 그 확장의 state.settings 와 같은 객체).
+ * ST-memoria 는 채팅을 다시 열 때 글 해시로 번호를 다시 찾아서(reconcileWithChat) 따로 할 일이 없다.
+ */
+function shiftOtherIds(from, n) {
+    const c = ctx();
+    const hl = c.extensionSettings?.['SillyTavern-Highlighter'];
+    const file = c.getCurrentChatId?.();
+    if (!hl || !file) return;
+    let moved = 0;
+    const shift = list => {
+        for (const it of list ?? []) {
+            if (!Number.isInteger(it?.mesId) || it.mesId < from) continue;
+            it.mesId += n;
+            if (typeof it.label === 'string') it.label = it.label.replace(/#\d+$/, `#${it.mesId}`);
+            moved++;
+        }
+    };
+    for (const byChat of Object.values(hl.highlights ?? {})) shift(byChat?.[file]?.highlights);
+    for (const byChat of Object.values(hl.bookmarks ?? {})) shift(byChat?.[file]?.bookmarks);
+    if (moved) { c.saveSettingsDebounced(); console.info(LOG, `형광펜 · 책갈피 ${moved}개의 메시지 번호를 ${n}씩 밀었어요`); }
 }
 
 // 치우기 전 QR 답을 프롬프트에서 뺌(breeze 의 generate_interceptor 가 이 기능이 켜졌을 때만 부름)

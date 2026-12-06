@@ -5,6 +5,9 @@
 // 그림: 저절로 잡히는 사람(카드의 캐릭터 · 그룹 멤버 · 페르소나와 같은 이름)은 그 그림. 머리의 동그라미를 누르면 그 아래로 펼쳐져
 //       내 캐릭터 카드 그림에서 고르기 · 파일 올리기 · 그림 빼기. 사람의 다른 값과 같은 쓰는 곳에 그림의 주소(face)만 적는다.
 // 고친 내용은 이 화면 안에만 들고 있다가 저장 버튼을 누를 때 한 번에 적는다.
+// 말투 채우기(job/speech-find.js): 누를 때 요청 한 번으로 이 사람의 누구에게나 말투와 상대별 말투(user 포함)를 찾아,
+//   빈 칸에만 넣고 없는 상대 줄은 새로 만든다. 적혀 있는 칸은 그대로. 채운 칸은 바로 저장한다
+//   (저장 버튼을 기다리면 채운 줄 모르고 다른 화면으로 갔을 때 사라졌다). 화면에 적다 만 다른 고침은 저장 버튼을 누를 때 저장된다.
 
 import { registerScreen } from './screens.js';
 import { esc, SV, PLACE_NAME, PLACE_ORDER } from './text.js';
@@ -16,6 +19,8 @@ import { fold } from '../../core/find.js';
 import { viewOf } from '../../store/message.js';
 import { heardOf, dropHeard, SPEECH_LABEL, SPEECH_NOTE } from '../../store/speech.js';
 import { isMultiCast, setMultiCast } from '../../store/multi-cast.js';
+import { connectionReady } from '../../job/terms-find.js';
+import { findSpeech } from '../../job/speech-find.js';
 
 const FACE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 // 고르는 그림 줄에 한 번에 보일 카드 수: 휴대폰 폭(358)에 36px 동그라미가 8 간격으로 한 줄에 들어가는 수
@@ -163,7 +168,30 @@ function speechHtml(on, open) {
     return `<div class="pspeechrow">${flip}${more}</div>${open ? `<div class="note pspeechnote">${SPEECH_NOTE}</div>` : ''}`;
 }
 
-function tonesHtml(state, others, wide, heard = '', speech = '') {
+/** 말투 채우기 버튼(찾는 중이면 도는 표시와 멈추기). 요청 수는 버튼 바로 옆에 */
+function toneFillHtml(busy) {
+    if (busy) return `<div class="ptonefill"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>말투를 찾는 중이에요</span><button type="button" class="go sm line" data-act="tone-stop">멈추기</button></div>`;
+    return `<div class="ptonefill"><button type="button" class="go sm line" data-act="tone-fill"><i class="fa-solid fa-list-check" aria-hidden="true"></i>말투 채우기</button><small class="fcost">요청 1번, 빈 칸만</small></div>`;
+}
+
+/**
+ * 찾은 말투를 말투 줄에 넣는다: 비어 있는 칸만 채우고, 줄이 없는 상대는 새 줄로. 적혀 있는 칸은 건드리지 않는다.
+ * @param {{ to: string, how: string }[]} tones 화면의 말투 줄(고쳐 넣는다)  @param {{ style: string, to: { who: string, style: string }[] }} found
+ * @returns {number} 채운 줄 수
+ */
+function mergeTones(tones, found) {
+    let filled = 0;
+    const general = tones.find(tone => !tone.to);
+    if (found.style && general && !general.how.trim()) { general.how = found.style; filled++; }
+    for (const { who, style } of found.to) {
+        const row = tones.find(tone => tone.to && fold(tone.to) === fold(who));
+        if (!row) { tones.push({ to: who, how: style }); filled++; }
+        else if (!row.how.trim()) { row.how = style; filled++; }
+    }
+    return filled;
+}
+
+function tonesHtml(state, others, wide, heard = '', speech = '', fill = '') {
     const { tones } = state.draft;
     // 상대 칸은 고치는 칸이 아니라 이름표다(상대는 '상대 더하기'로 고른다). 줄 끝 x: 상대 줄은 줄째 빼고, '누구에게나' 줄은 적은 말투만 비운다
     const rows = tones.map((tone, i) => `<div class="pair ptonerow"><span class="ptarget">${esc(targetLabel(tone.to))}</span>
@@ -172,7 +200,7 @@ function tonesHtml(state, others, wide, heard = '', speech = '') {
     const pick = state.picking ? `<div class="btns pto">${others.map(name => `<button type="button" class="go sm line" data-to="${esc(name)}">${esc(name)}</button>`).join('')}</div>` : '';
     const add = others.length ? `<button type="button" class="add" data-act="to-add" aria-expanded="${state.picking}">${SV('plus')}상대 더하기</button>` : '';
     const note = tones.filter(t => t.to).length > 1 ? '따로 적은 상대가 먼저예요.' : '원문에서 사이가 달라지면 적은 말투보다 원문을 따라요.';
-    return `<div class="lab two2 ptone"><span>${icon('comment-dots', 'lic')} 말투</span><span>누구에게 → 어떤 말투</span></div>${rows}${add}${pick}
+    return `<div class="lab two2 ptone"><span>${icon('comment-dots', 'lic')} 말투</span><span>누구에게 → 어떤 말투</span></div>${rows}${add}${pick}${fill}
 ${wide ? '' : `<div class="note">${note}</div>`}${speech}`;
 }
 
@@ -251,7 +279,7 @@ function render(box, api, args = api.args) {
     const context = () => contextOf(api);
     const wide = () => api.wide ?? Boolean(box.closest('.pop'));     // PC 창의 오른쪽 칸: 쓰는 곳을 가로로, 버튼 글을 짧게
     const notice = (text, kind = 'info') => (api.notice ?? toast)(text, kind);
-    const state = { person: null, draft: null, query: '', picOpen: false, adding: false, picking: false, speechHelp: false };
+    const state = { person: null, draft: null, query: '', picOpen: false, adding: false, picking: false, speechHelp: false, filling: null };
 
     const rowsNow = () => peopleOf(context(), layers.view());
     const storedNow = () => layers.view().people.find(p => p.id === id);
@@ -282,6 +310,50 @@ function render(box, api, args = api.args) {
         paint();
     }
 
+    /** 말투 채우기: 이 사람의 이름들과 상대로 고를 수 있는 사람들(사람 화면의 상대 이름표와 같은 글)로 한 번 요청한다 */
+    async function fillTones() {
+        if (!connectionReady(context(), layers)) { notice('연결을 먼저 골라 주세요. 말투 채우기는 번역과 같은 연결로 한 번 요청해요.'); return; }
+        const { draft } = state, stored = storedNow();
+        const names = [draft.src, draft.name, ...draft.alts, ...(stored?.names ?? []), stored?.ko];
+        const people = rowsNow().filter(p => !p.isNew && p.id !== id).map(p => p.name || p.src).filter(Boolean);
+        const mine = new AbortController();
+        state.filling = mine;
+        paint();
+        try {
+            const found = await findSpeech({ context, layers, names, id: stored?.id ?? '', people, signal: mine.signal });
+            if (state.filling !== mine) return;      // 멈춘 뒤에 온 답은 버린다
+            const filled = saveFilled(found);
+            mergeTones(state.draft.tones, found);    // 화면의 적던 값도 같은 규칙으로(적어 둔 칸은 그대로)
+            notice(filled ? `말투 ${filled}줄을 채워서 저장했어요.` : '새로 채울 말투가 없어요. 적혀 있는 칸은 그대로 뒀어요.');
+        } catch (error) {
+            if (state.filling === mine && !mine.signal.aborted) notice(error?.message || '말투를 찾지 못했어요.', 'warning');
+        } finally {
+            if (state.filling === mine) { state.filling = null; if (root.isConnected) paint(); }
+        }
+    }
+    /**
+     * 찾은 말투를 저장된 값(화면에 적던 값 말고)의 빈 칸에만 넣어 바로 저장한다. 저장된 적 없는 사람은 이 화면의 쓰는 곳에 새로 저장한다.
+     * @returns {number} 채운 줄 수(0 이면 저장하지 않는다)
+     */
+    function saveFilled(found) {
+        const stored = storedNow(), row = rowsNow().find(p => p.id === id) ?? state.person;
+        const base = draftOf(row, stored);
+        const filled = mergeTones(base.tones, found);
+        if (!filled) return 0;
+        const person = personFrom({ ...base, tones: base.tones.filter(t => t.how.trim()) }, stored, layers.view().people);
+        if (base.face) person.face = base.face;
+        if (base.carry) person.carry = true;
+        layers.savePerson(person, stored?.place ?? state.draft.place);
+        id = person.id;       // 저장된 적 없던 사람은 저장된 id 로 다시 찾는다
+        api.refresh?.();
+        return filled;
+    }
+    function stopFill() {
+        state.filling?.abort();
+        state.filling = null;
+        paint();
+    }
+
     function paint(focus) {
         const { draft, person } = state, c = context();
         if (draft.multi) {
@@ -292,7 +364,7 @@ function render(box, api, args = api.args) {
         root.innerHTML = headHtml(draft, person.isNew, faceNow(), state.picOpen, draft.multi)
             + `<div class="fold ${state.picOpen ? 'on' : ''}"><div>${state.picOpen ? picHtml(state, c) : ''}</div></div>`
             + nameHtml(draft)
-            + (person.isNew ? kindHtml(draft.kind, person.seen) : altsHtml(draft.alts, state.adding) + tonesHtml(state, others(), wide(), heardNow(), speechHtml(draft.carry, state.speechHelp)))
+            + (person.isNew ? kindHtml(draft.kind, person.seen) : altsHtml(draft.alts, state.adding) + tonesHtml(state, others(), wide(), heardNow(), speechHtml(draft.carry, state.speechHelp), c.getCurrentChatId?.() ? toneFillHtml(Boolean(state.filling)) : ''))
             + placeHtml(PLACE_ORDER, draft.place, wide())
             + tailHtml(draft, person, wide());
         if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
@@ -378,6 +450,8 @@ function render(box, api, args = api.args) {
         'heard-del': dropHeardNow,
         speech: () => { state.draft.carry = !state.draft.carry; paint(); },
         'speech-help': () => { state.speechHelp = !state.speechHelp; paint(); },
+        'tone-fill': fillTones,
+        'tone-stop': stopFill,
         save: () => {
             if (!save()) return;
             notice('저장했어요.');
@@ -439,7 +513,7 @@ function render(box, api, args = api.args) {
     load();
     paint();
     // 틀의 refresh 로는 다시 읽지 않는다: 적던 내용(저장 전)이 다른 화면의 고침에 지워지지 않게
-    return { refresh() {}, close() { root.remove(); picker.remove(); } };
+    return { refresh() {}, close() { state.filling?.abort(); state.filling = null; root.remove(); picker.remove(); } };
 }
 
 registerScreen('person', {

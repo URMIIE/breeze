@@ -37,6 +37,12 @@
 .btr-plan .fillscreen .cand { cursor:pointer; }
 .btr-plan .fillscreen .fend { margin-top:16px; justify-content:flex-end; }
 .btr-plan .fillscreen .fstart { margin-top:12px; }
+/* 찾을 것 체크 줄: 사람 화면의 말투 이어 가기 버튼과 같은 꼴(테두리 둥근 작은 버튼 + 체크). 휴대폰 폭에서도 한 줄에 넷이 들어간다 */
+.btr-plan .fillscreen .fparts { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px; }
+.btr-plan .fillscreen .fpart { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; height:28px; padding:0 10px; font:500 12.5px/1 inherit; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:14px; cursor:pointer; }
+.btr-plan .fillscreen .fpart .chk { width:14px; height:14px; }
+.btr-plan .fillscreen .fpart[aria-disabled="true"] { cursor:default; }
+.btr-plan .fillscreen .fparts .flab { flex-basis:100%; font-size:12px; color:var(--mute); }
 
 /* 평소 줄의 쓰는 곳은 글자만(딱지의 바탕 면을 두면 줄마다 버튼처럼 보인다) */
 /* 실리태번의 캐릭터 태그 스타일(.tag: 면 · 테두리 · 둥근 모서리)이 같은 클래스 이름이라 같이 걸린다: 여기서 걷는다 */
@@ -68,3 +74,31 @@
 
 /* 아이콘과 글 높이: 줄 상자 가운데로 맞추면 아이콘 글리프가 글보다 1~2px 떠 보여서 글과 같은 기준선에 둔다(줄이 넘쳐 두 줄이 되면 줄 묶음은 가운데로) */
 .btr-plan .fwait > i { position: relative; top: -.5px; }
+
+/* 채우기 결과: 줄 끝 펼치기 화살표와 펼친 칸(찾은 내용 전부, 보기만) */
+.btr-plan.fix .fillscreen .card .cand { grid-template-columns:18px 88px 1fr auto 28px; }
+.btr-plan.phone.fix:not(.pcwrap) .fillscreen .card .cand { grid-template-columns:18px 72px 1fr auto 28px; }
+.btr-plan .fillscreen .cexp { width:28px; height:28px; margin-right:-6px; padding:0; border:0; border-radius:8px; background:transparent; color:var(--mute); display:grid; place-items:center; font-size:12px; }
+.btr-plan .fillscreen .cexp:hover { background:color-mix(in srgb, var(--line) 40%, transparent); }
+.btr-plan .fillscreen .cdetail { display:grid; gap:6px; padding:2px 0 10px 30px; font-size:13px; }
+.btr-plan .fillscreen .cdl { display:grid; grid-template-columns:88px 1fr auto; gap:8px; align-items:baseline; }
+.btr-plan .fillscreen .cdl em { font-style:normal; color:var(--mute); overflow-wrap:anywhere; }
+.btr-plan .fillscreen .cdl span { color:var(--ink); line-height:1.5; min-width:0; overflow-wrap:anywhere; }
+.btr-plan .fillscreen .cdl.kept span { color:var(--mute); }
+.btr-plan .fillscreen .cdl small { font-size:11px; color:var(--mute); }
+.btr-plan.phone:not(.pcwrap) .fillscreen .cdetail { padding-left:0; }
+.btr-plan.phone:not(.pcwrap) .fillscreen .cdl { grid-template-columns:72px 1fr auto; }
+/* 저장된 값과 다른 모델 값: 화살표 줄과 '바꾸기' 버튼(누른 칸만 덮어쓴다) */
+.btr-plan .fillscreen .cdl.alt span { color:var(--ink); }
+.btr-plan .fillscreen .cdl.alt span i { font-size:10px; color:var(--mute); margin-right:2px; }
+.btr-plan .fillscreen .cover { height:24px; padding:0 10px; border:1px solid var(--line); border-radius:12px; background:transparent; color:var(--ink); font-size:12px; white-space:nowrap; }
+.btr-plan .fillscreen .cover[aria-pressed="true"] { border-color:var(--rose); background:var(--rose); color:var(--on, #fff); }
+.btr-plan .fillscreen .cdl.alt { align-items:center; }
+/* 월드인포 항목 고르기: 요약 줄(n개 중 m개, 고르기)과 펼친 목록별 묶음 */
+.btr-plan .fillscreen .wsum .wopen { display:inline-flex; align-items:center; gap:6px; height:28px; margin-left:auto; }
+.btr-plan .fillscreen .wsum .wopen i { font-size:11px; }
+.btr-plan .fillscreen .wbook { margin-top:10px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, var(--line) 22%, transparent); }
+.btr-plan .fillscreen .wbook .fparts { margin-top:8px; }
+.btr-plan .fillscreen .wbh { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:13px; }
+.btr-plan .fillscreen .wbh b { flex:1 1 160px; min-width:0; font-weight:600; overflow-wrap:anywhere; }
+.btr-plan .fillscreen .wbh button { height:26px; padding:0 10px; font-size:12px; }

@@ -199,6 +199,7 @@ function settingsSheetHtml(s, done, total) {
         <label class="qrs-check"><input type="checkbox" data-k="excludePending" ${s.excludePending ? 'checked' : ''}> 치우기 전에도 다음 답변에는 QR 답 안 읽히게</label>
         <label class="qrs-check"><input type="checkbox" data-k="hideFromMemory" ${s.hideFromMemory ? 'checked' : ''}> QR 답이 나오자마자 기억/요약 확장에서 숨기기</label>
         <label class="qrs-check"><input type="checkbox" data-k="archiveSystem" ${s.archiveSystem ? 'checked' : ''}> 시스템 메시지(/sys 메뉴)도 치우기</label>
+        <label class="qrs-check"><input type="checkbox" data-k="restoreAtUse" ${s.restoreAtUse ? 'checked' : ''}> 채팅에 넣을 때 맨 끝 대신 QR 을 쓴 자리에 넣기 (다른 확장의 요약, 기록이 어긋날 수 있어요)</label>
       </div>
       <div class="qrs-section">
         <div class="qrs-section-title">정리 결과 옮기기</div>

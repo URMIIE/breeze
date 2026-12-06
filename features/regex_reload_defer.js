@@ -122,6 +122,8 @@ const deferringReload = (prev, live) => function (...args) {
 };
 
 export function start() {
+    // 실리태번이 다시 읽기 장치를 바꾸면 조용히 안 먹지 않게: 시작 실패로 던져 설정 창 칸에 오류로 보이게 함
+    if (typeof reloadChatMutex?.callback !== 'function') throw new Error('실리태번 reloadChatMutex.callback 없음');
     on = true;
     const w = wrap = wrapMethod(reloadChatMutex, 'callback', (prev) => deferringReload(prev, () => w.active()));
     for (const type of INPUT_EVENTS) document.addEventListener(type, onInput, true);

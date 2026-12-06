@@ -871,7 +871,7 @@ function panelLineDetail(P) {
                     <button class="qln-back" data-act="back" title="목록으로"><i class="fa-solid fa-arrow-left"></i></button>
                     <h2 class="qln-title" data-act="rename" title="눌러서 이름 바꾸기">${esc(displayText(en.name) || en.label || 'QR')} <i class="fa-solid fa-pen qln-title-pen"></i></h2>
                     <div class="qln-head-acts">
-                        <button class="qln-b qln-wide" data-act="restore" title="채팅 맨 끝에 보이는 메시지로 넣어요"><i class="fa-solid fa-arrow-up-from-bracket"></i> 채팅에 넣기</button>
+                        <button class="qln-b qln-wide" data-act="restore" title="${S().restoreAtUse ? '이 QR을 쓴 자리(바로 위 메시지 뒤)에' : '채팅 맨 끝에'} 보이는 메시지로 넣어요"><i class="fa-solid fa-arrow-up-from-bracket"></i> 채팅에 넣기</button>
                         <button class="qln-b d qln-wide" data-act="del"><i class="fa-solid fa-trash-can"></i> 지우기</button>
                         <details class="qln-more"><summary class="qln-b" title="더 보기"><i class="fa-solid fa-ellipsis"></i></summary>
                             <div class="qln-more-menu">
@@ -1261,7 +1261,7 @@ function bindPanelDetailClick(P) {
             return;
         }
         if (act === 'jump') await P.jumpTo(s.pos);
-        if (act === 'restore') { await restoreEntry(s.en); P.sel = null; P.render(); }
+        if (act === 'restore') { await restoreEntry(s.en, s.pos); P.sel = null; P.render(); }
         if (act === 'copy') {
             const pg = entryPages(s.en)[P.page];
             const text = lineMode() === 'orig' || !pg?.trans ? pg?.text : htmlToText(drawTranslation(() => c.messageFormatting(pg.trans, pg.m.name, false, false, -1)));

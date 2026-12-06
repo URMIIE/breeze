@@ -58,6 +58,7 @@ export const DEFAULTS = {
     concurrency: 3,            // organize batches sent at the same time
     autoArchive: true,
     archiveSystem: false,      // also archive /sys messages
+    restoreAtUse: false,       // QR 기록 '채팅에 넣기'를 맨 끝 대신 QR 을 쓴 자리에(끼우면 뒤 메시지 번호가 밀림)
     excludePending: true,      // keep pending QR results out of the next prompt
     sendMode: false,           // rewrite "/gen ... | /sendas" into "/send ... | /trigger"
     showHidden: false,

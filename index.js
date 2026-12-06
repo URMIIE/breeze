@@ -4,6 +4,7 @@ import { FEATURES, GROUPS, SERVER_FEATURES } from './features.js';
 import { onThemeCss } from './lib/theme-css.js';
 // readStore · writeStore 는 이 파일의 설정 파일 읽기 · 쓰기와 이름이 같아 브라우저 저장 쪽을 readLocal · writeLocal 로 부름
 import { esc, readStore as readLocal, writeStore as writeLocal } from './lib/util.js';
+import { isObj, same, clone, merge3, applyInPlace } from './lib/settings-merge.js';
 import { pluginPost } from './lib/plugin-api.js';
 // 설정 창(목록 · 세부 설정)과 그 바깥 갈래(서버 플러그인 화면, 문제 보고 창, 창 틀, 업데이트 내역, 런처)는 panel/ 에. 그쪽이 쓰는 이 파일의 것은 아래 connect 로 넘김
 // 시작할 때 쓰는 것(서버 상태 · 다시 켜기 알림, 런처 버튼, 업데이트 내역)만 바로 불러오고, 설정 창 목록 · 창 틀 · 문제 보고 창은 아래 loadDialog 가 창을 처음 열 때 불러옴
@@ -50,28 +51,6 @@ function settings() {
 //   그래서 이 확장 설정을 작은 파일에도 남기고, 켤 때 파일 쪽이 더 최근이면 그걸 씀. 파일에 쓸 땐 그사이 다른 탭이 쓴 것과 합침.
 const STORE = 'breeze-settings.json';
 let storeBase = null, storeT = 0, storing = Promise.resolve();
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
-function merge3(base, local, remote) {
-    if (same(local, remote) || same(remote, base)) return local;
-    if (same(local, base)) return remote;
-    if (!isObj(local) || !isObj(remote)) return local;   // 둘 다 바꿨으면 이 탭 것
-    const out = {};
-    for (const k of new Set([...Object.keys(local), ...Object.keys(remote)])) {
-        const v = merge3(isObj(base) ? base[k] : undefined, local[k], remote[k]);
-        if (v !== undefined) out[k] = v;
-    }
-    return out;
-}
-// 기능들이 설정 객체(options[id])를 붙들고 쓰므로 객체를 갈아 끼우지 않고 안을 고침
-function applyInPlace(target, next) {
-    for (const k of Object.keys(target)) if (!(k in next)) delete target[k];
-    for (const [k, v] of Object.entries(next)) {
-        if (isObj(target[k]) && isObj(v)) applyInPlace(target[k], v);
-        else target[k] = clone(v);
-    }
-}
 async function readStore() {
     const res = await fetch(`/user/files/${STORE}`, { cache: 'no-store' });
     if (!res.ok) return null;
@@ -188,6 +167,8 @@ globalThis.breezeGenerateInterceptor = async function (chat, contextSize, abort,
         try { await fn(chat, contextSize, abort, type); } catch (e) { console.error(`[Breeze] ${id} 생성 전 처리`, e); }
     }
 };
+
+const FETCH_ORDER = ['chat_reload_guard', 'chat_file_list', 'fast_recent_chats', 'chat_list_preview'];
 
 async function startFeature(id) {
     // 불러오는 동안에도 켜는 중으로 쳐야 두 번 켜지지 않고, 그사이 끄면 불러온 뒤 시작하지 않는다
@@ -499,7 +480,14 @@ jQuery(async () => {
     onThemeCss(() => requestAnimationFrame(fitBrandWeight));
     await loadStore().catch(error => console.warn('[Breeze] 설정 파일 읽기', error));
     const s = settings();
-    await Promise.all(FEATURES.filter(f => s.enabled[f.id]).map(f => startFeature(f.id)));
+    // 같은 요청(fetch)을 감싸는 기능은 정한 순서로 켬(나중에 켠 것이 바깥 겹). 불러오기 끝난 순서에 맡기면 새로고침마다 겹 순서가 바뀜.
+    // 채팅 되살리기 안, 채팅 파일 관리 바깥: 관리 쪽이 되살린 뒤 응답을 봄. 최근 채팅 바로 표시 안, 미리보기 바깥: 적어 두는 목록은 다듬기 전 글
+    const onIds = FEATURES.filter(f => s.enabled[f.id]).map(f => f.id);
+    const ordered = FETCH_ORDER.filter(id => onIds.includes(id));
+    for (const id of ordered) import(`${BASE}features/${id}.js`).catch(() => { /* startFeature 가 다시 불러 보고 오류로 알림 */ });
+    const others = Promise.all(onIds.filter(id => !FETCH_ORDER.includes(id)).map(startFeature));
+    for (const id of ordered) await startFeature(id);
+    await others;
     import(`${BASE}lib/chat_jump_resume.js`).then(m => m.start()).catch(e => console.warn('[Breeze] 메시지로 이동 고침', e));   // 목록에 없는 고침: /chat-jump 가 중간에 멈추지 않게
     import(`${BASE}lib/edit_bottom_buttons.js`).then(m => m.start({ ctx })).catch(e => console.warn('[Breeze] 수정 칸 아래 버튼', e));   // 목록에 없는 기본 동작: 수정 칸 아래 취소, 확인
     // 브라우저 탭 그림: 다른 확장 · 테마가 탭 아이콘을 바꿔도 고른 그림이 이기게(서버가 그 그림을 내주는 중일 때만).
