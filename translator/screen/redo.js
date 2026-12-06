@@ -3,7 +3,6 @@
 // 요청은 한 번이다(보내는 글이 출력 한도를 넘지 않는 한: screen/ask.js).
 
 import { ask as askModel } from './ask.js';
-import { fromOld } from '../store/carry.js';
 import * as people from '../core/people.js';
 import * as terms from '../core/terms.js';
 
@@ -27,7 +26,7 @@ function markTwins(rec, asks) {
  * @param {object} o
  * @param {object} o.rec store/status.js open 의 것
  * @param {(prompt: string, o: object) => Promise<string>} o.send 보내는 함수
- * @param {object} o.sources 사람 · 용어(screen/bridge.js oldSources 의 꼴)
+ * @param {{ people: object[], always: string[], names: { src: string, dst: string }[], outputTokens: number }} o.sources 사람 · 이름(screen/start.js 의 screenSources: 본문 번역과 같은 재료)
  * @returns {Promise<{ asked: number, learned: number, put: { id: string, t: string | string[] }[] }>}
  *   asked 물은 줄 수, learned 새 번역으로 바뀐 줄 수, put 바뀐 기록(줄과, 쌍인 글 조각)과 그 번역
  */
@@ -35,10 +34,12 @@ export async function redoLines({ rec, send, sources }) {
     const asks = rec.redoAsks();
     if (!asks.length) return { asked: 0, learned: 0, put: [] };
     const twins = markTwins(rec, asks), got = new Set();
-    const units = asks.map(a => a.text), joined = units.join('\n'), old = fromOld(sources);
-    const cast = people.pick(old.people, { always: old.always, texts: [joined] });
-    const onUnit = (i, value) => {
-        const { id } = asks[i];
+    const units = asks.map(a => a.text), joined = units.join('\n'), all = sources.people ?? [];
+    const cast = people.pick(all, { always: sources.always ?? [], texts: [joined] });
+    // 적어 둔 한글 표기와 다르게 온 이름은 기록에 적기 전에 고친다(core/people.js respellStatus)
+    const dsts = (sources.names ?? []).map(n => n.dst);
+    const onUnit = (i, raw) => {
+        const { id } = asks[i], value = people.respellStatus(asks[i].text, raw, cast, dsts);
         if (rec.takeRedo(id, value) !== 'learned') return;
         got.add(id);
         if (twins.has(id)) rec.takeRedo(twins.get(id), value);
@@ -46,7 +47,7 @@ export async function redoLines({ rec, send, sources }) {
     try {
         await askModel({
             units, send, outputTokens: sources.outputTokens, onUnit,
-            people: people.block(cast, old.people), terms: terms.block(terms.pick(old.terms, joined)),
+            people: people.block(cast, all), terms: terms.block(terms.pick(sources.names ?? [], joined, { skip: all.flatMap(x => x.names || []) })),
         });
     } finally {
         // 새 번역을 못 받은 줄: 보낸 글을 그대로 답으로 넣어 표시만 푼다(번역과 직접 고침 표시는 그대로 남는다)

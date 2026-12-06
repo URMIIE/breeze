@@ -6,7 +6,7 @@ import { fill, readable } from './strings.js';
 
 /**
  * @param {object} root 입힐 화면(요소)
- * @param {ReturnType<import('./records.js').open>} records
+ * @param {ReturnType<import('../store/status.js').open>} records
  * @param {{ skip?: (el: object) => boolean, frames?: { fixed: string[], pattern: RegExp }[], seen?: WeakMap<object, string>,
  *   leave?: (lines: object[]) => Set<object>, onLine?: (line: object) => void }} [options]
  *   frames: 이 화면에 걸린 정규식 틀의 구멍 든 줄들. seen: 조각 → 우리가 써 넣은 글(같은 글이면 다시 보지 않는다)

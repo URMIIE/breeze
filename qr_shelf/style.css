@@ -108,6 +108,8 @@ body[data-qrs-fav-rows="0"] #qrs_favstrip,
     display: flex;
     flex-direction: column;
     background: var(--qrs-bg);
+    /* 테마 바탕색이 반투명이면 뒤 채팅 글이 비쳐 QR 이름이 묻힘: 같은 색을 한 겹 더 깔아 비침만 줄임(50% → 25%) */
+    background-image: linear-gradient(var(--qrs-bg), var(--qrs-bg));
     backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
     border: 1px solid var(--qrs-border);
     border-radius: 14px;

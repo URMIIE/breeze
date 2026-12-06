@@ -47,7 +47,8 @@ export async function showChangelog() {
     const missed = showChangelog.base ? log.filter(x => verNum(x.version) > verNum(showChangelog.base)) : [];
     const shown = missed.length ? missed : [log[0]];
     // 짧은 업데이트(새 판들 줄이 모두 6개 미만)는 바로 앞 판도 이어서 보여 줌(6줄이 넘을 때까지, 판은 3개까지). 앞 판엔 '지난 판' 표시
-    const fresh = shown.length, lines = v => Array.isArray(v.groups) ? v.groups.reduce((n, g) => n + count(g), 0) : (v.items || []).length;
+    //   줄은 창에 보이는 대로 센다: 묶음이 있는 판은 묶음이 접혀 있어 묶음 하나가 한 줄(안쪽 항목까지 세면 보기엔 짧은데 앞 판이 안 붙었음)
+    const fresh = shown.length, lines = v => Array.isArray(v.groups) ? v.groups.length : (v.items || []).length;
     for (let i = log.indexOf(shown.at(-1)) + 1, n = shown.reduce((m, v) => m + lines(v), 0); n < 6 && shown.length < 3 && i > 0 && i < log.length; i++) { shown.push(log[i]); n += lines(log[i]); }
     const html = `<div class="etk-changelog"><h3>breeze 업데이트 내역</h3>${fresh > 1 ? `<div class="etk-cl-note">${esc(showChangelog.base)} 뒤에 나온 ${fresh}개 버전의 내역이에요.</div>` : ''}<div class="etk-cl-scroll">${shown.map((v, i) => `<section class="etk-cl-ver${i >= fresh ? ' etk-cl-past' : ''}"><div class="etk-cl-head"><b>${esc(v.version)}</b><small>${esc(v.date || '')}</small>${i >= fresh ? '<small class="etk-cl-pasttag">지난 버전</small>' : ''}</div>${v.headline ? `<div class="etk-cl-headline">${esc(v.headline)}</div>` : ''}${body(v)}</section>`).join('')}</div><div class="etk-cl-all">기타 문의: <a href="${FEEDBACK_URL}" target="_blank" rel="noopener">피드백 포럼</a></div><a class="etk-cl-all" href="https://github.com/URMIIE/breeze/blob/main/CHANGELOG.md" target="_blank" rel="noopener">지난 내역 전체 보기</a></div>`;
     if (version && settings().seenLog !== version) { settings().seenLog = version; save(); }

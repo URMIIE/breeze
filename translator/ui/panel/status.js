@@ -669,7 +669,7 @@ function statusApi({ rec, save }, screen, api) {
             const result = await screen.askNow();
             if (!result) notice('지금 답을 먼저 번역해 주세요.');
             else notice(result.asked ? `상태창 글 ${result.learned}개를 번역했어요.` : '새로 번역할 상태창 글이 없어요.');
-            setTimeout(() => api.refresh(), 2000);   // 받은 번역은 1.5초 뒤 모아서 저장에 적힌다(screen/live.js): 그 뒤에 목록을 한 번 더 그린다
+            setTimeout(() => api.refresh(), 2000);   // 받은 번역은 같은 기록에 바로 적히고 파일 저장은 1.5초 뒤 모아서 한다(store/status.js saver): 그 뒤에 목록을 한 번 더 그린다
         }, '상태창을 번역하지 못했어요.'),
     };
 }

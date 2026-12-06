@@ -11,7 +11,7 @@
 //       원문으로 바꿔 보는 중이거나 번역을 지운 메시지는 다시 그려진 그대로 둔다.
 
 import * as live from './live.js';
-import { toOld, takeBack, noteSources, noteBodies, oldSources, markUnanswered, shared, putRedone } from './bridge.js';
+import { markUnanswered, shared } from './bridge.js';
 import { redoLines } from './redo.js';
 import { createFonts } from './font.js';
 import { viewOf } from '../store/message.js';
@@ -65,30 +65,6 @@ async function waitForFrames(id, timeout = 8000) {
     return false;
 }
 
-/** 줄 열쇠('글자만#조각 수') → 엔진의 기록이 받는 줄 꼴 */
-const lineOfKey = key => ({ key: key.replace(/#\d+$/, ''), nodes: { length: Number(/#(\d+)$/.exec(key)?.[1] || 1) } });
-
-/**
- * 저장 기록에는 있는데 엔진과 주고받은 자료에는 없는 줄을, 엔진이 들고 있는 기록과 그 자료에 넣는다.
- * 주고받은 자료에도 넣어야 엔진이 다음에 저장하라고 줄 때 이 줄이 '새로 배운 줄'로 돌아와 원문 없이 다시 적히지 않는다(bridge.js takeBack).
- * @param {object} liveRec screen/records.js 꼴  @param {object} given 주고받은 자료(toOld 의 꼴)  @param {object} now 지금 저장 기록(toOld 의 꼴)
- * @returns {number} 넣은 줄 수
- */
-function giveNew(liveRec, given, now) {
-    let count = 0;
-    for (const [key, t] of Object.entries(now.lines)) {
-        if (Object.hasOwn(given.lines, key)) continue;
-        liveRec.learn(lineOfKey(key), t);
-        given.lines[key] = t; count++;
-    }
-    for (const [text, t] of Object.entries(now.strings)) {
-        if (Object.hasOwn(given.strings, text)) continue;
-        liveRec.learnString(text, t);
-        given.strings[text] = t; count++;
-    }
-    return count;
-}
-
 /** user/files 의 파일을 읽고 쓰는 손(저장하는 손을 넘겨받지 못했을 때만 쓴다) */
 function fileStatus(context) {
     const load = async name => { const res = await fetch(`/user/files/${encodeURIComponent(name)}`, { cache: 'no-store' }); return res.ok ? res.json() : null; };
@@ -110,6 +86,7 @@ function fileStatus(context) {
 
 /**
  * live.js 에 넘길 손(host)을 만든다. 화면에 닿는 것은 넘겨받는다(브라우저 없이 시험하려고).
+ * 엔진은 상태창 번역 목록(ui/panel/open.js)과 같은 기록(store/status.js)을 그대로 쓴다: 한쪽에서 고치거나 지운 것이 다른 쪽에 바로 보인다.
  * @param {object} o
  * @param {() => object} o.context 실리태번 getContext
  * @param {object} [o.layers] store/layers.js createLayers 의 것(없으면 캐릭터 · 페르소나만 사람으로 넣는다)
@@ -118,131 +95,62 @@ function fileStatus(context) {
  * @param {(id: number) => () => void} o.progress 요청이 나가 있는 동안의 표시(끝내는 함수를 돌려준다)
  * @param {(id: number) => { name: string, text: string }[]} [o.regexesOf] 그 메시지에 걸린 정규식(원문이 있던 곳을 적으려고)
  * @param {(context: object, settings: object) => Function} [o.sender] 보내기 함수를 만드는 것(시험에서 바꿔 끼운다)
- * @param {(host: object) => object} [o.recordsOf] 엔진이 들고 있는 기록(live.js recordsFor)
  */
-export function createHost({ context, layers, status, textOf: text, busy, progress, regexesOf = () => [], sender = profileSender, recordsOf = live.recordsFor }) {
-    const opened = new Map();   // 파일 이름 → { rec, save, given(live.js 와 주고받은 옛 꼴), sources(줄 id → 원문), place }
+export function createHost({ context, layers, status, textOf: text, busy, progress, regexesOf = () => [], sender = profileSender }) {
+    const opened = new Map();   // 파일 이름 → { rec, save, place(원문 → 있던 곳) }
     const key = () => characterKey(context()) || 'none';
     const openRecord = shared(status);   // 설정 판(ui/panel/open.js)과 같은 기록을 쓴다
 
-    /** 지금 쓰는 곳 셋의 연결 · 사람 · 이름 */
+    /** 지금 쓰는 곳 셋의 연결 · 사람 · 이름. always: 요청에 늘 넣을 사람 id(캐릭터 · 페르소나) */
     function picked() {
         const c = context(), base = readSettings(c.extensionSettings);
         if (layers) return gatherNow(c, layers, base);
-        return { settings: base, people: castOf(c).map(p => ({ id: p.name, names: [p.name] })), names: [] };
+        const people = castOf(c).map(p => ({ id: p.name, names: [p.name] }));
+        return { settings: base, people, always: people.map(p => p.id), names: [] };
     }
+    /**
+     * 상태창 요청에 실을 사람 · 이름: 본문 번역과 같은 재료(job/sources.js gatherNow)를 그대로.
+     * outputTokens 0: 줄을 나누지 않고 한 번에 보낸다. 요청에 싣는 최대 출력 토큰은 보내기가 실린 줄의 길이로 정한다(send/room.js)
+     */
+    const sourcesOf = ({ people, always, names }) => ({ people, always: always ?? [], names: names ?? [], outputTokens: 0 });
 
     const host = {
         textOf: text, busy,
         skip: el => el.isContentEditable || el.hasAttribute?.('hidden') || el.classList?.contains(BUSY) || inHiddenData(el),
         recordName: () => statusFile(key()),
-        /** 새 저장을 열어 live.js 가 읽는 꼴로 내준다 */
-        async load(name) {
-            const { rec, save } = await openRecord(key());
-            const wasDirty = rec.dirty, given = toOld(rec.data());
-            if (wasDirty) rec.keepDirty();   // data() 는 '저장했다'로 적는다: 읽으려고 부른 것이라 되돌린다
-            opened.set(name, { rec, save, given, sources: new Map(), place: () => undefined });
-            return structuredClone(given);
+        /** 지금 캐릭터의 저장을 연다(설정 판과 같은 기록) */
+        async open(name) {
+            const handle = await openRecord(key());
+            const entry = { rec: handle.rec, save: handle.save, place: () => undefined };
+            opened.set(name, entry);
+            return entry;
         },
-        /** live.js 가 저장하라고 준 것에서 새로 생긴 줄만 새 저장에 적는다 */
-        async save(name, data) {
-            const entry = opened.get(name);
-            if (!entry) return;
-            const count = takeBack(entry.rec, data, entry.given, entry);
-            entry.given = data;
-            entry.sources.clear();
-            if (count) entry.save();
-        },
+        /** 그 기록에서 지금 요청을 보낸 메시지로 원문이 있던 곳을 찾는다(모르면 undefined) */
+        placeOf: (name, text) => opened.get(name)?.place(text),
         /** 화면에 나온 줄의 원문이 저장에 비어 있으면 채운다. 채운 것이 있을 때만, 모아서 한 번에 저장한다 */
         fillSource(name, line) {
             const entry = opened.get(name);
             if (entry?.rec.fillSource(line)) entry.save();
         },
-        /** 보낼 상태창 글들의 원문을 적어 둘 함수를 준다(이 함수를 부른 때의 캐릭터 저장에 적는다: 답이 올 때는 다른 캐릭터의 채팅일 수 있다) */
-        sourceNoter() {
-            const entry = opened.get(statusFile(key()));
-            return bodies => { if (entry) noteBodies(bodies, entry.sources); };
-        },
-        // 옛 번역기의 채팅별 기록은 여기서 받아 오지 않는다: 저장을 여는 손(store/hands.js)이 저장 기록에 보태고, 그것이 load 와 sync 로 넘어온다
-        oldRecords: () => ({}),
         /** 엔진이 지금 캐릭터의 기록을 읽어 갔는가 */
         loaded: () => opened.has(statusFile(key())),
-        /**
-         * 엔진은 기록을 캐릭터마다 한 번만 읽는다. 그 뒤 저장 기록에 생긴 줄(같은 캐릭터의 다른 채팅을 열어 보태진 옛 번역)을 엔진의 기록에도 넣는다.
-         * 엔진이 기록을 다 읽은 뒤에 부른다. 저장하지 않는다. @returns {number} 넣은 줄 수
-         */
-        sync() {
-            const entry = opened.get(statusFile(key()));
-            if (!entry) return 0;
-            const wasDirty = entry.rec.dirty, now = toOld(entry.rec.data());
-            if (wasDirty) entry.rec.keepDirty();   // data() 는 '저장했다'로 적는다: 읽으려고 부른 것이라 되돌린다
-            return giveNew(recordsOf(host), entry.given, now);
-        },
-        /**
-         * 저장 기록에서 손으로 고친 번역(상태창 번역 목록의 줄 고치기)을 엔진의 기록에도 적는다. 엔진은 기록을 한 번만 읽어 고친 것을 모른다.
-         * 지난번에 주고받은 자료(given)와 달라진 줄만 본다: 엔진이 막 받아 아직 저장에 안 적힌 번역은 건드리지 않는다. @returns {number} 적은 줄 수
-         */
-        syncEdited() {
-            const entry = opened.get(statusFile(key()));
-            if (!entry?.given) return 0;
-            const wasDirty = entry.rec.dirty, now = toOld(entry.rec.data());
-            if (wasDirty) entry.rec.keepDirty();
-            let count = 0;
-            for (const [k, t] of Object.entries(now.lines)) {
-                if (!Object.hasOwn(entry.given.lines, k) || JSON.stringify(entry.given.lines[k]) === JSON.stringify(t)) continue;
-                putRedone(recordsOf(host), entry.given, `l:${k}`, t); count++;
-            }
-            for (const [text, t] of Object.entries(now.strings)) {
-                if (!Object.hasOwn(entry.given.strings, text) || entry.given.strings[text] === t) continue;
-                putRedone(recordsOf(host), entry.given, `s:${text}`, t); count++;
-            }
-            return count;
-        },
-        /**
-         * 저장 기록에서 지운 줄(상태창 번역 목록의 줄 지우기, 전부 비우기)을 엔진의 기록에서도 지운다. 주고받은 자료(given)에 있던 줄만 본다:
-         * 엔진이 막 받아 아직 저장에 안 적힌 줄은 given 에 없어 건드리지 않는다. @returns {number} 지운 줄 수
-         */
-        syncRemoved() {
-            const entry = opened.get(statusFile(key()));
-            if (!entry?.given) return 0;
-            const wasDirty = entry.rec.dirty, now = toOld(entry.rec.data()), given = entry.given, liveRec = recordsOf(host);
-            if (wasDirty) entry.rec.keepDirty();
-            const tried = new Set(now.tried);
-            let count = 0;
-            for (const k of Object.keys(given.lines)) {
-                if (Object.hasOwn(now.lines, k) || tried.has(k)) continue;
-                liveRec.forget(lineOfKey(k)); delete given.lines[k]; count++;
-            }
-            for (const text of Object.keys(given.strings)) {
-                if (Object.hasOwn(now.strings, text) || tried.has(`s:${text}`)) continue;
-                liveRec.forget({ piece: true, text }); delete given.strings[text]; count++;
-            }
-            for (const k of given.tried ?? []) {
-                if (tried.has(k)) continue;
-                liveRec.forget(k.startsWith('s:') ? { piece: true, text: k.slice(2) } : lineOfKey(k)); count++;
-            }
-            given.tried = (given.tried ?? []).filter(k => tried.has(k));
-            given.hand = (given.hand ?? []).filter(k => Object.hasOwn(now.lines, k) || Object.hasOwn(now.strings, k.replace(/^s:/, '')));
-            return count;
-        },
         engine() {
-            const c = context(), { settings, people, names } = picked(), send = sender(c, settings), entry = opened.get(statusFile(key()));
+            const c = context(), got = picked(), send = sender(c, got.settings), sources = sourcesOf(got);
             return {
                 // 답이 온 요청에서 빠진 글은 못 받은 글로 적어, 번역할 때마다 같은 글을 다시 묻지 않게 한다
                 async send(prompt, o) {
-                    if (entry) noteSources(prompt, entry.sources);
-                    const records = recordsOf(host);   // 보내기 전에 잡는다: 답을 기다리는 사이 캐릭터를 바꾸면 못 받은 글이 새 캐릭터 기록에 적힌다
+                    const name = statusFile(key()), records = opened.get(name)?.rec;   // 보내기 전에 잡는다: 답을 기다리는 사이 캐릭터를 바꾸면 못 받은 글이 새 캐릭터 기록에 적힌다
                     const raw = await send(prompt, o);
-                    markUnanswered(records, prompt, raw);
+                    if (records) markUnanswered(records, prompt, raw, 0, Infinity, text => host.placeOf(name, text));
                     return raw;
                 },
-                sources: () => oldSources({ people, names, cast: castOf(c) }),
+                sources: () => sources,
             };
         },
-        /** 고른 줄을 다시 번역받을 때 쓸 것: 저장, 보내는 함수(빠진 글을 못 받은 글로 적지 않는 맨 것), 사람 · 용어, live.js 와 주고받은 자료 */
+        /** 고른 줄을 다시 번역받을 때 쓸 것: 저장, 보내는 함수(빠진 글을 못 받은 글로 적지 않는 맨 것), 사람 · 이름 */
         async again() {
-            const c = context(), { settings, people, names } = picked(), { rec, save } = await openRecord(key());
-            return { rec, save, send: sender(c, settings), sources: oldSources({ people, names, cast: castOf(c) }), given: opened.get(statusFile(key()))?.given };
+            const c = context(), got = picked(), { rec, save } = await openRecord(key());
+            return { rec, save, send: sender(c, got.settings), sources: sourcesOf(got) };
         },
         progress(id) {
             const c = context(), message = c.chat?.[id], entry = opened.get(statusFile(key()));
@@ -403,12 +311,10 @@ export function startScreen({ context, queue, layers, status }) {
         const extras = await live.collect({ id, templates, kept, host });
         if (!extras) return null;
         host.progress(id)();   // 원문이 있던 곳을 적을 준비만 한다(요청 중 표시는 본문 번역의 진행 표시가 맡는다)
-        // 원문을 두 번 적는다: 답을 기다리는 사이 다른 줄이 저장되면 적어 둔 원문이 지워진다(createHost 의 save)
-        const finish = extras.finish, note = host.sourceNoter();
-        note(extras.bodies);
-        extras.finish = () => { together.add(message); note(extras.bodies); finish(); };
-        const records = live.recordsFor(host);   // 보낼 때의 캐릭터 기록에 적는다(답이 올 때는 다른 캐릭터의 채팅일 수 있다)
-        extras.onAnswer = (prompt, raw, from, to) => markUnanswered(records, prompt, raw, from, to);
+        const finish = extras.finish;
+        extras.finish = () => { together.add(message); finish(); };
+        const records = live.recordsFor(host), name = host.recordName();   // 보낼 때의 캐릭터 기록에 적는다(답이 올 때는 다른 캐릭터의 채팅일 수 있다)
+        extras.onAnswer = (prompt, raw, from, to) => markUnanswered(records, prompt, raw, from, to, text => host.placeOf(name, text));
         // 받는 중에 iframe 안 글자를 바로 바꿔 둔 것은 기록을 되돌려도 화면에 남는다: 메시지를 다시 그려 원문으로 돌린다
         const undo = extras.undo;
         extras.undo = mark => { if (undo(mark) && context().chat?.[id] === message) redraw(id); };
@@ -449,10 +355,9 @@ export function startScreen({ context, queue, layers, status }) {
         await layers?.ready();
         // 엔진이 기록을 다 읽기를 기다린다(없는 메시지 번호라 입히는 것은 없다)
         await live.rendered({ id: -1, fresh: false, pressed: true, templates: [], host });
-        const { rec, save, send, sources, given } = await host.again();
+        const { rec, save, send, sources } = await host.again();   // 엔진과 같은 기록이라 받은 번역이 엔진에도 바로 있다
         try {
             const result = await redoLines({ rec, send, sources });
-            for (const { id, t } of result.put) putRedone(live.recordsFor(host), given, id, t);
             if (result.learned) redraw(lastAnswerId());
             return { asked: result.asked, learned: result.learned };
         } finally { save(); }
@@ -491,25 +396,20 @@ export function startScreen({ context, queue, layers, status }) {
     // 본문 칸이 다시 그려진 메시지를 지켜보고, 이미 그려져 있는 메시지들에도 한 번 입힌다(watchChat)
     watchChat({ context, fonts, later });
     /**
-     * 채팅이 바뀌어 저장 기록에 그 채팅의 옛 번역이 보태진 뒤 부른다(app.js): 엔진의 기록에도 넣어, 새로고침 없이 그 줄이 입혀지게 한다.
-     * 엔진이 이 캐릭터의 기록을 아직 읽지 않았으면 아무 일도 하지 않는다(읽을 때 보태진 것까지 같이 읽는다).
+     * 채팅이 바뀌어 저장 기록에 그 채팅의 옛 번역이 보태진 뒤 부른다(app.js). 엔진이 같은 기록을 쓰므로 넘길 것이 없다:
+     * 보태진 줄은 다음에 입힐 때 그대로 쓰인다. @returns {Promise<number>} 0
      */
-    const takeChat = () => inLine(async () => {
-        if (!host.loaded()) return 0;
-        await live.rendered({ id: -1, fresh: false, pressed: true, templates: [], host });   // 엔진이 기록을 다 읽기를 기다린다(없는 메시지 번호라 입히는 것은 없다)
-        return host.sync();
-    });
+    const takeChat = () => Promise.resolve(0);
 
     /**
-     * 상태창 번역 목록에서 줄을 고치거나 지운 뒤 부른다: 고친 번역을 엔진의 기록에 넣고 지운 줄은 빼고, show 가 참이면 마지막 답을 다시 그려 바로 보이게 한다.
-     * 엔진이 이 캐릭터의 기록을 아직 읽지 않았으면 아무 일도 하지 않는다(읽을 때 고친 것까지 같이 읽는다). @returns {Promise<number>} 넣은 줄 수
+     * 상태창 번역 목록에서 줄을 고치거나 지운 뒤 부른다. 엔진이 같은 기록을 쓰므로 고친 것은 이미 엔진에 있다:
+     * show 가 참이면 마지막 답을 다시 그려 바로 보이게 한다(이미 입힌 줄은 다시 보지 않으므로, 본문 칸이 새로 그려져야 바뀐다).
+     * 엔진이 이 캐릭터의 기록을 아직 읽지 않았으면 아무 일도 하지 않는다(처음 입힐 때 고친 것까지 같이 읽는다).
      */
     const applyEdits = ({ show = false } = {}) => inLine(async () => {
-        if (!host.loaded()) return 0;
-        await live.rendered({ id: -1, fresh: false, pressed: true, templates: [], host });
-        const count = host.syncEdited() + host.syncRemoved();
-        if (count && show) redraw(lastAnswerId());
-        return count;
+        if (!host.loaded() || !show) return;
+        await live.rendered({ id: -1, fresh: false, pressed: true, templates: [], host });   // 엔진이 기록을 다 읽기를 기다린다(없는 메시지 번호라 입히는 것은 없다)
+        redraw(lastAnswerId());
     });
 
     /** 그 메시지의 상태창에서 지금 보이는데 번역이 없는 줄(요청 없음). 번역을 보고 있는 메시지가 아니면 빈 목록 */

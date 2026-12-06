@@ -5,6 +5,9 @@
 // 캐릭터를 늦게 불러오는 서버 설정(lazyLoadCharacters)에선 캐릭터가 요약본이라, 채팅을 열 때 실리태번이 전체를 새로 받아 그 칸을 덮어쓴다.
 // 그럴 땐 누름을 잠깐 붙잡고 전체를 먼저 받은 뒤 칸을 적고, 같은 줄을 다시 눌러 실리태번이 여는 대로 둔다.
 // 다른 코드가 문서 단계에서 이 누름을 먼저 받아 멈추면 아래 처리기는 안 불린다: 창 단계에서 먼저 받아 두고, 끝난 뒤 우리 처리기까지 왔는지 본다
+// 채팅 저장 중이거나 답을 받는 중이면 실리태번은 캐릭터를 바꾸지 않고 넘어간 뒤, 누른 채팅 이름을 지금 캐릭터에 붙여 열어
+// 엉뚱한 캐릭터 폴더에 빈 채팅이 생긴다(welcome-screen.js openRecentCharacterChat 이 바꾸기 실패를 확인하지 않음). 그때는 누름을 막는다.
+import { isChatSaving, isGenerating } from '../../../../../script.js';
 import { catchStop } from '../lib/stopped.js';
 import { fromStack } from '../lib/who.js';
 let replaying = false, api = null, reached = false;
@@ -38,6 +41,13 @@ function onClick(e) {
     if (!avatar || !file || row.getAttribute('data-group')) return;
     const ctx = api.ctx();
     const index = ctx.characters.findIndex(x => x.avatar === avatar);
+    // 다른 캐릭터로 바꿔야 할 때만 막는다(같은 캐릭터면 바꾸기를 건너뛰어 제 폴더에 열림)
+    const switching = index !== -1 && (ctx.groupId || String(ctx.characterId) !== String(index));
+    if (switching && (isChatSaving || isGenerating())) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        toastr.info(isChatSaving ? '채팅 저장이 끝난 뒤 다시 눌러 주세요.' : '답을 다 받은 뒤 다시 눌러 주세요.');
+        return;
+    }
     const ch = ctx.characters[index];
     if (!ch) return;
     if (!ch.shallow) { if (ch.chat !== file) ch.chat = file; return; }

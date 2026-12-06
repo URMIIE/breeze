@@ -160,3 +160,121 @@ export function labeled(src) {
 export function needsMarks(bodies) {
     return bodies.some(body => String(body ?? '').split('\n').some(l => QUOTE.test(l) && !labelOf(l)));
 }
+
+// ── 번역 뒤 표기 맞추기 ──
+// 한글 표기(ko)를 적어 둔 사람인데 번역문에 다른 표기가 나온 것을 받은 뒤 바로 고친다(사람 줄의 '=' 를 모델이 가끔 어긴다).
+//   원문 이름이 번역문에 그대로 남은 것(柳英 → 유영), 이름표 줄(이름 | "대사")에서 원문은 그 사람인데 번역 이름표가 다른 것(류잉 → 유영)과 그 답 안의 같은 표기.
+//   이름표 없는 본문에서 다른 음역을 짐작하지는 않는다(잘못 바꿀 위험).
+// 받침에 따라 바뀌는 조사 [받침 있음, 받침 없음](store/rename.js 와 같은 꼴, core/banned.js 의 조사에 '아 · 야')
+const SWAP_PARTICLES = [['이었', '였'], ['이에요', '예요'], ['이랑', '랑'], ['이나', '나'], ['이야', '야'], ['으로서', '로서'], ['으로써', '로써'], ['으로', '로'], ['이다', '다'], ['이', '가'], ['은', '는'], ['을', '를'], ['과', '와'], ['아', '야']];
+// 받침과 상관없이 이름 뒤에 붙는 말
+const FIXED_AFTER = ['에게서', '에게', '한테', '께서', '처럼', '보다', '부터', '까지', '하고', '마저', '조차', '의', '도', '만', '에', '께', '씨', '님'];
+const AFTERS = [...new Set([...SWAP_PARTICLES.flat(), ...FIXED_AFTER])].sort((a, b) => b.length - a.length);
+// 조사 뒤에 이어져도 조사로 보는 글자(유영은요, 유영에게는, 유영한테도)
+const AFTER_PARTICLE = '요의도만은는서부써';
+const HANGUL_ONE = /[가-힣]/;
+
+/** 끝 글자의 받침 번호(없으면 0). 한글이 아니면 null */
+function finalOf(word) {
+    const code = word.charCodeAt(word.length - 1) - 0xAC00;
+    return code >= 0 && code <= 11171 ? code % 28 : null;
+}
+
+/** 조사를 새 이름의 받침에 맞춘다 */
+function fitParticle(particle, name) {
+    const final = finalOf(name), pair = SWAP_PARTICLES.find(p => p.includes(particle));
+    if (final === null || !pair) return particle;
+    if (pair[0].startsWith('으로')) return final === 0 || final === 8 ? pair[1] : pair[0];
+    return final === 0 ? pair[1] : pair[0];
+}
+
+/** 이름 바로 뒤 글이 조사인가: 조사(없으면 '')를 돌려주고, 이름 뒤에 낱말이 이어지면 null */
+function particleAt(text, at) {
+    if (!HANGUL_ONE.test(text[at] || '')) return '';
+    for (const particle of AFTERS) {
+        if (!text.startsWith(particle, at)) continue;
+        const next = text[at + particle.length] || '';
+        if (!HANGUL_ONE.test(next) || AFTER_PARTICLE.includes(next)) return particle;
+    }
+    return null;
+}
+
+// 이름 앞뒤에 붙으면 같은 낱말로 보는 글자: 이름이 한글이면 한글, 한자면 한자, 라틴 글자면 라틴 글자 · 숫자
+const sameScript = name => (/\p{Script=Hangul}/u.test(name) ? /[가-힣]/ : /\p{Script=Han}/u.test(name) ? /\p{Script=Han}/u : /[\p{Script=Latin}\p{N}_]/u);
+const escapedName = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * 글에서 잘못 적힌 이름을 바른 표기로 바꾼다(뒤 조사는 바른 표기의 받침에 맞춘다).
+ * 바꾸지 않는 곳: 태그 안(속성), keep 에 든 글(조각 안의 보호 글: 원문 그대로 둔 글)이 나온 자리, 이름 앞이 같은 글자(낱말 안), 이름 뒤에 조사 아닌 한글이 이어진 곳.
+ * @param {string} text  @param {{ from: string[], to: string }[]} swaps  @param {string[]} [keep]
+ */
+export function respell(text, swaps, keep = []) {
+    const whole = String(text ?? ''), to = new Map();
+    for (const swap of swaps) for (const from of swap.from) if (from && from !== swap.to && !to.has(from) && whole.includes(from)) to.set(from, swap.to);
+    if (!to.size) return whole;
+    const fenced = [];
+    for (const tag of whole.matchAll(/<[^<>]*>/g)) fenced.push([tag.index, tag.index + tag[0].length]);
+    for (const held of keep) {
+        if (!held) continue;
+        for (let at = whole.indexOf(held); at >= 0; at = whole.indexOf(held, at + held.length)) fenced.push([at, at + held.length]);
+    }
+    const find = new RegExp([...to.keys()].sort((a, b) => b.length - a.length).map(escapedName).join('|'), 'gu');
+    let out = '', last = 0;
+    for (const hit of whole.matchAll(find)) {
+        const name = hit[0], start = hit.index, end = start + name.length;
+        if (start < last || fenced.some(([a, b]) => start < b && end > a)) continue;
+        const edge = sameScript(name);
+        if (edge.test(whole[start - 1] || '') || (!/\p{Script=Hangul}/u.test(name) && edge.test(whole[end] || ''))) continue;
+        const particle = particleAt(whole, end);
+        if (particle === null) continue;
+        const right = to.get(name);
+        out += whole.slice(last, start) + right + (particle ? fitParticle(particle, right) : '');
+        last = end + particle.length;
+    }
+    return out + whole.slice(last);
+}
+
+/**
+ * 이름표 줄에서 표기를 다르게 적은 것: 같은 조각의 원문 이름표와 번역 이름표를 차례대로 맞댄다(수가 다르면 그 조각은 보지 않는다).
+ * 원문 이름표가 한글 표기를 적어 둔 사람인데 번역 이름표가 그 표기와 다른 한글 이름이면 잘못 적은 표기로 본다.
+ * 번역 이름표가 다른 사람의 이름이거나 바른 표기를 품은 것(유영 씨 · 유영이)은 뺀다.
+ * @param {{ src: string, out: string }[]} pieces 모델에게 받은 조각  @param {object[]} people
+ * @returns {Map<object, Set<string>>} 사람 → 잘못 적은 표기들
+ */
+export function labelSpellings(pieces, people) {
+    const out = new Map();
+    for (const piece of pieces) {
+        const src = String(piece.src ?? '').split('\n').map(labelOf).filter(Boolean);
+        const got = String(piece.out ?? '').split('\n').map(labelOf).filter(Boolean);
+        if (!src.length || src.length !== got.length) continue;
+        src.forEach((name, i) => {
+            const person = resolve(people, name), said = got[i];
+            if (!person?.ko || said === person.ko || said.includes(person.ko) || !/^[가-힣]{2,10}$/.test(said)) return;
+            const other = resolve(people, said);
+            if (other && other !== person) return;
+            if (!out.has(person)) out.set(person, new Set());
+            out.get(person).add(said);
+        });
+    }
+    return out;
+}
+
+/**
+ * 상태창 줄 하나의 번역에서 사람 표기를 맞춘다(상태창 줄에는 이름표가 드물다).
+ *   원문 줄이 사람 이름 하나뿐인 줄(이름 칸: 柳英)인데 번역이 그 사람의 한글 표기와 다른 한글 이름(류잉)이면 그 표기로.
+ *   그 밖에는 번역에 남은 원문 이름을 한글 표기로(respell).
+ * 한글 표기가 없는 사람은 건드리지 않는다. 용어집 번역어(dsts)에 든 원문 이름도 그대로 둔다(사용자가 그 글자를 번역어로 정했다).
+ * @param {string} src 물은 원문 줄  @param {string} value 받은 번역  @param {object[]} list 그 요청의 사람 표  @param {string[]} [dsts] 용어집 번역어
+ */
+export function respellStatus(src, value, list, dsts = []) {
+    const named = (list || []).filter(x => x.ko);
+    if (!named.length || typeof value !== 'string') return value;
+    const line = String(src ?? '').trim(), said = value.trim();
+    const owner = line ? resolve(list, line) : null;
+    if (owner?.ko && (owner.names || []).some(n => fold(n) === fold(line)) && said !== owner.ko && !said.includes(owner.ko) && /^[가-힣]{2,10}$/.test(said)) {
+        const other = resolve(list, said);
+        if (!other || other === owner) return value.replace(said, owner.ko);
+    }
+    const swaps = named.map(x => ({ from: (x.names || []).filter(n => !HANGUL_ONE.test(n) && !dsts.some(dst => String(dst ?? '').includes(n))), to: x.ko }));
+    return respell(value, swaps);
+}

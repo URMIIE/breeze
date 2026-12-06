@@ -5,7 +5,7 @@ import { ownerOf, castOf } from '../../job/sources.js';
 import { seenSpeakers, recentSpeakers, spellingOwners } from '../../store/seen.js';
 import { sourceLanguage } from '../../core/lang.js';
 import { fold } from '../../core/find.js';
-import { ID_MARK } from '../../core/people.js';
+import { ID_MARK, resolve } from '../../core/people.js';
 import { isMultiCast } from '../../store/multi-cast.js';
 import { marksOf, isHidden } from '../../store/layers.js';
 import { SETTINGS_KEY } from '../../store/settings.js';
@@ -53,7 +53,8 @@ function gatherPeople(context, view) {
     // 여러 인물 카드는 카드 이름이 사람이 아니다: 전에 그 이름으로 저장한 사람도 목록에서 뺀다
     const title = isMultiCast(context) ? fold(context.name2 ?? '') : '';
     const people = view.people.filter(p => !title || !(p.names || []).some(n => fold(n) === title)).map(p => ({ ...p }));
-    for (const { name } of castOf(context)) if (!people.some(p => (p.names || []).some(n => fold(n) === fold(name)))) people.push({ id: fold(name), names: [name], ko: '', style: '', to: [], place: 'card' });
+    // 이미 있는 사람인지는 번역과 같은 기준(원문 표기와 한글 표기 둘 다)으로: 원문 표기만 보면 한글 표기가 페르소나 이름과 같은 사람이 두 줄로 보였음
+    for (const { name } of castOf(context)) if (!resolve(people, name)) people.push({ id: fold(name), names: [name], ko: '', style: '', to: [], place: 'card' });
     const rows = people.map(p => personRow(p, people, spoken));
     const taken = new Set(rows.flatMap(r => [...r.used]));
     // 지금 목록에 없는 사람의 id 는 이름이 아니다

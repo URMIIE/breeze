@@ -1,6 +1,6 @@
 // 상태창 번역의 저장(캐릭터마다 파일 하나, 그룹은 그룹마다). 글만 다룬다: 파일을 읽고 쓰는 손은 넘겨받는다.
-// screen/records.js 와 같은 함수(line · learn · fix · gaveUp · wants · adopt · strings · dirty · data · size)를 그대로 내주므로
-// screen/dress.js 와 screen/live.js 가 이것을 그대로 쓸 수 있다. 더한 것: 줄마다 원문 · 원문이 있던 곳 · 마지막으로 나온 날, 상한, 목록 화면용 함수.
+// 상태창 번역 엔진(screen/live.js · dress.js)과 상태창 번역 목록이 이 기록 하나를 같이 쓴다(screen/bridge.js shared).
+// 줄마다 원문 · 원문이 있던 곳 · 마지막으로 나온 날, 상한, 목록 화면용 함수를 같이 둔다.
 //
 // 저장 꼴(v: 2)
 //   { v: 2, rows: { 열쇠: 줄 }, taken?: [옛 채팅 기록을 받아 온 채팅 id] }
@@ -12,7 +12,7 @@
 //           at?: { kind: 'message' | 'regex' | 'worldinfo', chat?, mes?, name?, regex?, character? },  모르면 없음
 //           hand?: 1  직접 고친 줄(모델 번역이 덮지 않고, 상한에도 안 지워진다)
 //           redo?: 1  다시 번역받을 줄(번역은 그대로 보이고, 새 번역이 오면 바뀐다) }
-// 옛 꼴(v: 1, screen/records.js)을 읽으면 새 꼴로 받아들이되 dirty 는 켜지 않는다(열자마자 저장하지 않는다).
+// 옛 꼴(v: 1, 옛 llmt-screen 파일)을 읽으면 새 꼴로 받아들이되 dirty 는 켜지 않는다(열자마자 저장하지 않는다).
 //
 // 파일 이름: 새 번역기는 translation-status-<해시>.json 에 쓴다. 옛 번역기가 쓰는 llmt-screen-<해시>.json 은 읽기만 한다
 //   (새 파일이 아직 없을 때 처음 값으로). 같은 파일에 새 꼴로 쓰면 옛 번역기가 제 기록을 못 읽는다.
@@ -149,7 +149,7 @@ function writers(state) {
 }
 
 /** 화면 줄 · 글 조각 단위로 읽고 적는 것(screen 이 부른다) */
-function lineTools(state, { touch, put, learnRow, giveUp, wanted }) {
+function lineTools(state, { touch, put, drop, learnRow, giveUp, wanted }) {
     const { rows, today } = state;
     return {
         /** 이 줄의 번역(없으면 undefined). 나온 날도 적는다 */
@@ -179,6 +179,18 @@ function lineTools(state, { touch, put, learnRow, giveUp, wanted }) {
         /** 번역을 요청해야 하는가(없는 줄, 다시 번역받기로 표시한 줄) */
         wants: line => wanted(lineId(line)),
         wantsString: text => wanted(stringId(text)),
+        /**
+         * 줄(piece 가 붙은 것은 글 조각 하나)의 지금 기록을 꺼낸다. back 에 넘기면 그때로 되돌린다.
+         * 받는 중에 입힌 답이 나중에 번호가 어긋난 답으로 밝혀지면 그 답으로 적은 것을 지워야 해서 둔다(screen/live.js collect)
+         */
+        saved(line) {
+            const id = line.piece ? stringId(line.text) : lineId(line), row = rows.get(id);
+            return { id, row: row ? { ...row } : undefined };
+        },
+        back({ id, row }) {
+            if (rows.get(id)?.hand) return;   // 그사이 손으로 고친 것은 두고
+            if (row === undefined) drop(id); else put(id, row);
+        },
         /** 옛 기록(글 → 번역)을 받아들인다. 이미 있는 것은 둔다. 나온 날은 모름(0: 상한에 닿으면 먼저 지워진다) */
         adopt(old, from) {
             for (const [text, t] of Object.entries(old || {})) {

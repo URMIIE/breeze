@@ -20,7 +20,7 @@
 //   그대로인 문단은 보내지 않으므로 문단을 지우기만 한 글은 요청 없이 끝난다. 새로 받기(fresh)에는 쓰지 않는다.
 
 import { translate } from '../run/translate.js';
-import { split, isSent } from '../core/split.js';
+import { split, join, isSent } from '../core/split.js';
 import * as people from '../core/people.js';
 import * as terms from '../core/terms.js';
 import { isKorean } from '../core/lang.js';
@@ -301,12 +301,15 @@ export async function run(p) {
             send: (full, options) => sendIfAny(p.send, full, withTail(speech, options, cast), sizes),
         });
     } catch (error) {
+        if (error?.partial && respellPieces(p, error.partial.pieces)) error.partial.text = joined(error.partial.pieces);
         await remember(p, error?.partial?.pieces);
         throw error;
     }
     // 이번에 정해진 표기는 이 답의 기억 줄 · 짝 기록에도 든 것으로 적는다: 안 그러면 표기가 저장된 뒤 이 답의 그 사람 문단이 전부 '설정이 바뀐 문단'이 돼 다시 나간다
     const spelled = learnedNames(answers, result.pieces);
     const q = spelled.size ? { ...p, people: cast.map(x => (spelled.has(x.id) ? { ...x, ko: spelled.get(x.id) } : x)) } : p;
+    // 적어 둔 한글 표기와 다르게 온 이름을 기억 · 짝 기록에 적기 전에 고친다(기억과 짝 기록이 고친 글과 맞게)
+    if (respellPieces(q, result.pieces)) result.text = joined(result.pieces);
     await remember(q, result.pieces);
     if (p.report) {
         fillReport(p.report, result, sizes, record(p.text, result.pieces, recordName(q.people ?? []), piece => dependsOf(q, piece, reused)));
@@ -315,6 +318,34 @@ export async function run(p) {
     }
     console.info(`[번역] 요청 ${sizes.length}번(${sizes.join(' + ')}자), 못 받은 조각 ${result.failed.length}개`);
     return result.text;
+}
+
+/** 조각들을 다시 잇는다(번역이 있는 조각은 번역, 없는 조각은 원문: run/translate.js snapshot 과 같게) */
+const joined = pieces => join(pieces, new Map(pieces.map((piece, i) => [i, piece.out]).filter(([, out]) => typeof out === 'string')));
+
+/**
+ * 모델에게 받은 조각에서 한글 표기를 적어 둔 사람의 이름을 그 표기로 맞춘다(core/people.js respell). 하나라도 고쳤으면 true.
+ *   원문 이름이 남은 것: 그 조각의 사람 표(pick: 늘 넣는 사람 + 원문에 이름이 나온 사람)에 든 사람만.
+ *   이름표 줄을 다르게 적은 표기(core/people.js labelSpellings): 이 답의 모델 조각 전부에서.
+ *   조각 안의 보호 글(piece.holds: 원문 그대로 돌아오는 글)은 건드리지 않는다. 기억에서 채운 조각(kept)도 그대로 둔다.
+ *   용어집에 적은 번역어에 든 원문 이름은 바꾸지 않는다(사용자가 그 글자를 번역어로 정했다).
+ */
+function respellPieces(p, pieces) {
+    const cast = (p.people ?? []).filter(x => x.ko), always = p.always ?? [];
+    const sent = (pieces ?? []).filter(piece => piece.from === 'model' && typeof piece.out === 'string');
+    if (!cast.length || !sent.length) return false;
+    const kept = new Set((p.names ?? []).map(n => String(n.dst ?? '')));
+    const wrong = people.labelSpellings(sent, cast);
+    const wrongSwaps = [...wrong].map(([x, said]) => ({ from: [...said], to: x.ko }));
+    let changed = false;
+    for (const piece of sent) {
+        const named = people.pick(cast, { always, texts: [piece.src] });
+        const swaps = [...named.map(x => ({ from: (x.names || []).filter(n => !HANGUL.test(n) && ![...kept].some(dst => dst.includes(n))), to: x.ko })), ...wrongSwaps];
+        const held = (piece.holds || []).map(h => piece.src.slice(h.at, h.at + h.len));
+        const out = people.respell(piece.out, swaps, held);
+        if (out !== piece.out) { piece.out = out; changed = true; }
+    }
+    return changed;
 }
 
 /**
