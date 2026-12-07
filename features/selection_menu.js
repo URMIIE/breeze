@@ -6,6 +6,7 @@
 // 기억해 두고(옵션 known), 다음부터는 CSS 로 처음부터 안 보이게 한다. 처음 보는 버튼만 한 번 깜빡인다.
 import { deepStack } from '../lib/core_caller.js';
 import { wrapMethod } from '../lib/wrap.js';
+import { fromClasses, isCoreOrBuiltIn, extensionName } from '../lib/who.js';
 
 // 이 확장의 폴더 이름(설치한 주소에 따라 달라짐)
 const OWN = decodeURIComponent(import.meta.url.match(/\/third-party\/([^/]+)\//)?.[1] || 'breeze');
@@ -43,14 +44,6 @@ function unhookInsert() {
     tagging = false;
     for (const s of slots) if (s.w?.unwrap()) s.w = null;
     return slots.every(s => !s.w);
-}
-// 확장 폴더 이름 → 확장 목록에 보이는 이름(그 확장의 manifest.json 의 display_name, 못 읽으면 폴더 이름). 한 번 읽으면 기억
-const names = new Map();
-async function extensionName(folder) {
-    if (!names.has(folder)) {
-        names.set(folder, fetch(`/scripts/extensions/third-party/${encodeURIComponent(folder)}/manifest.json`).then(r => (r.ok ? r.json() : null)).then(m => m?.display_name || folder).catch(() => folder));
-    }
-    return names.get(folder);
 }
 // 모은 버튼 묶음이 하는 일(설정 목록에 보일 이름): ⋯ 메뉴에 나오는 줄 이름을 그대로 쉼표로 이음.
 // 전에는 버튼의 글만 따로 읽어서, 글이 title · aria-label 에만 있거나 버튼 꼴이 아닌 칸이면 이름을 못 읽고 무조건 색 고르기로 적었음
@@ -206,6 +199,31 @@ function keep(el) {
     found.add(el);
 }
 
+// 겹침 알아채기(알리기만, breeze 는 계속 함): 우리가 모았던 떠 있는 버튼이 우리 숨김이 아닌 방식으로 안 보이게 되는 같은 때(이미 보고 있는 감시 한 번) 새 떠 있는 버튼이 하나 생기면
+// 다른 쪽도 같은 일(떠 있는 버튼 모으기)을 하는 것. 누구는 그 새 요소를 붙인 확장(붙이는 순간 기록한 origins), 기록이 없으면 그 요소의 CSS 클래스나 표시로 찾음.
+// 평소엔 비용 없음: 감시 콜백에서 기록 몇 개를 훑을 뿐이고, 요소를 재는 건 숨겨진 버튼이 있을 때만
+const seenShown = new WeakSet();   // 지금까지 ⋯ 로 모을 버튼으로 보인 것
+let noticed = false;
+function lookOther(records) {
+    let gone = null;
+    for (const r of records) {
+        const t = r.target;
+        if (r.type === 'attributes' && seenShown.has(t) && t.isConnected && !t.classList.contains(`${OURS}-hidden`) && !isGone(t) && !shownRect(t)) { gone = t; break; }
+    }
+    if (!gone) return;
+    const fresh = records.flatMap(r => (r.type === 'attributes' ? [r.target] : [...r.addedNodes])).find(n => n.nodeType === 1 && n !== gone && !gone.contains(n) && !n.contains(gone) && !seenShown.has(n) && !String(n.className || '').includes(OURS) && isPopup(n));
+    if (!fresh) return;
+    const from = origins.get(fresh) || [...fresh.querySelectorAll('*')].map(x => origins.get(x)).find(Boolean);
+    if (from === OWN_PART) return;   // breeze 번역 기능이 띄운 버튼
+    noticed = true;
+    const who = from ? extensionName(from).then(name => ({ kind: 'ext', name, folder: from })) : fromClasses(fresh);
+    who.then(w => {
+        // 실리태번 본체나 내장 확장 요소(폴더 없음)는 실리태번 기본 동작이라 알리지 않음
+        if (isCoreOrBuiltIn(w)) { noticed = false; return; }
+        api?.rest('notice', { saw: '모아 둔 떠 있는 버튼이 breeze가 숨기지 않았는데 사라지고, 같은 때 새 떠 있는 버튼이 하나 떴어요', who: w });
+    }).catch(() => { noticed = false; });
+}
+
 function watchStart() {
     if (watcher) return;
     hookInsert();
@@ -213,6 +231,7 @@ function watchStart() {
     // 이미 아는 버튼(모은 것 · 원래 자리에 두는 것)이 뜨는 순간 ⋯ 도 같은 화면 그리기에 띄움 — 시간을 재서 띄우면 그 버튼보다 늦게 떴음
     const familiar = (el) => !String(el.className || '').includes(OURS) && (isSkipped(el) || known().some(l => { try { return el.matches(selectorOf(l)); } catch { return false; } }));
     watcher = new MutationObserver(records => {
+        if (!noticed) lookOther(records);
         let hit = false;
         for (const r of records) {
             if (r.type === 'attributes') { if (r.target.nodeType === 1) { keep(r.target); hit ||= familiar(r.target); } continue; }
@@ -248,7 +267,9 @@ function popups() {
     //   (좁은 화면에서 버튼 줄이 화면 폭을 거의 채우면 숨겨지기만 하고 메뉴엔 안 나왔음)
     const mine = new Set(remembered);
     const list = [...new Set([...found, ...remembered])].filter(el => (mine.has(el) ? shownRect(el) : isPopup(el)) && !isSkipped(el) && !isGone(el));
-    return list.filter(el => !list.some(o => o !== el && o.contains(el)));
+    const top = list.filter(el => !list.some(o => o !== el && o.contains(el)));
+    for (const el of top) seenShown.add(el);
+    return top;
 }
 
 function press(btn) {
@@ -551,6 +572,7 @@ function forgetProgressBar() {
 export function start(a) {
     api = a;
     active = true;
+    noticed = false;
     forgetProgressBar();
     applyKnown();
     document.addEventListener('selectionchange', onSelection);
@@ -676,7 +698,7 @@ export function options(box, a) {
         const tops = [...box.querySelectorAll('.etk-known-list')].map(l => l.scrollTop);   // 다시 그려도 보던 자리 그대로
         box.innerHTML = `<div class="etk-sub">⋯ 메뉴에 모은 버튼</div><small>글을 고르면 ⋯ 하나만 뜨고, 누르면 아래 버튼들이 이 순서로 나와요.</small>${guide(o, named.includes(true))}`;
         o.known.forEach((line, i) => listEl().append(knownRow(line, i, named)));
-        if (!o.known.length) box.insertAdjacentHTML('beforeend', '<small>아직 없어요. 채팅 글을 한 번 고르면 저절로 채워져요.</small>');
+        if (!o.known.length) box.insertAdjacentHTML('beforeend', '<small>아직 없어요. 채팅 글을 한 번 고르면 여기에 채워져요.</small>');
         if (o.skip.length) {
             box.insertAdjacentHTML('beforeend', '<div class="etk-sub etk-skip-head">원래 자리에 두는 버튼</div><small>⋯ 메뉴로 모으지 않아서, 그 확장이 띄우는 자리에 따로 떠요.</small>');
             o.skip.forEach((sel, i) => listEl().append(skipRow(sel, i)));

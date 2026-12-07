@@ -145,11 +145,4 @@ export function importOld(o, ext, save) {
     return !!old;
 }
 
-/** 예전 메뉴 꾸미기 확장이 지금 켜져 있는지(같이 켜면 메뉴가 두 번 꾸며짐) */
-export function oldIsOn(ext) {
-    const off = ext?.disabledExtensions || [];
-    if (off.includes(`third-party/${OLD_KEY}`)) return false;
-    return !!document.getElementById('iphone-menu-container') || !!ext?.[OLD_KEY];
-}
-
 

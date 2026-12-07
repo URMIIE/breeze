@@ -32,13 +32,12 @@ export async function showChangelog() {
     let log = [];
     try { log = await (await fetch(`${BASE}CHANGELOG.json`, { cache: 'no-cache' })).json(); } catch { /* 아래에서 알림 */ }
     if (!Array.isArray(log) || !log.length) return toastr.info('업데이트 내역을 읽지 못했어요.', 'breeze');
-    // 판마다 items(한 목록) 또는 groups(기능별로 접는 묶음: {title, items}), headline 은 판 번호 아래 한 줄 제목
+    // 판마다 items(한 목록) 또는 groups(기능별로 접는 묶음: {title, items}), headline 은 날짜 옆 한 줄 요약
     const list = items => `<ul>${(items || []).map(t => `<li>${esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</li>`).join('')}</ul>`;   // **이름** 은 굵게(옵션 이름이 눈에 띄게)
     // 묶음에 subs(소제목마다 {title, items})가 있으면 그 안을 소제목으로 나눠 그린다(버그 고침 묶음: 어느 기능의 버그였는지)
-    const count = g => Array.isArray(g.subs) ? g.subs.reduce((n, s) => n + (s.items || []).length, 0) : (g.items || []).length;
     const inside = g => Array.isArray(g.subs) ? g.subs.map(s => `<div class="etk-cl-sub">${esc(s.title)}</div>${list(s.items)}`).join('') : list(g.items);
     const body = v => Array.isArray(v.groups)
-        ? v.groups.map(g => `<details class="etk-cl-group"><summary>${esc(g.title)}<small>${count(g)}</small></summary><div class="etk-cl-body">${inside(g)}</div></details>`).join('')
+        ? v.groups.map(g => `<details class="etk-cl-group"><summary>${esc(g.title)}</summary><div class="etk-cl-body">${inside(g)}</div></details>`).join('')
         : list(v.items);
     // 창엔 마지막으로 내역을 본 판 뒤에 나온 판 전부(여러 판을 건너 받은 사람은 최신 판만 보면 그 사이 바뀐 것을 모름).
     //   그보다 지난 판은 아래 링크(GitHub 전체 내역)로. 처음 깔았거나 이미 다 본 사람은 최신 판만.
@@ -50,7 +49,7 @@ export async function showChangelog() {
     //   줄은 창에 보이는 대로 센다: 묶음이 있는 판은 묶음이 접혀 있어 묶음 하나가 한 줄(안쪽 항목까지 세면 보기엔 짧은데 앞 판이 안 붙었음)
     const fresh = shown.length, lines = v => Array.isArray(v.groups) ? v.groups.length : (v.items || []).length;
     for (let i = log.indexOf(shown.at(-1)) + 1, n = shown.reduce((m, v) => m + lines(v), 0); n < 6 && shown.length < 3 && i > 0 && i < log.length; i++) { shown.push(log[i]); n += lines(log[i]); }
-    const html = `<div class="etk-changelog"><h3>breeze 업데이트 내역</h3>${fresh > 1 ? `<div class="etk-cl-note">${esc(showChangelog.base)} 뒤에 나온 ${fresh}개 버전의 내역이에요.</div>` : ''}<div class="etk-cl-scroll">${shown.map((v, i) => `<section class="etk-cl-ver${i >= fresh ? ' etk-cl-past' : ''}"><div class="etk-cl-head"><b>${esc(v.version)}</b><small>${esc(v.date || '')}</small>${i >= fresh ? '<small class="etk-cl-pasttag">지난 버전</small>' : ''}</div>${v.headline ? `<div class="etk-cl-headline">${esc(v.headline)}</div>` : ''}${body(v)}</section>`).join('')}</div><div class="etk-cl-all">기타 문의: <a href="${FEEDBACK_URL}" target="_blank" rel="noopener">피드백 포럼</a></div><a class="etk-cl-all" href="https://github.com/URMIIE/breeze/blob/main/CHANGELOG.md" target="_blank" rel="noopener">지난 내역 전체 보기</a></div>`;
+    const html = `<div class="etk-changelog"><h3>breeze 업데이트 내역</h3>${fresh > 1 ? `<div class="etk-cl-note">${esc(showChangelog.base)} 뒤에 나온 ${fresh}개 버전의 내역이에요.</div>` : ''}<div class="etk-cl-scroll">${shown.map((v, i) => `<section class="etk-cl-ver${i >= fresh ? ' etk-cl-past' : ''}"><div class="etk-cl-head"><b>${esc(v.version)}</b><small>${esc(v.date || '')}</small>${v.headline ? `<span class="etk-cl-headline">${esc(v.headline)}</span>` : ''}${i >= fresh ? '<small class="etk-cl-pasttag">지난 버전</small>' : ''}</div>${body(v)}</section>`).join('')}</div><div class="etk-cl-all">기타 문의: <a href="${FEEDBACK_URL}" target="_blank" rel="noopener">피드백 포럼</a></div><a class="etk-cl-all" href="https://github.com/URMIIE/breeze/blob/main/CHANGELOG.md" target="_blank" rel="noopener">지난 내역 전체 보기</a></div>`;
     if (version && settings().seenLog !== version) { settings().seenLog = version; save(); }
     if (!showChangelog.wired) {
         showChangelog.wired = true;

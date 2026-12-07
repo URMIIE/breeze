@@ -25,7 +25,7 @@ export function managePanelHtml() {
     const tall = newQr.open || sameNameSets.length;
     return `<div class="qrs-manage ${tall ? 'is-tall' : ''}">
         <div class="qrs-manage-row">
-          <button class="qrs-mini" data-manage="file" title="빠른 답장 세트 파일을 넣어요. PC에서는 책장 위로 끌어다 놓아도 돼요."><i class="fa-solid fa-file-import"></i> 파일로 넣기</button>
+          <button class="qrs-mini" data-manage="file" title="QR 파일을 넣어요. PC에서는 책장 위로 끌어다 놓아도 돼요."><i class="fa-solid fa-file-import"></i> 파일로 넣기</button>
           <button class="qrs-mini ${newQr.open ? 'on' : ''}" data-manage="new" aria-expanded="${newQr.open}"><i class="fa-solid fa-plus"></i> 새로 만들기</button>
           <button class="qrs-mini qrs-manage-end" data-manage="end">끝내기</button>
         </div>
@@ -253,7 +253,7 @@ async function importSetFile(file) {
 /** 실리태번 가져오기가 보는 것(version, name)에, 그다음 읽다가 멈출 꼴까지 미리 봄 */
 function setFileProblem(data) {
     if (data?.type === 'qr-shelf-export') return '파일은 책장 정리 결과예요. 설정의 가져오기에서 넣어 주세요.';
-    if (!Number.isInteger(data?.version) || typeof data.name !== 'string' || !data.name.trim()) return '파일은 빠른 답장 세트가 아니에요.';
+    if (!Number.isInteger(data?.version) || typeof data.name !== 'string' || !data.name.trim()) return '파일은 QR 파일 형식이 아니에요.';
     if (Array.isArray(data.quickReplySlots) && !data.qrList) return '파일은 옛날 꼴 세트라 넣을 수 없어요.';
     const goodQr = qr => qr && typeof qr === 'object' && (qr.contextList == null || Array.isArray(qr.contextList) && qr.contextList.every(link => link && typeof link === 'object'));
     if (!Array.isArray(data.qrList) || !data.qrList.every(goodQr)) return '파일 안의 QR 목록이 깨져 있어요.';

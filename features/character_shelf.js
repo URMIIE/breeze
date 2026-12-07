@@ -16,6 +16,14 @@ import * as manage from '../character_shelf/manage.js';
 import * as editor from '../character_shelf/editor.js';
 import * as peek from '../character_shelf/peek.js';
 import { applyPlace, moveByHead, resizeByGrip } from '../character_shelf/place.js';
+import { stopsDuring } from '../lib/stopped.js';
+import { fromStack, fromScripted, fromMarks, isOther } from '../lib/who.js';
+import { restOnce } from '../lib/rest-once.js';
+// 겹침 감지(맨 위 캐릭터 버튼을 누를 때만):
+//   ① 버튼에 손이 닿았는데(pointerdown) 우리 click 처리기가 안 불리면 누가 멈췄나(lib/stopped.js stopsDuring) → 다른 확장이면 물러남
+//   ② 우리 창을 연 그 누름에서 다른 확장이 다른 떠 있는 창을 body 에 붙이면(그 요소의 표시, lib/who.js fromMarks) 같은 일 → 쉼
+//   ③ 우리가 서랍을 막았는데 버튼이 스크립트로 다시 눌려 서랍이 열리면(우리 '목록 창 열기' 버튼 것은 뺌, fromScripted) → 물러남
+//   실리태번 자체, 실리태번 안 확장, breeze 는 실리 기본으로 봄
 
 const S = {
     api: null, o: null, win: null, head: null, body: null, editorBox: null, open: false,
@@ -24,6 +32,30 @@ const S = {
     lib: library.freshState(), info: null, manage: manage.freshState(), summaries: new Map(),
 };
 let style = null, backButton = null, opening = 0;
+let press = null, backClicking = false, blockedAt = 0;
+const resting = restOnce(() => S.api);
+function rest(state, saw, who) {
+    if (resting.on || !isOther(who)) return;
+    if (S.open) closeWin({ animate: false });
+    resting.rest(state, { saw, who });
+}
+// 캐릭터 버튼에 손이 닿는 순간: 그 click 을 누가 멈추는지 짧게 보고, 지금 body 의 바로 아래 요소를 적어 둠
+function onPress(e) {
+    if (resting.on || !e.isTrusted || !e.target.closest?.('#unimportantYes')) return;
+    const me = press = { reached: false, kids: new Set(document.body.children), stops: stopsDuring(ev => ev.type === 'click' && !!ev.target?.closest?.('#unimportantYes'), 800) };
+    setTimeout(() => {
+        if (press !== me || me.reached || !me.stops.stack) return;
+        fromStack(me.stops.stack).then(who => rest('clash', '맨 위 캐릭터 버튼 누름을 다른 확장이 breeze보다 먼저 받아 멈춰요', who));
+    }, 800);
+}
+// 우리 창을 연 뒤: 그 누름에서 body 에 새로 붙은, 보이는 남의 창
+function checkOtherWindow(me) {
+    setTimeout(() => {
+        if (resting.on || !me) return;
+        const fresh = [...document.body.children].find(el => !me.kids.has(el) && el !== S.win && !/^(bcs|etk)-/.test(el.id || '') && !/(^|\s)(bcs|etk)-/.test(String(el.className)) && el.id !== 'toast-container' && el.getClientRects().length > 0 && el.offsetWidth > 120 && el.offsetHeight > 120);
+        if (fresh) fromMarks(fresh).then(who => rest('same', '맨 위 캐릭터 버튼을 누르자 breeze 창과 함께 다른 확장의 떠 있는 창도 열렸어요', who));
+    }, 400);
+}
 const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const save = () => S.api.save();
 
@@ -154,14 +186,24 @@ function closeWin({ animate = true } = {}) {
  * 서랍이 이미 열려 있으면 원래대로 닫히게 둠(그때 누르는 건 닫으려는 것)
  */
 function onCharacterButton(e) {
-    if (!e.isTrusted || !e.target.closest?.('#unimportantYes')) return;
+    if (!e.target.closest?.('#unimportantYes')) return;
+    if (press) press.reached = true;
+    // ③ 우리가 막은 직후 스크립트가 버튼을 다시 누름(우리 '목록 창 열기' 버튼은 뺌)
+    if (!e.isTrusted) {
+        if (!resting.on && !backClicking && Date.now() - blockedAt < 1000) fromScripted(e).then(who => rest('clash', 'breeze가 서랍 대신 창을 연 직후 다른 확장이 캐릭터 버튼을 다시 눌러 서랍을 열어요', who)).catch(() => {});
+        return;
+    }
+    if (resting.on) return;
     if (document.getElementById('right-nav-panel')?.classList.contains('openDrawer')) {
         closeWin();
         return;
     }
     e.stopPropagation();
     e.preventDefault();
-    S.open ? closeWin() : openWin({ current: true });
+    blockedAt = Date.now();
+    const was = S.open;
+    was ? closeWin() : openWin({ current: true });
+    if (!was) checkOtherWindow(press);
 }
 
 // ── 누르기 ──
@@ -357,7 +399,8 @@ function onWinKey(e) {
  * 서랍은 캐릭터 버튼을 스크립트로 눌러 닫음(사람이 누른 것이 아니라 onCharacterButton 이 받지 않고 실리태번이 닫음)
  */
 function onBackButton() {
-    if (document.getElementById('right-nav-panel')?.classList.contains('openDrawer')) document.getElementById('unimportantYes')?.click();
+    backClicking = true;
+    try { if (document.getElementById('right-nav-panel')?.classList.contains('openDrawer')) document.getElementById('unimportantYes')?.click(); } finally { backClicking = false; }
     openWin();
 }
 /** 실리태번이 확장 버튼 자리로 둔 #rm_buttons_container 에 넣어 새 캐릭터 · 가져오기 버튼과 같은 모양 · 같은 줄로 */
@@ -376,12 +419,15 @@ export function start(api) {
     style = Object.assign(document.createElement('style'), { id: 'bcs-style', textContent: CSS });
     document.head.append(style);
     window.addEventListener('click', onCharacterButton, true);
+    window.addEventListener('pointerdown', onPress, { capture: true, passive: true });
     addBackButton();
 }
 
 export function stop() {
     closeWin({ animate: false });
     window.removeEventListener('click', onCharacterButton, true);
+    window.removeEventListener('pointerdown', onPress, true);
+    resting.reset(); press = null;
     backButton?.remove(); backButton = null;
     S.win?.remove();
     S.win = S.head = S.body = null;

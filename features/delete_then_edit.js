@@ -1,3 +1,9 @@
+// 겹침: 다른 확장이 고치는 칸을 대신 열거나 확인을 대신 누르면 쉼(lib/rest-once.js restIfOther, 아래 겹침 감지)
+// 겹침 감지(삭제 모드이거나 고치는 칸을 연 채 보낼 때만):
+//   ① 삭제를 확인한 뒤 저장이 끝나기 전에 우리 말고 다른 확장이 고치는 칸(#curEditTextarea)을 붙이면 같은 일 → 쉼(붙이는 순간의 기록, lib/who.js fromInsert)
+//   ② 고치는 칸을 연 채 보내기를 누른 직후 다른 확장이 칸의 확인(.mes_edit_done)을 스크립트로 누르면 같은 일 → 쉼(fromScripted)
+//   우리 창 capture 처리기보다 앞에서 누름을 멈추는 쪽은, 우리가 더 앞에 걸 자리가 없어 못 봄.
+//   실리태번 자체, 실리태번 안 확장, breeze 가 한 것은 실리 기본으로 봄
 // 메시지 고치기가 막히는 두 경우를 푼다.
 // ① 삭제 모드에서 지우기를 누르면 실리태번은 채팅 저장과 '메시지 지움' 알림이 다 끝난 뒤에야 삭제 모드를 끝낸다.
 //    그사이 누른 고치기(연필)는 삭제 모드라서 아무 일도 안 한다(긴 채팅일수록 저장이 길어 자주 걸림).
@@ -10,6 +16,8 @@ import { messageEdit, setEditedMessageId } from '../../../../../script.js';
 import { shouldSendOnEnter } from '../../../../RossAscends-mods.js';
 import { Popup } from '../../../../popup.js';
 import { offsetIn, mesById } from './edit_scroll_hold.js';
+import { fromInsert, fromScripted, outerCaller } from '../lib/who.js';
+import { restOnce } from '../lib/rest-once.js';
 
 // 고친 글 확인이 끝나기를 기다리는 한도(안 잰 값). 넘으면 누른 것을 버린다(고친 글이 빠진 채 보내지 않게)
 const COMMIT_WAIT = 10000;
@@ -17,6 +25,20 @@ const SEND_TARGETS = '#send_but, #option_regenerate, #option_continue, #mes_cont
 
 let api = null, chat = null, listeners = [];
 let live = false, deleting = false, editHeld = null, committing = false, replaying = false;
+let sendAt = 0, ownDone = false;
+const resting = restOnce(() => api);
+const restSame = (saw, who) => resting.restIfOther('same', { saw, who });
+// 저장이 끝날 때까지(늦어도 COMMIT_WAIT) 고치는 칸을 붙이는 쪽을 봄. 우리가 연 칸(messageEdit)은 breeze 기록이라 안 잡힘
+function watchEditorInsert() {
+    let over = null;
+    const ended = new Promise(r => { over = r; });
+    const off = () => { over(); };
+    api.ctx().eventSource.once?.(api.ctx().eventTypes.MESSAGE_DELETED, off);
+    fromInsert(n => n.id === 'curEditTextarea' || !!n.querySelector?.('#curEditTextarea'), () => ended, 0, outerCaller)   // ended 가 이미 저장 끝(늦어도 COMMIT_WAIT)까지 기다림. 전에는 여기에 COMMIT_WAIT 를 또 줘서 저장 뒤 10초 더 지켜봤음
+        .then(who => { if (live) restSame('삭제 모드에서 지우기를 누른 뒤 저장이 끝나기 전에 다른 확장이 고치는 칸을 열었어요', who); })
+        .catch(() => {});
+    setTimeout(off, COMMIT_WAIT);
+}
 
 const openEditor = () => chat?.querySelector('#curEditTextarea');
 const offsetOf = (mes) => offsetIn(chat, mes);
@@ -33,6 +55,7 @@ function onDeleteOk() {
     // 지울 메시지를 고르지 않고 누르면 실리태번이 그 자리에서 삭제 모드를 끝냄 → 기다릴 일이 없음
     deleting = !!chat.querySelector(':scope > .mes.selected');
     editHeld = null;
+    if (deleting && !resting.on) watchEditorInsert();
 }
 
 function editWhileDeleting(e, pencil) {
@@ -87,7 +110,8 @@ function commitEdit() {
         };
         timer = setTimeout(() => finish(false), COMMIT_WAIT);
         eventSource.on(eventTypes.MESSAGE_UPDATED, onUpdated);
-        done.click();
+        ownDone = true;
+        try { done.click(); } finally { ownDone = false; }
     });
 }
 
@@ -104,9 +128,17 @@ async function commitThen(e, replay) {
     }
 }
 
+// 보내기 쪽을 누르는 손(그 click 보다 먼저 옴): 그 직후 다른 쪽이 확인을 대신 누르는지 볼 때
+function onPress(e) {
+    if (e.target instanceof Element && e.target.closest(SEND_TARGETS) && openEditor()) sendAt = Date.now();
+}
+
 function onClick(e) {
     const t = e.target instanceof Element ? e.target : null;
-    if (!t || replaying || jqueryDefaultClick()) return;
+    if (t && !e.isTrusted && !ownDone && !resting.on && Date.now() - sendAt < 1500 && t.closest('#chat .mes_edit_done')) {
+        fromScripted(e).then(who => restSame('고치는 칸을 연 채 보내기를 누르자 다른 확장이 칸의 확인을 먼저 눌러 고친 글을 넣었어요', who)).catch(() => {});
+    }
+    if (!t || replaying || resting.on || jqueryDefaultClick()) return;
     if (t.closest('#dialogue_del_mes_ok')) return onDeleteOk();
     const pencil = deleting && t.closest('#chat .mes_edit');
     if (pencil) return editWhileDeleting(e, pencil);
@@ -116,7 +148,8 @@ function onClick(e) {
 
 // 입력칸에서 Enter 로 보내기(실리태번과 같은 조건일 때만)
 function onKey(e) {
-    if (replaying || e.key !== 'Enter' || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Enter' && e.target?.id === 'send_textarea' && openEditor()) sendAt = Date.now();
+    if (replaying || resting.on || e.key !== 'Enter' || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey) return;
     if (e.target?.id !== 'send_textarea' || !openEditor()) return;
     if (Popup.util.isPopupOpen() || !shouldSendOnEnter()) return;
     commitThen(e, () => document.getElementById('send_but')?.click());
@@ -140,6 +173,7 @@ export function start(a) {
     // 창 맨 바깥 잡기 단계: 실리태번의 문서 처리(jQuery)보다 먼저 받음
     window.addEventListener('click', onClick, true);
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPress, { capture: true, passive: true });
     chat.addEventListener('scroll', onChatScroll, { passive: true });
 }
 
@@ -150,7 +184,9 @@ export function stop() {
     listeners = [];
     window.removeEventListener('click', onClick, true);
     window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('pointerdown', onPress, true);
     chat?.removeEventListener('scroll', onChatScroll);
+    resting.reset();
     deleting = false;
     editHeld = null;
 }

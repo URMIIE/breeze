@@ -1,6 +1,7 @@
 // 메시지 버튼 넷: 맨 앞 버튼 · 수정 · 번역 지우기(지우개) · 설정(시안 mock2 1).
 // 맨 앞 버튼은 지금 누르면 일어나는 일을 보여 준다:
-//   번역 없음 → 번역 · 번역하는 동안 → 멈추기 · 번역이 보임 → 원문으로 바꾸기(바꾸기 그림) · 원문이 보임 → 번역으로 바꾸기(번역 그림에 색)
+//   번역 없음 → 번역, 번역하는 동안 → 멈추기, 번역이 보임 → 원문으로 바꾸기(바꾸기 그림), 원문이 보임 → 번역으로 바꾸기(바꾸기 그림에 색)
+//   번역 그림은 번역이 없을 때만: 번역이 한 번 생기면 계속 바꾸기 그림(사용자 요청 2026-12-07, 원문을 볼 때 번역 버튼으로 돌아가 헷갈림)
 // 버튼은 실리태번 메시지의 덧버튼 칸(.extraMesButtons) 맨 앞에 붙인다(옛 번역 버튼과 같은 자리).
 // 새 메시지는 #chat 의 바로 아래 자식으로만 들어오므로 그것만 지켜본다(subtree 를 켜면 답이 오는 동안 글자 조각마다 콜백이 돈다).
 // 버튼 그림은 같은 줄의 다른 버튼이 그려진 꼴에 맞춘다(look.js): 메시지가 붙을 때와 테마를 고를 때 옆 버튼을 잰다.
@@ -19,7 +20,7 @@ const FIRST = {
     none: { kind: TRANSLATE, icon: 'fa-language', label: '번역' },
     busy: { kind: null, icon: 'fa-stop', label: '멈추기' },
     shown: { kind: TOGGLE, icon: 'fa-right-left', label: '원문으로 바꾸기' },
-    original: { kind: TOGGLE, icon: 'fa-language', label: '번역으로 바꾸기' },
+    original: { kind: TOGGLE, icon: 'fa-right-left', label: '번역으로 바꾸기' },
 };
 const OTHERS = [
     ['mes_edit_translation', 'btr-button-edit', 'fa-pen-to-square', '번역 수정'],
@@ -201,6 +202,16 @@ function setKind(el, state, hidden) {
 function paintFirst(el, state) {
     const look = FIRST[state] ?? FIRST.none;
     if (el.dataset.state === state) return;
+    // 멈추기 그림은 번역 그림보다 좁다. 버튼 폭이 그림을 따라가는 테마(Glasspane 등)에선 번역하는 동안 버튼이 좁아져
+    // 그림이 4~5px 옆으로 밀렸다(사용자 요청 2026-12-07) → 멈추기로 바뀌기 직전 폭을 그동안 지킨다. 안 보이는 버튼(폭 0)은 그대로
+    const wasBusy = el.dataset.state === 'busy';
+    if (state === 'busy' && !wasBusy) {
+        const width = el.getBoundingClientRect().width;
+        if (width) { el.style.boxSizing = 'border-box'; el.style.minWidth = `${width}px`; }
+    } else if (wasBusy) {
+        el.style.removeProperty('min-width');
+        el.style.removeProperty('box-sizing');
+    }
     el.classList.remove(...Object.values(FIRST).map(f => f.icon));
     el.classList.add(look.icon);
     setKind(el, state);

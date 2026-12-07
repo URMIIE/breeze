@@ -300,8 +300,64 @@ function placeAll(mesList = document.querySelectorAll('#chat .mes')) {
     groupStrays(mesList);
     // 다른 쪽이 버튼 몇 개를 꺼내 두면 그 버튼만 맡기고 나머지 꺼내기 · 숨기기 · 순서는 그대로 함
     if (taken) api?.rest?.('part', { saw: '원래 ⋯ 메뉴 안에만 있는 버튼 몇 개가, breeze가 꺼내지 않았는데 이름 줄에 나와 있어요', who: { kind: 'unknown' }, back: '그쪽에서 그 버튼을 메뉴로 돌려놓으면 다음에 채팅을 열 때 breeze가 맡아요.' });
-    else if (takenByOther) api?.rest?.(null);
+    else if (takenByOther) { api?.rest?.(null); hiddenNoted = false; }
     takenByOther = taken;
+    if (!taken) noteHiddenPins(mesList);
+}
+
+// breeze 가 꺼낸 버튼이 다른 쪽 스타일 때문에 안 보이는지(이름 줄은 보이는데 버튼만 크기 0, visibility hidden, display none, 투명).
+// 꺼내기는 그대로 하고 알리기만(api.rest('notice')), 누구인지는 그 숨김 규칙이 든 시트의 주인(lib/who.js hiddenBy).
+// 실리태번 자체 규칙(짝 버튼 중 하나를 늘 숨김 등)은 hiddenBy 가 건너뛰어 '모름'이 되므로, 확장이나 테마 이름이 나온 것만 알림
+let hiddenNoted = false, hiddenAsk = 0, hiderSheet = null, sheetObs = null, sheetTimer = 0, nobodySig = '';
+const unseen = (btn) => { const cs = getComputedStyle(btn), r = btn.getBoundingClientRect(); return cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0 || r.width === 0 || r.height === 0; };
+// 맨 뒤 메시지 몇 개만 봄(화면 계산 비용). checked = 꺼낸 버튼이 있던 메시지 수
+function hiddenPins(mesList) {
+    const out = [];
+    let checked = 0;
+    for (const mes of [...mesList].slice(-3)) {
+        const row = mes.querySelector('.mes_buttons');
+        const pinned = row ? [...row.querySelectorAll('.etk-pinned')] : [];
+        if (!pinned.length || getComputedStyle(row).display === 'none' || !mes.getClientRects().length) continue;
+        checked++;
+        for (const btn of pinned) if (unseen(btn)) out.push(btn);
+    }
+    return { checked, list: out.slice(0, 8) };
+}
+// 지금 시트들의 모양(개수 + 스크립트가 만든 <style> 글 길이): 같으면 이름 없는 숨김(실리태번 자체 등)을 다시 훑지 않음
+const sheetSig = () => { const list = [...document.styleSheets]; return `${list.length}:${list.reduce((n, x) => n + (x.href ? 0 : (x.ownerNode?.textContent?.length || 0)), 0)}`; };
+function noteHiddenPins(mesList) {
+    if (!api) return;
+    const { checked, list } = hiddenPins(mesList);
+    if (!checked) return;
+    // 알린 뒤엔 숨기던 시트가 아직 있는지만 봄(시트를 다 훑는 hiddenBy 를 자꾸 부르지 않게). 실리태번이 짝 버튼 하나를 늘 숨겨서 list 는 비지 않을 수 있음
+    const gone = !hiderSheet || hiderSheet.disabled || ![...document.styleSheets].includes(hiderSheet);
+    if (!list.length || (hiddenNoted && gone)) { if (hiddenNoted) { hiddenNoted = false; hiderSheet = null; api.rest(null); } if (!list.length) return; }
+    if (hiddenNoted) return;
+    const sig = `${sheetSig()}|${list.map(b => b.className).join(' ')}`;
+    if (sig === nobodySig) return;
+    const ask = ++hiddenAsk;
+    (async () => {
+        const { hiddenBy } = await import('../lib/who.js');
+        for (const btn of list) { const found = {}; const w = await hiddenBy(btn, found); if (w.kind === 'ext' || w.kind === 'theme') { hiderSheet = found.sheet; return w; } }
+        return null;
+    })().then((who) => {
+        if (!who && ask === hiddenAsk) nobodySig = sig;
+        if (ask !== hiddenAsk || !who || !api || takenByOther || hiddenNoted) return;
+        hiddenNoted = true;
+        api.rest('notice', { saw: '꺼내 둔 버튼이 다른 스타일 때문에 안 보여요(크기 0, 숨김, 투명 가운데 하나)', who, back: '그쪽에서 그 버튼을 숨기지 않게 하면 보여요. 그쪽을 끄면 이 알림이 없어져요.' });
+    }).catch(e => console.debug('[Breeze] 버튼 숨긴 쪽 찾기', e));
+}
+// 스타일시트가 생기거나 빠지거나 바뀔 때만 다시 봄(head 안, body 바로 아래의 style, link). 다른 쪽이 숨김 CSS 를 넣고 빼는 것은 메시지를 다시 그리지 않아서
+const isSheetNode = (n) => n?.nodeName === 'STYLE' || (n?.nodeName === 'LINK' && /stylesheet/i.test(n.rel || ''));
+function onSheets(records) {
+    if (!records.some(r => r.type === 'characterData' ? isSheetNode(r.target.parentNode) : r.type === 'attributes' ? isSheetNode(r.target) : [...r.addedNodes, ...r.removedNodes].some(isSheetNode) || isSheetNode(r.target))) return;
+    clearTimeout(sheetTimer);
+    sheetTimer = setTimeout(() => { if (api) noteHiddenPins(document.querySelectorAll('#chat .mes')); }, 300);
+}
+function watchSheets() {
+    sheetObs = new MutationObserver(onSheets);
+    sheetObs.observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'media', 'href'] });
+    sheetObs.observe(document.body, { childList: true });
 }
 
 // 기다리지 않고 지금 하던 일이 끝나는 대로(화면에 나가기 전) 한 번 — 신호가 여러 번 와도 한 번만.
@@ -363,6 +419,7 @@ export function start(a) {
     // 테마나 창 너비가 바뀌면 이름 줄 배치 방식이 달라질 수 있어 다시 재고 다시 놓음(바로 한 번 부르는 첫 호출은 위 scheduleAll 과 같은 일)
     unwatchTheme = onThemeCss(relayout);
     window.addEventListener('resize', relayout);
+    watchSheets();
 }
 let unwatchTheme = null, relayoutTimer = 0;
 function relayout() { clearTimeout(relayoutTimer); relayoutTimer = setTimeout(() => { forgetRows(); if (api) scheduleAll(); }, 150); }
@@ -391,6 +448,7 @@ export function setOrder({ pins: nextPins, menuOrder } = {}) {
     return true;
 }
 export function stop() {
+    sheetObs?.disconnect(); sheetObs = null; clearTimeout(sheetTimer); hiddenNoted = false; hiderSheet = null; nobodySig = ''; hiddenAsk++;
     hideStyle?.remove(); hideStyle = null;
     document.removeEventListener('click', closeMenus);
     document.removeEventListener('click', onHintClick);

@@ -32,7 +32,7 @@ function rest() {
 // 그대로 두면 그룹이 목록에 안 붙고 택1 그룹이 다른 토글을 못 꺼서, 그룹을 걷고 물러난다
 const CONTAINER = '#completion_prompt_manager';
 const LIST = '#completion_prompt_manager_list';
-const BACK_OFF = '그쪽의 프롬프트 목록 그룹 기능을 끄고 새로고침하면 다시 해요(그쪽 설정 이름: 预设分组, 프리셋 그룹 / 预设快速操作, 프리셋 빠른 조작). 그룹과 설정은 그대로예요.';
+const BACK_OFF = '그쪽에서 프롬프트 목록을 바꾸는 기능을 끄고 새로고침하면 다시 해요. 그룹과 설정은 그대로예요.';
 function backOff(saw, who, whoLater) {
     if (resting) return;
     resting = true;

@@ -1,4 +1,5 @@
 // 확장 창 정리의 확장 켜고 끄기: 목록 줄의 스위치 · 쉬는 확장(꺼 둔 확장) 보기.
+// 겹침: 없음(따로 켜는 기능이 아니라 확장 창 정리 extension_panel.js 의 일부. 겹침 판정은 그쪽에서 함)
 // 실리태번은 확장 코드를 페이지를 열 때만 불러서, 켜고 끈 것은 새로고침해야 적용됨
 //   → 누를 때마다 새로고침하지 않고, 바꾼 것을 모아 두었다가 '새로고침해서 적용' 한 번(확장 관리 창이 닫힐 때 한 번 하는 것과 같음).
 // 켜고 끄기와 설정 저장은 실리태번 함수(enableExtension · disableExtension, 새로고침 없이)를 그대로 부름.
@@ -38,6 +39,12 @@ export function resting() {
         .sort((a, b) => a.display.localeCompare(b.display, 'ko', { sensitivity: 'base' }));
 }
 export const changed = () => before.size;
+// 새로고침 줄에 켠 것과 끈 것을 따로 적으려고: before 값이 true(원래 켜짐)면 이번에 끈 것
+export function changedCounts() {
+    let on = 0, off = 0;
+    for (const wasOn of before.values()) { if (wasOn) off++; else on++; }
+    return { on, off };
+}
 
 export async function toggle(name) {
     if (busy || !name) return;

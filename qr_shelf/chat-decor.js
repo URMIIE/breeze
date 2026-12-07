@@ -2,7 +2,7 @@
 import { onThemeCss } from '../lib/theme-css.js';
 import { esc } from '../lib/util.js';
 import { ctx, displayText, el } from './state.js';
-import { mesElement, addToBoxButtons, pendingGroups, foldPending, keepRun, rerun } from './messages.js';
+import { mesElement, addToBoxButtons, pendingGroups, foldPending, keepRun, rerun, askFoldPick } from './messages.js';
 import { inputsHtml, inputsFullHtml, SENT_KEY, stillComing } from './run.js';
 
 // ---------- chat decoration ----------
@@ -151,7 +151,10 @@ function doDecorate() {
         bar.addEventListener('click', async e => {
             const act = e.target.closest('[data-act]')?.dataset.act;
             if (act === 'input') { toggleInputs(bar); return; }
-            if (act === 'archive') { if (await foldPending(run)) toastr.success('QR 기록으로 치웠어요.'); }
+            if (act === 'archive') {
+                const pick = await askFoldPick(run);
+                if (pick && await foldPending(run, pick === 'only')) toastr.success(pick === 'only' ? '보고 있는 답만 QR 기록으로 치웠어요.' : 'QR 기록으로 치웠어요.');
+            }
             if (act === 'keep') await keepRun(run);
             if (act === 'rerun') await rerun(run);
         });

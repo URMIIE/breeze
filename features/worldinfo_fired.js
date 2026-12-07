@@ -12,7 +12,13 @@ import { esc, idle, nfc } from '../lib/util.js';
 import { eventGroup } from '../lib/events.js';
 import { chipPopup } from '../lib/chip-pop.js';
 import { WI_FIRED_KEY } from '../lib/shared-keys.js';
-import { chipPainted, chipText, useChips } from '../lib/name-chips.js';
+import { chipPainted, chipText, useChips, rivalInNameLine } from '../lib/name-chips.js';
+import { listenersOf, isOther } from '../lib/who.js';
+import { restOnce } from '../lib/rest-once.js';
+// 겹침 감지(둘 다일 때만 같은 일로 봄: 신호만 듣는 확장은 다른 일일 수 있음):
+//   ① 이름 줄에 남의 칸이 처음 보였을 때 한 번, 월드인포 발동 신호(world_info_activated)를 듣는 다른 확장 함수(lib/who.js listenersOf)가 있으면 후보
+//   ② 후보가 있을 때만, 답을 받은 뒤 그 답 이름 줄에 실리태번 틀에도 breeze 것도 아닌 칸이 새로 붙어 있으면(lib/name-chips.js) 같은 일 → 쉼
+//   실리태번 자체나 실리태번 안 확장이 듣는 것은 실리 기본으로 봄
 
 // 예전 답(이 기능을 켜기 전에 만든 답): 실리태번이 이 기기 브라우저에 남긴 프롬프트 내역(그 답을 만들 때 보낸 프롬프트 전체)에
 // 지금 이 채팅에 걸린 월드인포 항목의 내용이 들어 있는지 대조해 찾음. 찾은 것은 r: 1 로 표시(새 답의 기록과 구분).
@@ -98,9 +104,22 @@ function attachStored(id) {
 }
 const RV = 2;   // 예전 답 찾기 방식 판(바꾸면 예전 방식으로 찾아 둔 목록을 다시 찾음)
 let api = null, pending = null, events = null, observer = null, genType = null, releaseChips = null;
+const resting = restOnce(() => api);
+// 후보(월드인포 발동 신호를 듣는 다른 확장)는 이름 줄에 남의 칸이 보였을 때 처음 한 번만 찾음(함수마다 확장 파일을 훑어 비쌈)
+let rivalsAsk = null;
+const rivalsOf = () => (rivalsAsk ??= listenersOf(ctx().eventTypes.WORLD_INFO_ACTIVATED).then(list => list.filter(isOther)).catch(() => []));
+function checkRival(id) {
+    if (resting.on) return;
+    rivalInNameLine(id, rivalsOf).then((who) => {
+        if (!who || !resting.rest('same', { saw: '월드인포 발동 신호를 듣는 다른 확장이 답 이름 줄에 자기 칸을 붙여요', who })) return;
+        document.querySelectorAll('.etk-wif-chip').forEach(x => x.remove());
+        pop.close();
+    }).catch(() => {});
+}
 const ctx = () => api.ctx();
 
 function paint(mesEl) {
+    if (resting.on) return;
     const id = Number(mesEl?.getAttribute('mesid'));
     const msg = ctx().chat?.[id];
     mesEl.querySelector('.etk-wif-chip')?.remove();
@@ -166,6 +185,7 @@ export function start(a) {
     const onReceived = (id) => {
         if (attachStored(id)) { if (pending?.id === id && pending.chat === chatKey()) pending = null; return; }
         // 자리가 달라졌어도 방금 이 채팅에서 만든 목록이면 붙임(예전 방식)
+        checkRival(id);
         if (!pending || pending.chat !== chatKey()) return;
         if (putRecord(id, pending.list)) pending = null;
     };
@@ -195,4 +215,5 @@ export function stop() {
     document.querySelectorAll('.etk-wif-chip').forEach(x => x.remove());
     releaseChips?.(); releaseChips = null;
     pop.close();
+    rivalsAsk = null; resting.reset();
 }

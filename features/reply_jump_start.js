@@ -15,6 +15,11 @@
 //   첫머리로 옮기고, 잠깐 동안은 다른 코드가 맨 아래 · 가운데로 옮기면 다시 첫머리로 돌린다.
 //   채팅을 열어 통째로 그릴 때(칸이 한꺼번에 여럿 생김)와 실리태번이 답을 받는 중(위의 길이 맡음)은 보지 않는다.
 import { eventGroup } from '../lib/events.js';
+import { watchScrollRival } from '../lib/scroll-rival.js';
+import { restOnce } from '../lib/rest-once.js';
+// 겹침 감지: 첫머리를 지키는 동안(이미 지켜보는 HOLD_MS)만 채팅 칸의 scrollTop 쓰기를 한 겹 거쳐 누가 썼는지 본다(lib/scroll-rival.js).
+//   실리태번 자체의 맨 아래 내리기는 지금 되돌리는 대상이라 그대로. 다른 확장이 새 답 첫머리 자리(± AT_BOTTOM)로 옮기면 같은 일 → 쉼,
+//   다른 자리로 두 번 넘게 다시 쓰면 되돌림 싸움 → 물러남. 실리태번 안 확장이나 breeze 가 쓴 것은 실리 기본으로 봄
 
 const TYPES = new Set(['normal', 'regenerate', 'swipe']);
 const AT_BOTTOM = 5;        // 실리태번이 '맨 아래'로 보는 거리(채팅 스크롤 처리와 같은 값)
@@ -25,6 +30,8 @@ const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/;
 let api = null, chat = null, events = null;
 let armed = null, hold = null, follow = null;
 let jumpedTo = null;
+let watchWrites = null;
+const resting = restOnce(() => api);
 let added = null, wasBottom = true, openedAt = 0, known = 0, openedChat = null;   // 다른 길로 붙은 답 지켜보기
 const OPEN_MS = 8000;       // 채팅을 연 뒤 이 사이에 붙은 답은 맨 아래가 아니었어도 챙김(보러 가서 열자마자 붙는 답)   // 우리가 마지막으로 첫머리로 옮겨 둔 scrollTop. 사람이 안 굴려 그대로면 다음 답도 챙김
 
@@ -90,10 +97,23 @@ function jump(message, why) {
     log(`${why}: ${Math.round(top)}px 옮김 → 첫머리 ${topOf(mes)}px, 맨 아래에서 ${gap()}px`);
 }
 
+/** QR 책장이 QR 답을 스와이프로 다시 받는 동안은 새 답 칸을 숨기고 그 글을 그 QR 답 칸(마지막 메시지 표시가 붙은 칸)에 옮겨 그린다
+ *  (qr_shelf/run.js startSwipeView). 다 받으면 새 답은 그 QR 답의 새 스와이프가 되고 새 칸은 지워진다 → 보이는 그 QR 답을 기준으로 */
+function shownReply(message) {
+    const mes = mesOf(message);
+    if (!mes?.classList.contains('qrs-swipe-hide')) return message;
+    const box = chat.querySelector(':scope > .mes.last_mes:not(.qrs-swipe-hide)');
+    const id = box ? Number(box.getAttribute('mesid')) : NaN;
+    return Number.isInteger(id) ? (api.ctx().chat[id] ?? message) : message;
+}
+
 /** 첫머리로 옮기고, 잠깐 동안 다른 코드가 맨 아래 · 다른 자리로 옮기면 되돌린다(사람이 만지면 disarm 이 그만두게 함) */
 function jumpAndHold(message, why) {
+    if (resting.on) return log(`${why}: 안 옮김(다른 확장이 같은 일을 해서 쉼)`);
+    message = shownReply(message);
     jump(message, why);
     endHold();
+    watchOthers(message);
     const onScroll = () => {
         const mes = mesOf(message);
         if (!mes) return;
@@ -167,7 +187,29 @@ function onChatChanged() {
     wasBottom = true;
 }
 
+// 지키는 동안 다른 확장이 채팅 칸을 옮기면: 새 답 첫머리 자리면 same, 다른 자리를 두 번 넘게 쓰면 clash
+function watchOthers(message) {
+    watchWrites?.stop();
+    // 그 답 첫머리를 맨 위에 두는 scrollTop
+    const startOf = (mes) => chat.scrollTop + (mes.getBoundingClientRect().top - chat.getBoundingClientRect().top);
+    // 조금만 옮기는 쓰기(제자리 맞추기)는 lib/scroll-rival.js 가 뺌
+    watchWrites = watchScrollRival(chat, {
+        ms: HOLD_MS,
+        spot: () => { const mes = !resting.on && mesOf(message); return mes ? (jumpedTo ?? startOf(mes)) : undefined; },
+        aim: (value) => {
+            if (typeof value === 'number') return value;
+            const mes = mesOf(message);
+            if (!mes) return undefined;
+            return value instanceof Element ? (mes.contains(value) || value.contains(mes) ? startOf(mes) : NaN) : Number(value?.top);
+        },
+        close: (v, spot) => Math.abs(v - spot) < AT_BOTTOM + 1,
+        onSame: (who) => { resting.rest('same', { saw: '답이 끝난 뒤 다른 확장도 채팅을 새 답 첫머리로 옮겨요', who }); endHold(); },
+        onClash: (who) => { resting.rest('clash', { saw: '답이 끝난 뒤 breeze가 새 답 첫머리로 옮기는 동안 다른 확장이 채팅을 다른 자리로 거듭 옮겼어요', who }); endHold(); },
+    });
+}
+
 function endHold() {
+    watchWrites?.stop(); watchWrites = null;
     if (!hold) return;
     clearTimeout(hold.timer);
     chat.removeEventListener('scroll', hold.onScroll);
@@ -220,4 +262,5 @@ export function stop() {
     added?.disconnect(); added = null;
     chat?.removeEventListener('scroll', onChatScroll);
     disarm();
+    resting.reset();
 }

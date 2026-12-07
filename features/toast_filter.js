@@ -1,13 +1,31 @@
+// 겹침: 다른 쪽이 먼저 알림을 걸러 막거나 CSS 로 숨기면 쉼(lib/rest-once.js restIfOther, 아래 겹침 감지)
 // 자꾸 뜨는 알림 숨기기.
 // 알림이 뜰 때마다 최근 것 60개까지 기억해 두었다가(메모리에만 — 새로고침하면 비워짐), 설정 창에서 ‘최근에 뜬 알림’ 목록으로 보여 준다.
 // 거기서 숨기기를 누르면 그 알림의 제목(없으면 내용 앞부분)을 차단 글귀로 적어 두고, 제목이나 내용에 그 글귀가 든 알림은 띄우지 않는다.
 // 실리태번이 화면 언어로 번역해 띄우는 알림도 걸리게, 차단 글귀의 번역문도 같이 견준다.
+// 겹침 감지(알림이 뜰 때만):
+//   ① 우리가 막지 않았는데 우리 아래 겹(우리보다 먼저 알림 함수를 감싼 쪽)이 빈 묶음이나 undefined 를 돌려주면 다른 쪽이 알림을 숨김 → 쉼.
+//      누가는 그 아래 함수의 글(lib/who.js fromSource), 실리태번 원래 함수면 아님
+//   ② 뜬 알림이 사람 손 없이 CSS 로 바로 숨겨지면(display none) → 쉼, 누가는 그 규칙의 시트(styledBy)
+//   우리 위 겹이 알림 함수 부름 자체를 삼키면 우리 함수가 안 불려 흔적이 없어 판정 못 함.
+//   실리태번 안 확장이나 breeze 는 실리 기본으로 봄
 import { wrapMethod } from '../lib/wrap.js';
+import { fromSource, styledBy } from '../lib/who.js';
+import { restOnce } from '../lib/rest-once.js';
 
 const KINDS = ['info', 'success', 'warning', 'error'];
 const KEEP = 60;
 let api = null, recent = [], redraw = null;
+const resting = restOnce(() => api);
 const wraps = [];
+const restSame = (saw, who) => resting.restIfOther('same', { saw, who });
+// 뜬 알림이 나타나는 움직임(0.25초)이 끝난 뒤에도 CSS 로 숨겨져 있으면 그 규칙의 주인
+function checkHidden(el) {
+    setTimeout(() => {
+        if (resting.on || !el?.isConnected || getComputedStyle(el).display !== 'none' || el.style.display === 'none') return;
+        styledBy(el, 'display', v => v === 'none').then(who => restSame('뜬 알림을 다른 쪽 CSS가 바로 숨겨요(다른 쪽도 알림을 걸러요)', who)).catch(() => {});
+    }, 400);
+}
 
 // 알림 글을 한 줄로: 줄마다 · 칸마다 나뉜 글 사이에 띄어쓰기를 넣고(안 넣으면 글이 붙어 버림), 누르는 글(되돌리기 같은 밑줄 · 링크 · 버튼)은 뺌
 const plain = (v) => {
@@ -60,12 +78,14 @@ export function start(a) {
     if (!window.toastr) return;
     for (const kind of KINDS) {
         const w = wrapMethod(toastr, kind, (orig) => function (message, title, options) {
-            if (!w.active()) return orig.apply(this, arguments);   // 꺼진 채 남아 있을 때는 그냥 지나가게
+            if (!w.active() || resting.on) return orig.apply(this, arguments);   // 꺼진 채 남아 있거나 쉬는 동안은 그냥 지나가게
             const tt = plain(title), mm = plain(message);
             // 숨긴 알림도 빈 알림 묶음을 돌려줌 — 아무것도 안 돌려주면 그 알림을 지우려고 부르는 toastr.clear(알림)이 toastr.clear() 가 되어 떠 있는 알림을 전부 지웠음
             if (blocked(tt, mm)) return $();
             remember(kind, tt, mm, firstLine(message));
             const $t = orig.apply(this, arguments);
+            if (!$t || !$t[0]) fromSource(orig).then(who => restSame('breeze가 막지 않은 알림을 다른 쪽이 먼저 걸러서 띄우지 않았어요', who)).catch(() => {});
+            else checkHidden($t[0]);
             addHideButton($t, tt, mm, firstLine(message));
             return $t;
         });

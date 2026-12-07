@@ -1,13 +1,14 @@
 // 프리셋 스탬프: 답(스와이프)마다 어떤 모델 · 프리셋으로 만들었는지 그 메시지에 도장처럼 적어 두고, AI 메시지의 캐릭터 이름을 누르면 알림으로 보여 줌.
 // 하는 일은 ../lib/preset-stamp-core.js 에 있고, 여기는 설정 칸과 켜고 끄기만 맡는다.
 // 알림에 보일 것은 extension_settings.presetStamp.show(따로 깔아 쓰던 같은 확장과 같은 칸 · 같은 도장 기록이라 쓰던 설정 · 기록이 그대로 이어짐).
-// 같은 확장이 따로 깔려 돌고 있으면(그 확장의 설정 칸이 확장 칸에 있음) 도장 · 알림이 두 번 되지 않게 쉰다.
+// 같은 일을 하는 확장이 이름 누름에 알림을 띄우면(누른 뒤 붙는 알림의 주인으로 알아봄) 두 번 뜨지 않게 쉰다.
 // 옵션: separate(확장 칸에 따로 보이기 — 켜면 확장 칸에 ‘프리셋 스탬프’ 줄, 끄면 설정은 breeze 세부 설정에만)
 
 import { getGeneratingModel, getGeneratingApi, main_api, saveChatDebounced } from '../../../../../script.js';
 import { extension_settings } from '../../../../extensions.js';
 import { power_user } from '../../../../power-user.js';
 import { createPresetStamp, SHOW_ROWS } from '../lib/preset-stamp-core.js';
+import { fromInsert, fromStarter, isOther } from '../lib/who.js';
 
 let api = null;
 const ctx = () => api.ctx();
@@ -47,15 +48,31 @@ let on = false;
 
 export function start(a) {
     api = a;
-    // 같은 확장이 따로 깔려 돌고 있으면 쉼(그 확장이 만든 설정 칸으로 알아봄 · 이름은 그 칸에 적힌 것)
-    const other = document.getElementById('ps_settings');
-    if (other) { api.rest('same', { saw: '확장 창에 같은 일을 하는 확장의 설정이 있어요', who: { kind: 'ext', name: other.querySelector('b')?.textContent.trim() || '' }, back: '그 확장을 끄고 새로고침하면 breeze가 맡아요.' }); return; }
     api.rest(null);
     core.attach();
+    window.addEventListener('click', watchOther, true);   // 가장 앞 단계: 다른 쪽 누름 처리보다 먼저 지켜보기 시작
     on = true;
     placeDrawer();
 }
+
+// 같은 일을 하는 다른 쪽 감지(남의 이름이나 칸 id 를 적지 않음): AI 이름을 누른 뒤 잠깐 동안
+// 다른 확장 파일이 알림(.toast)을 붙이면 그쪽도 이름 누름에 답 정보를 띄우는 것 → 두 번 뜨지 않게 쉼
+let watching = false;
+function watchOther(e) {
+    const name = e.target.closest?.('#chat .mes .name_text');
+    if (!on || watching || !name || name.closest('.mes')?.getAttribute('is_user') === 'true') return;
+    watching = true;
+    fromInsert((n) => n.matches?.('.toast'), async () => { }, 800, fromStarter)   // 알림을 처음 띄운 쪽(사이에 낀 알림 감싸개는 건너뜀)
+        .then((who) => {
+            if (!on || !isOther(who)) return;
+            stop();
+            api.rest('same', { saw: '캐릭터 이름을 누르자 다른 확장도 답 정보 알림을 띄웠어요', who, back: '그 확장을 끄고 새로고침하면 breeze가 맡아요.' });
+        })
+        .catch(() => { })
+        .finally(() => { watching = false; });
+}
 export function stop() {
+    window.removeEventListener('click', watchOther, true);
     core.detach();
     on = false;
     document.getElementById(DRAWER_ID)?.remove();

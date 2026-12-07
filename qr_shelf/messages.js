@@ -171,28 +171,92 @@ async function moveToLine(entries, cutIdx) {
     }
 }
 
-export async function foldPending(onlyRun = null) {
+/** 치우기를 눌렀을 때: 그 실행의 답에 스와이프가 여럿이면 '보고 있는 답만'과 '전부' 가운데 물음(사용자 2026-12-08, 자동 치우기, '다시'는 묻지 않고 전부).
+ *  run: 실행 번호, 또는 메시지 하나(⋯ 메뉴의 치우기). 'only' | 'all' | null(취소) */
+export async function askFoldPick(run) {
+    const c = ctx();
+    const m = typeof run === 'string' ? c.chat.find(x => x?.extra?.qrShelf?.run === run && x.extra.qrShelf.state === 'pending' && !x.is_user && Array.isArray(x.swipes) && x.swipes.length > 1) : run;
+    if (!m || m.is_user || !Array.isArray(m.swipes) || m.swipes.length < 2) return 'all';
+    const n = m.swipes.length, k = Math.min(Math.max(m.swipe_id ?? 0, 0), n - 1);
+    const r = await c.Popup.show.confirm('QR 기록으로 치우기', `이 답은 스와이프가 ${n}개예요. 보고 있는 답(${k + 1}번째)만 치울까요, 전부 치울까요?`, { okButton: '보고 있는 답만', cancelButton: '취소', customButtons: ['전부'] });
+    return r === 1 ? 'only' : r === 2 ? 'all' : null;
+}
+/** QR 실행 번호(실행 하나에서 나온 메시지를 묶음). run.js 와 같이 씀 */
+export const newRunId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/** 메시지를 지금 보이는 스와이프 하나짜리로(스와이프 기록도 그 답 것 하나, 지금 extra 그대로) */
+function asOneSwipe(x) {
+    x.swipes = [x.mes];
+    x.swipe_id = 0;
+    x.swipe_info = [{ send_date: x.send_date, gen_started: x.gen_started, gen_finished: x.gen_finished, extra: structuredClone(x.extra) }];
+    return x;
+}
+/** 보고 있는 스와이프 하나짜리 기록용 사본 */
+const oneSwipeLine = (m) => asOneSwipe(lineMsg(m));
+/**
+ * 메시지에서 k 번째 스와이프를 빼고 펼칠 스와이프 번호를 맞춤(보던 것이 빠지면 그 자리 이웃). 펼친 스와이프의 기록(swipe_info)을 돌려줌.
+ * 채팅 메시지(dropViewedSwipe)와 QR 기록 속 메시지(archive-panel.js dropPage)가 같이 씀
+ */
+export function dropSwipe(m, k) {
+    const sw = m.swipes, cur = Math.min(Math.max(m.swipe_id ?? 0, 0), sw.length - 1);
+    sw.splice(k, 1);
+    m.swipe_info?.splice(k, 1);
+    m.swipe_id = Math.min(cur > k ? cur - 1 : cur, sw.length - 1);
+    m.mes = sw[m.swipe_id];
+    return m.swipe_info?.[m.swipe_id];
+}
+/** 채팅 메시지에서 보고 있는 스와이프를 빼고 이웃 스와이프를 펼침 */
+function dropViewedSwipe(m, q) {
+    const info = dropSwipe(m, Math.min(Math.max(m.swipe_id ?? 0, 0), m.swipes.length - 1));
+    if (info) { m.extra = structuredClone(info.extra ?? {}); m.send_date = info.send_date ?? m.send_date; m.gen_started = info.gen_started; m.gen_finished = info.gen_finished; }
+    m.extra ??= {};
+    m.extra.qrShelf = q;
+}
+/** 다시 그리기가 안 고치는 개수 칸(실리태번과 다른 확장의 넘기기 칸)을 데이터대로 */
+export function setSwipeCounter(m) {
+    const t = mesElement(ctx().chat.indexOf(m));
+    const n = Array.isArray(m.swipes) && m.swipes.length ? m.swipes.length : 1, cur = Math.min((m.swipe_id ?? 0) + 1, n);
+    const counter = t?.querySelector('.swipes-counter');
+    if (counter) counter.textContent = `${cur}\u200b/\u200b${n}`;
+    const qa = t?.querySelector('.stqa_footer_count');
+    if (qa) qa.textContent = `${cur}/${n}`;
+}
+
+/** only: 스와이프가 여럿인 답은 보고 있는 답만 기록으로 옮기고 나머지는 채팅에 둠(그 실행의 다른 메시지도 함께 남고 새 실행 번호를 받음) */
+export async function foldPending(onlyRun = null, only = false) {
     if (isGenerating()) { toastr.info('생성이 끝난 뒤에 치울게요.'); return false; }
     const c = ctx();
     const chat = c.chat;
     const groups = pendingGroups();
     if (onlyRun) for (const r of [...groups.keys()]) if (r !== onlyRun) groups.delete(r);
     if (!groups.size) return false;
-    const entries = [], cut = [];
+    const entries = [], cut = [], stays = [];
     for (const [run, idxs] of groups) {
-        cut.push(...idxs);
         const keep = idxs.map(i => chat[i]).filter(m => m && !(m.is_user || m.extra?.qrShelf?.instr || m.extra?.isSmallSys || emptyMsg(m)));
+        const stay = only ? keep.filter(m => Array.isArray(m.swipes) && m.swipes.length > 1) : [];
+        if (stay.length) {
+            // 남는 답이 있으면 그 실행의 내 메시지와 지시도 남김(답이 다 빠진 메시지만 자름)
+            cut.push(...idxs.filter(i => keep.includes(chat[i]) && !stay.includes(chat[i])));
+            stays.push({ idxs: idxs.map(i => chat[i]), stay, run: newRunId() });
+        } else cut.push(...idxs);
         if (!keep.length) continue;
         const q = keep[0].extra.qrShelf;
         const ref = anchorAbove(chat, idxs[0]);
         entries.push({ ref, entry: {
             run, ts: q.ts || Date.now(), key: q.key || null, label: q.label || '', name: q.name || '', set: q.set || '',
             ...(q.inputs?.length ? { inputs: q.inputs } : {}),
-            anchor: { at: -1, date: ref?.send_date ?? '' }, msgs: keep.map(lineMsg),
+            anchor: { at: -1, date: ref?.send_date ?? '' }, msgs: keep.map(m => stay.includes(m) ? oneSwipeLine(m) : lineMsg(m)),
         } });
     }
     try {
         await moveToLine(entries, cut);
+        if (stays.length) {
+            for (const { idxs, stay, run } of stays) {
+                for (const m of idxs) if (chat.includes(m) && m.extra?.qrShelf) m.extra.qrShelf = { ...m.extra.qrShelf, run };
+                for (const m of stay) dropViewedSwipe(m, m.extra.qrShelf);
+            }
+            await c.saveChat();
+            for (const { stay } of stays) for (const m of stay) { await redrawBox(m); setSwipeCounter(m); }
+        }
     } catch (e) {
         console.error(LOG, 'line', e);
         toastr.error(`QR 기록으로 옮기지 못했어요: ${e?.message ?? e}`);
@@ -220,15 +284,27 @@ export async function boxMessage(id) {
     if (!m) return;
     if (m.is_user) { toastr.info('내 메시지는 치우지 않아요.', 'QR 책장'); return; }
     if (m.extra?.qrShelf?.state === 'boxed') return;
+    // 스와이프가 여럿이면 '보고 있는 답만'과 '전부' 가운데 물음(치우기 버튼과 같음)
+    const pick = await askFoldPick(m);
+    if (!pick) return;
     const src = readSource(m);
     const prev = m.extra?.qrShelf;
     m.extra ??= {};
     m.extra.qrShelf = {
-        state: 'pending', run: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+        state: 'pending', run: newRunId(),
         key: prev?.key || '', label: prev?.label || src?.label || '어느 QR인지 기록 없음', name: prev?.name || '',
         set: prev?.set || src?.set || '', ts: prev?.ts || Date.now(),
     };
-    if (await foldPending(m.extra.qrShelf.run)) { toastr.success('QR 기록으로 치웠어요.', 'QR 책장'); return; }
+    if (await foldPending(m.extra.qrShelf.run, pick === 'only')) {
+        // 보고 있는 답만 치웠으면 채팅에 남은 메시지는 원래 표시대로
+        if (c.chat.includes(m)) {
+            if (prev) m.extra.qrShelf = prev; else delete m.extra.qrShelf;
+            await c.saveChat();
+            shelfHooks.decorateChat();
+        }
+        toastr.success(pick === 'only' ? '보고 있는 답만 QR 기록으로 치웠어요.' : 'QR 기록으로 치웠어요.', 'QR 책장');
+        return;
+    }
     if (prev) m.extra.qrShelf = prev; else delete m.extra.qrShelf;
     shelfHooks.decorateChat();
 }
@@ -312,28 +388,73 @@ export function findItemAnySection(key) {
  * pos 가 있으면 그 메시지 바로 뒤에 끼우고(실리태번 /sendas at= 과 같은 길: 끼우고 저장한 뒤 채팅을 다시 그림),
  * 없거나 맨 끝이면 예전처럼 끝에 붙인다.
  */
-export async function restoreEntry(entry, pos) {
-    if (shelfState.busy || isGenerating()) { toastr.info('생성이 끝난 뒤에 해주세요.'); return; }
+/** 기록 속 메시지 사본을 k 번째 스와이프가 펼쳐진 채로(실리태번이 스와이프를 넘길 때처럼 지금 답의 extra 는 제자리에 적어 둠) */
+function showSwipe(msg, k) {
+    const sw = Array.isArray(msg.swipes) ? msg.swipes : null;
+    if (!sw || k < 0 || k >= sw.length) return;
+    const cur = Math.min(Math.max(msg.swipe_id ?? 0, 0), sw.length - 1);
+    if (k === cur) return;
+    msg.swipe_info ??= [];
+    if (msg.swipe_info[cur]) msg.swipe_info[cur].extra = structuredClone(msg.extra ?? {});
+    const info = msg.swipe_info[k];
+    msg.swipe_id = k;
+    msg.mes = sw[k];
+    msg.extra = structuredClone(info?.extra ?? {});
+    if (info) { msg.send_date = info.send_date ?? msg.send_date; msg.gen_started = info.gen_started; msg.gen_finished = info.gen_finished; }
+}
+/**
+ * 기록 항목을 채팅에 넣음. 넣었으면 true.
+ * pick({ msg, k, only }): msg 는 항목 속 메시지, k 는 그 스와이프 번호.
+ *  only=false 면 항목을 통째로 넣되 그 메시지는 k 번째 답이 펼쳐진 채로,
+ *  only=true 면 그 답 하나만(스와이프 하나짜리 메시지로) 넣고 항목은 기록에 남김(그 답을 빼는 일은 부른 쪽이).
+ */
+export async function restoreEntry(entry, pos, pick = null) {
+    if (shelfState.busy || isGenerating()) { toastr.info('생성이 끝난 뒤에 해주세요.'); return false; }
     const c = ctx();
-    const msgs = entry.msgs.map(m => {
+    const picked = pick ? entry.msgs.indexOf(pick.msg) : -1;
+    const src = pick?.only && picked >= 0 ? [entry.msgs[picked]] : entry.msgs;
+    const msgs = src.map(m => {
         const msg = structuredClone(m);
+        let one = false;
+        if (picked >= 0 && m === entry.msgs[picked]) {
+            showSwipe(msg, pick.k);
+            one = pick.only && Array.isArray(msg.swipes) && msg.swipes.length > 1;
+        }
+        msg.extra ??= {};
         msg.extra.qrShelf = { ...msg.extra.qrShelf, state: 'kept' };
         applyHiddenFlags(msg, false);
-        return msg;
+        // 답 하나만 넣을 때: 남은 스와이프 기록도 그 답 것 하나로(표시를 다 고친 뒤의 extra 를 그대로)
+        return one ? asOneSwipe(msg) : msg;
     });
     const at = S().restoreAtUse && Number.isInteger(pos) ? Math.max(0, pos + 1) : c.chat.length;
     const middle = at < c.chat.length;
     if (middle) c.chat.splice(at, 0, ...msgs);
     else for (const msg of msgs) { c.chat.push(msg); c.addOneMessage(msg); }
     const store = c.chatMetadata.qrShelfArchive ?? [];
-    const i = store.indexOf(entry);
+    const i = pick?.only ? -1 : store.indexOf(entry);
     if (i >= 0) store.splice(i, 1);
     if (middle) shiftOtherIds(at, msgs.length);
     await c.saveChat();
     await c.saveMetadata();
     if (middle) await c.reloadCurrentChat();
+    // 끝에 붙인 것은 addOneMessage 로 그리기만 해서 '다 그려짐' 신호가 없음 → 그 신호로 HTML 을 그리는 확장(태번 헬퍼 등)이
+    // 답을 몰라 코드가 그대로 보였음(사용자 2026-12-08). 실리태번이 답을 받을 때처럼 하나씩 알림
+    else for (const msg of msgs) await emitRenderEvent(c.chat.indexOf(msg));
     shelfHooks.decorateChat();
+    showFromTop(msgs[0]);
     toastr.success(middle ? `#${at} 자리에 넣었어요.` : '채팅으로 꺼냈어요.');
+    return true;
+}
+
+/** 넣은 답을 첫머리부터 보이게(실리태번은 끝에 붙이면 맨 아래로 내림, 사용자 2026-12-08 '맨 밑 아니고 맨 위').
+ *  그 내림은 다음 화면 직전에 돌아서 두 화면 뒤에 옮김 */
+function showFromTop(msg) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        const chat = document.getElementById('chat');
+        const el = mesElement(ctx().chat.indexOf(msg));
+        if (!chat || !el) return;
+        chat.scrollTop += el.getBoundingClientRect().top - chat.getBoundingClientRect().top;
+    }));
 }
 
 /**

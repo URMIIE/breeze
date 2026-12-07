@@ -356,6 +356,10 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 #etk_dialog .etk-card-state { margin: 8px 0; padding: 8px 10px; border-radius: 8px; font-size: .86em; line-height: 1.55; background: rgba(230, 160, 40, .16); border: 1px solid rgba(230, 160, 40, .35); word-break: keep-all; }
 #etk_dialog .etk-card-state.etk-state-clash, #etk_dialog .etk-card-state.etk-state-error { background: rgba(220, 70, 60, .14); border-color: rgba(220, 70, 60, .35); }
 #etk_dialog .etk-card-state b { display: block; margin-bottom: 2px; }
+/* 겹침(쉬지 않고 알리기만): 경고가 아니라 안내라 서버 안내와 같은 옅은 인용색 바탕, 표시는 정보 아이콘 */
+#etk_dialog .etk-pill.etk-state-notice { background: color-mix(in srgb, var(--SmartThemeQuoteColor, #888) 22%, transparent); }
+#etk_dialog .etk-pill.etk-state-notice::before { content: '\f05a'; }
+#etk_dialog .etk-card-state.etk-state-notice { background: color-mix(in srgb, var(--SmartThemeQuoteColor, #888) 14%, transparent); border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, #888) 35%, transparent); }
 /* 서버 플러그인이 있어야 다 되는 기능: 경고가 아니라 안내라 테마 인용색을 옅게 깐 바탕, 오른쪽에 넣는 법 버튼 */
 #etk_dialog .etk-card-state.etk-state-server { display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--SmartThemeQuoteColor, #888) 14%, transparent); border-color: transparent; }
 #etk_dialog .etk-state-server > i { opacity: .6; flex: none; }
@@ -496,10 +500,10 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 .etk-changelog .etk-cl-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 .etk-changelog .etk-cl-note { flex: none; margin: 0 0 6px; font-size: .9em; opacity: .7; }
 .etk-changelog .etk-cl-ver + .etk-cl-ver { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--SmartThemeBorderColor, rgba(127,127,127,.3)); }
-.etk-changelog .etk-cl-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.etk-changelog .etk-cl-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; margin-bottom: 6px; }   /* 요약이 두 줄이 되면 버전, 날짜, 지난 버전 표시를 그 가운데에 */
 .etk-changelog .etk-cl-head small { opacity: .65; }
 .etk-changelog .etk-cl-head .etk-cl-pasttag { margin-left: auto; padding: 1px 8px; border: 1px solid var(--SmartThemeBorderColor, rgba(127,127,127,.3)); border-radius: 999px; font-size: .78em; }   /* 짧은 업데이트에 이어 붙인 앞 판 */
-.etk-changelog .etk-cl-headline { margin: 0 0 8px; font-weight: 600; }
+.etk-changelog .etk-cl-headline { flex: 1 1 12em; min-width: 0; font-size: .92em; word-break: keep-all; overflow-wrap: anywhere; }   /* 날짜 옆 한 줄 요약: 좁으면 다음 줄로 */
 .etk-changelog ul { margin: 0; padding-left: 1.2em; }
 .etk-changelog li { margin: 3px 0; line-height: 1.5; }
 .etk-changelog .etk-cl-body { overflow: hidden; }
@@ -509,7 +513,6 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 .etk-changelog details[open]:not(.etk-cl-closing) > summary::before { transform: rotate(90deg); }
 .etk-changelog .etk-cl-group { margin: 6px 0; border: 1px solid var(--SmartThemeBorderColor, rgba(127,127,127,.3)); border-radius: 8px; padding: 0 10px; }
 .etk-changelog .etk-cl-group summary { padding: 7px 0; font-weight: 600; }
-.etk-changelog .etk-cl-group summary small { opacity: .6; font-weight: 400; }
 .etk-changelog .etk-cl-group ul { padding-bottom: 8px; }
 .etk-changelog .etk-cl-sub { margin: 10px 0 4px; padding-left: 8px; font-size: .9em; font-weight: 600; }   /* 묶음 이름보다 작게, 조금 들여 씀 */
 .etk-changelog .etk-cl-body > .etk-cl-sub:first-child { margin-top: 2px; }   /* 버그 고침 묶음 안의 소제목(기능 이름) */
@@ -1722,3 +1725,4 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 .etk-name-chips:not(.etk-name-chips-grid) > :is(.etk-wif-chip, .etk-rxu-chip) { padding: 0 5px; background: none; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 4px; line-height: 1.4; }
 /* 번호가 글자 줄 안인 테마(시네마노트 베이지): 칸과 같이 버튼 줄 가운데로 내림(lib/name-chips.js idDownOf) */
 #chat.etk-id-down .mes .mesIDDisplay { transform: translateY(var(--etk-id-down, 0px)); }
+

@@ -9,16 +9,24 @@
 // 다른 확장이 그 위에 또 감싸 두었으면 breeze 것은 맨 바깥이 아니라 뗄 수 없음: 떼지 못한 것은 남겨 두고(꺼진 동안엔 원래 함수를 그대로 부름) 새로고침해야 완전히 빠진다고 알림.
 import { promptManager } from '../../../../openai.js';
 import { wrapMethod } from '../lib/wrap.js';
-
+import { fromSource, isOther } from '../lib/who.js';
+import { restOnce } from '../lib/rest-once.js';
+// 겹침 감지:
+//   ① 감싸기 전에 makeDraggable 이 이미 원형(PromptManager 의 것)과 다르면 우리 아래에 감싼 쪽이 있음 → 그 함수 글의 주인(lib/who.js fromSource)이 다른 확장이면 후보
+//   ② 후보가 있을 때만, 목록을 눌러 우리가 원래 함수(아래 겹)를 불렀는데 끌기(sortable)가 안 붙어 있으면 아래 겹도 끌기를 미룸 → 같은 일 → 쉼
+//   창이 닫힌 동안 다른 길로 목록이 다시 그려지는 것(③)은 누구를 보려면 닫힌 동안 내내 붙이기 함수를 거쳐야 해 비싸서 안 봄.
+//   실리태번 자체나 breeze 것은 실리 기본으로 봄
 // pm: 감싼 프롬프트 관리자, drag · render: makeDraggable · renderDebounced 를 감싼 것(lib/wrap.js)
 let api = null, pm = null, drag = null, render = null, onReady = null, dirty = false, panelWatch = null;
+let under = null;
+const resting = restOnce(() => api);
 const active = () => !!drag?.active();
 
 function listOf(pm) { return document.getElementById(`${pm.configuration.prefix}prompt_manager_list`); }
 
 // on: 이 감싼 층이 아직 켜져 있는지(끄고 다시 켜면 못 뗀 옛 층은 그냥 통과해야 해서 층마다 따로 봄)
 const lazyMakeDraggable = (original, on) => function (...args) {
-    if (!on()) return original.apply(this, args);
+    if (!on() || resting.on) return original.apply(this, args);
     const list = listOf(this);
     if (!list) return;
     if (window.jQuery?.(list).sortable('instance')) return;   // 같은 목록에 이미 붙어 있음(끌 때 줄 위치는 sortable 이 그때 다시 잼)
@@ -32,13 +40,17 @@ function onPress(e) {
     if (!list || list !== listOf(pm)) return;
     delete list.dataset.etkLazySort;
     try { drag.original.call(pm); } catch (err) { console.warn('[Breeze] 프롬프트 목록 끌기 붙이기', err); }
+    if (under && !window.jQuery?.(list).sortable('instance')) {
+        resting.rest('same', { saw: '프롬프트 목록을 눌러 끌기를 붙이려 했는데 다른 확장의 겹이 끌기 붙이기를 미뤄요(그쪽도 나중에 붙여요)', who: under });
+        if (dirty) { dirty = false; try { render.original.call(pm); } catch { /* 다음 신호에서 그림 */ } }
+    }
 }
 
 // 목록이 든 창(왼쪽 패널 등 .drawer-content)이 닫혀 있는지. 창 밖에 있거나 못 찾으면 연 것으로 봄(그대로 그림)
 function panelOf(pm) { return document.getElementById(`${pm.configuration.prefix}prompt_manager`)?.closest('.drawer-content') || null; }
 const isClosed = (panel) => !!panel && !panel.classList.contains('openDrawer') && !panel.classList.contains('pinnedOpen');
 const lazyRenderDebounced = (original, on) => function (...args) {
-    if (!on()) return original.apply(this, args);
+    if (!on() || resting.on) return original.apply(this, args);
     const panel = panelOf(this);
     if (isClosed(panel)) { dirty = true; watchPanel(panel); return; }
     return original.apply(this, args);
@@ -61,6 +73,8 @@ function patch() {
     if (!p || typeof p.makeDraggable !== 'function' || typeof p.renderDebounced !== 'function') return false;
     if (active()) return true;
     pm = p;
+    const base = Object.getPrototypeOf(p)?.makeDraggable;
+    if (base && p.makeDraggable !== base) fromSource(p.makeDraggable).then(w => { if (isOther(w)) under = w; }).catch(() => {});
     const d = drag = wrapMethod(pm, 'makeDraggable', (original) => lazyMakeDraggable(original, () => d.active()));
     const r = render = wrapMethod(pm, 'renderDebounced', (original) => lazyRenderDebounced(original, () => r.active()));
     return true;
@@ -91,5 +105,6 @@ export function stop() {
         if (list?.dataset.etkLazySort) { delete list.dataset.etkLazySort; try { drag.original.call(pm); } catch { /* 다음 다시 그리기에서 붙음 */ } }
     }
     api = null;
+    under = null; resting.reset();
     return all;
 }

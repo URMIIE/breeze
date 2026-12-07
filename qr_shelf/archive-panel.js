@@ -5,7 +5,7 @@ import { drawTranslation } from '../translator/ui/message/underscore.js';
 import { SAVED_STAMP_EVENT, STAMP_ON_CLASS } from '../lib/preset-stamp-core.js';
 import { esc } from '../lib/util.js';
 import { ctx, LOG, el, displayText, S } from './state.js';
-import { mesElement, restoreEntry } from './messages.js';
+import { mesElement, restoreEntry, dropSwipe } from './messages.js';
 import { textHas, panelHeight, PHONE, dragToClose, edgeHeight } from './drawer.js';
 import { taggedChatItems, copyText, exportItemsText } from './transfer.js';
 
@@ -54,7 +54,7 @@ function makePlacer(chat) {
     };
 }
 /** Every variant of every message in an entry, with its translation. */
-function entryPages(en) {
+export function entryPages(en) {
     const pages = [];
     for (const m of en.msgs ?? []) {
         if (m.is_user) continue;
@@ -80,16 +80,11 @@ const answerNameHtml = pg => {
 };
 const askStamp = pg => { if (pg?.m) document.dispatchEvent(new CustomEvent(SAVED_STAMP_EVENT, { detail: { message: pg.m, swipe: pg.k } })); };
 /** Takes one answer (a message, or one swipe of it) out of a record entry. */
-function dropPage(en, pg) {
+export function dropPage(en, pg) {
     const m = pg.m;
     const sw = Array.isArray(m.swipes) && m.swipes.length > 1 ? m.swipes : null;
     if (!sw) { en.msgs.splice(en.msgs.indexOf(m), 1); return; }
-    sw.splice(pg.k, 1);
-    m.swipe_info?.splice(pg.k, 1);
-    const cur = Math.min(Math.max(m.swipe_id ?? 0, 0), sw.length);
-    m.swipe_id = Math.min(cur > pg.k ? cur - 1 : cur, sw.length - 1);
-    m.mes = sw[m.swipe_id];
-    const info = m.swipe_info?.[m.swipe_id];
+    const info = dropSwipe(m, pg.k);
     if (info?.extra) m.extra = structuredClone(info.extra);
 }
 function shortDate(d, ts) {
@@ -1261,7 +1256,28 @@ function bindPanelDetailClick(P) {
             return;
         }
         if (act === 'jump') await P.jumpTo(s.pos);
-        if (act === 'restore') { await restoreEntry(s.en, s.pos); P.sel = null; P.render(); }
+        if (act === 'restore') {
+            // 스와이프가 여러 개인 답: 보고 있는 답만 넣을지, 통째로(보던 답을 펼친 채로) 넣을지 물음
+            const pages = entryPages(s.en);
+            const pg = pages[P.page] ?? pages[0];
+            const n = Array.isArray(pg?.m?.swipes) ? pg.m.swipes.length : 1;
+            let pick = null;
+            if (pg && n > 1) {
+                const r = await c.Popup.show.confirm('채팅에 넣기', `이 답은 스와이프가 ${n}개예요. 이 답(${pg.k + 1}번째)만 넣을까요, 전부 넣을까요?`, { okButton: '이 답만', cancelButton: '취소', customButtons: ['전부'] });
+                if (r === 1) pick = { msg: pg.m, k: pg.k, only: true };
+                else if (r === 2) pick = { msg: pg.m, k: pg.k, only: false };
+                else return;
+            }
+            if (!await restoreEntry(s.en, s.pos, pick)) return;
+            if (pick?.only) {
+                // 넣은 답은 기록에서 빼고, 남은 답이 없으면 항목도 뺌
+                dropPage(s.en, pg);
+                if (!entryPages(s.en).length) { const i = store.indexOf(s.en); if (i >= 0) store.splice(i, 1); }
+                await c.saveMetadata();
+                if (store.includes(s.en)) { P.page = Math.min(P.page, entryPages(s.en).length - 1); P.render(); return; }
+            }
+            P.sel = null; P.render();
+        }
         if (act === 'copy') {
             const pg = entryPages(s.en)[P.page];
             const text = lineMode() === 'orig' || !pg?.trans ? pg?.text : htmlToText(drawTranslation(() => c.messageFormatting(pg.trans, pg.m.name, false, false, -1)));

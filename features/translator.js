@@ -5,6 +5,65 @@
 let api = null, panel = null, home = null, fresh = null;
 let resting = null;   // 같은 뿌리의 다른 번역 확장이 먼저 올라와 있어 이쪽이 쉴 때의 알림 글(../translator/overlap.js REST_INFO)
 
+// 다른 확장도 같은 답을 번역하나: 이름, 표시로 찾지 않고 동작으로 본다. 생성 요청(fetch, XHR)이 나갈 때만,
+// breeze 번역이 아닌 따로 깐 확장이 낸 요청이 '채팅의 답 하나를 번역하라는 요청'이면(짜임으로 가림, lib/translate-request.js) 그 확장도 번역 중.
+// 답이 온 뒤 언제 눌렀든 잡는다. breeze 번역은 쉬지 않고 계속 하고 번역 칸에 알리기만 한다(api.rest('notice'), 새로고침 전까지). 요청은 손대지 않고 그대로 보낸다
+// 생성 요청 주소(실리태번 백엔드, 바로 부르는 모델 API). 이 밖의 요청은 호출 기록도 안 뜸
+const GENERATE_URL = /\/generate|\/completions(\?|$)|:(stream)?generateContent|\/v1\/messages(\?|$)/i;
+let noticed = false;
+async function check(stack, body) {
+    const { OWN_ROOT } = await import('../lib/core_caller.js');
+    // breeze 번역이 낸 요청(호출 기록에 breeze 의 translator 폴더 파일이 있음)은 뺌
+    if (stack.includes(`${OWN_ROOT}translator/`)) return;
+    const { translatedAnswer } = await import('../lib/translate-request.js');
+    if (!translatedAnswer(body, api?.ctx().chat)) return;
+    const { outerCaller, isThirdParty } = await import('../lib/who.js');
+    const who = await outerCaller(requesterPart(stack));
+    // 실리태번 안에 든 확장(빠른 답장 등)이 시킨 생성은 실리태번 기본 동작이라 뺌
+    if (!isThirdParty(who) || noticed) return;
+    noticed = true;
+    api.rest('notice', { saw: `${who.name}도 이 답을 번역했어요(같은 답을 두 번 번역해 요청이 두 번 나가요)`, who, back: '그 확장의 번역을 끄면 새로고침 뒤에 이 알림이 없어져요.' });
+}
+// 호출 기록에서 요청을 낸 쪽만 남김. fetch 를 감싼 확장 파일은 기록 위쪽(실리태번 파일보다 위)에 끼므로 빼고,
+// 실리태번 파일 아래의 확장 파일(실리태번 요청 함수를 부른 확장)을 본다. 실리태번 본 생성처럼 아래에 확장이 없으면 빈 글(누구도 아님)
+let deepStack = null, stackUrls = null;
+function requesterPart(stack) {
+    const urls = stackUrls(stack);
+    const isExt = (u) => /\/scripts\/extensions\//.test(u);
+    const firstCore = urls.findIndex(u => !isExt(u));
+    if (firstCore < 0) return urls.join('\n');
+    const below = urls.slice(firstCore).filter(isExt);
+    if (below.length) return below.join('\n');
+    // 확장이 fetch 를 바로 부른 경우: 그 밑이 실리태번의 이벤트나 클릭 전달이면 위 덩어리의 맨 아래가 부른 쪽
+    return /\/(events\.js|lib\.js|lib\/)/.test(urls[firstCore]) ? urls.slice(0, firstCore).join('\n') : '';
+}
+// 생성 요청이면 지금 호출 기록을 떠서 뒤에서 봄(요청은 기다리지 않음)
+function look(method, url, body) {
+    try {
+        if (noticed || !deepStack || typeof body !== 'string' || String(method || 'GET').toUpperCase() !== 'POST' || !GENERATE_URL.test(String(url || ''))) return;
+        const stack = deepStack();
+        check(stack, body).catch(e => console.debug('[Breeze] 다른 번역 찾기', e));
+    } catch { /* 우리 일로 요청을 막지 않음 */ }
+}
+async function watchOthers() {
+    const { wrapMethod } = await import('../lib/wrap.js');
+    ({ deepStack, stackUrls } = await import('../lib/core_caller.js'));
+    const fetchHook = wrapMethod(window, 'fetch', (base) => function (input, init) {
+        if (fetchHook?.active()) look(init?.method || input?.method, typeof input === 'string' ? input : input?.url || String(input || ''), init?.body);
+        return base.apply(this, arguments);
+    });
+    // XHR(jQuery $.ajax 등): open 때 방법과 주소를 적어 두고 send 때 몸통과 같이 봄
+    const xhrInfo = new WeakMap();
+    const proto = window.XMLHttpRequest.prototype;
+    const openHook = wrapMethod(proto, 'open', (base) => function (method, url) {
+        if (openHook?.active()) xhrInfo.set(this, { method, url: String(url || '') });
+        return base.apply(this, arguments);
+    });
+    const sendHook = wrapMethod(proto, 'send', (base) => function (body) {
+        if (sendHook?.active()) { const x = xhrInfo.get(this); if (x) look(x.method, x.url, body); }
+        return base.apply(this, arguments);
+    });
+}
 const opts = () => api.options();
 function homeBox() {
     if (!home) { home = document.createElement('div'); home.id = 'etk_translator_home'; home.hidden = true; document.body.append(home); }
@@ -48,6 +107,7 @@ export async function start(a) {
         const app = await import('../translator/app.js');
         await app.ready;
         fresh = app;
+        await watchOthers().catch(e => console.warn('[Breeze] 다른 번역 지켜보기', e));   // 못 지켜봐도 번역은 그대로
     } catch (error) {
         overlap.release();   // 시작하다 죽으면 세운 표시를 물린다(남겨 두면 같은 뿌리의 다른 확장이 그 표시를 보고 쉰다)
         throw error;         // breeze 가 이 기능 칸에 오류로 표시한다

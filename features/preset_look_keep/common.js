@@ -75,7 +75,7 @@ export const noMessage = i => i === null || i === undefined || (i < 0 && i !== O
 export const setOutside = (m) => { outside = m; };
 
 // 실리태번 알림 글(이름이 시스템)만 정규식 없이 그려진다. 눈을 감아 숨긴 답도 is_system 이 켜지지만 본체는 보통 답처럼 정규식을 걸어 그린다
-// (messageFormatting: 이름이 시스템이 아니면 isSystem 을 끔) → 숨긴 답을 빼면 만든 프리셋을 못 찾아 지금 프리셋으로 그려 꾸밈이 날글로 나왔다
+// (messageFormatting: 이름이 시스템이 아니면 isSystem 을 끔) → 숨긴 답을 빼면 만든 프리셋을 못 찾아 지금 프리셋으로 그려 꾸밈이 태그 글자 그대로 나왔다
 export const isSystemNote = m => !!m?.is_system && m.name === systemUserName;
 
 // 기능 설정(start 에서 이어 줌)

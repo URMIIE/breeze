@@ -3,11 +3,46 @@
 // 알림을 띄우는 함수(info · success · warning · error)를 한 줄 거쳐 가게 해, 그 알림의 옵션에 닫기 버튼을 켬(실리태번 · 다른 확장 알림 모두).
 // 고르는 것(옵션 mode): 'sticky' 저절로 안 사라지거나(timeOut 0) 눌러도 안 닫히는(tapToDismiss false) 알림에만 · 'all' 모든 알림. 안 달려면 기능을 끔.
 // 알림을 직접 닫기 버튼 없이 띄우라고 한 경우(closeButton: false)는 그대로 둠. × 는 어느 알림이든 오른쪽 위 모서리 한 자리(style.css). 끄면 원래 함수로.
+// 겹침 감지:
+//   ① 뜬 알림 안에 실리태번 × 말고 다른 쪽이 붙인 닫기 요소가 있으면 같은 일 → 쉼(누가는 그 요소의 표시, lib/who.js fromMarks)
+//   ② toastr.options.closeButton 이 실리태번 기본(false)이 아니라 true 면 다른 쪽이 모든 알림에 × 를 켬 → 쉼.
+//      켤 때 이미 true 면 누가는 모름, 그 뒤에 쓰면 쓴 쪽(fromWrite, 쓰기가 드물어 켜 둔 동안 내내)
+//   우리 위에 알림 함수를 또 감싼 쪽은 누가를 못 찾았을 때만 outerOf 로 봄. 실리태번 안 확장이나 breeze 는 실리 기본으로 봄
 import { wrapMethod } from '../lib/wrap.js';
+import { fromMarks, fromWrite, outerOf, isOther } from '../lib/who.js';
+import { restOnce } from '../lib/rest-once.js';
 
 const KINDS = ['info', 'success', 'warning', 'error'];
-let api = null;
+const UNKNOWN = { kind: 'unknown', name: '' };
+let api = null, optWatch = null;
+const resting = restOnce(() => api);
 const wraps = [];
+async function coverer() {
+    for (const w of wraps) if (w.covered()) { const who = await outerOf(w, 3000); if (isOther(who)) return who; }
+    return UNKNOWN;
+}
+const restSame = (saw, who) => resting.rest('same', { saw, who: who || UNKNOWN, whoLater: isOther(who) ? undefined : coverer });
+const CLOSE_LIKE = /close|dismiss|닫기/i;
+// 알림 바로 안에서 실리태번 칸(제목, 글, 진행 막대, ×)과 breeze 것이 아닌 닫기 꼴 요소
+function otherClose(toast) {
+    for (const el of toast?.children || []) {
+        if (/(^|\s)(toast-close-button|toast-title|toast-message|toast-progress)(\s|$)/.test(el.className) || /etk-/.test(el.className)) continue;
+        const label = `${el.className} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`;
+        if (CLOSE_LIKE.test(label) || /^[×✕✖xX]$/.test((el.textContent || '').trim())) return el;
+    }
+    return null;
+}
+function checkToast(el) {
+    if (resting.on || !el?.isConnected) return;
+    const other = otherClose(el);
+    if (other) fromMarks(other).then(who => restSame('뜬 알림에 다른 쪽이 붙인 닫기 버튼이 이미 있어요', isOther(who) ? who : UNKNOWN));
+}
+function watchOptions() {
+    const o = window.toastr?.options;
+    if (!o) return;
+    if (o.closeButton === true) return restSame('알림 설정(toastr.options.closeButton)이 실리태번 기본과 달리 이미 켜져 있어요(다른 쪽이 모든 알림에 × 를 켬)', UNKNOWN);
+    optWatch = fromWrite(o, 'closeButton', { ms: Infinity, onWrite: ({ value, who }) => { if (value === true && isOther(who)) restSame('다른 확장이 알림 설정(toastr.options.closeButton)을 켜서 모든 알림에 × 를 달아요', who); } });
+}
 
 const mode = () => (!api ? 'none' : api.options().mode === 'sticky' ? 'sticky' : 'all');
 function sticky(options) {
@@ -41,17 +76,20 @@ export function start(a) {
         if (typeof toastr[kind] !== 'function') continue;
         const w = wrapMethod(toastr, kind, (orig) => function (message, title, options) {
             const m = mode();
-            if (!w.active() || m === 'none' || options?.closeButton === false || (m === 'sticky' && !sticky(options))) return orig.apply(this, arguments);
+            if (!w.active() || resting.on || m === 'none' || options?.closeButton === false || (m === 'sticky' && !sticky(options))) return orig.apply(this, arguments);
             const el = orig.call(this, message, title, { ...(options || {}), closeButton: true });
-            requestAnimationFrame(() => readable(el?.[0] || el));
+            requestAnimationFrame(() => { readable(el?.[0] || el); checkToast(el?.[0] || el); });
             return el;
         });
         wraps.push(w);
     }
+    watchOptions();
 }
 
 // 우리 뒤에 다른 확장이 또 감쌌으면 그쪽 것을 지우지 않게 그대로 두고(그땐 그냥 지나가게) false 를 돌려줌: 새로고침해야 완전히 꺼짐
 export function stop() {
+    optWatch?.stop(); optWatch = null;
+    resting.reset();
     const all = wraps.splice(0).map(w => w.unwrap()).every(Boolean);
     document.documentElement.classList.remove('etk-toast-close');
     api = null;

@@ -88,10 +88,11 @@ function save() {
 // 기능 상태 표시: 쉬는 중(다른 쪽이 같은 일을 함) · 일부 쉼 · 물러남(부딪침) · 오류.
 // 기능은 api.rest('same' | 'part' | 'clash' | null, { saw, who, back })로 알림: saw = 무엇을 보고 알아챘는지, who = 누가({kind,name} 또는 그 Promise, lib/who.js), back = 언제 다시 맡는지
 // 서버 플러그인이 있어야 다 되는 기능은 api.rest('server', { saw, short }): saw = 세부 화면 안내, short = 목록 줄 설명 대신 쓸 글
-const STATE_PILL = { same: '쉬는 중', part: '일부 쉼', clash: '물러남', error: '오류' };
-const STATE_HEAD = { same: '쉬는 중: 다른 쪽이 이미 같은 일을 하고 있어요', part: '일부 쉼: 겹치는 부분만 다른 쪽에 맡겼어요', clash: '물러남: 다른 쪽과 부딪쳐서 손을 뗐어요', error: '오류가 나서 멈췄어요. 껐다 켜거나 새로고침해 주세요.' };
-const STATE_BACK = { same: '그쪽을 끄면 breeze가 다시 맡아요.', part: '그쪽을 끄면 새로고침 뒤에 breeze가 다시 맡아요.', clash: '그쪽을 끄고 새로고침하면 다시 해요.' };
-const featureState = new Map();   // id → 'same' | 'part' | 'clash' | 'error'
+// 쉬지 않고 계속 하면서 겹침만 알리는 기능은 api.rest('notice', { saw, who, back })
+const STATE_PILL = { same: '쉬는 중', part: '일부 쉼', clash: '물러남', notice: '겹침', error: '오류' };
+const STATE_HEAD = { same: '쉬는 중: 다른 쪽이 이미 같은 일을 하고 있어요', part: '일부 쉼: 겹치는 부분만 다른 쪽에 맡겼어요', clash: '물러남: 다른 쪽과 부딪쳐서 손을 뗐어요', notice: '하는 중: breeze는 계속 하지만 다른 쪽도 같은 일을 해요', error: '오류가 나서 멈췄어요. 껐다 켜거나 새로고침해 주세요.' };
+const STATE_BACK = { same: '그쪽을 끄면 breeze가 다시 맡아요.', part: '그쪽을 끄면 새로고침 뒤에 breeze가 다시 맡아요.', clash: '그쪽을 끄고 새로고침하면 다시 해요.', notice: '그쪽을 끄고 새로고침하면 이 알림이 없어져요.' };
+const featureState = new Map();   // id → 'same' | 'part' | 'clash' | 'notice' | 'error'
 const featureInfo = new Map();    // id → { saw, who, back }
 function setState(id, st, info) {
     // 이미 찾아 둔 이름은 이어받음(같은 알림이 다시 올 때마다 '이름은 알 수 없어요'로 돌아갔다 다시 찾지 않게)

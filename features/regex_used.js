@@ -16,7 +16,15 @@ import { wrapMethod } from '../lib/wrap.js';
 import { eventGroup } from '../lib/events.js';
 import { chipPopup } from '../lib/chip-pop.js';
 import { PRESET_REGEX_KEEP } from '../lib/shared-keys.js';
-import { chipPainted, chipText, useChips } from '../lib/name-chips.js';
+import { chipPainted, chipText, useChips, rivalInNameLine } from '../lib/name-chips.js';
+import { outerOf, fromSource, isOther } from '../lib/who.js';
+import { restOnce } from '../lib/rest-once.js';
+// 겹침 감지(둘 다일 때만 같은 일로 봄: 엔진 함수를 감싸는 것만으로는 다른 일일 수 있음):
+//   ① 정규식 엔진 RegexProvider.instance.get 에 다른 확장이 겹을 씌웠으면 후보: 우리 위는 lib/who.js outerOf(시작 뒤 첫 정규식 쓰임 때),
+//      우리 아래는 감싸기 전에 instance 에 자기 get 이 있거나 원형 함수와 다르면 그 함수의 주인(fromSource)
+//   ② 후보가 있을 때만, 답을 받은 뒤 그 답 이름 줄에 실리태번 틀에도 breeze 것도 아닌 칸이 붙어 있으면(lib/name-chips.js) 같은 일 → 쉼
+//   표에 있던 ③(저장형 정규식이 글을 바꿨는데 우리 기록이 없음 → 일부 쉼)은 못 함: 실리태번은 답 글을 정규식을 건 뒤에야 넘겨 원문을 볼 수 없음.
+//   실리태번 자체, 실리태번 안 확장, breeze 것은 실리 기본으로 봄
 
 const AI_OUTPUT = regex_placement.AI_OUTPUT;
 const KINDS = [[SCRIPT_TYPES.GLOBAL, '전역'], [SCRIPT_TYPES.SCOPED, '캐릭터']];
@@ -156,15 +164,31 @@ function probeOf(key, re) {
     probe.lastIndex = 0;
     return probe;
 }
+let rivals = [];
+const resting = restOnce(() => api);
+const addRival = (w) => { if (isOther(w) && !rivals.some(r => r.folder === w.folder)) rivals.push(w); };
+function checkRival(id) {
+    if (resting.on || !rivals.length) return;
+    rivalInNameLine(id, () => rivals).then((who) => {
+        if (!who || !resting.rest('same', { saw: '정규식 엔진을 감싼 다른 확장이 답 이름 줄에 자기 칸을 붙여요', who })) return;
+        document.querySelectorAll('.etk-rxu-chip').forEach(x => x.remove());
+        pop.close();
+    }).catch(() => {});
+}
 function hookEngine() {
     const inst = RegexProvider?.instance;
     if (!inst || typeof inst.get !== 'function') return;
+    // 우리보다 먼저 감싼 쪽(아래 겹): 원형의 get 과 다르면 그 함수의 주인
+    const proto = Object.getPrototypeOf(inst)?.get;
+    if (inst.get !== proto) fromSource(inst.get).then(addRival).catch(() => {});
     // 끄고 다시 켜면 못 뗀 옛 층(다른 확장이 그 위에 덧씌움)은 그냥 지나가야 해서, 층마다 자기 것이 켜져 있는지 봄
     const w = engineWrap = wrapMethod(inst, 'get', (origGet) => function (str) {
         const re = origGet.call(this, str);
         try { return re && w.active() && watched().has(str) ? probeOf(str, re) : re; } catch { return re; }
     });
 }
+// 실리태번이 켜진 뒤 한 번: 우리 위에 씌운 겹이 있으면 그 주인(그 겹이 우리를 처음 부를 때 기록으로 봄)
+function findOuter() { if (engineWrap?.covered()) outerOf(engineWrap, 60000).then(addRival).catch(() => {}); }
 /** 우리가 씌운 그대로일 때만 벗긴다. 다른 확장이 그 위에 덧씌웠으면 그대로 두고(그냥 지나감) false */
 function unhookEngine() {
     const all = engineWrap?.unwrap() ?? true;
@@ -236,6 +260,7 @@ function usedIn(id) {
 }
 
 function paint(mesEl) {
+    if (resting.on) return;
     const id = Number(mesEl?.getAttribute?.('mesid'));
     const old = mesEl.querySelector('.etk-rxu-chip');
     const list = Number.isInteger(id) ? usedIn(id) : [];
@@ -332,7 +357,9 @@ export function start(a) {
         genAt = 0;
         try { record(id, takeRuns(since, id), type === 'continue'); } catch (e) { console.warn('[Breeze] 사용된 정규식 적기', e); }
         onRendered(id);
+        checkRival(id);
     });
+    ev.on('APP_READY', () => setTimeout(findOuter, 0));
     // 수정을 끝낼 때 걸리는 것(수정에도 실행)은 앞서 적은 것에 더한다
     ev.on('MESSAGE_EDITED', (id) => { try { const add = takeRuns(Date.now() - 3000, id); if (add.length) record(id, add, true); } catch { /* 적지 못하면 그대로 */ } onRendered(id); });
     ev.on('CHAT_CHANGED', () => { pop.close(); cache.clear(); setTimeout(paintAll, 0); });
@@ -360,6 +387,7 @@ export function stop() {
     document.querySelectorAll('.etk-rxu-chip').forEach(x => x.remove());
     pop.close();
     releaseChips?.(); releaseChips = null;
+    rivals = []; resting.reset();
     const all = unhookEngine();
     cache.clear(); compiled.clear();
     return all;

@@ -1024,6 +1024,8 @@ body.salty #qsp_line {
 
 /* QR 이 /send 로 올린 내 메시지: 답을 받는 동안 숨김(답이 오면 지움) */
 #chat .mes.qrs-sent-hide { display: none !important; }
+/* QR 을 스와이프로 다시 돌리는 동안 새로 생기는 메시지: 숨기고 그 글은 옛 답 칸에 옮겨 그림(run.js startSwipeView) */
+#chat .mes.qrs-swipe-hide { display: none !important; }
 
 /* 위 버튼: 아이콘 아래 이름(휴대폰엔 마우스 올리기가 없어 title 만으로는 무슨 버튼인지 모름) */
 .qrs-top .qrs-icon-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: auto; min-height: 34px; line-height: 1; }

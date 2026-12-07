@@ -2,7 +2,7 @@
 import { esc } from '../lib/util.js';
 import { ctx, LOG, S, save, lateRuns, isGenerating, shelfState, shelfHooks } from './state.js';
 import { prepareMessage, speakerName, cardName } from './data.js';
-import { mesElement, foldPending, cutIndices, tagSource, setHidden, applyHiddenFlags, findItemAnySection, findItemBySource, removeMessage, syncLastMesClass, redrawBox } from './messages.js';
+import { mesElement, foldPending, cutIndices, tagSource, setHidden, applyHiddenFlags, findItemAnySection, findItemBySource, removeMessage, syncLastMesClass, redrawBox, setSwipeCounter, newRunId } from './messages.js';
 import { connectionProfiles } from './organize.js';
 
 // 슬래시 명령 없는 평문 QR 은 코어가 입력칸에 넣고 보내기 버튼을 누른 뒤 기다리지 않음 → 실행이 답보다 먼저 끝나
@@ -120,12 +120,27 @@ export async function runQr(item, opts = {}) {
     // opts.asSwipeOf: 그 QR 답에서 오른쪽으로 넘겨 다시 돌림 — 결과는 그 메시지의 새 스와이프로(absorbAsSwipe)
     const swipeOf = opts.asSwipeOf ?? null;
     shelfState.runAside = !swipeOf && (!!intoBox || (S().autoArchive && isAside(item)));
-    shelfState.curRun = { run: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, item, aside: shelfState.runAside, chatId, start, ctrl: null, inputs: [], sent: [], replay: opts.replay?.length ? [...opts.replay] : null };
+    shelfState.curRun = { run: newRunId(), item, aside: shelfState.runAside, chatId, start, ctrl: null, inputs: [], sent: [], replay: opts.replay?.length ? [...opts.replay] : null };
     // 다시 쓰는 동안 옛 답은 프롬프트에서 빼 둠(새 답이 옛 답을 보고 쓰지 않게)
     const swipeHide = swipeOf && !swipeOf.is_system ? swipeOf : null;
     // 표시(qrsRerunHide)를 같이 적어 둠 — 숨긴 채로 저장된 뒤 채팅이 닫히면 다음에 열 때 되돌림(healRerunHide)
-    if (swipeHide) { swipeHide.is_system = true; (swipeHide.extra ??= {}).qrsRerunHide = true; mesElement(c.chat.indexOf(swipeHide))?.setAttribute('is_system', 'true'); }
-    const bgBase = await releasedScripts();
+    // 화면의 유령 표시는 붙이지 않음(받는 동안 그 칸에 새 답이 흘러 들어오니 숨긴 것처럼 보이면 안 됨)
+    if (swipeHide) { swipeHide.is_system = true; (swipeHide.extra ??= {}).qrsRerunHide = true; }
+    // 받는 동안 옛 답 칸을 실리태번 스와이프처럼: 새로 생기는 메시지는 숨기고 그 글을 이 칸에 옮겨 그림
+    let swipeView = null, bgBase;
+    try {
+        swipeView = swipeOf ? await startSwipeView(swipeOf, start) : null;
+        bgBase = await releasedScripts();
+    } catch (e) {
+        // 아래 try 밖이라 전에는 여기서 오류가 나면 실행 중 표시(busy)와 옛 답 칸 감시가 새로고침 전까지 남았음
+        console.error(LOG, e);
+        toastr.error(`QR 실행 중 오류: ${e?.message ?? e}`);
+        if (swipeHide) { swipeHide.is_system = false; if (swipeHide.extra) delete swipeHide.extra.qrsRerunHide; }
+        await swipeView?.restore();
+        shelfState.busy = false;
+        shelfState.curRun = null;
+        return;
+    }
     let usedLastVar = false;
     shelfState.runInstructions = [];
     let restoreProfile = null;
@@ -164,8 +179,10 @@ export async function runQr(item, opts = {}) {
         while (Date.now() < end && ctx().getCurrentChatId() === chatId && await stillReleased(thisRun, bgBase)) await new Promise(r => setTimeout(r, 1500));
         if (ctx().getCurrentChatId() === chatId) await waitIdle();
         if (swipeHide) { swipeHide.is_system = false; if (swipeHide.extra) delete swipeHide.extra.qrsRerunHide; mesElement(ctx().chat.indexOf(swipeHide))?.setAttribute('is_system', 'false'); }
+        swipeView?.stop();
         if (ctx().getCurrentChatId() !== chatId) return;
-        await absorbAsSwipe(swipeOf, start, thisRun);
+        // 옮기지 못했으면(답이 안 옴, 백그라운드로 넘어감, 지우기 실패) 숨긴 메시지를 보이고 옛 답 칸을 되돌림
+        if (!await absorbAsSwipe(swipeOf, start, thisRun)) await swipeView?.restore();
         await dropSentMessages(thisRun);
         return;
     }
@@ -474,18 +491,142 @@ export function watchSwipes() {
         void runQr(t.item, { asSwipeOf: t.m, replay: t.replay });
     }, true);
 }
-/** QR이 새로 만든 메시지들에서 답을 꺼내 그 QR 답의 새 스와이프로 붙이고, 새로 생긴 메시지는 지움. */
-async function absorbAsSwipe(target, start, run) {
+// ---------- 스와이프로 받는 동안의 화면 ----------
+/** 실리태번 스와이프처럼 메시지 몸통과 얼굴을 옆으로 밀기(.slide 와 같은 대상과 시간) */
+async function slideMes(el, from, to) {
+    const ms = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--animation-duration')) || 125;
+    if (ms <= 50 || !el.isConnected) return;
+    const parts = [...el.querySelectorAll(':scope > .mes_block, :scope > .mesAvatarWrapper')];
+    const anims = parts.map(p => p.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: ms, easing: 'ease-in-out' }));
+    await Promise.race([Promise.all(anims.map(a => a.finished)), new Promise(r => setTimeout(r, ms * 2))]).catch(() => {});
+}
+const PROGRESS_ATTR = 'data-etk-stream-progress';
+const copyAttr = (from, to, name) => {
+    const v = from?.getAttribute(name) ?? null;
+    if (!to || to.getAttribute(name) === v) return;
+    if (v === null) to.removeAttribute(name); else to.setAttribute(name, v);
+};
+/**
+ * QR 을 스와이프로 다시 돌리는 동안: 옛 답 칸을 밀어 내고 n+1/n+1 자리로 비운 뒤, 실행이 새로 만드는 메시지(내 메시지와 답)는
+ * 그려지자마자 숨기고 그 답의 본문과 생각 칸을 옛 답 칸에 그대로 옮겨 그림. 데이터는 건드리지 않음(다 받은 뒤 absorbAsSwipe 가 옮김).
+ * stop(): 감시만 멈춤(숨긴 메시지는 absorbAsSwipe 가 지움). restore(): 숨긴 메시지를 보이고 옛 답 칸을 데이터대로 다시 그림.
+ */
+async function startSwipeView(target, start) {
+    const chatEl = document.getElementById('chat');
+    const own = () => mesElement(ctx().chat.indexOf(target));
+    const el = own();
+    if (!chatEl || !el) return null;
+    const total = (Array.isArray(target.swipes) && target.swipes.length ? target.swipes.length : 1) + 1;
+    const counterText = `${total}\u200b/\u200b${total}`;
+    const width = (el.getBoundingClientRect().width || 300) + 30;
+    let raf = 0, stopped = false, lastText = null, lastReason = null;
+    // 새 메시지는 #chat 바로 아래에 붙는 것만 모아 둠. 전에는 감시가 불릴 때마다(받는 동안 글 조각마다) 채팅의 메시지를 다 훑었음
+    const fresh = new Set();
+    const isNew = (n) => n?.nodeType === 1 && n.classList.contains('mes') && Number(n.getAttribute('mesid')) >= start;
+    for (const n of chatEl.children) if (isNew(n)) fresh.add(n);
+    const collect = (records) => { for (const r of records) if (r.type === 'childList' && r.target === chatEl) for (const n of r.addedNodes) if (isNew(n)) fresh.add(n); };
+    const newNodes = () => [...fresh].filter(n => n.isConnected && Number(n.getAttribute('mesid')) >= start);
+    const hideNew = () => {
+        // 바뀔 때만 건드림: classList.add, remove 는 값이 같아도 class 를 다시 써서 감시가 또 불림(무한 반복으로 화면이 멈췄음)
+        const nodes = newNodes();
+        for (const n of nodes) {
+            if (!n.classList.contains('qrs-swipe-hide')) n.classList.add('qrs-swipe-hide');
+            if (n.classList.contains('last_mes')) n.classList.remove('last_mes');
+        }
+        // 실리태번이 새 메시지에 옮긴 '마지막 메시지' 표시를 그리기 전에 이 칸으로(스와이프 개수와 넘기기 칸은 마지막 메시지에만 보임)
+        const t = own();
+        if (t && nodes.length && !t.classList.contains('last_mes')) t.classList.add('last_mes');
+        // 생성이 시작되면 실리태번이 마지막 메시지의 개수를 숨김 → 실리태번 스와이프처럼 보이게 둠
+        const cnt = t?.querySelector('.swipes-counter');
+        if (cnt?.hidden) cnt.hidden = false;
+    };
+    const draw = () => {
+        raf = 0;
+        if (stopped) return;
+        const t = own();
+        if (!t) return;
+        const nodes = newNodes();
+        const counter = t.querySelector('.swipes-counter');
+        if (counter) { if (counter.textContent !== counterText) counter.textContent = counterText; if (counter.hidden) counter.hidden = false; }
+        // ST-QuickActions 의 아래쪽 넘기기 칸 개수(그 확장은 채팅 마지막 메시지 것만 고쳐서, 숨긴 새 메시지 쪽을 고침)
+        const qa = t.querySelector('.stqa_footer_count');
+        if (qa && qa.textContent !== `${total}/${total}`) qa.textContent = `${total}/${total}`;
+        const src = [...nodes].reverse().find(n => n.getAttribute('is_user') !== 'true' && n.getAttribute('is_system') !== 'true') ?? null;
+        const sText = src?.querySelector('.mes_text');
+        const tText = t.querySelector('.mes_text');
+        const html = sText && sText.innerHTML.trim() ? sText.innerHTML : '...';
+        if (tText && html !== lastText) { tText.innerHTML = html; lastText = html; }
+        // breeze 받는 중 표시('받는 중 · N자', stream_progress): 글 칸의 속성(::after)과, ::after 를 없애는 테마에선 글 칸 뒤 줄
+        copyAttr(sText, tText, PROGRESS_ATTR);
+        const sLine = sText?.nextElementSibling?.classList.contains('etk-stream-line') ? sText.nextElementSibling : null;
+        let tLine = tText?.nextElementSibling?.classList.contains('etk-stream-line') ? tText.nextElementSibling : null;
+        if (sLine && tText) {
+            if (!tLine) { tLine = sLine.cloneNode(false); tText.after(tLine); }
+            if (tLine.textContent !== sLine.textContent) tLine.textContent = sLine.textContent;
+        } else if (tLine) tLine.remove();
+        // 생각 칸: 실리태번이 그 메시지에 적는 표시, 글, 머리말을 그대로
+        const rOn = !!src?.classList.contains('reasoning');
+        if (t.classList.contains('reasoning') !== rOn) t.classList.toggle('reasoning', rOn);
+        copyAttr(src, t, 'data-reasoning-state');
+        const sD = src?.querySelector('.mes_reasoning_details'), tD = t.querySelector('.mes_reasoning_details');
+        if (tD) {
+            for (const a of ['data-state', 'data-type', 'data-has-content']) copyAttr(sD, tD, a);
+            if (tD.open !== !!sD?.open) tD.open = !!sD?.open;
+            const sR = sD?.querySelector('.mes_reasoning'), tR = tD.querySelector('.mes_reasoning');
+            const rHtml = sR?.innerHTML ?? '';
+            if (tR && rHtml !== lastReason) { tR.innerHTML = rHtml; lastReason = rHtml; }
+            const sH = sD?.querySelector('.mes_reasoning_header_title'), tH = tD.querySelector('.mes_reasoning_header_title');
+            if (sH && tH) { if (tH.textContent !== sH.textContent) tH.textContent = sH.textContent; copyAttr(sH, tH, 'title'); }
+        }
+    };
+    const obs = new MutationObserver((records) => {
+        collect(records);
+        // 숨기기는 바로(그리기 전에), 옮겨 그리기는 다음 화면 갱신 때 한 번
+        hideNew();
+        if (!raf) raf = requestAnimationFrame(draw);
+    });
+    // 실리태번 스와이프와 같은 순서: 밀어 내기 → 비우기(...)와 개수 n+1 → 반대쪽에서 들어오기
+    await slideMes(el, 0, -width);
+    el.querySelector('.mes_timer')?.replaceChildren();
+    const tok = el.querySelector('.tokenCounterDisplay');
+    if (tok) tok.textContent = '';
+    draw();
+    obs.observe(chatEl, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'open', 'data-state', 'data-has-content', 'data-reasoning-state', 'title', 'hidden', PROGRESS_ATTR] });
+    void slideMes(el, width, 0);
+    return {
+        stop() {
+            stopped = true; obs.disconnect(); if (raf) cancelAnimationFrame(raf); raf = 0;
+            // 옮겨 둔 받는 중 표시는 다시 그리기가 안 지움(글 칸 속성, 뒤 줄) → 여기서 뗌
+            const t = own(), tText = t?.querySelector('.mes_text');
+            tText?.removeAttribute(PROGRESS_ATTR);
+            if (tText?.nextElementSibling?.classList.contains('etk-stream-line')) tText.nextElementSibling.remove();
+        },
+        async restore() {
+            this.stop();
+            for (const n of chatEl.querySelectorAll(':scope > .mes.qrs-swipe-hide')) n.classList.remove('qrs-swipe-hide');
+            syncLastMesClass();
+            if (ctx().chat.includes(target)) {
+                await redrawBox(target);
+                try { ctx().swipe?.refresh?.(true); } catch { /* 오래된 실리태번 */ }
+                // 개수 칸은 다시 그리기가 안 고침(채팅 마지막 메시지 것만 고침) → 데이터대로
+                setSwipeCounter(target);
+            }
+        },
+    };
+}
+
+/** QR이 새로 만든 메시지들에서 답을 꺼내 그 QR 답의 새 스와이프로 붙이고, 새로 생긴 메시지는 지움. 붙였으면 true. */
+export async function absorbAsSwipe(target, start, run) {
     const c = ctx();
     const chat = c.chat;
-    if (!chat.includes(target)) return;
+    if (!chat.includes(target)) return false;
     const produced = chat.slice(start);
     // 받다 만 답(채팅을 닫아 뒤로 넘어간 것)은 건드리지 않음 — 다 오면 settleSent 가 새 메시지로 정리
     const answer = [...produced].reverse().find(m => m && !m.is_user && !stillComing(m) && String(m.mes ?? '').trim());
     if (!answer || produced.some(stillComing)) {
         if (!produced.some(stillComing)) toastr.warning('QR이 새 답을 만들지 않았어요.', 'QR 책장');
         shelfHooks.decorateChat();
-        return;
+        return false;
     }
     const old = target.extra?.qrShelf ?? {};
     const ex = structuredClone(answer.extra ?? {});
@@ -507,7 +648,7 @@ async function absorbAsSwipe(target, start, run) {
     } catch (e) {
         toastr.warning(`새 답은 받았지만 QR이 만든 메시지를 다 지우지 못했어요: ${e?.message ?? e}`, 'QR 책장');
         shelfHooks.decorateChat();
-        return;
+        return false;
     }
     target.swipes.push(answer.mes);
     target.swipe_info.push({ send_date: answer.send_date, gen_started: answer.gen_started, gen_finished: answer.gen_finished, extra: structuredClone(ex) });
@@ -522,6 +663,7 @@ async function absorbAsSwipe(target, start, run) {
     await redrawBox(target);
     try { c.swipe?.refresh?.(true); } catch { /* 오래된 실리태번 */ }
     try { await c.eventSource.emit(c.eventTypes.MESSAGE_SWIPED, chat.indexOf(target)); } catch { /* ignore */ }
+    return true;
 }
 
 /** "넣은 말" for a run's /input answers: a short chip on the bar, the full text opens under it. */
@@ -541,7 +683,7 @@ async function markRun(start, item, force = false, runId = null, opt = {}) {
     const inputs = opt.inputs?.length ? opt.inputs : null;
     if (!force && (!s.autoArchive || !isAside(item))) { await noteSource(start, item, runId, opt); return null; }
     const c = ctx();
-    const run = runId || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const run = runId || newRunId();
     const rename = speakerName();
     const card = cardName();
     let n = 0;
@@ -582,7 +724,7 @@ async function markRun(start, item, force = false, runId = null, opt = {}) {
 /** Results that stay in the story still remember which QR made them, so moving one to the QR 기록 later keeps its name. */
 async function noteSource(start, item, runId = null, opt = {}) {
     const c = ctx();
-    const run = runId || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const run = runId || newRunId();
     const inputs = opt.inputs?.length ? opt.inputs : null;
     let n = 0;
     for (let i = start; i < c.chat.length; i++) {

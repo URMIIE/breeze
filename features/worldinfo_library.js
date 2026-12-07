@@ -15,11 +15,22 @@ import { power_user } from '../../../../power-user.js';
 import { esc, idle, nfc } from '../lib/util.js';
 import { eventGroup } from '../lib/events.js';
 import { WI_FIRED_KEY } from '../lib/shared-keys.js';
+import { wrapMethod } from '../lib/wrap.js';
+import { deepStack } from '../lib/core_caller.js';
+import { fromMarks, fromStack, isOther } from '../lib/who.js';
+import { BACK_AFTER_RELOAD } from '../lib/rest-once.js';
+// 겹침 감지(월드인포 창을 열 때 한 번 + 꾸민 뒤 한 번):
+//   ① 창을 열 때 #wi-holder 바로 아래에 이 기능을 켤 때 없던, breeze 것도 아닌 칸이 생겨 있으면 다른 쪽도 창을 다시 짬 → 쉼(이 기능을 걷어냄).
+//      누가는 그 칸의 표시(lib/who.js fromMarks), 다른 확장일 때만
+//   ② 열 때 쪽 크기가 우리가 넣은 1000 이 아니고 마지막으로 쓴 쪽이 다른 확장이면(accountStorage.setItem 을 그 열쇠에 한해 거쳐 봄, 쓰기 드묾) → 일부 쉼(쪽 크기는 그쪽 값)
+//   ③ 꾸민 뒤 다음 화면에서 항목 보이는 순서(style.order)가 우리가 넣은 값과 다르면 → 물러남(순서 바꾸기만 그만둠). 인라인 style 은 기록이 없어 누가는 모름
+//   실리태번 자체(쪽 크기 고르기 등), 실리태번 안 확장, breeze 는 실리 기본으로 봄
 
 // 즐겨찾기: 줄의 별을 누른 월드인포는 두 보기(연결별 · 내 폴더) 모두 맨 위 '즐겨찾기'에 늘 보임(원래 폴더에도 그대로 있음)
 const FAV = '::fav';
 const PER_PAGE_KEY = 'WI_PerPage', PREV_KEY = 'breeze_WI_PerPage_before';
 let api = null, offs = [], events = null, listObserver = null, side = null, bar = null, decorating = false, decoTimer = 0;
+let holderKids = null, pageWriter = null, pageHook = null, selfPaging = false, noOrder = false, partPage = false, restedSame = false;
 let worldTimer = 0, sideTimer = 0;   // 월드인포 · 설정 신호를 잠잠해진 뒤 한 번만 받는 타이머(끌 때 지움)
 // 좁은 창의 '월드인포 고르기' 칸을 펼친 채 닫아도 다시 열면(새로고침 포함) 늘 접혀 있었음 → 이 기기에 펼침 상태를 적어 둠
 const SIDE_KEY = 'breeze.wiSideOpen';
@@ -474,7 +485,7 @@ function decorateRows(l, { entries, toks, probs, isFired, match, filtering }, { 
         const uid = row.getAttribute('uid'), e = byUid.get(uid);
         if (!e) return;
         const gid = groupOf(uid), grp = groups.find(x => x.id === gid);
-        row.style.order = String(orderOf.get(gid) + 1 + i);
+        if (!noOrder) row.style.order = String(orderOf.get(gid) + 1 + i);
         row.classList.toggle('etk-wip-hide', !match(e) || (!filtering && !!grp?.collapsed && !!grp.name));
         row.classList.toggle('etk-wip-picked', ui.picked.has(uid));
         const head = row.querySelector('.world_entry_thin_controls');
@@ -494,6 +505,46 @@ function decorateRows(l, { entries, toks, probs, isFired, match, filtering }, { 
         if (ui.selecting && !cb) { cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'etk-wip-check'; cb.tabIndex = -1; head.prepend(cb); }
         if (!ui.selecting) cb?.remove(); else cb.checked = ui.picked.has(uid);
     });
+    if (!noOrder) checkOrder(rows);
+}
+// ③ 다음 화면에서 우리가 넣은 순서가 그대로인지(첫 몇 줄만)
+let orderGen = 0;   // 그사이 우리가 다시 꾸몄으면(순서가 우리 손으로 바뀜) 견주지 않음
+function checkOrder(rows) {
+    const want = rows.slice(0, 8).map(r => [r, r.style.order]), gen = ++orderGen;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (noOrder || !api || gen !== orderGen) return;
+        if (!want.some(([r, o]) => r.isConnected && r.style.order !== '' && r.style.order !== o)) return;
+        noOrder = true;
+        api.rest('clash', { saw: '월드인포 항목의 보이는 순서를 breeze가 묶음대로 정한 뒤 다른 쪽이 다시 바꿔요. 묶음대로 순서 바꾸기만 그만뒀어요', who: { kind: 'unknown', name: '' } });
+    }));
+}
+// ②: 쪽 크기 열쇠를 쓰는 쪽(breeze 자신이 쓰는 것은 뺌)
+function watchPageWrites() {
+    const h = pageHook = wrapMethod(accountStorage, 'setItem', (orig) => function (key, value) {
+        if (h.active() && key === PER_PAGE_KEY && !selfPaging) { const stack = deepStack(); fromStack(stack).then(w => { pageWriter = w; }).catch(() => {}); }
+        return orig.apply(this, arguments);
+    });
+    return () => { pageHook?.unwrap(); pageHook = null; };
+}
+// 창을 열 때 한 번: ① 남의 칸, ② 쪽 크기
+function checkOnOpen() {
+    setTimeout(() => {
+        if (!api || restedSame) return;
+        if (!partPage && accountStorage.getItem(PER_PAGE_KEY) !== '1000' && isOther(pageWriter)) {
+            partPage = true;
+            api.rest('part', { saw: '월드인포 한 쪽 항목 수를 breeze가 1000으로 둔 뒤 다른 확장이 바꿨어요. 쪽 크기는 그쪽 값을 그대로 둬요', who: pageWriter });
+        }
+        const holder = document.getElementById('wi-holder');
+        const fresh = holderKids && [...(holder?.children || [])].find(el => !holderKids.has(el) && !/(^|\s)etk-/.test(String(el.className)) && el.getClientRects().length > 0);
+        if (!fresh) return;
+        fromMarks(fresh).then(who => {
+            if (!isOther(who) || restedSame || !api) return;
+            const a = api;
+            restedSame = true;
+            stop();
+            a.rest('same', { saw: '월드인포 창 안에 다른 확장이 자기 칸을 넣어 창을 다시 짜요. breeze 창 정리는 걷어 뒀어요', who, back: BACK_AFTER_RELOAD });
+        }).catch(() => {});
+    }, 300);
 }
 
 // ── 바꾸기: 매번 파일을 새로 읽고 바꾼 뒤 바로 저장, 편집 목록도 다시 그림
@@ -690,6 +741,9 @@ export function start(a) {
     const popupEl = document.getElementById('world_popup'), l = list();
     if (!popupEl || !l) return;
     document.getElementById('WorldInfo')?.classList.add('etk-wip');
+    restedSame = false; noOrder = false; partPage = false;
+    holderKids = new Set(document.getElementById('wi-holder')?.children || []);
+    offs.push(watchPageWrites());
     offs.push(setupWidthWatch());
     offs.push(setupSide(a, popupEl));
     offs.push(setupBar(l));
@@ -744,8 +798,11 @@ function setupBar(l) {
 // 한 쪽에 항목 전부(끄면 원래 쪽 크기, 되돌리기는 stop 이 함: 켜다 말았어도 되돌리게)
 // 원래 쪽 크기는 같은 저장소에 따로 적어 둠(설정 파일 합치기에 휩쓸리지 않게)
 function setupPerPage() {
-    if (accountStorage.getItem(PREV_KEY) === null) accountStorage.setItem(PREV_KEY, accountStorage.getItem(PER_PAGE_KEY) ?? '');
-    accountStorage.setItem(PER_PAGE_KEY, '1000');
+    selfPaging = true;
+    try {
+        if (accountStorage.getItem(PREV_KEY) === null) accountStorage.setItem(PREV_KEY, accountStorage.getItem(PER_PAGE_KEY) ?? '');
+        accountStorage.setItem(PER_PAGE_KEY, '1000');
+    } finally { selfPaging = false; }
 }
 
 // 실리태번이 목록을 다시 그리면 다시 꾸밈
@@ -785,12 +842,12 @@ function setupBookSelect() {
     const onNew = (e) => { if (!e.target.closest?.('#world_popup_new')) return; const b = currentBook(), g = b && opts().groups[b]; if (g?.looseCollapsed) { g.looseCollapsed = false; api.save(); } ui.chip = 'all'; };
     document.addEventListener('click', onNew, true);
     // 캐릭터 연결 · 모든 채팅 목록은 다른 창에서 바뀌어도 알림이 없는 경우가 있음 → 월드인포 창을 열 때 왼쪽 칸만 다시(가벼움)
-    const onOpen = (e) => { if (e.target.closest?.('#WIDrawerIcon')) setTimeout(renderSide, 0); };
+    const onOpen = (e) => { if (e.target.closest?.('#WIDrawerIcon')) { setTimeout(renderSide, 0); checkOnOpen(); } };
     // 창이 열리는 것 자체를 봄(테마 옆줄 · 단축키처럼 아이콘을 안 누르고 여는 길도 있어서)
     const wi = document.getElementById('WorldInfo');
     let openWatch = null;
-    if (wi?.classList.contains('openDrawer')) restore();
-    else if (wi) { openWatch = new MutationObserver(() => { if (wi.classList.contains('openDrawer')) { openWatch.disconnect(); restore(); } }); openWatch.observe(wi, { attributes: true, attributeFilter: ['class'] }); }
+    if (wi?.classList.contains('openDrawer')) { restore(); checkOnOpen(); }
+    else if (wi) { openWatch = new MutationObserver(() => { if (wi.classList.contains('openDrawer')) { openWatch.disconnect(); restore(); checkOnOpen(); } }); openWatch.observe(wi, { attributes: true, attributeFilter: ['class'] }); }
     document.addEventListener('click', onOpen, true);
     return () => {
         openWatch?.disconnect();
@@ -878,6 +935,7 @@ export function stop() {
     document.getElementById('WorldInfo')?.classList.remove('etk-wip', 'etk-wip-sheet', 'etk-wip-moreon', 'etk-wip-narrow', 'etk-wip-boxhead', 'etk-wip-boxpop');
     const prev = accountStorage.getItem(PREV_KEY);
     if (prev !== null) { if (prev === '') accountStorage.removeItem(PER_PAGE_KEY); else accountStorage.setItem(PER_PAGE_KEY, prev); accountStorage.removeItem(PREV_KEY); }
+    holderKids = null; pageWriter = null;
     const b = currentBook(); if (b) reloadEditor(b);
     delete globalThis[Symbol.for('breeze.openWorldEntry')];
 }

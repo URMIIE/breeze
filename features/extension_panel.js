@@ -12,6 +12,7 @@ import * as updates from './extension_panel_updates.js';   // 새 버전 표시 
 import * as toggles from './extension_panel_toggle.js';   // 확장 켜고 끄기 스위치 · 쉬는 확장 보기
 import { claimPlace } from '../lib/own-place.js';   // 테마 · 다른 확장 CSS 가 확장 창 배치를 바꾸는 규칙을 빼서 이 배치가 늘 이기게
 import { esc } from '../lib/util.js';
+import { fromClasses, isThirdParty } from '../lib/who.js';
 let api = null, side = null, observer = null, resizer = null, timer = 0;
 let units = [], opened = new Set(), dragging = null;
 // edit: 이름 치는 중인 태그({ id } · 새 태그는 id 없음), confirm: 지울지 묻는 중인 태그 — 창을 띄우지 않고 그 자리에서
@@ -31,7 +32,10 @@ const isIcon = (v) => ICONS.includes(v);
 const COLORS = ['', '#e5534b', '#e8883a', '#d9a520', '#57ab5a', '#2fa3a3', '#4f8fe0', '#9a6dd7', '#d76da8', '#8b8b8b'];
 // 설정 창에서 뺄 수 있는 것(o.off): 'shape' 태그 모양과 색 · 'fav' 즐겨찾기 별 · 'hint' 아래 끌기 안내 글 · 'count' 묶음 옆 개수 · 'search' 확장 관리 창 검색칸
 // 검색칸은 이 기능의 일부라, 다른 검색칸이 있어 쉬어도 '확장 창 정리' 전체를 쉬는 중으로 표시하지 않게 rest 를 막음(그땐 검색칸만 안 붙음)
-const searchApi = (a) => ({ ...a, rest() {} });
+// 대신 검색칸의 판정은 이 기능의 '일부 쉼'으로 올려 알림(search: 검색칸이 알려 준 것, other: 아래 lookOther 가 알아챈 것)
+const rested = { search: null, other: null };
+const report = () => { if (rested.other) api?.rest('notice', rested.other); else if (rested.search) api?.rest('part', rested.search); else api?.rest(null); };
+const searchApi = (a) => ({ ...a, rest(kind, info) { rested.search = kind ? info : null; report(); } });
 // 숨김 = 우리가 숨긴 것 + 다른 도구가 숨긴 것(그쪽에서 다시 보이게 하면 여기서도 나옴)
 const hiddenKeys = () => new Set([...opts().hidden, ...units.filter(u => u.outside).map(u => u.key)]);
 const shows = (k) => !opts().off.includes(k);
@@ -201,7 +205,13 @@ function readShownNames() {
     if (changed) render();
 }
 // 켜고 끈 확장이 있으면 목록 맨 위에 한 줄(모드를 끈 뒤에도)
-const reloadLine = () => { const n = toggles.changed(); return n ? `<div class="etk-xp-reload"><span>켜고 끈 확장 ${n}개</span><div class="menu_button etk-xp-reloadnow" tabindex="0">새로고침해서 적용</div></div>` : ''; };
+// 켠 것과 끈 것을 따로(없는 쪽은 뺌): '켠 확장 1개, 끈 확장 2개'
+const reloadLine = () => {
+    if (!toggles.changed()) return '';
+    const { on, off } = toggles.changedCounts();
+    const what = [on ? `켠 확장 ${on}개` : '', off ? `끈 확장 ${off}개` : ''].filter(Boolean).join(', ');
+    return `<div class="etk-xp-reload"><span>${what}</span><div class="menu_button etk-xp-reloadnow" tabindex="0">새로고침해서 적용</div></div>`;
+};
 // 묶음마다 지금 보이는(찾기에 걸린) 확장들: 접힌 묶음은 줄을 그리지 않아, 묶음 체크는 화면의 줄이 아니라 이 목록으로 고름
 const secKeys = new Map();
 function section(id, name, list, { real = false } = {}) {
@@ -663,8 +673,31 @@ function quickHide() {
         if (key === last) for (const c of cols()) c.classList.toggle('etk-xp-curcol', c.contains(holder));
     }
 }
+// 겹침 알아채기(알리기만, breeze 는 계속 함): 창을 다시 짤 때 한 번.
+// ① 확장 칸 두 줄(#extensions_settings, #extensions_settings2)에 처음 있던 확장 덩어리가 그 밖으로 옮겨졌으면 다른 쪽이 창을 다시 짜는 것
+// ② 확장 창 안에 실리태번 틀에도 우리 것도 아닌 칸(목록이나 탭 줄)이 끼어 있으면 같은 일을 하는 다른 쪽이 있는 것. 칸 몇 개만 훑음
+// 실리태번 본체나 내장 확장(폴더 없음)이 붙인 것은 알리지 않음
+const firstHolders = new Set();
+const SKIP = '#extensions_settings, #extensions_settings2, [class*="etk-"]';
+async function lookOther() {
+    if (rested.other) return;
+    const columns = cols();
+    const tries = [];   // [무엇을 봤는지, 주인을 물을 요소]
+    for (const h of firstHolders) if (h.isConnected && !columns.some(c => c.contains(h)) && h.parentElement) { tries.push(['확장 창의 확장 칸을 다른 쪽이 원래 자리 밖으로 옮겼어요', h.parentElement]); break; }
+    for (const c of [...(block()?.children || [])].filter(x => x.classList.length && !x.matches(SKIP)).slice(0, 8)) tries.push(['확장 창 안에 실리태번에도 breeze에도 없는 다른 목록이 끼어 있어요', c]);
+    // 실리태번 요소는 주인이 안 찾아지므로(클래스가 실리태번 CSS 에만 있음) 확장 폴더가 찾아진 것만 알림
+    for (const [saw, el] of tries) {
+        const who = await fromClasses(el).catch(() => null);
+        if (!isThirdParty(who) || rested.other) continue;
+        rested.other = { saw, who };
+        report();
+        return;
+    }
+}
 function rebuild() {
     scan();
+    if (!firstHolders.size) for (const u of units) firstHolders.add(u.holder);
+    lookOther();
     if (classWatch) for (const u of units) classWatch.observe(u.holder, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });   // 새로 생긴 칸도(같은 칸을 다시 걸어도 하나로 침)
     for (const k of [...ui.picked]) if (!units.some(u => u.key === k)) ui.picked.delete(k);
     render();
@@ -681,6 +714,7 @@ const schedule = () => { clearTimeout(timer); if (!panelOpen()) { dirty = true; 
 
 export function start(a) {
     api = a;
+    rested.search = rested.other = null; firstHolders.clear();
     // 따로 있던 '확장 관리 창 검색칸' 기능을 여기로 합침: 처음 한 번, 그 기능을 꺼 두었던 사람은 검색칸도 꺼 둠
     // 지울 때: 검색칸이 따로 켜는 기능이던 버전을 쓰다 넘어온 설정(searchMoved 없음)이 더는 없다고 볼 만큼 버전이 지난 뒤
     const o0 = opts();

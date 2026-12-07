@@ -4,13 +4,15 @@
 // 설정 칸(api.options()): look · color · clear · blur · icon · font · pinned · order · hidden · names · icons · folders · dock · place
 import { WAND_WINDOW_NAME } from '../features.js';
 import { menuRoot, readMenu, signature, press, clearProbe } from '../wand_window/menu.js';
-import { fill, importOld, oldIsOn, colorOf, clearOf, TONES } from '../wand_window/settings.js';
+import { fill, importOld, colorOf, clearOf, TONES } from '../wand_window/settings.js';
 import { paintGrid } from '../wand_window/grid.js';
 import { esc } from '../lib/util.js';
 import { CSS } from '../wand_window/style.js';
 import { dragWith, fit, MARGIN, bucket } from '../lib/window-drag.js';
 import * as edit from '../wand_window/edit.js';
 import * as dock from '../wand_window/dock.js';
+import { fromInsert, fromStack, fromMarks, isThirdParty } from '../lib/who.js';
+import { catchStop } from '../lib/stopped.js';
 
 const S = { api: null, o: null, win: null, grid: null, sheet: null, items: [], sig: '', open: false, editing: false, folder: null, sheetMode: 'main' };
 let style = null, observer = null, watchRaf = 0;
@@ -316,8 +318,46 @@ function closeWin({ animate = true } = {}) {
 //   보내면 원래 메뉴가 안 보이는 채로 서서히 나타나는 움직임을 돌려, 그 사이 프레임마다 화면 전체 모양 계산이 다시 돌았음(열 때 버벅임)
 function onWandClick(e) {
     if (!e.target.closest?.('#extensionsMenuButton')) return;
+    wandReached = true;
     e.stopPropagation();
     S.open ? closeWin() : openWin();
+}
+
+// 겹침 알아채기(알리기만, breeze 는 계속 함). 마법봉 버튼을 누를 때만, 평소엔 아무것도 안 함:
+// ① 누르는 순간(pointerdown)부터 0.5초 동안 화면에 요소를 붙이는 곳을 지켜봐서, 확장 코드가 붙인 요소 안에 마법봉 메뉴 줄 이름이 셋 넘게 들어 있으면
+//    다른 확장이 같은 메뉴를 자기 창으로 보여 주는 것. ② 누름(click)이 우리 처리기에 오기 전에 다른 코드가 멈추면 그 쪽이 누름을 가로챈 것(window 단계에서 먼저 받아 멈춤 함수만 지켜봄)
+let wandReached = false, wandNoticed = false;
+function notice(saw, who) {
+    if (wandNoticed || !isThirdParty(who)) return;
+    wandNoticed = true;
+    S.api?.rest('notice', { saw, who });
+}
+// 켤 때 한 번: 요술봉 메뉴(#extensionsMenu) 밖에 메뉴 줄 이름을 셋 넘게 담은 창이 이미 있으면 다른 쪽이 메뉴를 따로 꾸미는 것.
+// 주인은 그 창의 class, data- 표시를 쓰는 확장 파일로 찾음(남의 이름, id 를 적지 않음)
+function scanExisting() {
+    if (wandNoticed || !S.api) return;
+    const names = readMenu().map(i => i.label).filter(Boolean);
+    if (names.length < 3) return;
+    const has = (el) => { const t = el.textContent || ''; return names.filter(l => t.includes(l)).length > 2; };
+    const menu = document.getElementById('extensionsMenu');
+    const hit = [...document.body.children].find(el => el !== menu && !el.contains(menu) && el !== S.win && !el.id?.startsWith('bw') && has(el));
+    if (!hit) return;
+    let inner = hit;
+    for (let c = [...inner.children].find(has); c; c = [...inner.children].find(has)) inner = c;
+    fromMarks(inner).then(who => notice('요술봉 메뉴 줄들을 담은 다른 창이 이미 화면에 있어요(같이 켜면 메뉴가 두 번 꾸며져요)', who)).catch(() => { });
+}
+function onWandDown(e) {
+    if (wandNoticed || !e.target.closest?.('#extensionsMenuButton')) return;
+    const names = readMenu().map(i => i.label).filter(Boolean);
+    if (names.length < 3) return;
+    const match = (n) => { const t = n.textContent || ''; return names.filter(l => t.includes(l)).length > 2; };
+    fromInsert(match, async () => { }, 500).then(who => notice('마법봉 버튼을 누르자 다른 확장이 마법봉 메뉴 줄들을 담은 창을 화면에 붙였어요', who)).catch(() => { });
+}
+function onWandPre(e) {
+    if (wandNoticed || !e.target.closest?.('#extensionsMenuButton')) return;
+    wandReached = false;
+    const seen = catchStop(e);
+    setTimeout(() => { if (!wandReached && seen.stack) fromStack(seen.stack).then(who => notice('마법봉 버튼 누름을 다른 확장이 breeze보다 먼저 멈췄어요', who)).catch(() => { }); }, 0);
 }
 
 // ── 누르기 ──
@@ -366,10 +406,13 @@ export function start(api) {
     S.o = fill(api.options());
     const ext = api.ctx().extensionSettings;
     importOld(S.o, ext, save);
-    if (oldIsOn(ext)) toastr.warning(`같이 켜면 메뉴가 두 번 꾸며져요. 요술봉 메뉴를 아이폰처럼 바꾸는 다른 확장을 꺼 주세요.`, WAND_WINDOW_NAME, { timeOut: 10000 });
+    setTimeout(scanExisting, 1500);   // 켤 때 이미 화면에 있는 다른 쪽 메뉴 창(누를 때 붙는 것은 onWandDown 이 봄)
     style = Object.assign(document.createElement('style'), { id: 'bw-style', textContent: CSS });
     document.head.append(style);
     document.documentElement.classList.add('bw-on');
+    wandNoticed = false;
+    window.addEventListener('click', onWandPre, true);   // onWandClick 보다 먼저 받도록 먼저 등록
+    document.addEventListener('pointerdown', onWandDown, true);
     window.addEventListener('click', onWandClick, true);
     dock.render(S, H);
     if (S.o.pinned && place().open) openWin({ animate: false });
@@ -378,6 +421,8 @@ export function start(api) {
 export function stop() {
     closeWin({ animate: false });
     window.removeEventListener('click', onWandClick, true);
+    window.removeEventListener('click', onWandPre, true);
+    document.removeEventListener('pointerdown', onWandDown, true);
     edit.reset();
     dock.remove();
     S.win?.remove();

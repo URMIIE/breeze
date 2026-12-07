@@ -8,7 +8,8 @@
 // 이 파일은 켜기 · 끄기 · 설정 창 · 지팡이 메뉴 줄만, 나머지는 theme_fit/ 아래(settings 설정 저장 · area-css 영역 CSS · element-style · element-walk · card · handles 고른 칸 조절 ·
 // bar · fit-window · picking · history · area-panel · list-panel 화면 위 막대와 창 · hide 숨기기 · fit-file 내보내기 · 불러오기 · migrate-selectors 옛 셀렉터 고치기).
 import { onThemeCss } from '../lib/theme-css.js';
-import { api, setApi, opts } from './theme_fit/settings.js';
+import { api, setApi, opts, screenVal } from './theme_fit/settings.js';
+import { styledBy, isCoreOrBuiltIn } from '../lib/who.js';
 import { mode } from './theme_fit/session.js';
 import { build, refresh, resetNoMes, setStyle, style, removeStyles, themeFontOff } from './theme_fit/area-css.js';
 import { paintBar, paintTint } from './theme_fit/bar.js';
@@ -17,7 +18,33 @@ import { migrateSelectors } from './theme_fit/migrate-selectors.js';
 
 export { openFit };   // patches/perf-check 시험 스크립트가 이 파일에서 openFit 을 부름
 
-let off = null, offChat = null;
+let off = null, offChat = null, styleWatch = null, checkTimer = 0, noticed = false;
+
+// 다른 쪽이 더 센 규칙으로 덮었는지 알아채기(알리기만, breeze 는 계속 함): 우리가 정한 화면 값(채팅 폭, 글자 크기)을 쓴 뒤 다음 화면에서
+// 실제 계산된 값이 우리 값과 다르면 더 센 규칙이 있는 것. 우리 <style> 이 바뀔 때마다 한 번(그 뒤 0.7초), 값 두 개와 요소 둘만 읽음.
+// 누구인지는 어긋날 때만 시트를 훑어 찾음(styledBy). 실리태번 본체 규칙이면 우리 규칙 세기 문제라 이 알림에서는 뺌
+function lookOther() {
+    checkTimer = 0;
+    const bad = [];
+    const chatW = screenVal('chat'), sheld = document.getElementById('sheld');
+    if (chatW > 0 && sheld?.offsetWidth) {
+        const want = Math.min(chatW * innerWidth / 100, innerWidth), got = parseFloat(getComputedStyle(sheld).width);
+        if (Math.abs(got - want) > 2) bad.push({ el: sheld, prop: 'width', saw: `채팅 폭을 ${chatW}vw(${Math.round(want)}px)로 정했는데 실제로는 ${Math.round(got)}px 로 나와요` });
+    }
+    const fontV = screenVal('font'), text = document.querySelector('#chat .mes .mes_text');
+    if (fontV > 0 && text) {
+        const got = parseFloat(getComputedStyle(text).zoom);
+        if (Number.isFinite(got) && Math.abs(got - fontV) > 0.01) bad.push({ el: text, prop: 'zoom', saw: `글자 크기를 ${fontV}배로 정했는데 실제로는 ${got}배로 나와요` });
+    }
+    if (!bad.length) { if (noticed) { noticed = false; api?.rest(null); } return; }
+    const first = bad[0];
+    styledBy(first.el, first.prop, v => !!v).then(who => {
+        if (isCoreOrBuiltIn(who)) return;
+        noticed = true;
+        api?.rest('notice', { saw: `${bad.map(b => b.saw).join(' / ')}. 더 센 규칙이 덮고 있어요`, who, back: '그쪽 규칙을 고치거나 끄고 새로고침하면 이 알림이 없어져요.' });
+    }).catch(() => { });
+}
+const lookSoon = () => { clearTimeout(checkTimer); checkTimer = setTimeout(lookOther, 700); };
 
 // ── 지팡이 메뉴 한 줄
 function addMenuItem() {
@@ -39,10 +66,13 @@ export function start(a) {
     try { migrateSelectors(); } catch (e) { console.warn('[Breeze] 테마 맞추기 셀렉터 고침', e); }
     setStyle(Object.assign(document.createElement('style'), { id: 'etk-theme-fit' }));
     document.head.append(style);
-    off = onThemeCss(() => { refresh(); paintBar(); paintTint(); if (mode?.list) { mode.list.remove(); mode.list = null; } });
+    styleWatch = new MutationObserver(lookSoon);
+    styleWatch.observe(style, { childList: true, characterData: true, subtree: true });
+    lookSoon();
+    off = onThemeCss(() => { refresh(); paintBar(); paintTint(); lookSoon(); if (mode?.list) { mode.list.remove(); mode.list = null; } });
     // 채팅을 열면 아직 못 잰 메시지 사이 간격(이 기기)을 다시 잼
     const { eventSource, eventTypes: ev } = a.ctx();
-    const onChat = () => { resetNoMes(); clearTimeout(chatTimer); chatTimer = setTimeout(build, 500); };
+    const onChat = () => { resetNoMes(); clearTimeout(chatTimer); chatTimer = setTimeout(build, 500); lookSoon(); };
     if (ev?.CHAT_CHANGED) { eventSource.on(ev.CHAT_CHANGED, onChat); offChat = () => eventSource.removeListener(ev.CHAT_CHANGED, onChat); }
     let n = 0;
     const tryAdd = () => { if (!addMenuItem() && n++ < 40) addTimer = setTimeout(tryAdd, 500); };
@@ -51,6 +81,7 @@ export function start(a) {
 
 export function stop() {
     clearTimeout(chatTimer); clearTimeout(addTimer); chatTimer = addTimer = 0;
+    styleWatch?.disconnect(); styleWatch = null; clearTimeout(checkTimer); checkTimer = 0; noticed = false;
     closeFit();
     document.getElementById('etk-tf-menu-item')?.remove();
     off?.(); off = null; offChat?.(); offChat = null;

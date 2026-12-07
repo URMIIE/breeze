@@ -16,13 +16,19 @@ import { chat, chat_metadata, characters, this_chid, getCurrentChatId, reloadCha
 import { calledByCore } from '../lib/core_caller.js';
 import { wrapMethod } from '../lib/wrap.js';
 import { urlPath, jsonBodyOf } from '../lib/util.js';
+import { fromMadeResponse, isOther } from '../lib/who.js';
+import { restOnce } from '../lib/rest-once.js';
+// 겹침 감지: 다시 읽기의 채팅 받기 요청에 서버가 아닌 다른 확장이 지은 답이 오면(그쪽이 실패를 막아 주거나 채팅을 대신 줌) 같은 일 → 쉼.
+// 지은 쪽은 그 요청 동안만 Response 를 한 겹 거쳐 봄(lib/who.js fromMadeResponse). 다시 읽기 때만이라 평소 비용 없음.
+// 우리 위에 씌운 겹(우리 뒤에 감싼 쪽)이 실패를 고치는지는 우리 다음에 일어나 못 봄. 실리태번 안 확장이나 breeze 가 지은 답은 실리 기본으로 봄
 
 const SOLO_PATH = '/api/chats/get';
 const GROUP_PATH = '/api/chats/group/get';
 const CORE_FILES = ['script.js', 'group-chats.js'];
 const RESTORED_TEXT = '채팅을 다시 불러오지 못해서, 불러오기 전 채팅으로 되돌렸어요.';   // 화면 글(임시)
 
-let on = false;
+let on = false, api = null;
+const resting = restOnce(() => api);
 let callbackHook = null, fetchHook = null;
 let job = null;   // 지금 지켜보는 다시 읽기 하나(실리태번이 다시 읽기를 한 번에 하나만 돌려서 하나면 됨)
 
@@ -82,19 +88,22 @@ function guardBody(res, j) {
 async function guardedFetch(origFetch, self, args) {
     const [input, init] = args;
     const j = job;
-    if (!on || !j || j.used) return origFetch.apply(self, args);
+    if (!on || resting.on || !j || j.used) return origFetch.apply(self, args);
     const path = pathOf(input);
     if ((path !== SOLO_PATH && path !== GROUP_PATH) || !sameChat(path, jsonBodyOf(init), j) || !calledByCore(CORE_FILES)) {
         return origFetch.apply(self, args);
     }
     j.used = true;   // 그 다시 읽기의 첫 받기 요청 하나만
-    let res;
-    try {
-        res = await origFetch.apply(self, args);
-    } catch (error) {
-        return restoredResponse(j, error?.message || error);
+    const got = {};
+    const maker = await fromMadeResponse(() => origFetch.apply(self, args), got);
+    if (isOther(maker)) {
+        resting.rest('same', { saw: '채팅을 다시 읽을 때 채팅 받기 요청에 서버 대신 다른 확장이 지은 답이 왔어요(그쪽이 이미 채팅을 지켜 줘요)', who: maker });
+        if (got.error) throw got.error;
+        return got.res;
     }
-    if (!res.ok) return restoredResponse(j, `HTTP ${res.status}`);
+    if (got.error) return restoredResponse(j, got.error?.message || got.error);
+    const res = got.res;
+    if (!res?.ok) return restoredResponse(j, `HTTP ${res?.status}`);
     return guardBody(res, j);
 }
 
@@ -117,7 +126,8 @@ async function reloadWithGuard(prevCallback, self, args) {
     }
 }
 
-export function start() {
+export function start(a) {
+    api = a;
     // 실리태번이 다시 읽기 장치를 바꾸면 조용히 안 먹지 않게: 시작 실패로 던져 설정 창 칸에 오류로 보이게 함
     if (typeof reloadChatMutex?.callback !== 'function') throw new Error('실리태번 reloadChatMutex.callback 없음');
     on = true;
@@ -138,6 +148,7 @@ export function start() {
 // 우리 뒤에 다른 쪽이 fetch · callback 을 또 감쌌으면 그쪽 것을 빼지 않게 그대로 두고 지나가게만 함(false: 새로고침해야 완전히 꺼짐)
 export function stop() {
     on = false;
+    resting.reset();
     job = null;
     const fetchBack = fetchHook ? fetchHook.unwrap() : true;
     const callbackBack = callbackHook ? callbackHook.unwrap() : true;

@@ -11,6 +11,13 @@
 import { eventSource, event_types, getCurrentChatId, isChatSaving, is_send_press, reloadChatMutex, reloadCurrentChat, saveChatConditional } from '../../../../../script.js';
 import { deepStack, firstCoreFile } from '../lib/core_caller.js';
 import { wrapMethod } from '../lib/wrap.js';
+import { outerOf, isOther } from '../lib/who.js';
+import { restOnce } from '../lib/rest-once.js';
+// 겹침 감지:
+//   ① 실리태번이 켜진 뒤 한 번, 우리 위에 다시 읽기 callback 을 또 감싼 쪽이 있으면 그 주인이 후보(lib/who.js outerOf, breeze 의 chat_reload_guard 는 null 이라 빠짐)
+//   ② 후보가 있을 때만, 정규식 칸의 켜고 끄기(누르면 실리태번이 늘 다시 읽음) 뒤 1초 안에 우리 callback 이 안 불리면 위쪽이 다시 읽기를 막은 것 → 쉼.
+//      불렸으면 겹만 있고 같은 일은 아님. 값이 그대로라 다시 읽지 않는 다른 누름과 가르지 못해서 켜고 끄기 스위치만 봄.
+//   우리 아래 겹(우리보다 먼저 감싼 쪽)은 우리 callback 부름을 막을 수 없어 판정에 안 씀
 
 const PANEL = '.regex_settings';
 const PANEL_BODY = '.regex_settings .inline-drawer-content';
@@ -24,6 +31,22 @@ let armed = false;   // 마지막으로 누르거나 친 곳이 정규식 칸(�
 let pending = null;   // { id } 미뤄 둔 다시 읽기(몇 번을 미뤄도 하나)
 let observer = null, checkFrame = 0;
 let flushing = false;
+let api = null, rival = null, calledAt = 0;
+const resting = restOnce(() => api);
+const TOGGLES = '.regex-toggle-on, .regex-toggle-off, .disable_regex';
+async function findRival() {
+    if (!wrap?.covered()) return;
+    const w = await outerOf(wrap, 1000).catch(() => null);
+    if (isOther(w)) rival = w;
+}
+function onToggle(e) {
+    if (!rival || resting.on || !getCurrentChatId() || !e.target?.closest?.(PANEL) || !e.target.closest(TOGGLES)) return;
+    const at = Date.now();
+    setTimeout(() => {
+        if (resting.on || calledAt >= at || !on) return;
+        resting.rest('same', { saw: '정규식 칸에서 켜고 끈 뒤 채팅 다시 읽기가 breeze에 오기 전에 다른 확장이 막았어요(그쪽도 다시 읽기를 미뤄요)', who: rival });
+    }, 1000);
+}
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const busy = () => is_send_press || isChatSaving || document.body.dataset.generating === 'true';
@@ -113,7 +136,8 @@ function onChatChanged() {
 // reloadChatMutex.update 가 this.callback 을 부르는 자리. 미룰 때는 원래 함수를 안 부르고 바로 끝냄(update 는 기다릴 것이 없어짐)
 // 끄고 다시 켜면 못 뗀 옛 층은 그냥 통과해야 해서, 층마다 자기 것이 켜져 있는지 봄
 const deferringReload = (prev, live) => function (...args) {
-    if (live() && shouldDefer()) {
+    if (live()) calledAt = Date.now();
+    if (live() && !resting.on && shouldDefer()) {
         pending = { id: getCurrentChatId() };
         watch();
         return Promise.resolve();
@@ -121,13 +145,16 @@ const deferringReload = (prev, live) => function (...args) {
     return prev.apply(this, args);
 };
 
-export function start() {
+export function start(a) {
+    api = a;
     // 실리태번이 다시 읽기 장치를 바꾸면 조용히 안 먹지 않게: 시작 실패로 던져 설정 창 칸에 오류로 보이게 함
     if (typeof reloadChatMutex?.callback !== 'function') throw new Error('실리태번 reloadChatMutex.callback 없음');
     on = true;
     const w = wrap = wrapMethod(reloadChatMutex, 'callback', (prev) => deferringReload(prev, () => w.active()));
     for (const type of INPUT_EVENTS) document.addEventListener(type, onInput, true);
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
+    document.addEventListener('click', onToggle, true);
+    eventSource.on(event_types.APP_READY, findRival);
 }
 
 // 끄면 미뤄 둔 다시 읽기가 있으면 바로 해서(실리태번이 그때 했을 일) 화면을 지금 정규식에 맞춤
@@ -135,6 +162,9 @@ export function stop() {
     on = false;
     for (const type of INPUT_EVENTS) document.removeEventListener(type, onInput, true);
     eventSource.removeListener(event_types.CHAT_CHANGED, onChatChanged);
+    eventSource.removeListener(event_types.APP_READY, findRival);
+    document.removeEventListener('click', onToggle, true);
+    rival = null; resting.reset();
     armed = false;
     const all = wrap?.unwrap() ?? true;   // 우리 뒤에 다른 것이 또 감쌌으면 못 뗌 → 새로고침해야 완전히 빠짐
     wrap = null;
