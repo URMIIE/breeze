@@ -26,7 +26,7 @@ const route = (handler) => (req, res, next) => {
 };
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 따로 매김. 서버 플러그인이 바뀐 배포에서만 올림.
 // 화면과 자동 업데이트가 이 값으로 새 판을 견주고, versionOf 가 이 줄을 글자 꼴로 읽으므로 꼴(const PLUGIN_VERSION = '…';)을 바꾸지 않음
-const PLUGIN_VERSION = '1.2.13';
+const PLUGIN_VERSION = '1.2.14';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
 // 이 줄은 새 판의 applyUpdate 가 글자 꼴로 읽어 복사할 파일을 정함(filesOf). 꼴(한 줄, 작은따옴표 파일 이름)을 바꾸지 않음

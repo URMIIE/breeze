@@ -588,6 +588,13 @@ function dropRows(keys, r, over, at, after) {
         }
         if (to !== NONE && to !== HIDDEN) o.collapsed[to] = false;
     }
+    // 즐겨찾기 묶음은 o.order 가 아니라 o.favs 순서로 그리므로, 그 안에서 옮기면 o.favs 를 놓은 자리에 맞춰 바꿈
+    if (to === FAV && from === FAV && at && over.contains(at)) {
+        const favs = o.favs.filter(k => !keys.includes(k));
+        const j = favs.indexOf(at.dataset.key);
+        favs.splice(j < 0 ? favs.length : j + (after ? 1 : 0), 0, ...keys);
+        o.favs = favs;
+    }
     // 순서: 놓은 줄 앞 · 뒤에 끼움(묶음 제목에 놓으면 그 묶음 맨 끝 = 순서는 그대로)
     if (at && over.contains(at)) {
         const all = sorted().map(u => u.key).filter(k => !keys.includes(k));
