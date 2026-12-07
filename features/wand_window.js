@@ -340,7 +340,9 @@ function scanExisting() {
     if (names.length < 3) return;
     const has = (el) => { const t = el.textContent || ''; return names.filter(l => t.includes(l)).length > 2; };
     const menu = document.getElementById('extensionsMenu');
-    const hit = [...document.body.children].find(el => el !== menu && !el.contains(menu) && el !== S.win && !el.id?.startsWith('bw') && has(el));
+    // 실리태번이 확장 설정을 모아 두는 칸(#extensions_settings, 2)은 확장마다 설정 제목이 메뉴 줄 이름과 같아 걸렸음(메뉴가 아닌데 다른 창으로 봄)
+    const settingsList = (el) => !!el.querySelector?.('#extensions_settings, #extensions_settings2');
+    const hit = [...document.body.children].find(el => el !== menu && !el.contains(menu) && el !== S.win && !el.id?.startsWith('bw') && !settingsList(el) && has(el));
     if (!hit) return;
     let inner = hit;
     for (let c = [...inner.children].find(has); c; c = [...inner.children].find(has)) inner = c;
