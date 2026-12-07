@@ -102,7 +102,7 @@ const applyThemeClass = () => {
     const back = "세부 설정의 '지금 테마에서 내가 고른 로딩 화면 쓰기'를 켜면 breeze 화면을 써요.";
     apiRef?.rest?.(resting ? 'same' : null, themeSplash
         ? { saw: '테마 CSS에 로딩 화면이 들어 있어요', who: theme(), back }
-        : { saw: '다른 스타일시트에 로딩 화면 규칙(#preloader)이 있어요', who: otherSheet ? fromSheet(otherSheet) : { kind: 'unknown' }, back });
+        : { saw: '다른 확장이 이미 로딩 화면을 바꾸고 있어요', who: otherSheet ? fromSheet(otherSheet) : { kind: 'unknown' }, back });
 };
 
 // 내 로딩 화면을 쓰기로 했으면 테마 · 다른 확장 CSS 의 로딩 화면 규칙을 끔: 안 끄면 테마가 문구 자리를 옮기고 그 뒤 장식(::after)을 글자로 바꿔

@@ -64,7 +64,7 @@ function check() {
     if (cs.contentVisibility !== 'visible' || hidden) {
         api?.rest?.('same', hidden
             ? { saw: '채팅의 메시지 일부가 이미 감춰져 있어요(다른 쪽이 안 보이는 메시지를 숨기는 중)', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' }
-            : { saw: "메시지에 '화면 밖은 안 그리기'(content-visibility)가 이미 걸려 있어요", who: styledBy(sample, 'content-visibility', v => !!v && v !== 'visible'), back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
+            : { saw: '다른 쪽이 이미 화면 밖 메시지를 안 그려서 가볍게 하고 있어요', who: styledBy(sample, 'content-visibility', v => !!v && v !== 'visible'), back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
         return;
     }
     api?.rest?.(null);

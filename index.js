@@ -109,7 +109,8 @@ function setState(id, st, info) {
     }
     paintState(id);
 }
-const shownState = (id) => (settings().enabled[id] ? featureState.get(id) : null);
+// 서버 기능(srv:*)은 켜고 끔이 서버 쪽이라 상태는 켜져 돌 때만 알려 옴 → 그대로 보임
+const shownState = (id) => (id.startsWith('srv:') || settings().enabled[id] ? featureState.get(id) : null);
 function whoText(w) {
     if (!w) return '';
     if (w.kind === 'ext') return `확장 '${w.name}'`;
@@ -136,7 +137,7 @@ function paintState(id) {
     const root = dialog();
     if (!root) return;
     // 줄은 통째로 다시 그림: 상태가 생기거나 없어지면 표시뿐 아니라 '눌러서 이유 보기'(자세히 ›)도 같이 바뀜. 묶음에 든 기능이면 묶음 줄도
-    const me = FEATURES.find(x => x.id === id);
+    const me = ALL.find(x => x.id === id);
     if (me) for (const row of root.querySelectorAll(`.etk-row[data-id="${id}"]`)) row.outerHTML = dlg.rowHtml(me, row.classList.contains('etk-row-sub'));
     if (me?.bundle) for (const row of root.querySelectorAll('.etk-row[data-bundle]')) if (row.dataset.bundle === me.bundle) row.outerHTML = dlg.bundleRowHtml(me.bundle, row.classList.contains('etk-opened'));
     for (const box of root.querySelectorAll(`.etk-detail[data-id="${id}"]`)) {
@@ -497,7 +498,10 @@ jQuery(async () => {
         if (settings().paused?.length) return false;
         const d = await askServer();
         return d?.features?.tab_icon === 'on' && !d.paused && m.hasTabIcon();
-    })).catch(e => console.warn('[Breeze] 탭 그림 지키기', e));
+    }, () => import(`${BASE}lib/server-overlap.js`).then(o => o.tabIconTaken(setState)))).catch(e => console.warn('[Breeze] 탭 그림 지키기', e));
+    // 서버 플러그인 기능도 다른 쪽과 겹치는지(서버가 알아챈 것 + 화면에서 보는 것). 전부 잠시 끈 동안은 서버 기능이 안 돌아 보지 않음
+    if (!settings().paused?.length) askServer().then(d => d && import(`${BASE}lib/server-overlap.js`).then(o => o.checkServerOverlap(d, { report: setState, askAgain: () => askServer(true) })))
+        .catch(e => console.warn('[Breeze] 서버 기능 겹침 보기', e));
     addLauncher();
     syncWand();
     fitBrandWeight();

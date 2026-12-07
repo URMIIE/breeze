@@ -44,7 +44,7 @@ function onToggle(e) {
     const at = Date.now();
     setTimeout(() => {
         if (resting.on || calledAt >= at || !on) return;
-        resting.rest('same', { saw: '정규식 칸에서 켜고 끈 뒤 채팅 다시 읽기가 breeze에 오기 전에 다른 확장이 막았어요(그쪽도 다시 읽기를 미뤄요)', who: rival });
+        resting.rest('same', { saw: '정규식 칸에서 켜고 끈 뒤 다른 확장도 채팅 다시 불러오기를 미뤄요', who: rival });
     }, 1000);
 }
 

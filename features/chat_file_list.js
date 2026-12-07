@@ -34,8 +34,8 @@ let info = new Map();       // 파일 이름 → { count, last, size }
 let seenSearch = false, searchTaken = null;
 const SEARCH_BACK = '그쪽의 채팅 파일 목록 빨리 받기 기능을 끄면 다음에 창을 열 때 breeze가 다시 맡아요(그쪽 설정 이름: 管理聊天文件请求加速, 채팅 파일 관리 요청 가속).';
 const SEARCH_SAW = {
-    missed: '채팅 파일 창의 목록 요청이 breeze를 거치지 않고 다른 코드가 먼저 답했어요',
-    made: '채팅 파일 창의 목록을 서버가 아니라 다른 코드가 만든 답으로 받았어요',
+    missed: '채팅 파일 창의 목록을 다른 확장이 먼저 대신 가져와요',
+    made: '채팅 파일 창의 목록을 다른 확장이 대신 만들어 보여 줘요',
 };
 let picked = new Set(), selecting = false, opened = new Set();
 // 보관함 보기: 창을 따로 띄우지 않고 이 창의 목록 자리를 보관함으로 바꿔 보여 줌(창을 닫으면 목록으로)

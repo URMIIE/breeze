@@ -38,7 +38,7 @@ export const DEFAULT_CATEGORIES = [
 
 export const DEFAULTS = {
     openMode: 'handle',        // 'handle' | 'icon'
-    handlePos: 'auto',         // 'auto' | 'center' | 'left' | 'right'
+    handlePos: 'center',       // 'center' | 'left' | 'right'(예전 값 'auto' 는 가운데로 봄)
     profileId: '',             // connection profile for organizing ('' = current API)
     qrProfileId: '',           // connection profile to switch to while a QR runs ('' = stay as is)
     tabOrder: [],              // user-defined tab order (tab ids)

@@ -25,7 +25,7 @@ function onWindowClick(e) {
         // 실리태번은 이 줄 누름을 멈추지 않는다: 다른 코드가 멈췄으면 그쪽이 채팅을 연 것(우리 처리기가 그보다 먼저 불렸어도)
         if (!stop.stack) { if (reached) api?.rest(null); return; }
         api?.rest('same', {
-            saw: '홈 화면의 최근 채팅을 눌렀는데, 다른 코드가 그 누름을 받아 멈추고 직접 채팅을 열었어요',
+            saw: '홈 화면의 최근 채팅을 누르면 다른 확장이 먼저 받아 채팅을 바로 열어요',
             who: fromStack(stop.stack),
             back: '그쪽의 홈에서 채팅 바로 열기 기능을 끄면 다음에 누를 때부터 breeze가 맡아요(그쪽 설정 이름: 主页进入聊天优化, 홈에서 채팅 들어가기 최적화).',
         });

@@ -930,7 +930,7 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #etk_dialog .etk-st-btn:hover { background: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent); }
 #etk_dialog .etk-st-ok::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22a559; }
 #etk_dialog .etk-st-on::before { content: ''; width: 7px; height: 7px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #22a559; }
-#etk_dialog .etk-st-rest { color: var(--etk-accent); font-weight: 600; }
+#etk_dialog .etk-st-rest, #etk_dialog .etk-st-same { color: var(--etk-accent); font-weight: 600; }
 #etk_dialog .etk-st-off { color: color-mix(in srgb, var(--SmartThemeBodyColor) 55%, transparent); }   /* 흐림을 투명도로 주면 테두리까지 흐려져 버튼으로 안 보였음 */
 #etk_dialog .etk-use-arrow { flex: none; width: 12px; font-size: 10px; opacity: .6; text-align: center; }
 /* 서버 기능 전체를 켜고 끄는 줄: 아래 기능 하나씩의 줄과 같은 꼴이라 구분선 하나로는 한 목록처럼 읽혔음. 바탕 · 테두리로 따로 묶고 아래를 띄움 */

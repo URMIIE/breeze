@@ -1,5 +1,7 @@
 // QR 실행: 보내는 꼴 바꾸기, 실행용 연결 프로필, 실행 · 늦은 답 기다리기 · 끊긴 실행 정리, 명령 · 스와이프 감시, 답 표시
 import { esc } from '../lib/util.js';
+import { deepStack, stackUrls, OWN_ROOT } from '../lib/core_caller.js';
+import { swapIn } from '../lib/wrap.js';
 import { ctx, LOG, S, save, lateRuns, isGenerating, shelfState, shelfHooks } from './state.js';
 import { prepareMessage, speakerName, cardName } from './data.js';
 import { mesElement, foldPending, cutIndices, tagSource, setHidden, applyHiddenFlags, findItemAnySection, findItemBySource, removeMessage, syncLastMesClass, redrawBox, setSwipeCounter, newRunId } from './messages.js';
@@ -467,12 +469,42 @@ function swipeRerunTarget() {
     const item = findItemAnySection(q.key) ?? (q.label ? findItemBySource({ set: q.set, label: q.label }) : null);
     return item ? { m, item, replay: (q.inputs ?? []).map(x => x.v) } : null;
 }
+// 넘기기로 QR 을 다시 돌릴 때 다른 쪽도 같은 누름에서 QR 을 돌리는지(같은 일이 두 번 일어남).
+// 누르기 직전(pointerdown)부터 잠깐만 QR 실행 함수를 한 겹 거쳐, breeze 파일을 거치지 않고 시작된 실행이 있으면 그 호출 기록을 알린다.
+// 함수를 감싼 것만으로는 알리지 않는다: 감싸서 기록만 남기는 확장도 있어서, 실제로 한 번 더 돈 때만.
+const RERUN_WATCH_MS = 1500;
+let qrSetProto = null, rerunWatch = null, onOtherRerun = null;
+/** fn(stack): 넘기기 때 다른 쪽도 QR 을 돌렸을 때(features/qr_shelf.js 가 겹침으로 알림) */
+export function watchOtherRerun(fn) { onOtherRerun = fn; }
+function watchRerunsBriefly() {
+    const P = qrSetProto;
+    if (rerunWatch || !onOtherRerun || typeof P?.executeWithOptions !== 'function') return;
+    const below = P.executeWithOptions;
+    const watch = swapIn(P, 'executeWithOptions', function (...args) {
+        if (watch.active()) {
+            const stack = deepStack();
+            // 첫 주소는 이 파일(감시 겹), 그 아래에 breeze 파일이 하나도 없으면 다른 쪽이 시작한 실행
+            if (!stackUrls(stack).slice(1).some(u => u.startsWith(OWN_ROOT))) { const fn = onOtherRerun; watch.restore(); fn?.(stack); }
+        }
+        return below.apply(this, args);
+    });
+    rerunWatch = watch;
+    setTimeout(() => { watch.restore(); if (rerunWatch === watch) rerunWatch = null; }, RERUN_WATCH_MS);
+}
+
 export function watchSwipes() {
+    import('/scripts/extensions/quick-reply/src/QuickReplySet.js').then(m => { qrSetProto = m.QuickReplySet?.prototype ?? null; }).catch(() => {});
+    // 다시 돌릴 넘기기를 누르기 시작하면 다른 쪽 실행 감시를 건다(누름을 먼저 받는 쪽도 잡게 click 보다 앞에서)
+    window.addEventListener('pointerdown', e => {
+        const b = e.target instanceof Element ? e.target.closest('#chat .mes.last_mes .swipe_right, #chat .mes.last_mes [data-stqa-action="next"]') : null;
+        if (b && !shelfState.busy && !isGenerating() && swipeRerunTarget()) watchRerunsBriefly();
+    }, true);
     // #chat 에 건 위임 처리기는 실리태번이 document 에 건 것보다 먼저 받음(클릭 · 키보드 → 둘 다 jQuery click)
     jQuery('#chat').on('click.qrsSwipe', '.last_mes .swipe_right', e => {
         if (shelfState.busy || isGenerating()) return;
         const t = swipeRerunTarget();
         if (!t) return;
+        watchRerunsBriefly();   // 키보드로 넘기면 pointerdown 이 없어 여기서 건다(이미 걸렸으면 그대로)
         e.stopPropagation();
         e.stopImmediatePropagation();
         e.preventDefault();

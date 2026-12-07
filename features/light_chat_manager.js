@@ -27,7 +27,7 @@ export function start(a) {
             const row = list.querySelector('.select_chat_block_wrapper');
             const mine = !!row && getComputedStyle(row).contentVisibility === 'visible';
             list.classList.toggle('etk-light', mine);
-            if (row && mine) api?.rest(null); else if (row) api?.rest('same', { saw: "채팅 줄에 '화면 밖은 안 그리기'(content-visibility)가 이미 걸려 있어요", who: styledBy(row, 'content-visibility', v => !!v && v !== 'visible'), back: '그쪽을 끄면 다음에 관리 창을 열 때 breeze가 맡아요.' });
+            if (row && mine) api?.rest(null); else if (row) api?.rest('same', { saw: '다른 쪽이 이미 화면 밖 채팅 줄을 안 그려서 가볍게 하고 있어요', who: styledBy(row, 'content-visibility', v => !!v && v !== 'visible'), back: '그쪽을 끄면 다음에 관리 창을 열 때 breeze가 맡아요.' });
         }
         had = !!first;
     });

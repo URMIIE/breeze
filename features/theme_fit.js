@@ -29,7 +29,7 @@ function lookOther() {
     const chatW = screenVal('chat'), sheld = document.getElementById('sheld');
     if (chatW > 0 && sheld?.offsetWidth) {
         const want = Math.min(chatW * innerWidth / 100, innerWidth), got = parseFloat(getComputedStyle(sheld).width);
-        if (Math.abs(got - want) > 2) bad.push({ el: sheld, prop: 'width', saw: `채팅 폭을 ${chatW}vw(${Math.round(want)}px)로 정했는데 실제로는 ${Math.round(got)}px 로 나와요` });
+        if (Math.abs(got - want) > 2) bad.push({ el: sheld, prop: 'width', saw: `채팅 폭을 화면의 ${chatW}%로 정했는데 실제로는 더 ${got < want ? '좁게' : '넓게'} 나와요` });
     }
     const fontV = screenVal('font'), text = document.querySelector('#chat .mes .mes_text');
     if (fontV > 0 && text) {
@@ -41,7 +41,7 @@ function lookOther() {
     styledBy(first.el, first.prop, v => !!v).then(who => {
         if (isCoreOrBuiltIn(who)) return;
         noticed = true;
-        api?.rest('notice', { saw: `${bad.map(b => b.saw).join(' / ')}. 더 센 규칙이 덮고 있어요`, who, back: '그쪽 규칙을 고치거나 끄고 새로고침하면 이 알림이 없어져요.' });
+        api?.rest('notice', { saw: `${bad.map(b => b.saw).join(' / ')}. 다른 쪽 CSS가 breeze 값을 덮고 있어요`, who, back: '그쪽 규칙을 고치거나 끄고 새로고침하면 이 알림이 없어져요.' });
     }).catch(() => { });
 }
 const lookSoon = () => { clearTimeout(checkTimer); checkTimer = setTimeout(lookOther, 700); };

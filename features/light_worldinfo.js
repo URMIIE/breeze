@@ -23,7 +23,7 @@ function check(list) {
     list.classList.remove('etk-light');
     const taken = getComputedStyle(first).contentVisibility !== 'visible';
     list.classList.toggle('etk-light', !taken);
-    if (!taken) api?.rest(null); else api?.rest('same', { saw: "월드인포 항목에 '화면 밖은 안 그리기'(content-visibility)가 이미 걸려 있어요", who: styledBy(first, 'content-visibility', v => !!v && v !== 'visible'), back: '그쪽을 끄면 다음에 월드인포 창을 열 때 breeze가 맡아요.' });
+    if (!taken) api?.rest(null); else api?.rest('same', { saw: '다른 쪽이 이미 화면 밖 월드인포 항목을 안 그려서 가볍게 하고 있어요', who: styledBy(first, 'content-visibility', v => !!v && v !== 'visible'), back: '그쪽을 끄면 다음에 월드인포 창을 열 때 breeze가 맡아요.' });
 }
 
 function closeFocusedAutocomplete() {

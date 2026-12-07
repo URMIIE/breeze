@@ -1,6 +1,8 @@
 // 익스프레스 끼어들기: 앱 단계에 처리 중인 요청 세기 · 같은 컴퓨터는 압축 없이 · 브라우저로 가는 파일 고쳐 보내기(조각, 탭 아이콘, 로딩 화면, 자리 지키기)
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { CLIENT_PATCHES } from './client-patches.mjs';
 import { guardCss, guardedFile } from './style-guard.mjs';
 
@@ -9,6 +11,7 @@ let ROOT = process.cwd();
 let TAG = '[breeze]';
 let status = {};
 let rest = () => {};
+let same = () => {};
 
 // breeze 모양 먼저: 서버 기능 → 지킬 자리(light-has.js PLACES 의 key). 화면 쪽 기능이 html 에 표시를 달 때만 효과가 있고,
 // 표시가 없으면 고친 규칙도 원래와 똑같이 맞음
@@ -33,7 +36,7 @@ const isSameMachine = (req) => {
     return /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/i.test(String(req.headers?.host || ''));
 };
 
-const patchedFiles = new Map();   // url → { stamp, text }
+const patchedFiles = new Map();   // url → { stamp, text, applied: 끼운 기능 이름들 }
 // 한 파일에 여러 기능의 조각을 차례로 끼움. 기능마다 따로 맞춰 봐서, 한 기능의 자리가 안 맞아도 그 기능만 쉬고 나머지는 끼움
 const patchesFor = (url) => CLIENT_PATCHES.filter(x => x.url === url && status[x.feature] === 'on');
 // 확장 파일은 사용자 폴더에 깔린 것이 먼저(실리태번이 보내는 순서와 같게), 없으면 모두가 같이 쓰는 자리
@@ -45,6 +48,33 @@ function fileFor(url, user) {
     }
     return path.join(ROOT, 'public', url);
 }
+// 끼울 자리를 못 찾았을 때 가르기: 실리태번이 받은 원본(git 기록)에는 그 자리가 있으면 디스크 파일의 그 자리를 누가 고친 것(다른 쪽이 같은 곳을 이미 고침),
+// 원본에도 없으면 실리태번 버전이 바뀐 것. git 이 없거나 기록에 없는 파일(남의 확장 파일 등)이면 모름 → 버전 탓으로 둠
+const originals = new Map();   // 파일 → 원본 글 | null
+function originalText(file) {
+    if (originals.has(file)) return originals.get(file);
+    let text = null;
+    const rel = path.relative(ROOT, file);
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+        try {
+            text = execFileSync('git', ['show', `HEAD:${rel.split(path.sep).join('/')}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }).replace(/\r\n/g, '\n');
+        } catch { /* git 이 없거나 기록에 없는 파일 */ }
+    }
+    originals.set(file, text);
+    return text;
+}
+// 조각 하나를 글에 끼워 봄. 자리가 하나라도 없으면 null
+function applyPatch(text, patch) {
+    let t = text;
+    for (const step of patch.steps) {
+        // apply: 글자 그대로가 아니라 코드 모양으로 자리를 찾는 조각(압축돼서 판마다 이름이 바뀌는 파일용). 못 찾으면 null
+        if (step.apply) { const out = step.apply(t); if (out == null) return null; t = out; continue; }
+        if (!t.includes(step.find)) return null;
+        t = t.replace(step.find, () => step.replace);
+    }
+    return t;
+}
+const PATCH_TAKEN = '다른 쪽이 이 기능이 고칠 실리태번 코드를 이미 고쳐 두었어요';
 function patchedText(url, user) {
     const file = fileFor(url, user);
     const st = fs.statSync(file, { throwIfNoEntry: false });
@@ -53,21 +83,18 @@ function patchedText(url, user) {
     const hit = patchedFiles.get(file);
     if (hit && hit.stamp === stamp) return hit.text;
     let text = fs.readFileSync(file, 'utf8'), changed = false;
+    const applied = [];
     // 끼울 자리 글은 줄바꿈이 \n 인데, Windows 에서 받은 파일은 \r\n 이라 한 곳도 안 맞았음 → 찾기 전에 \n 으로 맞춤(브라우저에겐 같은 코드)
     if (text.includes('\r\n')) text = text.replace(/\r\n/g, '\n');
     for (const patch of patchesFor(url)) {
-        let t = text, ok = true;
-        for (const step of patch.steps) {
-            // apply: 글자 그대로가 아니라 코드 모양으로 자리를 찾는 조각(압축돼서 판마다 이름이 바뀌는 파일용). 못 찾으면 null
-            if (step.apply) { const out = step.apply(t); if (out == null) { ok = false; break; } t = out; continue; }
-            if (!t.includes(step.find)) { ok = false; break; }
-            t = t.replace(step.find, () => step.replace);
-        }
-        if (ok) { text = t; changed = true; }
-        else rest(patch.feature, `${url} 에 끼울 자리가 없음(이미 고쳐져 있거나 코드가 바뀜)`);
+        const t = applyPatch(text, patch);
+        if (t !== null) { text = t; changed = true; applied.push(patch.feature); continue; }
+        const original = originalText(file);
+        if (original !== null && applyPatch(original, patch) !== null) same(patch.feature, PATCH_TAKEN);
+        else rest(patch.feature, `${url} 에 끼울 자리가 없음(코드가 바뀜)`);
     }
     text = changed ? text : null;
-    patchedFiles.set(file, { stamp, text });
+    patchedFiles.set(file, { stamp, text, applied });
     return text;
 }
 
@@ -110,11 +137,29 @@ function guardTarget(p, user) {
     return shared.startsWith(path.resolve(ROOT, 'public', 'scripts', 'extensions', 'third-party') + path.sep) ? shared : null;
 }
 
-export function setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused, breezeInstalled, here: HERE, root, status: featureStatus, rest: restFeature, tag }) {
+// 조각을 끼워 보내는 파일 주소 → 그 파일에 조각을 끼우는 기능들(/status 로 화면에 알림: 화면이 그 파일을 받아 breeze 표시가 붙었는지 봄)
+export function patchUrls() {
+    const out = {};
+    for (const p of CLIENT_PATCHES) if (status[p.feature] === 'on') (out[p.url] ??= []).includes(p.feature) || out[p.url].push(p.feature);
+    return out;
+}
+// 보낸 파일에 다는 표시: 이 응답에 실제로 끼운 기능 이름들. 다른 쪽이 그 파일을 대신 보내면 이 머리글이 없음
+export const PATCH_HEADER = 'X-Breeze-Patch';
+
+// 압축 단계가 실리태번이 쓰는 압축 함수 그대로인지: 다른 플러그인이 같은 이름으로 바꿔 끼웠으면 함수 글이 다름. 압축 꾸러미를 못 읽으면 모름 → 그대로로 봄
+function compressionReplaced(handle) {
+    try {
+        const make = createRequire(path.join(ROOT, 'package.json'))('compression');
+        return Function.prototype.toString.call(handle) !== Function.prototype.toString.call(make());
+    } catch { return false; }
+}
+
+export function setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused, breezeInstalled, here: HERE, root, status: featureStatus, rest: restFeature, same: sameFeature, tag }) {
     ROOT = root;
     TAG = tag;
     status = featureStatus;
     rest = restFeature;
+    if (sameFeature) same = sameFeature;
     const stack = app._router.stack;
     // 처리 중인 요청 세기는 맨 앞 겹(다른 단계가 답을 먼저 끝내도 세게). req.url 만 쓰므로 익스프레스 준비 단계 앞이어도 됨
     const counter = makeLayer(null, null, countBusy);
@@ -133,6 +178,7 @@ export function setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused, br
     if (wanted('no_local_compression')) {
         const layer = stack.find(l => l.handle?.name === 'compression');
         if (!layer) rest('no_local_compression', '압축 단계를 못 찾음');
+        else if (compressionReplaced(layer.handle)) same('no_local_compression', '다른 서버 플러그인이 이미 압축 방식을 바꿔 두었어요');
         else {
             const original = layer.handle;
             layer.handle = function compression(req, res, next) { return !isPaused() && isSameMachine(req) ? next() : original(req, res, next); };
@@ -210,6 +256,7 @@ export function setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused, br
         try { text = patchedText(p, req.user); } catch { /* 원본으로 */ }
         if (text === null) { next(); return true; }
         res.set('Cache-Control', 'no-cache');
+        res.set(PATCH_HEADER, patchedFiles.get(fileFor(p, req.user))?.applied?.join(',') || '');
         res.type('application/javascript').send(text);
         return true;
     };

@@ -170,7 +170,7 @@ const addRival = (w) => { if (isOther(w) && !rivals.some(r => r.folder === w.fol
 function checkRival(id) {
     if (resting.on || !rivals.length) return;
     rivalInNameLine(id, () => rivals).then((who) => {
-        if (!who || !resting.rest('same', { saw: '정규식 엔진을 감싼 다른 확장이 답 이름 줄에 자기 칸을 붙여요', who })) return;
+        if (!who || !resting.rest('same', { saw: '다른 확장도 답마다 쓰인 정규식을 이름 줄에 보여 줘요', who })) return;
         document.querySelectorAll('.etk-rxu-chip').forEach(x => x.remove());
         pop.close();
     }).catch(() => {});

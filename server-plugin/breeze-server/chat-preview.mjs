@@ -5,6 +5,8 @@ import path from 'node:path';
 
 // index.mjs 가 setupChats 때 넘기는 것
 let isPaused = () => false;
+// 다른 쪽이 같은 주소를 맡아 채팅 기억이 쉬는 중인지(index.mjs 의 resting). 쉬어도 미리보기 칸은 붙임
+let memoResting = () => false;
 let TAG = '[breeze]';
 
 // ───────── 채팅 목록: 바뀌지 않았으면 다시 안 읽기 + 미리보기용 칸 ─────────
@@ -174,12 +176,13 @@ const CHAT_MEMO_MAX = 400;
 function cachedList(key, stampOf, fileOf, withSource = false, memo = true) {
     return async (request, response, next) => {
         if (isPaused()) return next();
+        const useMemo = memo && !memoResting();
         let memoKey, stamp;
         try {
             memoKey = `${request.user.profile?.handle ?? ''}|${key}|${JSON.stringify(request.body ?? {})}`;
-            stamp = memo ? await stampOf(request) : '';
+            stamp = useMemo ? await stampOf(request) : '';
         } catch { return next(); }
-        const hit = memo && memoGet(chatMemo, memoKey);
+        const hit = useMemo && memoGet(chatMemo, memoKey);
         if (hit && hit.stamp === stamp) return response.type('application/json').send(hit.json);
         // 지문이 바뀐 옛 응답은 바로 뺌(새 응답이 200 이 아니어서 안 적혀도 옛 것이 남지 않게)
         if (hit) chatMemo.delete(memoKey);
@@ -190,7 +193,7 @@ function cachedList(key, stampOf, fileOf, withSource = false, memo = true) {
             if (!(Array.isArray(value) && response.statusCode === 200)) return send(value);
             addPreviewFields(value, (item) => fileOf(request, item), withSource).then(() => {
                 const json = JSON.stringify(value);
-                if (memo) memoSet(chatMemo, memoKey, { stamp, json }, CHAT_MEMO_MAX);
+                if (useMemo) memoSet(chatMemo, memoKey, { stamp, json }, CHAT_MEMO_MAX);
                 response.type('application/json').send(json);
             }).catch((e) => {
                 console.warn(`${TAG} 채팅 목록 기억 실패 — ${e.message}`);
@@ -211,8 +214,9 @@ async function folderStampAsync(dir, ext) {
     return names.map((name, i) => `${name}\t${stats[i] ? `${stats[i].mtimeMs}\t${stats[i].size}` : '?'}\n`).join('');
 }
 
-export async function setupChats({ load, putFirst, makeLayer, wanted, status, rest, isPaused: paused, tag }) {
+export async function setupChats({ load, putFirst, makeLayer, wanted, status, rest, same, resting, routeTaken, watchRoute, isPaused: paused, tag }) {
     isPaused = paused;
+    memoResting = () => !!resting?.('chat_cache');
     TAG = tag;
     // 이 기능을 꺼도 채팅 목록 응답에 미리보기 칸(마지막 글 등)은 붙임: 화면 쪽 채팅 목록 미리보기 · 채팅 파일 관리 창이 그 칸을 씀.
     // 끄면 '바뀌지 않았으면 기억해 둔 응답 다시 쓰기'만 안 함
@@ -223,6 +227,8 @@ export async function setupChats({ load, putFirst, makeLayer, wanted, status, re
     try { chatsRouter = (await load('src/endpoints/chats.js')).router; charactersRouter = (await load('src/endpoints/characters.js')).router; } catch (e) { return fail(`본체 모듈을 못 읽음(${e.message})`); }
     const has = (router, p) => router?.stack?.some(l => l.route?.path === p && l.route.methods?.post);
     if (!has(chatsRouter, '/recent') || !has(charactersRouter, '/chats')) return fail('채팅 목록 처리기를 못 찾음');
+    const TAKEN = '다른 서버 플러그인이 이미 채팅 목록 불러오기를 맡고 있어요';
+    if (memo && same && [[chatsRouter, '/recent'], [charactersRouter, '/chats'], [chatsRouter, '/search']].some(([r, p]) => routeTaken(r, p))) same('chat_cache', TAKEN);
 
     const charDir = (request, avatar) => path.join(request.user.directories.chats, String(avatar || '').replace('.png', ''));
     // 최근 채팅: 모든 캐릭터 채팅 폴더 + 그룹 채팅 + 그룹 정의 + 캐릭터 목록
@@ -254,6 +260,7 @@ export async function setupChats({ load, putFirst, makeLayer, wanted, status, re
     }, (request, item) => (request.body?.group_id
         ? path.join(request.user.directories.groupChats, `${item.file_name}.jsonl`)
         : path.join(charDir(request, request.body.avatar_url), `${item.file_name}.jsonl`)), true, memo)));
+    if (watchRoute) for (const [r, p] of [[chatsRouter, '/recent'], [charactersRouter, '/chats'], [chatsRouter, '/search']]) watchRoute(r, p, ['chat_cache'], TAKEN);
 }
 
 // 채팅 파일 관리 창의 펼쳐 보기: 채팅을 통째로 보내지 않고 처음 두 마디 · 끝 두 마디만(큰 채팅은 수십 MB 라 통째로 받아 읽으면 화면이 멈췄음).

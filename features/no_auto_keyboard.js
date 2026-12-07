@@ -47,7 +47,7 @@ function checkBlocked() {
     const box = document.getElementById('send_textarea');
     if (!box || !(box.getAttribute('inputmode') === 'none' || box.hasAttribute('readonly'))) return;
     const focus = HTMLElement.prototype.focus;
-    resting.rest('same', { saw: '아래 입력칸에 실리태번에 없는 키보드 막기(inputmode="none" 또는 readonly)가 걸려 있어요', who: { kind: 'unknown', name: '' }, whoLater: () => fromSource(focus).then(w => (isOther(w) ? w : { kind: 'unknown', name: '' })) });
+    resting.rest('same', { saw: '다른 쪽이 이미 아래 입력칸에서 키보드가 먼저 뜨지 않게 막고 있어요', who: { kind: 'unknown', name: '' }, whoLater: () => fromSource(focus).then(w => (isOther(w) ? w : { kind: 'unknown', name: '' })) });
 }
 
 function onFocusIn(e) {

@@ -170,7 +170,7 @@ const chatPreview = await optionalModule('chat-preview.mjs');
 const expressHooks = await optionalModule('express-hooks.mjs');
 const serverControl = await optionalModule('server-control.mjs');
 const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold'];
-/** 기능 → 'on' | 'off' | 'mismatch: 까닭' */
+/** 기능 → 'on' | 'off' | 'mismatch: 까닭' | 'same: 까닭'(다른 쪽이 같은 일을 이미 해서 쉼, 까닭은 화면에 그대로 보이는 글) */
 const status = {};
 // 잠시 끔: breeze 설정 창의 '전부 잠시 끄기'가 켜고 끔. 켜져 있으면 가로챈 요청을 전부 원래 처리기로 넘기고 파일도 원본 그대로 보냄
 // (서버를 다시 켜지 않아도, 화면을 새로고침하면 원본을 받아 감). 화면이 따로 부르는 우리 주소(/status · /chat-peek 등)는 그대로 답함
@@ -185,6 +185,26 @@ const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold']);
 const wanted = (name, cfg = readConfig()) => ALWAYS_ON.has(name) || (cfg.features || {})[name] !== false;
 const wantedAll = (cfg = readConfig()) => Object.fromEntries(FEATURES.map(f => [f, wanted(f, cfg)]));
 function rest(name, why) { status[name] = `mismatch: ${why}`; console.warn(`${TAG} ${name}: 이 실리태번 버전과 안 맞아 쉼 — ${why}`); }
+function same(name, why) { status[name] = `same: ${why}`; console.warn(`${TAG} ${name}: 다른 쪽이 같은 일을 해서 쉼 — ${why}`); }
+const resting = (name) => String(status[name]).startsWith('same');
+
+// 같은 주소를 맡은 다른 처리기: 실리태번 처리기는 주소마다 하나라, 같은 주소 POST 처리기가 둘 넘게 있으면 다른 플러그인이 끼운 것.
+// 끼우기 전에 이미 있으면 그 기능은 끼우지 않고 쉼(routeTaken). 플러그인은 서버를 켤 때 차례로 불려 우리보다 늦게 끼우는 쪽도 있어서,
+// 끼운 뒤의 처리기 목록을 적어 두었다가 화면이 처음 /status 를 물을 때 새로 생긴 처리기가 있는지 한 번 더 봄(checkRoutes)
+const postLayers = (router, p) => (router?.stack || []).filter(l => l.route?.path === p && l.route.methods?.post);
+const routeTaken = (router, p) => postLayers(router, p).length > 1;
+const routeWatch = [];   // { router, p, known: Set(처리기), names, why }
+function watchRoute(router, p, names, why) { routeWatch.push({ router, p, known: new Set(postLayers(router, p)), names, why }); }
+let routesChecked = false;
+function checkRoutes() {
+    if (routesChecked) return;
+    routesChecked = true;
+    for (const w of routeWatch) {
+        if (!postLayers(w.router, w.p).some(l => !w.known.has(l))) continue;
+        for (const name of w.names) if (status[name] === 'on') same(name, w.why);
+    }
+}
+const SETTINGS_TAKEN = '다른 서버 플러그인이 이미 실리태번 설정 불러오기를 맡고 있어요';
 
 const load = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
 
@@ -363,13 +383,16 @@ async function setupSettings() {
     try { settingsRouter = (await load('src/endpoints/settings.js')).router; themesRouter = (await load('src/endpoints/themes.js')).router; } catch (e) { return both(`본체 모듈을 못 읽음(${e.message})`); }
     const original = settingsRouter?.stack?.find(l => l.route?.path === '/get' && l.route.methods?.post)?.route?.stack?.[0]?.handle;
     if (typeof original !== 'function') return both('설정 읽기 처리기를 못 찾음');
-    if (settingsRouter.stack.some(l => l.route?.path === '/get-preset')) return both('같은 일을 하는 다른 수정이 이미 들어 있음');
+    const bothSame = (why) => { if (cache) same('folder_cache', why); if (lazy) same('lazy_load', why); };
+    if (settingsRouter.stack.some(l => l.route?.path === '/get-preset')) return bothSame('다른 쪽이 이미 프리셋을 쓸 때만 불러오게 바꿔 두었어요');
+    if (routeTaken(settingsRouter, '/get')) return bothSame(SETTINGS_TAKEN);
     const probe = probeSettingsHandler(original);
     if (probe.why) return both(probe.why);
     const restJson = JSON.stringify(probe.rest).slice(1, -1);
 
     putFirst(settingsRouter, makeLayer('post', '/get', (request, response, next) => {
-        if (paused) return next();
+        // 켜 둔 일이 모두 다른 쪽에 맡겨졌으면 원래 처리기로
+        if (paused || ((!cache || resting('folder_cache')) && (!lazy || resting('lazy_load')))) return next();
         // 폴더 기억을 껐으면 화면이 ‘쓸 때만’을 청한 요청만 맡고, 나머지는 원래 처리기로
         if (!cache && !(request.body?.lazyThemes || request.body?.lazyPresets)) return next();
         let body;
@@ -382,6 +405,7 @@ async function setupSettings() {
         }
         response.type('application/json').send(body);
     }));
+    watchRoute(settingsRouter, '/get', ['folder_cache', 'lazy_load'], SETTINGS_TAKEN);
     if (!lazy) return;
     putFirst(settingsRouter, makeLayer('post', '/get-preset', (request, response) => {
         const name = request.body?.name;
@@ -404,7 +428,7 @@ export async function init(router) {
     if (readConfig().autoUpdate === true) { try { applyUpdate(); } catch (e) { console.warn(`${TAG} 플러그인 자동 업데이트 실패 — ${e.message}`); } }
     for (const f of FEATURES) status[f] = 'off';
     try { await setupSettings(); } catch (e) { console.warn(`${TAG} 설정 묶음 준비 실패 — ${e.message}`); }
-    try { if (!chatPreview) throw new Error('chat-preview.mjs 를 못 읽음'); await chatPreview.setupChats({ load, putFirst, makeLayer, wanted, status, rest, isPaused: () => paused, tag: TAG }); } catch (e) { console.warn(`${TAG} 채팅 목록 준비 실패 — ${e.message}`); }
+    try { if (!chatPreview) throw new Error('chat-preview.mjs 를 못 읽음'); await chatPreview.setupChats({ load, putFirst, makeLayer, wanted, status, rest, same, resting, routeTaken, watchRoute, isPaused: () => paused, tag: TAG }); } catch (e) { console.warn(`${TAG} 채팅 목록 준비 실패 — ${e.message}`); }
     // 프리셋 사본 · 업데이트 실패 까닭은 따로 둔 파일: 그 파일이 빠진 설치여도 나머지 기능은 돌게 불러오다 실패하면 그 일만 쉼
     try {
         const backup = await import('./preset-backup.mjs');
@@ -425,7 +449,7 @@ export async function init(router) {
     const withApp = (app) => {
         if (appDone || !app?._router?.stack) return;
         appDone = true;
-        try { if (!expressHooks) throw new Error('express-hooks.mjs 를 못 읽음'); expressHooks.setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused: () => paused, breezeInstalled, here: HERE, root: ROOT, status, rest, tag: TAG }); } catch (e) { console.warn(`${TAG} 앱 단계 준비 실패 — ${e.message}`); }
+        try { if (!expressHooks) throw new Error('express-hooks.mjs 를 못 읽음'); expressHooks.setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused: () => paused, breezeInstalled, here: HERE, root: ROOT, status, rest, same, tag: TAG }); } catch (e) { console.warn(`${TAG} 앱 단계 준비 실패 — ${e.message}`); }
         const on = FEATURES.filter(f => status[f] === 'on');
         console.log(`${TAG} 켜진 기능: ${on.join(', ') || '없음'}`);
     };
@@ -460,7 +484,8 @@ export async function init(router) {
         withApp(req.app);
         const disk = codeStamp();
         const cfg = readConfig();
-        res.send({ version: 2, ...updateInfo(cfg), features: status, wanted: wantedAll(cfg), paused, boot: BOOT, codeChanged: !STOP_ONLY && newVersionOnDisk(), codeStamp: disk, busy: busyCount(), busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE, stopOnly: STOP_ONLY });
+        checkRoutes();
+        res.send({ version: 2, ...updateInfo(cfg), features: status, patchUrls: expressHooks?.patchUrls?.() || {}, wanted: wantedAll(cfg), paused, boot: BOOT, codeChanged: !STOP_ONLY && newVersionOnDisk(), codeStamp: disk, busy: busyCount(), busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE, stopOnly: STOP_ONLY });
     });
     // 월드인포 폴더 화면: 월드인포마다 항목 수 · 켜진 수 · 상시 수 · 수정 시각(화면 쪽이 토큰 수를 다시 셀지 정함).
     // 화면 쪽에서 월드인포를 하나씩 다 받아 세면 월드인포가 많을 때 열 때마다 수십 번 요청 → 서버가 파일을 읽어 한 번에(파일이 그대로면 지난번 값)

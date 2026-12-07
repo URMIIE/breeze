@@ -36,7 +36,7 @@ export function start(api) {
     loadPresetRegex();
     onPresetRegexLoaded(clearPresetCaches);
     already = !!globalThis[Symbol.for(PRESET_REGEX_KEEP)];
-    if (already) api.rest('same', { saw: '같은 기능이 먼저 돌고 있다는 표시(preset-regex-keep)가 있어요', who: { kind: 'unknown' }, back: '그쪽을 끄고 새로고침하면 breeze가 맡아요.' });
+    if (already) api.rest('same', { saw: '같은 일을 하는 다른 확장이 먼저 돌고 있어요', who: { kind: 'unknown' }, back: '그쪽을 끄고 새로고침하면 breeze가 맡아요.' });
     if (!already && typeof engine.setRegexScriptsProvider !== 'function') {
         // 본체 정규식에 끼어들 자리는 서버 플러그인이 넣어 줌: 없으면 답마다 프리셋을 적어 두기만 하고 다시 그리지는 못함
         api.rest('server', { saw: '서버 플러그인을 넣어야 예전 답을 그때 프리셋 모양으로 다시 그려요. 지금은 답마다 어느 프리셋이었는지 적어 두기만 해요.', short: '서버 플러그인을 넣으면 예전 답을 다시 그려요' });

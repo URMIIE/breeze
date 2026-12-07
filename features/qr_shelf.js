@@ -15,9 +15,8 @@ const otherShelf = () => OTHER_SHELVES.some(k => typeof globalThis[k] === 'funct
 
 // 이름 목록 말고 동작으로도 본다(쉬지 않고 책장 설정 칸에 알리기만, api.rest('notice')):
 //  ① 실리태번 QR 줄(#qr--bar)을 breeze 아닌 쪽 CSS 가 숨김  ② QR 줄이 실리태번이 두는 자리(#send_form 바로 안)에서 다른 데로 옮겨짐
-//  ③ QR 실행 함수(실리태번 빠른 답장의 execute, executeWithOptions, executeQuickReply)를 다른 쪽이 바꿔 끼움(그 함수 글이 실리태번 메서드 글이 아님)
-const QR_METHODS = [['src/QuickReply.js', 'QuickReply', ['execute']], ['src/QuickReplySet.js', 'QuickReplySet', ['execute', 'executeWithOptions']], ['api/QuickReplyApi.js', 'QuickReplyApi', ['executeQuickReply']]];
-const isMethodText = (fn, name) => new RegExp(`^(async\\s+)?${name}\\s*\\(`).test(Function.prototype.toString.call(fn));
+//  ③ QR 답을 넘겨 다시 받을 때 같은 누름에서 다른 쪽도 그 QR 을 한 번 더 돌림(qr_shelf/run.js watchOtherRerun). 함수를 감싼 것만으로는 알리지 않음
+let otherRerun = null;   // 다른 쪽이 QR 을 돌린 호출 기록(본 뒤로 계속 알림)
 let noticeKey = '';
 async function lookAround() {
     if (resting || !api) return;
@@ -31,14 +30,7 @@ async function lookAround() {
         const home = bar.parentElement;
         if (home && home.id !== 'send_form' && !bar.classList.contains('qr--popout')) found.push(['실리태번 QR 줄이 원래 자리(입력창 위)에서 다른 데로 옮겨졌어요', who.fromMarks(home), false]);
     }
-    for (const [file, cls, names] of QR_METHODS) {
-        let proto = null;
-        try { proto = (await import(`/scripts/extensions/quick-reply/${file}`))[cls]?.prototype; } catch { continue; }
-        for (const name of names) {
-            const fn = proto?.[name];
-            if (typeof fn === 'function' && !isMethodText(fn, name)) found.push([`QR을 돌리는 함수(${cls}.${name})를 다른 쪽이 감싸 바꿨어요`, who.fromSource(Function.prototype.toString.call(fn)), false]);
-        }
-    }
+    if (otherRerun) found.push(['QR 답을 넘겨 다시 받을 때 다른 확장도 그 QR을 한 번 더 돌려요', who.fromStack(otherRerun), false]);
     // 이름까지 찾은 것만 알림(숨김은 확장이나 테마 CSS 일 때만: 실리태번 자체 설정으로 숨긴 것은 빼려고)
     const named = [];
     for (const [saw, ask, needName] of found) {
@@ -51,7 +43,7 @@ async function lookAround() {
     noticeKey = key;
     if (!named.length) { api.rest(null); return; }
     const first = named.find(([, w]) => w.kind === 'ext' || w.kind === 'theme')?.[1] || named[0][1];
-    api.rest('notice', { saw: named.map(([saw]) => saw).join(' / '), who: first, back: '책장은 그대로 돌아요. 그쪽을 끄고 새로고침하면 이 알림이 없어져요.' });
+    api.rest('notice', { saw: [...new Set(named.map(([saw]) => saw))].join(' / '), who: first, back: '책장은 그대로 돌아요. 그쪽을 끄고 새로고침하면 이 알림이 없어져요.' });
 }
 
 export function start(a) {
@@ -71,6 +63,7 @@ async function onReady() {
     shelf.hideQrBarEarly();
     api.intercept(shelf.dropPendingFromPrompt);
     await shelf.init();
+    (await import('../qr_shelf/run.js')).watchOtherRerun((stack) => { otherRerun = stack; lookAround().catch(() => {}); });
     // 다른 확장이 QR 함수를 늦게 감싸는 경우도 있어 조금 뒤 두 번 더 봄
     for (const ms of [0, 3000, 15000]) setTimeout(() => lookAround().catch(e => console.debug('[Breeze] QR 겹침 보기', e)), ms);
 }

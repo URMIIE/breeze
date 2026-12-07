@@ -97,7 +97,7 @@ async function guardedFetch(origFetch, self, args) {
     const got = {};
     const maker = await fromMadeResponse(() => origFetch.apply(self, args), got);
     if (isOther(maker)) {
-        resting.rest('same', { saw: '채팅을 다시 읽을 때 채팅 받기 요청에 서버 대신 다른 확장이 지은 답이 왔어요(그쪽이 이미 채팅을 지켜 줘요)', who: maker });
+        resting.rest('same', { saw: '채팅을 다시 불러오다 실패했을 때 다른 확장이 대신 채팅을 지켜 줬어요', who: maker });
         if (got.error) throw got.error;
         return got.res;
     }

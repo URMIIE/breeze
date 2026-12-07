@@ -14,7 +14,7 @@ export function connect(host) { ({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, 
 
 // 세부 설정이 없는 기능도 쉬는 중 · 일부 쉼 · 물러남 · 오류면 눌러서 그 이유를 볼 수 있게(이유는 세부 설정 화면에만 나옴)
 const stateOf = (f) => shownState(f.id) || null;
-export const hasMore = (f) => (isServer(f) ? !!f.hasOptions && serverOf(f).have : !!(f.hasOptions || f.hasAction || stateOf(f)));
+export const hasMore = (f) => (isServer(f) ? (!!f.hasOptions || !!stateOf(f)) && serverOf(f).have : !!(f.hasOptions || f.hasAction || stateOf(f)));
 export const sheet = () => matchMedia('(max-width: 700px)').matches;
 // PC(아래에서 올라오는 창이 아니고, 넓힐 자리가 있을 때): 세부 설정 · 서버 화면을 열면 창을 넓혀 왼쪽 목록 · 오른쪽 칸 두 칸으로
 export const NARROW_W = 460;
@@ -148,7 +148,7 @@ function renderServerDetail(body, f) {
     const tools = f.id !== 'srv:tab_icon' ? '' : running ? tabIconHtml() : '<div class="etk-empty-line">켜고 실리태번 서버를 다시 켜면 그림을 고를 수 있어요</div>';
     body.innerHTML = `<div class="etk-detail" data-id="${esc(f.id)}">
         <label class="etk-detail-on"><input type="checkbox" class="etk-check" ${on ? 'checked' : ''}${st.can ? '' : ' disabled'} aria-label="${esc(f.name)}"><span>${on ? '켜짐' : '꺼짐'}</span></label>
-        <div class="etk-detail-desc">${esc(f.desc)}</div>${st.pending ? `<div class="etk-detail-desc etk-server-pending">서버를 다시 켜면 ${on ? '켜져요' : '꺼져요'}</div>` : ''}${tools}
+        <div class="etk-detail-desc">${esc(f.desc)}</div>${stateHtml(f.id)}${st.pending ? `<div class="etk-detail-desc etk-server-pending">서버를 다시 켜면 ${on ? '켜져요' : '꺼져요'}</div>` : ''}${tools}
     </div>`;
     wireTabIcon(body);
 }

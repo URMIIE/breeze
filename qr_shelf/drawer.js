@@ -20,32 +20,10 @@ export function buildRoot() {
         <div id="qrs_favstrip"></div>
     </div>`);
     form.insertBefore(root, sendForm);
-    // re-check the handle spot when other extensions add or remove their own handles
-    // (also when they are switched on/off: that only changes their style, so watch attributes too)
-    const recheck = () => { const p = handlePos(); if (document.body.dataset.qrsHandlePos !== p) document.body.dataset.qrsHandlePos = p; };
-    new MutationObserver(recheck).observe(form, { childList: true, subtree: false, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
-    for (const sel of OTHER_HANDLES) {
-        const n = document.querySelector(sel);
-        if (n && !n.dataset.qrsWatched) {
-            n.dataset.qrsWatched = '1';
-            new MutationObserver(recheck).observe(n, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
-        }
-    }
-    // 이름을 모르는 손잡이: 입력 칸 둘레에 요소가 붙거나 입력 칸이 여닫힐 때(움직임이 끝난 뒤) 다시 잰다
-    const later = () => setTimeout(recheck, 400);
-    new MutationObserver(later).observe(form.parentElement, { childList: true });
-    new MutationObserver(later).observe(form, { attributes: true, attributeFilter: ['inert'] });
-    // the other player may be created after us
-    new MutationObserver(() => {
-        for (const sel of OTHER_HANDLES) {
-            const n = document.querySelector(sel);
-            if (n && !n.dataset.qrsWatched) {
-                n.dataset.qrsWatched = '1';
-                new MutationObserver(recheck).observe(n, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
-            }
-        }
-        recheck();
-    }).observe(form, { childList: true });
+    // 손잡이는 늘 입력칸 바로 위 가운데(원래 자리). 다른 확장이 입력칸 위에 띠를 끼우면 책장 칸을 다시 입력칸 바로 앞으로 옮기고,
+    // 손잡이를 그 띠와 같은 줄 가운데에 둔다(dockRoot, 띠를 밀어 올려 자리를 더 차지하지 않음). 띠는 늦게 붙거나 나중에 보였다 숨었다 하므로 입력칸 둘레를 계속 본다
+    new MutationObserver(dockRoot).observe(form, { childList: true });
+    dockRoot();
     root.querySelector('#qrs_handle').addEventListener('click', toggleDrawer);
 
     if (!document.getElementById('qrs_icon')) {
@@ -101,26 +79,39 @@ export function applyLayout() {
     renderFavStrip();
 }
 
-/** Other extensions that also dock a centered handle above the input bar. */
-const OTHER_HANDLES = ['#vc_player'];
+// 손잡이 자리: 설정에서 고른 쪽, 고르지 않았으면(예전 값 'auto' 포함) 가운데
 function handlePos() {
-    const pos = S().handlePos || 'auto';
-    if (pos !== 'auto') return pos;
-    // share the spot politely: if another extension shows a handle in the middle, move ours to the left
-    return OTHER_HANDLES.some(sel => {
-        const n = document.querySelector(sel);
-        return n && getComputedStyle(n).display !== 'none';
-    }) || centerTaken() ? 'left' : 'center';
+    const pos = S().handlePos;
+    return pos === 'left' || pos === 'right' ? pos : 'center';
 }
 
-/** 손잡이가 놓일 가운데 자리에 다른 작은 누르는 것이 있는지(이름을 모르는 손잡이도 자리로 알아본다) */
-function centerTaken() {
-    const root = document.getElementById('qrs_root'), handle = document.getElementById('qrs_handle'), chat = document.getElementById('chat');
-    if (!root || !handle || !chat) return false;
-    const r = handle.getBoundingClientRect(), box = root.getBoundingClientRect();
-    if (!r.height) return false;
-    return document.elementsFromPoint(box.left + box.width / 2, r.top + r.height / 2).some(n => !root.contains(n) && !n.contains(root) && !chat.contains(n) && !n.contains(chat)
-        && n.getBoundingClientRect().height <= 60);
+// 입력칸 위 띠: 책장 칸 위에 붙어 화면에 자리를 차지하는 형제(다른 확장이 입력칸 위에 끼운 줄).
+// 자리를 안 차지하는 형제(숨김, absolute, fixed: 떠 있는 다른 손잡이 등)는 건너뛰고 그 위를 본다
+const takesRoom = (n) => { const cs = getComputedStyle(n); return cs.display !== 'none' && cs.position !== 'absolute' && cs.position !== 'fixed' && n.getBoundingClientRect().height > 0; };
+function siblingsAbove(root) {
+    const out = [];
+    for (let n = root.previousElementSibling; n; n = n.previousElementSibling) { out.push(n); if (takesRoom(n)) break; }
+    return out;
+}
+// 위 형제들이 보였다 숨었다 하는 것(속성 바뀜)만 본다: 입력칸 안까지 보면 글자를 칠 때마다 다시 재게 됨
+let bandWatch = null, watched = [];
+/** 책장 칸을 늘 입력칸 바로 앞에 두고, 위에 띠가 있으면 손잡이를 띠와 같은 줄 세로 가운데로(--qrs-band-h) */
+function dockRoot() {
+    const root = document.getElementById('qrs_root'), sendForm = document.getElementById('send_form');
+    if (!root || !sendForm?.parentElement) return;
+    if (root.nextElementSibling !== sendForm) sendForm.parentElement.insertBefore(root, sendForm);
+    const above = siblingsAbove(root);
+    if (above.length !== watched.length || above.some((n, i) => n !== watched[i])) {
+        bandWatch ??= new MutationObserver(dockRoot);
+        bandWatch.disconnect();
+        for (const n of above) bandWatch.observe(n, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+        watched = above;
+    }
+    const top = above[above.length - 1];
+    const band = !!top && takesRoom(top);
+    if (root.classList.contains('qrs-under-band') !== band) root.classList.toggle('qrs-under-band', band);
+    const h = band ? `${Math.round(top.getBoundingClientRect().height)}px` : '';
+    if (root.style.getPropertyValue('--qrs-band-h') !== h) root.style.setProperty('--qrs-band-h', h);
 }
 
 function toggleDrawer() {

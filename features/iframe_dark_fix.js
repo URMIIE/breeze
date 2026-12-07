@@ -16,7 +16,7 @@ function check() {
     style.disabled = true;
     const other = getComputedStyle(frame).colorScheme;
     if (other && !/dark/.test(other)) {
-        api.rest('same', { saw: `메시지 속 상태창(iframe)에 다른 쪽이 이미 바탕 처리(color-scheme: ${other})를 걸어 두었어요`, who: styledBy(frame, 'color-scheme', v => !!v && !/dark/.test(v)), back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
+        api.rest('same', { saw: '다른 쪽이 이미 메시지 속 상태창 바탕색을 맞추고 있어요', who: styledBy(frame, 'color-scheme', v => !!v && !/dark/.test(v)), back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
         return;   // 그쪽 것이 이미 같은 일을 해서 우리 규칙은 꺼 둠
     }
     style.disabled = false;

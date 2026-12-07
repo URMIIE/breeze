@@ -41,7 +41,7 @@ function onPress(e) {
     delete list.dataset.etkLazySort;
     try { drag.original.call(pm); } catch (err) { console.warn('[Breeze] 프롬프트 목록 끌기 붙이기', err); }
     if (under && !window.jQuery?.(list).sortable('instance')) {
-        resting.rest('same', { saw: '프롬프트 목록을 눌러 끌기를 붙이려 했는데 다른 확장의 겹이 끌기 붙이기를 미뤄요(그쪽도 나중에 붙여요)', who: under });
+        resting.rest('same', { saw: '프롬프트 목록을 끌어 옮기는 기능을 다른 확장도 나중에 붙여요', who: under });
         if (dirty) { dirty = false; try { render.original.call(pm); } catch { /* 다음 신호에서 그림 */ } }
     }
 }

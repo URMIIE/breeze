@@ -227,7 +227,7 @@ const REST_NOTE = '‘휴식’으로 보이는 기능은 실리태번이 업데
 const SERVER_PART_NAMES = { light_has: 'CSS 규칙 가볍게 바꾸기', paint_first: '메시지를 먼저 그리기', regex_hook: '메시지별 정규식 유지', tab_icon: '브라우저 탭 그림', loading_screen: '로딩 화면', own_splash: '로딩 화면', own_extensions: '확장 창', own_reasoning: '추론 칸', lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 기기에서는 압축 없이 보내기',
     light_chat_open: '채팅을 열 때 캐릭터 칸 가볍게 채우기', early_message_frames: '상태창 먼저 띄우기', near_message_frames: '먼 상태창은 가까워질 때 그리기', chat_cache: '바뀌지 않은 채팅은 다시 읽지 않기' };
 const REST_WHY = '실리태번이 업데이트되면서 기능이 들어갈 자리가 바뀌어 멈춘 상태예요.';
-const ST_TEXT = { ok: '작동 중', on: '켜짐', rest: '휴식', off: '꺼짐' };
+const ST_TEXT = { ok: '작동 중', on: '켜짐', rest: '휴식', same: '쉬는 중', off: '꺼짐' };
 // 펼쳐 둔 '하는 일' 줄(이름). 화면을 닫으면 잊음
 const usesOpen = new Set();
 // 서버가 설정과 상관없이 늘 켜는 기능(서버 index.mjs 의 ALWAYS_ON: 다른 기능이 쓰는 받침이라 꺼 두면 켤 길이 없음). 눌러도 안 바뀌므로 버튼으로 그리지 않음
@@ -241,12 +241,14 @@ function partState(d, k) {
     // 모든 서버 기능을 꺼 둔 동안은 다 쉼: 켜 둔 값을 보여야 다시 켰을 때 무엇이 돌아오는지 앎
     if (d.paused) return { kind: want ? 'on' : 'off', note: '' };
     if (want && String(v).startsWith('mismatch')) return { kind: 'rest', note: REST_WHY };
+    // 다른 쪽이 같은 일을 이미 해서 쉼: 까닭은 서버가 쓴 글 그대로
+    if (want && String(v).startsWith('same')) return { kind: 'same', note: String(v).replace(/^same:\s*/, '') };
     // 서버를 다시 켜야 바뀌는 것은 고른 쪽을 보임: 지금 상태를 보이면 상태 글을 눌러도 글이 안 바뀌어 안 눌린 것처럼 보임
     if (want !== serverOn(v)) return { kind: want ? 'on' : 'off', note: `서버를 다시 켜면 ${want ? '켜져요' : '꺼져요'}` };
     return { kind: want ? 'ok' : 'off', note: '' };
 }
 // 여러 기능을 한 줄로 보일 때의 상태: 하나라도 쉬면 휴식, 하나라도 돌면 작동 중
-const groupKind = (kinds) => ['rest', 'ok', 'on'].find(k => kinds.includes(k)) || 'off';
+const groupKind = (kinds) => ['rest', 'same', 'ok', 'on'].find(k => kinds.includes(k)) || 'off';
 // 상태 글 = 그 기능을 켜고 끄는 버튼(줄마다 체크를 달면 어지러워서). names = 누르면 함께 바뀌는 서버 기능.
 //   하나라도 켜 뒀으면 누를 때 다 끄고, 다 꺼져 있으면 다 켬. 바꿀 수 있는 기능이 없으면(늘 켜짐 · 옛 판) 누를 수 없는 글
 function stHtml(d, kind, names) {

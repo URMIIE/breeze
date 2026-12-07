@@ -233,8 +233,7 @@ function settingsSheetHtml(s, done, total) {
           <option value="icon" ${s.openMode === 'icon' ? 'selected' : ''}>입력창 안 아이콘</option>
         </select></label>
         <label>손잡이 위치 <select class="qrs-in" data-k="handlePos">
-          <option value="auto" ${(s.handlePos || 'auto') === 'auto' ? 'selected' : ''}>자동 (다른 손잡이가 있으면 피하기)</option>
-          <option value="center" ${s.handlePos === 'center' ? 'selected' : ''}>가운데</option>
+          <option value="center" ${!['left', 'right'].includes(s.handlePos) ? 'selected' : ''}>가운데</option>
           <option value="left" ${s.handlePos === 'left' ? 'selected' : ''}>왼쪽</option>
           <option value="right" ${s.handlePos === 'right' ? 'selected' : ''}>오른쪽</option>
         </select></label>

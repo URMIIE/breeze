@@ -220,7 +220,7 @@ function lookOther(records) {
     who.then(w => {
         // 실리태번 본체나 내장 확장 요소(폴더 없음)는 실리태번 기본 동작이라 알리지 않음
         if (isCoreOrBuiltIn(w)) { noticed = false; return; }
-        api?.rest('notice', { saw: '모아 둔 떠 있는 버튼이 breeze가 숨기지 않았는데 사라지고, 같은 때 새 떠 있는 버튼이 하나 떴어요', who: w });
+        api?.rest('notice', { saw: '글을 고르는 동안 다른 확장도 떠 있는 버튼들을 모아 하나로 보여 줘요', who: w });
     }).catch(() => { noticed = false; });
 }
 
