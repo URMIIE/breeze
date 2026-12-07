@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>채팅별 기억, breeze</title>
+<meta name="description" content="채팅마다 쓰던 프롬프트와 연결을 기억했다가, 다시 열면 그대로 맞춰 줘요.">
+<!-- 시안: page-g2.html '기능 소개'의 채팅별 기억. 화면 글은 breeze chat_memory 코드 그대로(ko.json, remember.js 85~150 알림, bar.js 61~71 '이 채팅 기억' 줄, options.js 8 기억할 것).
+     팀원 조사 2026-12-06. 색만 사이트 색. 프리셋, 토글, 이름은 예시 -->
+<script src="theme.js"></script>
+<link rel="stylesheet" href="fa.css">
+<link rel="stylesheet" href="feature.css">
+<style>
+.track { height: 800svh; }
+
+/* 프롬프트 칸(실리 왼쪽 AI 응답 설정 창의 프롬프트 목록). PC 는 왼쪽, 휴대폰은 위 */
+.pm { position: absolute; z-index: 3; left: 0; top: 40px; bottom: 0; width: 380px; background: var(--paper); border-right: 1px solid var(--s-line); padding: 14px 16px; font-size: 13.5px; }
+.ph .pm { right: 0; width: auto; bottom: auto; height: 300px; border-right: 0; border-bottom: 1px solid var(--s-line); padding: 12px 14px; }
+.scr:not(.ph) .s-chat { left: 380px; }
+.scr:not(.ph) .s-send { left: 394px; }
+.ph .s-chat { top: 340px; }
+.pm .psel { height: 34px; border: 1px solid var(--s-line); border-radius: 8px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; background: var(--s-field); font-weight: 600; transition: box-shadow .3s; }
+.pm .psel small { font-weight: 400; color: var(--s-mute); margin-right: 6px; }
+.pm .psel.hi { box-shadow: 0 0 0 2px var(--rose); }
+/* '이 채팅 기억' 줄(breeze chat_memory/style.css 138~154): 스위치, 기억할 것 칸, ⓘ */
+.cpm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; margin: 10px 0 8px; }
+.cpm-sw { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+.trk { width: 32px; height: 18px; border-radius: 9px; background: var(--s-soft); position: relative; flex: none; transition: background .2s; }
+.trk::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--s-knob); box-shadow: 0 1px 2px rgb(var(--shade-k) / .25); transition: transform .2s; }
+.trk.on { background: var(--rose); }
+.trk.on::after { transform: translateX(14px); }
+.kinds { display: flex; flex-wrap: wrap; gap: 4px; }
+.kind { height: 24px; padding: 0 8px; border-radius: 12px; display: inline-flex; align-items: center; font-size: 12px; border: 1px solid var(--s-line); color: var(--s-mute); transition: background .2s, color .2s, box-shadow .2s; }
+.kind.on { background: var(--s-wash); color: var(--rose); border-color: color-mix(in srgb, var(--rose) 40%, transparent); font-weight: 600; }
+.kind.hi { box-shadow: 0 0 0 2px var(--rose); }
+.ibtn { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; color: var(--s-mute); }
+.ibtn.hi { color: var(--rose); box-shadow: 0 0 0 2px var(--rose); }
+.plist { border: 1px solid var(--s-line); border-radius: 10px; overflow: hidden; }
+.pr { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 12px; }
+.ph .pr { height: 34px; }
+.pr + .pr { border-top: 1px solid var(--s-line); }
+.pr span { display: inline-flex; gap: 8px; align-items: center; }
+.pr span i { font-size: 11px; color: var(--s-mute); width: 12px; }
+.pr.chg { background: var(--s-wash); }
+
+/* 알림(toastr). 머리줄에 되돌리기, 아래는 [이름 | 값] 한 줄씩(remember.js 85~106) */
+.toast { position: absolute; z-index: 50; top: 90px; left: 50%; margin-left: -150px; width: 300px; background: var(--paper); border: 1px solid var(--s-line); border-radius: 10px; box-shadow: 0 8px 24px rgb(var(--shade) / .2); padding: 12px 16px 14px; font-size: 13.5px; line-height: 1.55; overflow: hidden; opacity: 0; visibility: hidden; transform: translateY(-8px); transition: opacity .25s, transform .25s, visibility .25s; }
+.toast.on { opacity: 1; visibility: visible; transform: none; }
+.toast .tt { font-weight: 700; margin-bottom: 2px; }
+.toast .hd { display: flex; justify-content: space-between; gap: 10px; }
+.toast .hd u { color: var(--rose); font-weight: 600; text-underline-offset: 3px; }
+.toast .hd u.hi { box-shadow: 0 0 0 2px var(--rose); border-radius: 4px; }
+.toast .tn { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin-top: 6px; font-size: 12.5px; }
+.toast .tn .k { color: var(--s-mute); }
+.toast .tn .v { display: flex; justify-content: space-between; gap: 8px; }
+.toast .tn .v.hi { color: var(--rose); font-weight: 600; }
+.toast .tn .see { color: var(--rose); }
+.toast .pb { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--rose); width: 100%; }
+.toast.on .pb { animation: pb 8s linear infinite; }
+@keyframes pb { from { width: 100%; } to { width: 0; } }
+
+/* ⓘ 창: 이 채팅이 기억한 설정(memory_window.js) */
+.mwin { position: absolute; z-index: 45; left: 50%; top: 66px; width: 520px; margin-left: -260px; background: var(--paper); border-radius: 14px; box-shadow: 0 12px 32px rgb(var(--shade) / .28); padding: 18px 20px; font-size: 13.5px; opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .25s, transform .25s, visibility .25s; }
+.ph .mwin { width: 372px; margin-left: -186px; top: 60px; }
+.mwin { max-height: calc(100% - 80px); overflow: auto; }
+.mwin.on { opacity: 1; visibility: visible; transform: none; }
+.mwin h4 { margin: 0 0 4px; font-size: 15px; }
+.mwin .mtop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.mwin .note { font-size: 12.5px; color: var(--s-mute); margin-bottom: 12px; }
+.mwin h5 { margin: 10px 0 4px; font-size: 13px; font-weight: 700; }
+.mwin .grp { display: flex; align-items: center; gap: 8px; height: 30px; margin: 4px 0; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 8px; transition: box-shadow .3s; }
+.mwin .grp > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mwin .grp .cnt { font-size: 12px; color: var(--s-mute); white-space: nowrap; }
+.mwin .grp i { font-size: 10px; color: var(--s-mute); }
+.mwin .grp.hi { box-shadow: 0 0 0 2px var(--rose); }
+.mwin .conn { display: grid; grid-template-columns: 4em 1fr; gap: 6px; align-items: center; }
+.mwin .conn dt { color: var(--s-mute); font-size: 12.5px; }
+.mwin .conn dd { margin: 0; height: 30px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 8px; background: var(--s-field); display: flex; justify-content: space-between; align-items: center; }
+.mwin .conn dd i { font-size: 10px; color: var(--s-mute); }
+.mwin .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.mwin .gob { height: 30px; padding: 0 12px; border-radius: 15px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; background: var(--s-soft); }
+.mwin .gob.solid { background: var(--rose); color: var(--on-rose); }
+.mwin .gob.hi { box-shadow: 0 0 0 2px var(--rose); }
+
+/* 휴대폰: 실리처럼 프리셋 칸(왼쪽 창)은 채팅 위로 열리고, 평소엔 채팅만 보인다 */
+.ph .s-chat { top: 40px; }
+.ph .pm { z-index: 40; bottom: 0; height: auto; border-bottom: 0; opacity: 0; visibility: hidden; transform: translateY(-12px); transition: opacity .25s, transform .25s, visibility .25s; }
+.ph .pm.open { opacity: 1; visibility: visible; transform: none; }
+/* 채팅 옮겨 가기: 지금 채팅 이름 표시, 채팅이 바뀌면 옆으로 밀려 바뀜 */
+.s-chat { transition: opacity .3s, transform .3s; }
+.s-chat.out { opacity: 0; transform: translateX(-28px); }
+#chatTag { top: 52px; left: 394px; }
+.ph #chatTag { left: 14px; }
+/* .tag 는 inline-flex 라 hidden 속성이 안 먹어서 */
+.tag[hidden] { display: none; }
+/* 메시지별 정규식 유지 장면: 예전 프리셋 정규식이 그리던 상태창(예시). 기능이 없으면 태그가 그대로 보임 */
+.hud { margin-top: 4px; border: 1px solid var(--s-line); border-radius: 10px; background: var(--s-field); padding: 8px 12px; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
+.hud .k { color: var(--s-mute); }
+.raw { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: var(--s-mute); word-break: break-all; }
+.cursor { position: absolute; z-index: 70; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--rose) 30%, transparent); border: 2px solid var(--rose); pointer-events: none; opacity: 0; transition: left .35s, top .35s, opacity .2s; }
+.cursor.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .toast, .mwin, .s-chat, .ph .pm, .trk, .trk::after, .cursor { transition: none; } .toast.on .pb { animation: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="./" aria-label="breeze 첫 페이지">breeze</a>
+</header>
+
+<section class="hero">
+  <h1>채팅별 기억</h1>
+  <p>채팅마다 쓰던 프롬프트와 연결을 기억했다가,<br>다시 열면 그대로 맞춰 줘요.</p>
+</section>
+
+<section class="track" id="track" aria-label="채팅별 기억 장면">
+  <div class="stage">
+    <div class="copy">
+      <div class="count"><span id="cnt">01 / 07</span><span class="ticks" id="ticks" aria-hidden="true"></span></div>
+      <div class="say" id="say">
+        <article>
+          <h2>채팅을 열면 그 채팅 설정으로</h2>
+          <p>채팅을 열면 그 채팅에서 쓰던 프리셋과 토글로 바로 맞춰요. 무엇이 바뀌었는지는 알림에 한 줄씩 뜨고, 바뀐 토글은 켬과 끔으로 펼쳐 볼 수 있어요.</p>
+        </article>
+        <article>
+          <h2>프롬프트부터 월드인포까지</h2>
+          <p>무엇을 기억할지는 채팅마다 ⓘ 창에서 고를 수 있어요. 페르소나 AU와 <a href="https://github.com/nbrown725/SillyTavern-AlternateDescriptions" target="_blank" rel="noopener">캐릭터 AU</a> 확장을 쓰면 그 선택도 같이 기억해요.</p>
+        </article>
+        <article>
+          <h2>열기 전으로 한 번에</h2>
+          <p>알림을 누르면 채팅을 열기 전 설정으로 돌아가요.</p>
+        </article>
+        <article>
+          <h2>프리셋을 바꿔도 이 채팅 토글로</h2>
+          <p>채팅 안에서 프리셋을 바꾸면, 이 채팅이 그 프리셋에서 쓰던 토글로 맞춰요. 직접 바꾼 설정은 그대로 이 채팅의 새 기억이 됩니다.</p>
+        </article>
+        <article>
+          <h2>새 채팅은 마지막 설정으로</h2>
+          <p>새 채팅은 그 캐릭터에서 마지막으로 쓴 설정으로 시작해요. 분기한 채팅은 원래 채팅의 기억을 물려받습니다.</p>
+        </article>
+        <article>
+          <h2>기억한 것을 보고 고칩니다</h2>
+          <p>프롬프트 칸 위 '이 채팅 기억' 줄에서 채팅마다 켜고 끄고, 무엇을 기억할지 골라요. ⓘ를 누르면 기억한 설정을 보고 바로 고치거나, 다른 채팅에도 적용할 수 있어요.</p>
+        </article>
+        <article>
+          <h2>메시지별 정규식 유지</h2>
+          <p>메시지마다 그 답을 만든 프리셋의 정규식으로 그려요. 채팅 중간에 프리셋을 바꿔도 예전 답에 상태창 태그가 그대로 드러나지 않아요.</p>
+        </article>
+      </div>
+    </div>
+
+    <div class="box" id="box">
+      <div class="scr" id="scr" aria-hidden="true">
+        <div class="s-top"><i class="fa-solid fa-sliders on"></i><i class="fa-solid fa-plug"></i><i class="fa-solid fa-font"></i><i class="fa-solid fa-book-atlas"></i><i class="fa-solid fa-user-gear"></i><i class="fa-solid fa-image"></i><i class="fa-solid fa-cubes"></i><i class="fa-solid fa-face-smile"></i><i class="fa-solid fa-address-card"></i></div>
+
+        <div class="pm" id="pm">
+          <div class="psel" id="psel"><span><small>프리셋</small><span id="pname">장편 RP</span></span><i class="fa-solid fa-chevron-down" style="font-size:11px;color:var(--s-mute)"></i></div>
+          <div class="cpm-bar">
+            <span class="cpm-sw"><span class="trk on" id="msw"></span>이 채팅 기억</span>
+            <span class="ibtn" id="ibtn"><i class="fa-solid fa-circle-info"></i></span>
+          </div>
+          <div class="plist" id="plist"></div>
+        </div>
+
+        <div class="s-chat out" id="chatA">
+          <div class="mes"><div class="ava me"></div><div class="mes-head"><div><span class="ch-name">User</span><span class="ch-time">3:20 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>여기가 어디야?</p></div></div></div>
+          <div class="mes"><div class="ava"></div><div class="mes-head"><div><span class="ch-name">Seraphina</span><span class="ch-time">3:21 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>숲속 오두막이에요. 조금 쉬었다 가요.</p></div></div></div>
+        </div>
+        <div class="s-chat" id="chat">
+          <div class="mes old"><div class="ava me"></div><div class="mes-head"><div><span class="ch-name">User</span><span class="ch-time">8:46 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>계단을 따라 올라간다.</p></div></div></div><div class="mes old"><div class="ava"></div><div class="mes-head"><div><span class="ch-name">Rin</span><span class="ch-time">9:02 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>바람이 창문을 두드린다.</p></div></div></div>
+          <div class="mes" id="mUser">
+            <div class="ava me"></div>
+            <div class="mes-head"><div><span class="ch-name">User</span><span class="ch-time">9:11 PM</span></div></div>
+            <div class="mes-body"><div class="mes-text"><p>창밖을 본다. <q>"오늘 밤에 정말 폭풍이 올까?"</q></p></div></div>
+          </div>
+          <div class="mes">
+            <div class="ava"></div>
+            <div class="mes-head"><div><span class="ch-name">Rin</span><span class="ch-time" id="rtime">9:12 PM</span></div></div>
+            <div class="mes-body"><div class="mes-text" id="rtext"><p>등대 불빛이 머리 위에서 천천히 돈다.</p><p><q>"식기 전에 마셔. 오늘 밤은 길 거야."</q></p></div></div>
+          </div>
+        </div>
+
+        <div class="toast" id="toast"></div>
+
+        <div class="mwin" id="mwin">
+          <h4>이 채팅이 기억한 설정</h4>
+          <div class="note">바꾸면 바로 적용돼요. '취소'를 누르면 이 창을 열 때로 모두 돌아가요.</div>
+          <div class="mtop"><span class="cpm-sw"><span class="trk on"></span>이 채팅 기억</span><span class="kinds" id="kinds"><span class="kind on" data-k="toggles">프롬프트</span><span class="kind on" data-k="connection">연결</span><span class="kind on" data-k="regex">정규식</span><span class="kind on" data-k="world">월드인포</span></span></div>
+          <h5>프롬프트</h5>
+          <div class="grp"><span>장편 RP</span><span class="cnt">켜진 토글 5개</span><i class="fa-solid fa-chevron-down"></i></div>
+          <div class="grp"><span>다른 프리셋에서 기억한 것</span><span class="cnt">1</span><i class="fa-solid fa-chevron-down"></i></div>
+          <h5>연결</h5>
+          <dl class="conn"><dt>지금</dt><dd>Lumen<i class="fa-solid fa-chevron-down"></i></dd></dl>
+          <h5>정규식</h5>
+          <div class="grp"><span>전역 정규식</span><span class="cnt">켜짐 4 · 꺼짐 1</span><i class="fa-solid fa-chevron-down"></i></div>
+          <div class="grp"><span>프리셋 정규식</span><span class="cnt">켜짐 6 · 꺼짐 2</span><i class="fa-solid fa-chevron-down"></i></div>
+          <h5>월드인포</h5>
+          <div class="grp"><span>전역 월드인포</span><span class="cnt">없음</span><i class="fa-solid fa-chevron-down"></i></div>
+          <div class="grp"><span>폭풍의 탑</span><span class="cnt">켜짐 12 · 꺼짐 2</span><i class="fa-solid fa-chevron-down"></i></div>
+          <div class="grp" id="apply" style="margin-top:12px"><span>다른 채팅에 적용</span><span class="cnt"></span><i class="fa-solid fa-chevron-down"></i></div>
+          <div class="btns"><span class="gob solid">확인</span><span class="gob">취소</span></div>
+        </div>
+
+        <span class="tag soft" id="chatTag" hidden></span>
+        <span class="tag soft" id="keepTag" style="right:14px;top:52px" hidden></span>
+        <div class="cursor" id="cur"></div>
+        <div class="s-send"><i class="fa-solid fa-bars"></i><i class="fa-solid fa-wand-magic-sparkles"></i><span class="ta">메시지 입력</span><span class="plane"><i class="fa-solid fa-paper-plane"></i></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="hero" style="padding-bottom:12svh">
+  <div class="down"><a class="prev" href="info.html"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>이전 기능: 답 정보 보기</a><a class="next" href="translate.html">다음 기능: 번역<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div>
+</section>
+
+<script>
+window.FEATURE = (() => {
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  /* 프롬프트 토글. 이 채팅(장편 RP), 열기 전, 이 채팅(짧은 답) 상태. 앞 둘은 세 줄이 다르다 */
+  const NAMES = ['메인 프롬프트', '상태창 그리기', '1인칭 서술', '장면 묘사 늘리기', '짧게 답하기'];
+  const CHAT = [1, 1, 0, 1, 0], BEFORE = [1, 0, 1, 1, 1], SHORT = [1, 0, 0, 0, 1];
+  $('#plist').innerHTML = NAMES.map((n, i) => `<div class="pr" data-i="${i}"><span><i class="fa-solid fa-grip-lines"></i>${n}</span><span class="trk"></span></div>`).join('');
+  function toggles(st, mark) {
+    $$('#plist .pr').forEach((r, i) => {
+      r.querySelector('.trk').classList.toggle('on', !!st[i]);
+      r.classList.toggle('chg', !!mark && mark[i] !== st[i]);
+    });
+  }
+  /* 알림: head 머리줄, undo 되돌리기 보일지, rows [[이름, 값, see?]] */
+  function toast(head, undo, rows) {
+    const t = $('#toast');
+    t.innerHTML = '<div class="tt">이 채팅 기억</div><div class="hd"><span>' + head + '</span>' + (undo ? '<u id="undo">되돌리기</u>' : '') + '</div>'
+      + (rows.length ? '<div class="tn">' + rows.map(([k, v, see]) => `<span class="k">${k}</span><span class="v" data-k="${k}"><span>${v}</span>${see ? '<span class="see">보기</span>' : ''}</span>`).join('') + '</div>' : '')
+      + '<span class="pb"></span>';
+    t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
+  }
+  function at(el, api) {
+    const s = api.scr.getBoundingClientRect(), r = el.getBoundingClientRect(), k = api.scale;
+    return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k };
+  }
+  function point(el, api) {
+    const cur = $('#cur'), p = at(el, api);
+    cur.style.left = (p.x + Math.min(p.w / 2, 40) - 11) + 'px'; cur.style.top = (p.y + p.h / 2 - 11) + 'px';
+    cur.classList.add('on');
+  }
+  const OPEN_ROWS = [['프리셋', '장편 RP'], ['토글', '3개 바뀜', true], ['월드인포', '항목 2개']];
+  function reset() {
+    ['#toast', '#mwin', '#cur'].forEach(s => $(s).classList.remove('on'));
+    $('#keepTag').hidden = true;
+    $$('.hi').forEach(e => e.classList.remove('hi'));
+    $('#pm').classList.remove('open');
+    $$('#chat .old').forEach(e => { e.hidden = false; });
+    $('#chatA').classList.add('out'); $('#chat').classList.remove('out'); $('#chatTag').hidden = true;
+    $('#mUser').hidden = false; $('#rtime').textContent = '9:12 PM';
+    $('#rtext').innerHTML = '<p>등대 불빛이 머리 위에서 천천히 돈다.</p><p><q>"식기 전에 마셔. 오늘 밤은 길 거야."</q></p>';
+    $('#pname').textContent = '장편 RP';
+    toggles(CHAT);
+  }
+  /* 채팅 옮겨 가기. a 가 참이면 앞 채팅(Seraphina), 아니면 지금 채팅 */
+  function goChat(a, name) {
+    $('#chatA').classList.toggle('out', !a); $('#chat').classList.toggle('out', !!a);
+    const t = $('#chatTag'); t.hidden = false;
+    t.textContent = name || (a ? 'Seraphina 채팅' : 'Rin 채팅');
+  }
+  return {
+    fit(api) {
+      const k = +api.scr.dataset.step; if (!isNaN(k)) this.enter(k, api);
+    },
+    enter(k, api) {
+      reset();
+      if (k === 0) {
+        /* 앞 채팅에 있다가 이 채팅으로 옮기면 이 채팅 설정으로, 알림 */
+        let f = 0;
+        api.every(2600, () => {
+          if (f % 2 === 0) { $('#toast').classList.remove('on'); goChat(true); toggles(BEFORE); }
+          else { goChat(false); toggles(CHAT, BEFORE); toast('이 채팅 설정으로 맞췄어요', true, OPEN_ROWS); }
+          f++;
+        });
+      }
+      if (k === 1) {
+        /* 기억하는 종류를 하나씩 */
+        goChat(false);
+        toast('이 채팅 설정으로 맞췄어요', true, [['연결', 'Lumen'], ['프리셋', '장편 RP'], ['토글', '3개 바뀜', true], ['월드인포', '항목 2개'], ['정규식', '1개 바뀜']]);
+        const K = [['connection', '연결'], ['toggles', '토글'], ['world', '월드인포'], ['regex', '정규식']];
+        let i = 0;
+        api.every(1300, () => {
+          const [kk, row] = K[i % K.length]; i++;
+          $$('#toast .v').forEach(e => e.classList.toggle('hi', e.dataset.k === row));
+          $('#toast').classList.add('on');
+        });
+      }
+      if (k === 2) {
+        /* 되돌리기를 누르면 열기 전 설정으로 */
+        goChat(false);
+        let f = 0;
+        api.every(2400, () => {
+          if (f % 2 === 0) {
+            $('#cur').classList.remove('on'); toggles(CHAT); toast('이 채팅 설정으로 맞췄어요', true, OPEN_ROWS);
+            api.later(900, () => { const u = $('#undo'); if (u) { u.classList.add('hi'); point(u, api); } });
+          } else {
+            $('#cur').classList.remove('on'); toggles(BEFORE, CHAT); toast('이 채팅을 열기 전 설정으로 돌아갔어요', false, []);
+          }
+          f++;
+        });
+      }
+      if (k === 3) {
+        /* 프리셋을 바꾸면 이 채팅이 그 프리셋으로 쓰던 토글로. 휴대폰은 프리셋 칸이 채팅 위로 열림 */
+        $('#pm').classList.add('open');
+        let f = 0;
+        api.every(2400, () => {
+          const short = f % 2 === 0; f++;
+          $('#psel').classList.add('hi');
+          $('#pname').textContent = short ? '짧은 답' : '장편 RP';
+          toggles(short ? SHORT : CHAT, short ? CHAT : SHORT);
+          toast('이 채팅에서 이 프리셋으로 쓰던 토글로 맞췄어요', false, []);
+        });
+      }
+      if (k === 4) {
+        /* 새 채팅: 그리팅만 있는 채팅이 그 캐릭터의 마지막 설정으로 시작 */
+        /* Rin 채팅(장편 RP) → Seraphina 채팅(짧은 답) → Rin 새 채팅이 Rin 의 마지막 설정(장편 RP)으로 시작 */
+        const NEW_GREET = '<p>문이 열리고 등대지기가 고개를 든다.</p><p><q>"늦었네. 차는 아직 따뜻해."</q></p>';
+        const OLD_TEXT = $('#rtext').innerHTML;
+        let f = 0;
+        api.every(2600, () => {
+          const ph = f % 3; f++;
+          if (ph === 0) {
+            $('#toast').classList.remove('on');
+            $$('#chat .old').forEach(e => { e.hidden = false; });
+            $('#mUser').hidden = false; $('#rtime').textContent = '9:12 PM'; $('#rtext').innerHTML = OLD_TEXT;
+            $('#pname').textContent = '장편 RP'; toggles(CHAT);
+            goChat(false, 'Rin 채팅, 마지막 설정: 장편 RP');
+          } else if (ph === 1) {
+            $('#pname').textContent = '짧은 답'; toggles(SHORT);
+            goChat(true, 'Seraphina 채팅, 프리셋: 짧은 답');
+          } else {
+            $$('#chat .old').forEach(e => { e.hidden = true; });
+            $('#mUser').hidden = true; $('#rtime').textContent = '9:40 PM'; $('#rtext').innerHTML = NEW_GREET;
+            $('#pname').textContent = '장편 RP'; toggles(CHAT, SHORT);
+            goChat(false, 'Rin, 새 채팅');
+            toast('이 캐릭터의 마지막 설정으로 시작했어요', false, [['프리셋', '장편 RP'], ['토글', '3개 바뀜', true]]);
+          }
+        });
+      }
+      if (k === 6) {
+        /* 프리셋을 '짧은 답'으로 바꾼 뒤, '장편 RP'로 만든 예전 답: 기능이 없으면 상태창 태그가 그대로 보이고, 있으면 그 프리셋 정규식으로 그림 */
+        $('#pname').textContent = '짧은 답'; toggles(SHORT);
+        const raw = '<p>등대 불빛이 머리 위에서 천천히 돈다.</p><p class="raw">&lt;hud&gt;장소: 등대 꼭대기 | 날씨: 폭풍 전&lt;/hud&gt;</p>';
+        const kept = '<p>등대 불빛이 머리 위에서 천천히 돈다.</p><div class="hud"><span class="k">장소</span><span>등대 꼭대기</span><span class="k">날씨</span><span>폭풍 전</span></div>';
+        let f = 0;
+        api.every(2400, () => {
+          const on = f % 2 === 0; f++;
+          $('#rtext').innerHTML = on ? kept : raw;
+          const t = $('#keepTag'); t.hidden = false;
+          t.textContent = on ? '메시지별 정규식 유지' : '이 기능 없이, 프리셋을 바꾼 뒤';
+        });
+      }
+      if (k === 5) {
+        /* ⓘ 창. 휴대폰은 프리셋 칸을 먼저 연다 */
+        $('#pm').classList.add('open');
+        $('#ibtn').classList.add('hi'); point($('#ibtn'), api);
+        api.later(700, () => { $('#cur').classList.remove('on'); $('#mwin').classList.add('on'); });
+        api.later(1700, () => { $('#apply').classList.add('hi'); });
+      }
+    },
+  };
+})();
+</script>
+<script src="feature.js"></script>
+</body>
+</html>

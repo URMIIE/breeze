@@ -1,0 +1,138 @@
+/* 기능 페이지 공통 틀(translate.html 과 같은 꼴): 큰 실리 화면 하나를 고정하고, 내리면 그 안에서 장면이 바뀐다.
+   화면 크기는 실리와 breeze 코드 값, 색은 사이트 색(page-g2 90번) */
+@font-face { font-family: "BreezeSans"; src: url(fonts/BreezeSans-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "BreezeSans"; src: url(fonts/BreezeSans-Medium.woff2) format("woff2"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "BreezeSans"; src: url(fonts/BreezeSans-Bold.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "BreezeSans"; src: url(fonts/BreezeSans-ExtraBold.woff2) format("woff2"); font-weight: 800; font-display: swap; }
+:root {
+  --wi-const: #378add; --wi-key: #639922; /* 월드인포 점: breeze 가 쓰는 실리태번 상태 색(상시 파랑, 키워드 초록). 다크에서도 같음 */
+  --ink: #1f3038; --pen: #8abbc1; --page: #ffffff; --mute-site: #5b6b72;
+  --rose: #3a7680; --paper: #ffffff;
+  --s-ink: #1f3038;
+  --s-mute: color-mix(in srgb, var(--s-ink) 72%, var(--paper));
+  --s-line: #d5dde1;
+  --s-field: color-mix(in srgb, var(--s-ink) 5%, var(--paper));
+  --s-wash: color-mix(in srgb, var(--rose) 10%, var(--paper));
+  --s-soft: color-mix(in srgb, var(--s-ink) 6%, transparent);
+  /* 진한 바탕 위 글자: --ink, --s-ink, --rose 를 바탕으로 쓴 칸의 글자색 */
+  --on-ink: #ffffff; --s-on-ink: #ffffff; --on-rose: #ffffff;
+  --s-knob: #ffffff;              /* 스위치 동그라미 */
+  --s-tint: #e3eef0;              /* 옅은 청록 칸(작은 얼굴, 미리보기 바탕) */
+  --s-panel: #eef3f4;             /* 얼굴 그림 바탕, 서랍 판 */
+  --shade: 31 48 56;              /* 그림자 색(rgb 세 값): rgb(var(--shade) / 투명도) */
+  --shade-k: 0 0 0;               /* 작은 검은 그림자 */
+  --scr-ring: rgb(31 48 56 / .08);/* 큰 화면 테두리 선 */
+  /* 얼굴 그림: 머리, 몸, 바탕. me 는 사용자 쪽 */
+  --av-head: #c9e0e2; --av-body: #8abbc1;
+  --av-me-head: #e9eaeb; --av-me-body: #9aa8ae; --av-me-bg: #f1f3f4;
+}
+/* 어둡게: 변수만 바꾼다. 장면 속 실리 화면도 실리 어두운 테마 느낌으로 */
+:root[data-theme="dark"] {
+  --ink: #e3eaed; --pen: #5f9aa2; --page: #0f1518; --mute-site: #9aabb2;
+  --rose: #7fc0c9; --paper: #172126;
+  --s-ink: #dce5e8;
+  --s-line: #34444b;
+  --on-ink: #0f1518; --s-on-ink: #172126; --on-rose: #0f1518;
+  --s-knob: #e8eef0;
+  --s-tint: #24363c;
+  --s-panel: #1e2a2f;
+  --shade: 0 0 0;
+  --scr-ring: rgb(255 255 255 / .1);
+  --av-head: #4a6a70; --av-body: #5f9aa2;
+  --av-me-head: #59636a; --av-me-body: #76848a; --av-me-bg: #232c31;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font-family: BreezeSans, system-ui, sans-serif; word-break: keep-all; overflow-x: clip; -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+
+.top { max-width: 1200px; margin: 0 auto; padding: 22px 24px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; }
+.top a { text-decoration: none; display: inline-flex; gap: 8px; align-items: center; }
+.top .logo { font-size: 18px; font-weight: 800; letter-spacing: -0.03em; } /* 로고 = 첫 페이지로 */
+.hero { max-width: 1200px; margin: 0 auto; padding: 5svh 24px 3svh; }
+.hero h1 { text-wrap: balance; margin: 0; font-size: clamp(34px, 4vw, 52px); line-height: 1; font-weight: 800; letter-spacing: -0.05em; }
+.hero p { margin: 18px 0 0; max-width: 30em; text-wrap: balance; font-size: clamp(18px, 2.1vw, 24px); line-height: 1.5; font-weight: 600; letter-spacing: -0.02em; }
+.hero .down { margin-top: 24px; font-size: 13px; color: var(--mute-site); display: flex; gap: 8px; align-items: center; }
+.hero .down .prev { display: inline-flex; gap: 6px; align-items: center; } /* 이전 기능(번역 페이지만 첫 페이지로) */
+.hero .down .next { margin-left: 20px; font-weight: 600; color: var(--ink); display: inline-flex; gap: 6px; align-items: center; }
+
+.track { height: 900svh; position: relative; }
+.stage { position: sticky; top: 0; height: 100svh; max-width: 1280px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 56px; align-items: center; }
+.count { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--mute-site); display: flex; align-items: center; gap: 14px; }
+.ticks { display: flex; gap: 4px; }
+.ticks i { width: 18px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 14%, transparent); transition: background .3s; }
+.ticks i.on { background: var(--ink); }
+.say { position: relative; margin-top: 22px; min-height: 300px; }
+.say article { position: absolute; inset: 0 0 auto 0; opacity: 0; transform: translateY(14px); transition: opacity .4s, transform .4s; pointer-events: none; }
+.say article.on { opacity: 1; transform: none; pointer-events: auto; }
+.say h2 { margin: 0; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.12; font-weight: 800; letter-spacing: -0.04em; text-wrap: balance; }
+.say p { margin: 18px 0 0; font-size: 16.5px; line-height: 1.65; color: var(--mute-site); text-wrap: pretty; }
+.say .nw { white-space: nowrap; }
+.say p a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.say .feat { margin-top: 18px; font-size: 13px; font-weight: 700; display: inline-flex; gap: 8px; align-items: center; }
+.say .feat i { width: 18px; text-align: center; }
+
+.box { position: relative; height: min(640px, 82svh); }
+/* PC: 무대는 화면 높이를 다 쓰고 그림을 가운데 두므로 그림 위가 비어 보인다. 그만큼 무대를 첫 화면 쪽으로 당긴다 */
+@media (min-width: 1024px) { .track { margin-top: calc((min(640px, 82svh) - 100svh) / 2 + 48px); } }
+.scr { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 900px; height: 640px; background: var(--paper); border-radius: 16px; overflow: hidden; color: var(--s-ink); font-size: 15px; line-height: 1.45;
+  box-shadow: 0 0 0 1px var(--scr-ring), 0 40px 80px -30px rgb(var(--shade) / .38); }
+.scr.ph { width: 400px; border-radius: 28px; }
+
+/* 실리 화면 조각 */
+.s-top { position: relative; z-index: 2; height: 40px; display: flex; justify-content: center; align-items: center; gap: 30px; background: var(--s-field); border-bottom: 1px solid var(--s-line); font-size: 15px; color: color-mix(in srgb, var(--s-ink) 62%, transparent); }
+.ph .s-top { gap: 15px; font-size: 14px; }
+.s-top .on { color: var(--s-ink); }
+.s-chat { position: absolute; inset: 40px 0 72px 0; padding: 0 26px 14px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.ph .s-chat { padding: 0 14px 12px; }
+.mes { display: grid; grid-template-columns: 50px 1fr; gap: 0 14px; }
+.mes + .mes { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--s-line); }
+.ph .mes { grid-template-columns: 40px 1fr; gap: 0 10px; }
+.ava { width: 50px; height: 50px; border-radius: 50%; border: 1px solid var(--s-line); background: radial-gradient(circle at 50% 38%, var(--av-head) 0 26%, transparent 27%), radial-gradient(circle at 50% 108%, var(--av-body) 0 44%, transparent 45%), var(--s-panel); }
+.ava.me, .face.me { background: radial-gradient(circle at 50% 38%, var(--av-me-head) 0 26%, transparent 27%), radial-gradient(circle at 50% 108%, var(--av-me-body) 0 44%, transparent 45%), var(--av-me-bg); }
+.ph .ava { width: 40px; height: 40px; }
+.mes-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-height: 50px; }
+.ph .mes-head { min-height: 40px; }
+.ch-name { font-weight: 700; font-size: 15.5px; }
+.ch-time { display: block; font-size: 12px; color: var(--s-mute); font-weight: 400; margin-top: 2px; }
+.mbtns { display: flex; gap: 15px; font-size: 15px; color: color-mix(in srgb, var(--s-ink) 50%, transparent); padding-top: 3px; }
+.ph .mbtns { gap: 12px; font-size: 14px; }
+.mes-body { grid-column: 2; }
+.ph .mes-body { grid-column: 1 / -1; margin-top: 8px; }
+.mes-text { font-size: 15.5px; line-height: 1.65; }
+.ph .mes-text { font-size: 15px; }
+.mes-text p { margin: 0 0 12px; }
+.mes-text q { quotes: none; color: var(--rose); }
+.s-send { position: absolute; z-index: 2; left: 14px; right: 14px; bottom: 14px; height: 46px; border: 1px solid var(--s-line); border-radius: 12px; background: var(--s-field); display: flex; align-items: center; gap: 16px; padding: 0 8px 0 14px; font-size: 16px; color: color-mix(in srgb, var(--s-ink) 55%, transparent); }
+.s-send .ta { flex: 1; font-size: 14px; color: var(--s-mute); }
+.s-send .plane { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--s-ink); color: var(--s-on-ink); font-size: 13px; }
+.face { width: 32px; height: 32px; border-radius: 50%; flex: none; background: radial-gradient(circle at 50% 38%, var(--av-head) 0 26%, transparent 27%), radial-gradient(circle at 50% 108%, var(--av-body) 0 44%, transparent 45%), var(--s-panel); }
+
+/* 장면마다 바뀌는 화면 층: .view[data-v] 중 data-view 와 같은 것만 보인다 */
+.view { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.view.on { opacity: 1; visibility: visible; }
+
+/* 사이트 쪽 설명 딱지(실리 화면이 아니라는 표시로 사이트 글꼴, 검은 바탕) */
+.tag { position: absolute; z-index: 60; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--ink); color: var(--on-ink); font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 14px rgb(var(--shade) / .25); }
+.tag.soft { background: var(--paper); color: var(--ink); border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); box-shadow: none; }
+
+/* 아직 안 그린 자리: 높이는 그대로, 속은 비어 있음 */
+.ghost { border: 1.5px dashed color-mix(in srgb, var(--s-ink) 22%, transparent); border-radius: 10px; background: repeating-linear-gradient(-45deg, transparent 0 8px, color-mix(in srgb, var(--s-ink) 3%, transparent) 8px 16px); }
+
+@media (max-width: 1023px) {
+  .hero .down:has(a) { justify-content: center; flex-wrap: wrap; } /* 휴대폰: 맨 끝 페이지 이동 링크는 가운데 */
+  .hero { padding-top: 6svh; }
+  .stage { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 14px; align-items: start; padding: 18px 16px 16px; }
+  .say { min-height: 0; height: var(--say-h, 190px); margin-top: 24px; }
+  .say h2 { font-size: 25px; }
+  .say p { margin-top: 10px; font-size: 14.5px; line-height: 1.6; }
+  .say .feat { margin-top: 8px; }
+  .box { height: auto; }
+  /* 휴대폰: 누르는 칸은 40px 이상(로고, 해/달 버튼, 페이지 이동 링크) */
+  .top { padding-top: 12px; padding-bottom: 12px; }
+  .top .logo, .hero .down a, .end .down a, .end .down button { display: inline-flex; align-items: center; min-height: 40px; }
+  .theme-btn { width: 40px; height: 40px; border-radius: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .say article, .view, .ticks i { transition: none; }
+}

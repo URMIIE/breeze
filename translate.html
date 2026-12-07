@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script src="theme.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>번역, breeze</title>
+<meta name="description" content="breeze 번역 기능을 실제 채팅 화면 하나로 차례차례 보여 줍니다.">
+<!-- 시안: page-g2.html 번역 칸의 '자세히'. 화면 모양과 글자는 breeze 1.7.7 translator 코드 값(팀원 조사 2026-12-06), 색만 사이트 색. 그림 속 대사, 이름, 상태창 값은 예시 -->
+<link rel="stylesheet" href="fa.css">
+<style>
+@font-face { font-family: "BreezeSans"; src: url(fonts/BreezeSans-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "BreezeSans"; src: url(fonts/BreezeSans-Medium.woff2) format("woff2"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "BreezeSans"; src: url(fonts/BreezeSans-Bold.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "BreezeSans"; src: url(fonts/BreezeSans-ExtraBold.woff2) format("woff2"); font-weight: 800; font-display: swap; }
+
+/* 사이트 색(page-g2 90번). 화면 그림의 강조색(rose)은 펜 색을 짙게 한 것 */
+:root {
+  --ink: #1f3038; --pen: #8abbc1; --page: #ffffff; --mute-site: #5b6b72;
+  --rose: #3a7680; --paper: #ffffff;
+  --s-ink: #1f3038;
+  --s-mute: color-mix(in srgb, var(--s-ink) 72%, var(--paper));
+  --s-line: #d5dde1;
+  --s-field: color-mix(in srgb, var(--s-ink) 5%, var(--paper));
+  --s-wash: color-mix(in srgb, var(--rose) 10%, var(--paper));
+  --s-soft: color-mix(in srgb, var(--s-ink) 6%, transparent);
+  --on-ink: #ffffff;            /* 짙은 칸(--ink, --s-ink, --rose) 위 글 */
+  --knob: #ffffff;              /* 켜기 버튼 손잡이 */
+  --shade: 31 48 56;            /* 그림자 색(rgb 숫자) */
+  --dim: rgb(0 0 0 / .18);      /* 설정 칸 뒤 어둡게 */
+  --ava-a: #c9e0e2; --ava-b: #8abbc1; --ava-bg: #eef3f4;   /* 캐릭터 얼굴 */
+  --ava-me-a: #e9eaeb; --ava-me-b: #9aa8ae; --ava-me-bg: #f1f3f4; /* 내 얼굴 */
+}
+/* 다크: 변수만 바꿈. 켜고 끄는 건 theme.js */
+:root[data-theme="dark"] {
+  --ink: #e2eaec; --pen: #4f8a92; --page: #0f1518; --mute-site: #9aabb2;
+  --rose: #7fbcc5; --paper: #182126;
+  --s-ink: #dde6e9;
+  --s-line: #2e3b42;
+  --on-ink: #0f1518;
+  --knob: #e2eaec;
+  --shade: 0 0 0;
+  --dim: rgb(0 0 0 / .45);
+  --ava-a: #2f4a4e; --ava-b: #5f9199; --ava-bg: #1f2b30;
+  --ava-me-a: #3a4247; --ava-me-b: #7d8b91; --ava-me-bg: #222b30;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font-family: BreezeSans, system-ui, sans-serif; word-break: keep-all; overflow-x: clip; -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+
+/* 머리와 첫 화면 */
+.top { max-width: 1200px; margin: 0 auto; padding: 22px 24px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; }
+.top a { text-decoration: none; display: inline-flex; gap: 8px; align-items: center; }
+.top .logo { font-size: 18px; font-weight: 800; letter-spacing: -0.03em; } /* 로고 = 첫 페이지로 */
+.hero { max-width: 1200px; margin: 0 auto; padding: 5svh 24px 3svh; }
+.hero h1 { text-wrap: balance; margin: 0; font-size: clamp(34px, 4vw, 52px); line-height: 1; font-weight: 800; letter-spacing: -0.05em; }
+.hero p { margin: 18px 0 0; max-width: 30em; text-wrap: balance; font-size: clamp(18px, 2.1vw, 24px); line-height: 1.5; font-weight: 600; letter-spacing: -0.02em; }
+.hero .down { margin-top: 24px; font-size: 13px; color: var(--mute-site); display: flex; gap: 8px; align-items: center; }
+.hero .down .prev { display: inline-flex; gap: 6px; align-items: center; }
+.hero .down .next { margin-left: 20px; font-weight: 600; color: var(--ink); display: inline-flex; gap: 6px; align-items: center; }
+
+/* 무대: 화면 하나를 고정하고, 내리면 그 안에서 장면이 바뀐다 */
+.track { height: 1000svh; position: relative; }
+.stage { position: sticky; top: 0; height: 100svh; max-width: 1280px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 56px; align-items: center; }
+.count { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--mute-site); display: flex; align-items: center; gap: 14px; }
+.ticks { display: flex; gap: 4px; }
+.ticks i { width: 18px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 14%, transparent); transition: background .3s; }
+.ticks i.on { background: var(--ink); }
+.say { position: relative; margin-top: 22px; min-height: 300px; }
+.say article { position: absolute; inset: 0 0 auto 0; opacity: 0; transform: translateY(14px); transition: opacity .4s, transform .4s; pointer-events: none; }
+.say article.on { opacity: 1; transform: none; pointer-events: auto; }
+.say h2 { margin: 0; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.12; font-weight: 800; letter-spacing: -0.04em; text-wrap: balance; }
+.say h2 .need { display: inline-block; vertical-align: middle; margin-left: 4px; font-size: 12.5px; font-weight: 600; line-height: 1.5; letter-spacing: 0; color: var(--mute-site); border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 10px; padding: 1px 8px; white-space: nowrap; } /* 서버 플러그인이 있어야 되는 기능 표시 */
+.say p { margin: 18px 0 0; font-size: 16.5px; line-height: 1.65; color: var(--mute-site); text-wrap: pretty; }
+.say .try { margin-top: 18px; font-size: 13.5px; font-weight: 700; display: inline-flex; gap: 8px; align-items: center; }
+.modes { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 6px; }
+.modes button { height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); background: none; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+#first + .modes { margin-top: 8px; }
+.hero .credit { margin: 28px 0 0 auto; max-width: 340px; text-align: right; font-size: 11.5px; font-weight: 400; line-height: 1.5; color: var(--mute-site); text-wrap: pretty; } /* 오른쪽 아래 출처와 라이선스 */
+.box-credit { display: none; }
+@media (min-width: 1024px) { /* PC: 출처는 채팅 화면 아래 오른쪽 정렬, 페이지 끝 출처는 숨김 */
+  .hero .credit { display: none; }
+  .box-credit { display: block; position: absolute; margin: 0; width: max-content; max-width: 440px; text-align: right; font-size: 12.5px; font-weight: 400; line-height: 1.5; color: var(--mute-site); text-wrap: pretty; }
+  .box-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+  /* 페이지 이동은 설명글 칸 밑, 글 왼쪽 끝에 맞춤 */
+  .hero.end { max-width: 1280px; }
+  .hero.end .down { width: min(400px, 100%); position: relative; z-index: 1; } /* 위로 끌어올린 이동 줄이 따라오는 채팅 화면 칸 밑에 깔려 안 눌리던 것 */
+}
+.hero .credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.modes button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+@media (max-width: 1023px) {
+  /* 휴대폰: 누르는 칸은 40px 이상(로고, 해/달 버튼, 페이지 이동 링크) */
+  .top { padding-top: 12px; padding-bottom: 12px; }
+  .top .logo, .hero .down a, .end .down a, .end .down button { display: inline-flex; align-items: center; min-height: 40px; }
+  .theme-btn { width: 40px; height: 40px; border-radius: 20px; }
+  .hero .credit { font-size: 12px; }
+}
+
+.box { position: relative; height: min(640px, 82svh); }
+/* PC: 무대는 화면 높이를 다 쓰고 그림을 가운데 두므로 그림 위가 비어 보인다. 그만큼 무대를 첫 화면 쪽으로 당긴다 */
+@media (min-width: 1024px) { .track { margin-top: calc((min(640px, 82svh) - 100svh) / 2 + 48px); } }
+.scr { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
+/* ===== 화면 그림: 크기는 실리와 breeze 코드 값 ===== */
+.scr { width: 900px; height: 640px; background: var(--paper); border-radius: 16px; overflow: hidden; color: var(--s-ink); font-size: 15px; line-height: 1.45;
+  box-shadow: 0 0 0 1px rgb(var(--shade) / .08), 0 40px 80px -30px rgb(var(--shade) / .38); }
+.scr.ph { width: 400px; border-radius: 28px; }
+.s-top { height: 40px; display: flex; justify-content: center; align-items: center; gap: 30px; background: var(--s-field); border-bottom: 1px solid var(--s-line); font-size: 15px; color: color-mix(in srgb, var(--s-ink) 62%, transparent); }
+.ph .s-top { gap: 15px; font-size: 14px; }
+.s-chat { position: absolute; inset: 40px 0 72px 0; padding: 0 26px 14px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.mes + .mes { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--s-line); }
+.mes.me .ava { background: radial-gradient(circle at 50% 38%, var(--ava-me-a) 0 26%, transparent 27%), radial-gradient(circle at 50% 108%, var(--ava-me-b) 0 44%, transparent 45%), var(--ava-me-bg); }
+.mes.me .mes-text { color: var(--s-ink); }
+.ph .s-chat { padding: 0 14px 12px; }
+.mes { display: grid; grid-template-columns: 50px 1fr; gap: 0 14px; }
+.ph .mes { grid-template-columns: 40px 1fr; gap: 0 10px; }
+.ava { width: 50px; height: 50px; border-radius: 50%; border: 1px solid var(--s-line); background: radial-gradient(circle at 50% 38%, var(--ava-a) 0 26%, transparent 27%), radial-gradient(circle at 50% 108%, var(--ava-b) 0 44%, transparent 45%), var(--ava-bg); }
+.ph .ava { width: 40px; height: 40px; }
+.mes-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-height: 50px; }
+.ph .mes-head { min-height: 40px; }
+.ch-name { font-weight: 700; font-size: 15.5px; }
+.ch-time { display: block; font-size: 12px; color: var(--s-mute); font-weight: 400; margin-top: 2px; }
+.mbtns { display: flex; gap: 15px; font-size: 15px; color: color-mix(in srgb, var(--s-ink) 50%, transparent); padding-top: 3px; }
+.ph .mbtns { gap: 12px; font-size: 14px; }
+.mbtns .tb { position: relative; }
+.mbtns .tb.hot { color: var(--rose); }
+.mbtns .tb.ring::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; border: 2px solid var(--rose); animation: ping 1.6s ease-out infinite; }
+@keyframes ping { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
+.mbtns .sep { width: 1px; background: var(--s-line); margin: 0 2px; }
+.mes-body { grid-column: 2; }
+.ph .mes-body { grid-column: 1 / -1; margin-top: 8px; }
+.mes-text { font-size: 15.5px; line-height: 1.65; }
+.ph .mes-text { font-size: 15px; }
+.mes-text p { margin: 0 0 12px; position: relative; transition: opacity .2s; }
+.mes-text p.wait { opacity: .45; }
+.mes-text p.got { animation: got .2s ease; }
+@keyframes got { from { opacity: .45; } to { opacity: 1; } }
+.mes-text q { quotes: none; color: var(--rose); }
+.swipe { margin-top: 4px; display: inline-flex; gap: 18px; align-items: center; font-size: 12.5px; color: var(--s-mute); border: 1px solid var(--s-line); border-radius: 10px; padding: 5px 12px; }
+
+/* 원문 칸(view.css): 왼쪽 2px 선, 흐린 글, .88em. 말풍선은 문단 아래에 떠서 아래 글을 밀지 않는다 */
+.vbox { display: none; margin: 6px 0 16px; padding: 8px 0 8px 12px; border-left: 2px solid color-mix(in srgb, var(--rose) 55%, transparent); font-size: .88em; line-height: 1.6; color: var(--s-mute); }
+[data-mode="tap"] .vbox { background: color-mix(in srgb, var(--rose) 5%, transparent); border-radius: 0 8px 8px 0; }
+.vbub { display: none; position: absolute; left: 0; right: 0; top: 100%; z-index: 31; margin-top: 4px; padding: 8px 12px; border: 1px solid var(--s-line); border-radius: 10px; background: color-mix(in srgb, var(--s-ink) 5%, var(--paper)); box-shadow: 0 4px 12px rgb(var(--shade) / .16); font-size: .88em; line-height: 1.6; color: var(--s-mute); }
+[data-mode="tap"] .vbox.open, [data-mode="every"] .vbox.m-every, [data-mode="said"] .vbox.m-said, [data-mode="bubble"] .vbub.open { display: block; }
+/* 원문 장면: 문단을 누르면 그 문단 원문이 열리고 닫힘(누르면 아래에 · 누르면 말풍선) */
+.scr[data-step="4"][data-mode="tap"] #mt > p, .scr[data-step="4"][data-mode="bubble"] #mt > p { cursor: pointer; }
+
+/* 입력창 */
+.s-send { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 46px; border: 1px solid var(--s-line); border-radius: 12px; background: var(--s-field); display: flex; align-items: center; gap: 16px; padding: 0 8px 0 14px; font-size: 16px; color: color-mix(in srgb, var(--s-ink) 55%, transparent); }
+.s-send .ta { flex: 1; font-size: 14px; color: var(--s-mute); }
+.s-send .ta.typed { color: var(--s-ink); }
+.s-send .fbtn.on { color: var(--rose); }
+.s-send .fbtn.busy { animation: blink 1s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+.s-send .plane { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--s-ink); color: var(--on-ink); font-size: 13px; }
+
+/* 진행 표시(.btr-bar): 34px, 둥글기 17, 13.5px, 비치는 바탕 + 흐림 */
+.bar { position: absolute; z-index: 40; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 13px; border-radius: 17px;
+  background: color-mix(in srgb, var(--paper) 72%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid color-mix(in srgb, var(--s-line) 60%, transparent); box-shadow: 0 2px 10px color-mix(in srgb, var(--s-ink) 12%, transparent);
+  font-size: 13.5px; white-space: nowrap; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.bar.show { opacity: 1; visibility: visible; }
+.bar.snap { transition: left .18s, top .18s, opacity .25s; }
+.bar.drag { cursor: grabbing; }
+.bar .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--rose) 25%, transparent); border-top-color: var(--rose); animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.bar .warn { display: none; font-size: 13px; color: var(--rose); }
+.bar b { font-weight: 600; }
+.bar .n { margin-left: 8px; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--s-ink) 60%, transparent); }
+.bar .stop { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; background: color-mix(in srgb, var(--s-ink) 8%, transparent); }
+.bar .go { display: none; height: 26px; padding: 0 9px; border-radius: 13px; align-items: center; font-size: 13px; font-weight: 600; color: var(--rose); background: color-mix(in srgb, var(--rose) 12%, transparent); }
+.bar.is-warn .dot, .bar.is-warn .stop, .bar.is-warn .n { display: none; }
+.bar.is-warn .warn { display: block; }
+.bar.is-warn .go { display: inline-flex; }
+.slot { position: absolute; z-index: 30; height: 34px; border: 1.5px dashed color-mix(in srgb, var(--rose) 45%, transparent); border-radius: 17px; opacity: 0; transition: opacity .25s, background .15s; pointer-events: none; }
+.show-slots .slot { opacity: 1; }
+.slot.near { background: color-mix(in srgb, var(--rose) 10%, transparent); }
+
+/* 문단 수정 창(edit.css) */
+.edit { display: none; font-size: 14.5px; }
+.ed-bar { display: flex; align-items: center; margin-bottom: 8px; padding: 0 4px; border: 1px solid var(--s-line); border-radius: 10px; background: color-mix(in srgb, var(--s-ink) 5%, transparent); }
+.ed-bar .b { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 48px; height: 50px; padding: 0 8px; border-radius: 8px; font-size: 16px; }
+.ed-bar .b small { font-size: 11px; line-height: 1; white-space: nowrap; }
+.ed-bar .on { color: var(--rose); background: var(--s-wash); }
+.ed-bar .save { color: var(--rose); }
+.ed-bar .gap { flex: 1; }
+.ed-row { position: relative; padding: 10px 0 10px 22px; border-top: 1px solid var(--s-line); }
+.ed-row.first { border-top: 0; padding-top: 0; }
+.ed-row::before { content: attr(data-n); position: absolute; left: 0; top: 12px; width: 16px; text-align: center; font-size: 11.5px; line-height: 1.4; opacity: .8; }
+.ed-row.first::before { top: 2px; }
+.ed-src { margin-bottom: 6px; padding: 6px 0 6px 12px; border-left: 2px solid color-mix(in srgb, var(--rose) 55%, transparent); font-size: 13.5px; line-height: 1.6; color: var(--s-mute); }
+.ed-ta { min-height: 44px; padding: 9px 11px; border: 1px solid var(--s-line); border-radius: 10px; font-size: 15px; line-height: 1.75; }
+.ed-ta.cur { border-color: var(--rose); box-shadow: 0 0 0 1px var(--rose); }
+.ed-act { display: flex; justify-content: flex-end; margin-top: 6px; }
+.ed-act span { height: 25px; padding: 0 10px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--s-line); border-radius: 13px; font-size: 12.5px; }
+.ed-act i { font-size: 11px; color: var(--rose); }
+
+/* 번역 설정 창(frame.css, common.css, person.css): PC 는 가운데 창(두 칸), 휴대폰은 아래 판(한 칸) */
+.pan { position: absolute; z-index: 50; background: var(--paper); box-shadow: 0 12px 32px rgb(var(--shade) / .28); opacity: 0; visibility: hidden; transform: translateY(6px); transition: opacity .18s, transform .18s, visibility .18s; font-size: 14px; line-height: 1.45; }
+.pan.show { opacity: 1; visibility: visible; transform: none; }
+.scr:not(.ph) .pan { left: 50px; top: 34px; width: 800px; height: 566px; border-radius: 20px; }
+.ph .pan { left: 0; right: 0; bottom: 0; top: 52px; border-radius: 20px 20px 0 0; transform: translateY(24px); }
+.ph .pan.show { transform: none; }
+.dim { position: absolute; inset: 0; z-index: 45; background: var(--dim); opacity: 0; transition: opacity .2s; pointer-events: none; }
+.ph .dim.show { opacity: 1; }
+.grip { display: none; width: 42px; height: 5px; border-radius: 9px; background: color-mix(in srgb, var(--s-ink) 25%, transparent); margin: 6px auto 0; }
+.ph .grip { display: block; }
+.p-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 20px 24px 16px; }
+.ph .p-head { padding: 4px 4px 8px 16px; min-height: 44px; align-items: center; }
+.p-head b { display: block; font-size: 15px; font-weight: 600; }
+.p-head small { display: block; margin-top: 1px; font-size: 13px; color: var(--s-mute); }
+.p-head .x { width: 24px; height: 24px; display: grid; place-items: center; font-size: 16px; color: var(--s-mute); }
+.ph .p-head .x { width: 40px; height: 40px; }
+.ph .p-head .t1 { display: none; }
+.p-head .t2 { display: none; align-items: center; gap: 4px; }
+.ph .p-head .t2 { display: flex; }
+.p-head .back { width: 36px; height: 40px; margin-left: -12px; display: grid; place-items: center; font-size: 16px; }
+.p-cols { display: grid; grid-template-columns: 286px 1fr; height: calc(100% - 78px); }
+.ph .p-cols { grid-template-columns: 1fr; height: calc(100% - 63px); }
+.lcol { padding: 0 20px 24px 24px; overflow: hidden; position: relative; }
+.lcol::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24px; background: linear-gradient(transparent, var(--paper)); }
+.ph .lcol { display: none; }
+.rcol { padding: 0 24px 24px 4px; overflow: hidden; }
+.ph .rcol { padding: 0 16px 16px; }
+.group { background: var(--s-field); border-radius: 14px; }
+.line { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 16px; font-size: 14px; position: relative; }
+.line + .line::before, .person + .person::before { content: ""; position: absolute; left: 16px; right: 16px; top: 0; border-top: 1px solid var(--s-line); }
+.line .lic { width: 24px; text-align: center; font-size: 16px; opacity: .7; flex: none; }
+.line .k { flex: 1; min-width: 0; line-height: 1.3; }
+.line .k small { display: block; font-size: 13px; color: var(--s-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+.sec { display: flex; justify-content: space-between; align-items: center; margin: 16px 4px 8px; font-size: 14px; font-weight: 600; }
+.sec small { font-size: 13px; font-weight: 400; color: var(--s-mute); }
+.fillb { height: 28px; padding: 0 10px; border-radius: 14px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; background: var(--s-soft); }
+.fillb i { font-size: 13px; opacity: .7; }
+.person { display: grid; grid-template-columns: 32px 1fr auto; gap: 12px; align-items: center; padding: 6px 12px 6px 16px; position: relative; }
+.person.cur { background: color-mix(in srgb, var(--rose) 12%, var(--s-field)); border-radius: 14px 14px 0 0; }
+.person > i { color: var(--s-mute); }
+.face { width: 32px; height: 32px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, var(--ava-a) 0 26%, transparent 27%), radial-gradient(circle at 50% 108%, var(--ava-b) 0 44%, transparent 45%), var(--ava-bg); }
+.face.b { background: radial-gradient(circle at 50% 38%, var(--ava-me-a) 0 26%, transparent 27%), radial-gradient(circle at 50% 108%, var(--ava-me-b) 0 44%, transparent 45%), var(--ava-me-bg); }
+.pn { display: block; font-size: 14px; font-weight: 600; }
+.pn em { font-style: normal; font-size: 13px; font-weight: 400; color: var(--s-mute); margin-right: 6px; }
+.scr:not(.ph) .pn em { display: none; }   /* PC(두 칸)에선 한글 이름만. breeze home.js nameHtml */
+.tone { display: block; font-size: 13px; color: var(--s-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.term { display: grid; grid-template-columns: auto 16px 1fr; gap: 8px; align-items: center; min-height: 36px; padding: 0 12px 0 16px; font-size: 14px; }
+.term .o { font-size: 13px; color: var(--s-mute); white-space: nowrap; }
+.term i { font-size: 11px; text-align: center; color: var(--s-mute); }
+.phd { display: flex; gap: 12px; align-items: center; }
+.phd b { font-size: 17px; font-weight: 600; }
+.ph .phd { display: none; }
+.lab { margin: 12px 0 4px; font-size: 13px; color: var(--s-mute); display: flex; justify-content: space-between; }
+.lab i { width: 20px; font-size: 14px; }
+.pair { display: grid; grid-template-columns: 38% auto 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+.pair .ar { font-size: 13px; }
+.inp { min-height: 36px; padding: 4px 12px; display: flex; align-items: center; border: 1px solid var(--s-line); border-radius: 8px; background: var(--s-field); font-size: 14px; }
+.trow { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px; align-items: start; margin-bottom: 8px; }
+.trow .tg { font-size: 14px; padding: 8px 0 0 2px; }
+.trow .inp { padding: 7px 34px 7px 12px; position: relative; line-height: 1.45; }
+.trow .inp i { position: absolute; right: 10px; top: 11px; font-size: 13px; color: var(--s-mute); }
+.add { height: 36px; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--rose); }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--s-soft); border-radius: 15px; overflow: hidden; }
+.seg span { height: 30px; display: grid; place-items: center; padding: 0 4px; font-size: 13px; white-space: nowrap; }
+.seg span.s { background: var(--s-wash); color: var(--rose); font-weight: 600; }
+.ph .seg { grid-template-columns: 1fr; }
+.ph .seg span { place-items: center start; padding: 0 14px; }
+.ph .seg span + span { border-top: 1px solid var(--s-line); }
+.btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gob { height: 30px; padding: 0 12px; border-radius: 15px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.gob.solid { background: var(--rose); color: var(--on-ink); }
+.gob.ln { background: var(--s-soft); font-weight: 500; }
+.gob .pcw { display: none; }
+.ph .gob .pcw { display: inline; }
+.quiet { display: flex; justify-content: flex-end; align-items: center; height: 36px; margin-top: 8px; font-size: 13.5px; color: var(--s-mute); }
+
+/* 상태창 장면: 번역 중엔 본문 맨 위에 흐린 한 줄(start.js: .85em, 투명도 .65) */
+.stbox { display: none; }
+.busy-line { font-size: .85em; opacity: .65; margin-bottom: .4em; }
+.card-ui { margin-top: 4px; border-radius: 12px; overflow: hidden; border: 1px solid var(--s-line); font-size: 13.5px; }
+.card-ui .ch { padding: 8px 14px; background: var(--s-ink); color: var(--on-ink); font-weight: 700; font-size: 13px; letter-spacing: .02em; display: flex; justify-content: space-between; }
+.card-ui .cg { display: grid; grid-template-columns: repeat(3, 1fr); }
+.card-ui .cg div { padding: 10px 14px; }
+.card-ui .cg div + div { border-left: 1px solid var(--s-line); }
+.card-ui small { display: block; font-size: 11.5px; color: var(--s-mute); }
+.card-ui b { font-weight: 600; }
+.ph .card-ui .cg { grid-template-columns: 1fr; }
+.ph .card-ui .cg div + div { border-left: 0; border-top: 1px solid var(--s-line); }
+
+/* 설정 장면: 홈 아래 두 줄(breeze home.js FOOT), 오른쪽 칸을 사람, 상태창 번역, 그 밖의 설정 순으로 바꿔 보인다 */
+.lin { transition: transform .6s ease; }
+.lfoot { margin-top: 16px; }
+.lfoot .line.cur { background: color-mix(in srgb, var(--rose) 12%, var(--s-field)); border-radius: 14px; }
+.line .chev { font-size: 12px; color: var(--s-mute); }
+.rv { display: none; }
+.rv.on { display: block; animation: rvin .3s ease; }
+/* 번역 프롬프트 화면(breeze translator/ui/panel/prompts.js 19~21 LANG_NAME · MODES, 44~55 고르는 줄과 언어별 줄) */
+.rv .prule { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; }
+.rv .prule > span { display: grid; gap: 2px; font-weight: 600; font-size: 14px; }
+.rv .prule small { font-weight: 400; font-size: 12px; color: var(--s-mute); }
+.rv .radio { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--s-line); flex: none; background: var(--paper); }
+.rv .radio.on { border: 5px solid var(--rose); }
+.rv .plangs { margin: 0 14px 10px; display: grid; gap: 6px; }
+.rv .plang { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; align-items: center; font-size: 13.5px; }
+.rv .plang > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rv .bdg { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: color-mix(in srgb, var(--rose) 14%, var(--paper)); color: var(--rose); white-space: nowrap; }
+.rv .prow { display: flex; gap: 6px; min-width: 0; }
+.rv .prow .inp { flex: 1; min-width: 0; min-height: 32px; justify-content: space-between; gap: 6px; font-size: 13px; white-space: nowrap; overflow: hidden; }
+.rv .prow .inp i { font-size: 10px; color: var(--s-mute); }
+.rv .prow .pen { width: 32px; height: 32px; border: 1px solid var(--s-line); border-radius: 8px; display: grid; place-items: center; font-size: 12px; color: var(--s-mute); flex: none; }
+.rv .psep { border-top: 1px solid var(--s-line); margin: 0 14px; }
+@keyframes rvin { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+.sthd { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 4px 10px; font-size: 14px; }
+.sthd small { margin-left: 6px; font-size: 13px; color: var(--s-mute); }
+.sthd .clr { font-size: 13px; color: var(--s-mute); }
+.flt { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 10px; }
+.flt span { height: 28px; padding: 0 11px; border-radius: 14px; display: inline-flex; align-items: center; font-size: 13px; background: var(--s-soft); }
+.flt span.s { background: var(--s-ink); color: var(--on-ink); font-weight: 600; }
+.srow { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 38px; padding: 0 12px 0 16px; font-size: 14px; position: relative; }
+.srow + .srow::before { content: ""; position: absolute; left: 16px; right: 16px; top: 0; border-top: 1px solid var(--s-line); }
+.srow .o { font-size: 13px; color: var(--s-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow i { font-size: 11px; text-align: center; color: var(--s-mute); }
+.sw2 { width: 34px; height: 20px; border-radius: 10px; background: var(--s-soft); position: relative; flex: none; }
+.sw2::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
+.sw2.on { background: var(--rose); }
+.sw2.on::after { left: 16px; }
+.mnote { margin: 10px 4px 0; font-size: 13px; line-height: 1.5; color: var(--s-mute); }
+/* 상태창 장면: 다음 답에서 숫자만 바뀌면 저장해 둔 번역을 입힌다(요청 없음) */
+.st-tag { margin-top: 8px; display: inline-flex; gap: 6px; align-items: center; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12.5px; font-weight: 600; color: var(--rose); background: color-mix(in srgb, var(--rose) 10%, transparent); visibility: hidden; }
+.st-tag.on { visibility: visible; animation: got .3s ease; }
+#cday.chg { animation: got .4s ease; }
+.chips { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips span { height: 30px; padding: 0 12px; border-radius: 15px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; background: color-mix(in srgb, var(--pen) 32%, transparent); }
+/* 새로고침 장면: 화면이 잠깐 새로 열린다 */
+.reload { position: absolute; inset: 0; z-index: 60; background: var(--paper); display: grid; place-content: center; justify-items: center; gap: 10px; font-size: 14px; color: var(--s-mute); opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.reload.on { opacity: 1; visibility: visible; }
+.reload i { font-size: 22px; animation: spin 1s linear infinite; }
+
+/* 장면마다 켜고 끄기 */
+.scr[data-step="5"] #mt, .scr[data-step="7"] #mt { display: none; }
+.scr[data-step="5"] .edit, .scr[data-step="7"] .stbox { display: block; }
+/* 2: 아래 자리 칸이 마지막 문단을 덮지 않게 채팅 글을 그 위에서 끝냄 */
+/* 4: 원문을 펼쳐 글이 길어지면 채팅 안에서 스크롤. 짧을 땐 아래에 붙어 있게 첫 메시지 위를 auto 로 */
+.scr[data-step="4"] .s-chat { overflow-y: auto; justify-content: flex-start; overscroll-behavior: contain; scrollbar-width: thin; }
+.scr[data-step="4"] .s-chat > :first-child { margin-top: auto; }
+.scr[data-step="2"] .s-chat { padding-bottom: 48px; }
+.scr[data-step="2"] .swipe, .scr[data-step="5"] .swipe, .scr[data-step="7"] .swipe { display: none; } /* 2: 아래 자리 칸과 겹침 */
+
+/* 휴대폰: 글이 위, 화면이 아래. 화면은 휴대폰 꼴(400 폭)을 줄여 넣는다 */
+@media (max-width: 1023px) {
+  .hero { padding-top: 6svh; }
+  .hero .credit { margin: 0 auto; text-align: center; } /* 휴대폰은 채팅 화면 아래, 페이지 이동 위 가운데 */
+  .hero .down { justify-content: center; flex-wrap: wrap; }
+  .hero.end { padding-top: 0; } /* 채팅 화면과의 간격은 fit()에서 맞춤 */
+  .hero.end .down { margin-top: 36px; }
+  .stage { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 8px; align-items: start; padding: 18px 16px 16px; }
+  .say { min-height: 0; height: var(--say-h, 190px); margin-top: 24px; }
+  .say h2 { font-size: 25px; }
+  .say p { margin-top: 10px; font-size: 14.5px; line-height: 1.6; }
+  .say .try { margin-top: 8px; }
+  .modes { margin-top: 10px; gap: 5px; }
+  .modes button { height: 40px; border-radius: 20px; padding: 0 11px; font-size: 12.5px; } /* 누르는 칸 40px */
+  .box { height: auto; transition: margin-top .4s; }
+  .say .chips { display: none; } /* 문단과 같은 말이라 휴대폰에선 빼서 화면을 올림 */
+}
+@media (prefers-reduced-motion: reduce) {
+  .say article, .bar, .pan, .ticks i, .box { transition: none; }
+  .bar .dot, .mbtns .tb.ring::after, .s-send .fbtn.busy, .reload i { animation: none; }
+  .lin { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <a class="logo" href="./" aria-label="breeze 첫 페이지">breeze</a>
+</header>
+
+<section class="hero">
+  <h1>번역</h1>
+  <p>답을 받는 대로 한 문단씩 바뀝니다.<br>끊기면 이어서, 틀리면 그 문단만 고쳐요.</p>
+</section>
+
+<section class="track" id="track" aria-label="번역 장면">
+  <div class="stage">
+    <div class="copy">
+      <div class="count"><span id="cnt">01 / 08</span><span class="ticks" id="ticks" aria-hidden="true"></span></div>
+      <div class="say" id="say">
+        <article data-i="1">
+          <h2>받는 대로 한 문단씩</h2>
+          <p>기다리는 문단은 흐리게 남아 있다가 번역이 오면 그 자리에서 밝아져요. 진행 표시를 누르면 번역 중인 답으로 가고, 다른 채팅으로 옮겨 가도 계속 받습니다.</p>
+        </article>
+        <article data-i="2">
+          <h2>진행 표시는 원하는 자리에</h2>
+          <p>아무 데나 놓을 수 있고, 여섯 자리 가까이 놓으면 그 자리에 붙어요. 휴대폰과 PC 자리는 따로 기억합니다.</p>
+          <div class="try"><i class="fa-solid fa-hand-pointer" aria-hidden="true"></i>화면 속 진행 표시를 직접 끌어 보세요</div>
+        </article>
+        <article data-i="3">
+          <h2>끊겨도 받은 문단은 그대로</h2>
+          <p>못 받은 문단 수가 진행 표시에 뜨고, 이어서를 누르면 나머지만 다시 보내요. 멈춘 뒤에 다시 눌러도 받은 문단은 그대로 둡니다.</p>
+        </article>
+        <article data-i="4">
+          <h2>원문은 보고 싶을 때만</h2>
+          <p>문단을 누르면 바로 아래에 원문이 열려요. 말풍선으로 띄우거나, 문단마다 또는 대사에만 늘 붙여 둘 수도 있습니다. 거꾸로 원문을 먼저 띄우고 번역을 이렇게 볼 수도 있어요.</p>
+          <div class="modes" id="first" role="group" aria-label="먼저 보이는 글">
+            <button type="button" data-first="tr" aria-pressed="true">번역 먼저</button>
+            <button type="button" data-first="src" aria-pressed="false">원문 먼저</button>
+          </div>
+          <div class="modes" id="modes" role="group" aria-label="원문 보는 방식">
+            <button type="button" data-mode="tap" aria-pressed="true">누르면 아래에</button>
+            <button type="button" data-mode="bubble" aria-pressed="false">누르면 말풍선</button>
+            <button type="button" data-mode="every" aria-pressed="false">문단마다</button>
+            <button type="button" data-mode="said" aria-pressed="false">대사에만</button>
+          </div>
+          <div class="try"><i class="fa-solid fa-hand-pointer" aria-hidden="true"></i>화면 속 문단을 눌러 보세요</div>
+        </article>
+        <article data-i="5">
+          <h2>틀린 문단만 고칩니다</h2>
+          <p>원문과 나란히 놓고 문단마다 직접 고치거나, 그 문단만 다시 번역해요. 대사만 재번역할 때는 이번에 지킬 말투를 적어 보낼 수 있습니다.</p>
+        </article>
+        <article data-i="6">
+          <h2>번역 설정은 하나의 창에서</h2>
+          <p>번역한 답에서 말한 사람이 이 창에 모여요. 한글 표기와 누구에게 어떤 말투를 쓰는지 적어 두면 다음 번역부터 따르고, 저장하면서 그 사람 대사만 다시 번역합니다.</p>
+          <p>상태창 번역에서는 한글 글꼴과 원문으로 둘 정규식을, 그 밖의 설정에서는 자동 번역과 멈춤 감지, 이어 받기를 정해요.</p>
+        </article>
+        <article data-i="9">
+          <h2>답 언어마다 따로 정하기</h2>
+          <p>영어, 중국어, 일본어 답마다 다른 번역 프롬프트를 골라 둘 수 있어요. 지금 채팅의 답 언어에는 '지금 채팅'이 붙고, 답이 어느 언어든 프롬프트 하나로 정할 수도 있어요.</p>
+        </article>
+        <article data-i="7">
+          <h2>상태창도 같이</h2>
+          <p>캐릭터 카드가 그린 상태창도 답과 같은 요청에 실어 번역해요. 숫자와 아이콘, 꾸밈은 두고 안에 적힌 것만 번역합니다. 한 번 번역한 줄은 캐릭터마다 저장해 두고, 숫자만 바뀌는 줄은 값만 끼워 넣어서 다음 답부터는 요청이 늘지 않아요. 상태창의 한글 글꼴도 명조, 필기체, 고딕, 코딩체 자리마다 직접 정할 수 있어요.</p>
+          <div class="chips"><span>꾸밈 그대로</span><span>숫자만 바뀌면 요청 없이</span><span>캐릭터마다 저장</span></div>
+        </article>
+        <article data-i="8">
+          <h2>새로고침해도 이어서 <span class="need">서버 플러그인</span></h2>
+          <p>받는 중에 새로고침하거나 창을 닫아도 서버가 끝까지 받고, 다시 열면 붙여요. breeze 서버 플러그인을 깔았을 때 쓸 수 있습니다. 다른 채팅에 가 있는 동안 끝난 번역도 돌아오면 요청 없이 붙어요.</p>
+        </article>
+      </div>
+    </div>
+
+    <div class="box" id="box">
+      <p class="box-credit" id="boxCredit"><a href="https://github.com/1234anon/llm-translator" target="_blank" rel="noopener">llm-translator</a>(1234anon)와 <a href="https://github.com/NamelessKkang/llm-translator-custom" target="_blank" rel="noopener">llm-translator-custom</a>(NamelessKkang)을 바탕으로 고쳐 만들었고, Blue Lemonade의 LLM Translator 애드온을 참고했어요. 라이선스는 <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a>이에요.</p>
+      <div class="scr" id="scr" data-step="0" data-mode="none" aria-hidden="true">
+        <div class="s-top">
+          <i class="fa-solid fa-sliders"></i><i class="fa-solid fa-plug"></i><i class="fa-solid fa-font"></i><i class="fa-solid fa-book-atlas"></i><i class="fa-solid fa-user-gear"></i><i class="fa-solid fa-image"></i><i class="fa-solid fa-cubes"></i><i class="fa-solid fa-face-smile"></i><i class="fa-solid fa-address-card"></i>
+        </div>
+        <div class="s-chat">
+          <div class="mes me">
+            <div class="ava"></div>
+            <div class="mes-head"><div><span class="ch-name">User</span><span class="ch-time">December 6, 2026 9:11 PM</span></div></div>
+            <div class="mes-body"><div class="mes-text"><p>창밖을 본다. <q>"오늘 밤에 정말 폭풍이 올까?"</q></p></div></div>
+          </div>
+          <div class="mes">
+            <div class="ava"></div>
+            <div class="mes-head">
+              <div><span class="ch-name">Rin</span><span class="ch-time">December 6, 2026 9:12 PM</span></div>
+              <div class="mbtns">
+                <i class="tb fa-solid fa-language" id="tb1"></i><i class="tb fa-solid fa-pen-to-square"></i><i class="tb fa-solid fa-eraser"></i><i class="tb fa-solid fa-sliders"></i>
+                <span class="sep"></span><i class="fa-solid fa-ellipsis"></i><i class="fa-solid fa-pencil"></i>
+              </div>
+            </div>
+            <div class="mes-body">
+              <div class="mes-text" id="mt">
+                <p data-i="0"></p>
+                <div class="vbox m-every" data-o="0"></div>
+                <p data-i="1"></p>
+                <div class="vbox m-every m-said" data-o="1"></div>
+                <p data-i="2"></p>
+                <div class="vbox m-every" data-o="2"></div>
+                <p data-i="3"></p>
+                <div class="vbox m-every m-said" data-o="3"></div>
+              </div>
+              <div class="edit">
+                <div class="ed-bar">
+                  <span class="b on"><i class="fa-solid fa-table-columns"></i><small>원문과 나란히</small></span>
+                  <span class="b"><i class="fa-solid fa-rotate"></i><small>재번역</small></span>
+                  <span class="gap"></span>
+                  <span class="b"><i class="fa-solid fa-xmark"></i><small>취소</small></span>
+                  <span class="b save"><i class="fa-solid fa-check"></i><small>저장</small></span>
+                </div>
+                <div class="ed-row first" data-n="1"><div class="ed-src">The lighthouse lamp turns slowly overhead.</div><div class="ed-ta">등대 불빛이 머리 위에서 천천히 돈다.</div></div>
+                <div class="ed-row" data-n="2"><div class="ed-src">"Drink it before it gets cold. Tonight will be long."</div><div class="ed-ta cur">"식기 전에 마셔. 오늘 밤은 길 거야."</div><div class="ed-act"><span><i class="fa-solid fa-rotate"></i>이 문단 재번역</span></div></div>
+                <div class="ed-row" data-n="3"><div class="ed-src">Rin walks to the window and looks out at the sea.</div><div class="ed-ta">린은 창가로 걸어가 바다를 내다본다.</div></div>
+              </div>
+              <div class="stbox">
+                <div class="busy-line" id="busy">상태창을 번역하고 있어요</div>
+                <div class="card-ui">
+                  <div class="ch"><span>LIGHTHOUSE</span><span id="cday">Day 3</span></div>
+                  <div class="cg">
+                    <div><small id="k0">Place</small><b id="v0">Under the lighthouse</b></div>
+                    <div><small id="k1">Weather</small><b id="v1">Storm coming</b></div>
+                    <div><small id="k2">Mood</small><b id="v2">Calm</b></div>
+                  </div>
+                </div>
+                <div class="st-tag" id="sttag"><i class="fa-solid fa-database"></i>저장해 둔 번역, 요청 0번</div>
+              </div>
+              <div class="swipe"><i class="fa-solid fa-chevron-left"></i>1/1<i class="fa-solid fa-chevron-right"></i></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slot" data-s="tl"></div><div class="slot" data-s="tc"></div><div class="slot" data-s="tr"></div>
+        <div class="slot" data-s="bl"></div><div class="slot" data-s="bc"></div><div class="slot" data-s="br"></div>
+        <div class="bar" id="bar">
+          <span class="dot"></span><i class="warn fa-solid fa-triangle-exclamation"></i>
+          <span><b id="bt">번역 중</b><span class="n" id="bn">0/4</span></span>
+          <span class="stop"><i class="fa-solid fa-stop"></i></span>
+          <span class="go">이어서</span>
+        </div>
+
+        <div class="s-send">
+          <i class="fa-solid fa-bars"></i><i class="fa-solid fa-wand-magic-sparkles"></i>
+          <span class="ta" id="ta">메시지 입력</span>
+          <i class="fa-solid fa-font fbtn" id="fbtn"></i><span class="plane"><i class="fa-solid fa-paper-plane"></i></span>
+        </div>
+
+        <div class="reload" id="reload"><i class="fa-solid fa-rotate-right"></i><span>새로고침</span></div>
+        <div class="dim" id="dim"></div>
+        <div class="pan" id="pan">
+          <div class="grip"></div>
+          <div class="p-head">
+            <div class="t1"><b>번역 설정</b><small>Rin 채팅은 지금 이렇게 번역돼요</small></div>
+            <div class="t2"><span class="back"><i class="fa-solid fa-chevron-left"></i></span><b id="t2b">린</b></div>
+            <span class="x"><i class="fa-solid fa-xmark"></i></span>
+          </div>
+          <div class="p-cols">
+            <div class="lcol"><div class="lin" id="lin">
+              <div class="group">
+                <div class="line"><span class="lic"><i class="fa-solid fa-plug"></i></span><span class="k">연결<small>Lumen</small></span></div>
+                <div class="line" data-go="r"><span class="lic"><i class="fa-solid fa-pen-nib"></i></span><span class="k">번역 프롬프트<small>기본</small></span></div>
+                <div class="line"><span class="lic"><i class="fa-solid fa-book-open"></i></span><span class="k">보기 방식<small>누르면 아래에 원문</small></span></div>
+                <div class="line"><span class="lic"><i class="fa-solid fa-scroll"></i></span><span class="k">내 규칙<small>없음</small></span></div>
+              </div>
+              <div class="sec"><span>나온 사람들</span><span class="fillb"><i class="fa-solid fa-list-check"></i>채우기</span></div>
+              <div class="group">
+                <div class="person cur was"><span class="face"></span><span><span class="pn"><em>Rin</em>린</span><span class="tone">반말, 짧게 끊어 말함</span></span><i class="fa-solid fa-circle-minus"></i></div>
+                <div class="person"><span class="face b"></span><span><span class="pn"><em>Juniper</em>주니퍼</span><span class="tone">말투 적기</span></span><i class="fa-solid fa-circle-minus"></i></div>
+              </div>
+              <div class="sec"><span>용어집</span><small>1개</small></div>
+              <div class="group">
+                <div class="term"><span class="o">Lighthouse of Gales</span><i class="fa-solid fa-arrow-right"></i><span>폭풍의 등대</span></div>
+              </div>
+              <div class="group lfoot">
+                <div class="line" data-go="s"><span class="lic"><i class="fa-solid fa-table-list"></i></span><span class="k">상태창 번역</span><i class="fa-solid fa-chevron-right chev"></i></div>
+                <div class="line" data-go="m"><span class="lic"><i class="fa-solid fa-gear"></i></span><span class="k">그 밖의 설정</span><i class="fa-solid fa-chevron-right chev"></i></div>
+              </div>
+            </div></div>
+            <div class="rcol">
+              <div class="rv on" data-v="p">
+              <div class="phd"><span class="face"></span><b>린</b></div>
+              <div class="lab"><span><i class="fa-solid fa-id-badge"></i>이름</span></div>
+              <div class="pair"><span class="inp">Rin</span><span class="ar">→</span><span class="inp">린</span></div>
+              <div class="lab"><span><i class="fa-solid fa-comment-dots"></i>말투</span><span>누구에게 → 어떤 말투</span></div>
+              <div class="trow"><span class="tg">누구에게나</span><span class="inp">반말, 짧게 끊어 말함<i class="fa-solid fa-xmark"></i></span></div>
+              <div class="trow"><span class="tg">Juniper에게</span><span class="inp">조금 다정하게, 이름을 부름<i class="fa-solid fa-xmark"></i></span></div>
+              <span class="add"><i class="fa-solid fa-plus"></i>상대 더하기</span>
+              <div class="lab"><span><i class="fa-solid fa-location-dot"></i>쓰는 곳</span></div>
+              <div class="seg"><span>모든 채팅</span><span class="s">이 캐릭터</span><span>지금 채팅만</span></div>
+              <div class="btns"><span class="gob solid">저장</span><span class="gob ln"><span class="pcw">저장하고&nbsp;</span>린 대사 12개 재번역</span></div>
+              <div class="quiet">이 사람 지우기</div>
+              </div>
+              <div class="rv" data-v="s">
+                <div class="phd"><i class="fa-solid fa-table-list"></i><b>상태창 번역</b></div>
+                <div class="sthd"><span><b>린</b><small>12줄</small></span><span class="clr">전부 비우기</span></div>
+                <div class="group">
+                  <div class="line"><span class="lic"><i class="fa-solid fa-font"></i></span><span class="k">한글 글꼴<small>명조, 필기체, 고딕, 코딩체</small></span><i class="fa-solid fa-chevron-right chev"></i></div>
+                  <div class="line"><span class="lic"><i class="fa-solid fa-eye"></i></span><span class="k">원문으로 볼 정규식<small>없음</small></span><i class="fa-solid fa-chevron-right chev"></i></div>
+                </div>
+                <div class="flt"><span class="s">지금 답</span><span>전부</span><span>직접 고침</span><span>메시지</span><span>정규식</span><span>월드인포</span></div>
+                <div class="group">
+                  <div class="srow"><span class="o">Place</span><i class="fa-solid fa-arrow-right"></i><span>장소</span></div>
+                  <div class="srow"><span class="o">Under the lighthouse</span><i class="fa-solid fa-arrow-right"></i><span>등대 아래</span></div>
+                  <div class="srow"><span class="o">Storm coming</span><i class="fa-solid fa-arrow-right"></i><span>폭풍이 다가옴</span></div>
+                  <div class="srow"><span class="o">Mood</span><i class="fa-solid fa-arrow-right"></i><span>기분</span></div>
+                </div>
+              </div>
+              <div class="rv" data-v="r">
+                <div class="phd"><i class="fa-solid fa-pen-nib"></i><b>번역 프롬프트</b></div>
+                <div class="group" style="margin-top:12px">
+                  <div class="prule"><span>답 언어마다 따로 정하기<small>영어, 중국어, 일본어 답마다 다른 프롬프트를 써요</small></span><i class="radio on"></i></div>
+                  <div class="plangs">
+                    <div class="plang"><span>영어 답<b class="bdg">지금 채팅</b></span><div class="prow"><span class="inp">영어 번역<i class="fa-solid fa-chevron-down"></i></span><span class="pen"><i class="fa-solid fa-pen-to-square"></i></span></div></div>
+                    <div class="plang"><span>중국어 답</span><div class="prow"><span class="inp">중국어 번역<i class="fa-solid fa-chevron-down"></i></span><span class="pen"><i class="fa-solid fa-pen-to-square"></i></span></div></div>
+                    <div class="plang"><span>일본어 답</span><div class="prow"><span class="inp">일본어 번역<i class="fa-solid fa-chevron-down"></i></span><span class="pen"><i class="fa-solid fa-pen-to-square"></i></span></div></div>
+                  </div>
+                  <div class="psep"></div>
+                  <div class="prule"><span>프롬프트 하나로 정하기<small>답이 어느 언어든 같은 프롬프트를 써요</small></span><i class="radio"></i></div>
+                </div>
+              </div>
+              <div class="rv" data-v="m">
+                <div class="phd"><i class="fa-solid fa-gear"></i><b>그 밖의 설정</b></div>
+                <div class="lab"><span>고급</span></div>
+                <div class="group">
+                  <div class="line"><span class="lic"><i class="fa-solid fa-bolt"></i></span><span class="k">새 답 자동 번역</span><span class="sw2 on"></span></div>
+                  <div class="line"><span class="lic"><i class="fa-solid fa-spell-check"></i></span><span class="k">이미 한국어인 부분은 보내지 않기</span><span class="sw2 on"></span></div>
+                  <div class="line"><span class="lic"><i class="fa-solid fa-quote-right"></i></span><span class="k">이중언어 대사 괄호 빼기</span><span class="sw2"></span></div>
+                  <div class="line"><span class="lic"><i class="fa-solid fa-i-cursor"></i></span><span class="k">프리필 사용</span><span class="sw2"></span></div>
+                  <div class="line"><span class="lic"><i class="fa-solid fa-stopwatch"></i></span><span class="k">멈춤 감지<small>30초, 2번</small></span><i class="fa-solid fa-chevron-right chev"></i></div>
+                  <div class="line"><span class="lic"><i class="fa-solid fa-cloud-arrow-down"></i></span><span class="k">번역 이어 받기</span><span class="sw2 on"></span></div>
+                </div>
+                <div class="mnote">받는 중에 새로고침하거나 창을 닫아도 서버가 끝까지 받고, 다시 열면 붙여요.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="hero end" style="padding-bottom:12svh">
+  <p class="credit"><a href="https://github.com/1234anon/llm-translator" target="_blank" rel="noopener">llm-translator</a>(1234anon)와 <a href="https://github.com/NamelessKkang/llm-translator-custom" target="_blank" rel="noopener">llm-translator-custom</a>(NamelessKkang)을 바탕으로 고쳐 만들었고, Blue Lemonade의 LLM Translator 애드온을 참고했어요.<br>라이선스는 <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a>이에요.</p>
+  <div class="down"><a class="prev" href="memory.html"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>이전 기능: 채팅별 기억</a><a class="next" href="more.html">다음: 그 밖의 기능<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div>
+</section>
+
+<script>
+(() => {
+  const N = 9;   /* 보이는 장면 수. 장면 번호(step)는 1~9, 0번(번역 버튼 소개)은 뺐음 */
+  /* 보이는 차례 → 장면 번호. 9번(답 언어마다 프롬프트)은 나중에 넣어서 6번 설정 장면 바로 뒤에 둔다 */
+  const ORDER = [1, 2, 3, 4, 5, 6, 9, 7, 8];
+  const at = k => ORDER.indexOf(k);
+  const P = [
+    { en: 'The lighthouse lamp turns slowly overhead.', ko: '등대 불빛이 머리 위에서 천천히 돈다.' },
+    { en: '<q>"Drink it before it gets cold. Tonight will be long."</q>', ko: '<q>"식기 전에 마셔. 오늘 밤은 길 거야."</q>' },
+    { en: 'Rin walks to the window and looks out at the sea.', ko: '린은 창가로 걸어가 바다를 내다본다.' },
+    { en: '<q>"The storm is still far away."</q>', ko: '<q>"폭풍은 아직 멀었어."</q>' },
+  ];
+  const ORIG = ['The lighthouse lamp turns slowly overhead.', '"Drink it before it gets cold. Tonight will be long."', 'Rin walks to the window and looks out at the sea.', '"The storm is still far away."'];
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const scr = $('#scr'), box = $('#box'), bar = $('#bar'), pan = $('#pan'), dim = $('#dim'), say = $('#say');
+  const paras = $$('#mt > p');
+  const arts = $$('#say article');
+  const ticks = $('#ticks');
+  for (let i = 0; i < N; i++) ticks.appendChild(document.createElement('i'));
+  /* 먼저 보이는 글(breeze 설정 '번역 먼저 / 원문 먼저'). 원문 먼저면 본문이 원문, 아래 칸과 말풍선이 번역 */
+  let first = 'tr';
+  const sub = i => first === 'tr' ? ORIG[i] : P[i].ko.replace(/<[^>]+>/g, '');
+  $$('.vbox').forEach(el => { el.textContent = ORIG[+el.dataset.o]; });
+  /* 말풍선은 누른 문단(둘째) 안에 든다 */
+  const bub = document.createElement('span'); bub.className = 'vbub'; bub.textContent = ORIG[1];
+  /* 원문 장면을 열 때: 둘째 문단만 열어 둔다 */
+  function resetOrig() {
+    $$('.vbox', scr).forEach(v => v.classList.toggle('open', v.dataset.o === '1'));
+    bub.textContent = sub(1); bub.classList.add('open'); paras[1].appendChild(bub);
+  }
+  function applyFirst() {
+    for (let i = 0; i < 4; i++) setPara(i, first === 'tr' ? 'ko' : 'en');
+    $$('.vbox', scr).forEach(el => { el.textContent = sub(+el.dataset.o); });
+    resetOrig();
+  }
+  /* 누른 문단의 원문을 열고 닫는다. 말풍선은 한 번에 하나: 다른 문단을 누르면 그리로 옮긴다 */
+  $('#mt').addEventListener('click', e => {
+    if (step !== 4) return;
+    const p = e.target.closest('#mt > p'); if (!p) return;
+    const i = paras.indexOf(p), mode = scr.dataset.mode;
+    if (mode === 'tap') $(`.vbox[data-o="${i}"]`, scr).classList.toggle('open');
+    else if (mode === 'bubble') { const same = bub.parentNode === p && bub.classList.contains('open'); bub.textContent = sub(i); p.appendChild(bub); bub.classList.toggle('open', !same); }
+  });
+
+  function setPara(i, lang, cls) {
+    const p = paras[i];
+    p.innerHTML = P[i][lang];
+    if (i === 1) p.appendChild(bub);
+    p.className = cls || '';
+  }
+
+  /* 화면 크기: PC 는 900x640 화면, 좁으면 휴대폰 꼴 400x640 을 줄여 넣는다 */
+  /* 휴대폰: 4, 6, 7번째 장면은 글이 길어서, 글 칸은 나머지 장면 높이로 잡고 그 장면들에서만 화면을 내림.
+     내린 만큼 그림을 줄여서 그림 아래가 화면 밖으로 나가지 않게 */
+  const longArts = ['4', '6', '7', '9'].map(i => $(`#say article[data-i="${i}"]`));
+  let fitScale = 1, fitW = 0, fitDw = 400, fitDh = 640, fitAvail = 0;
+  function drop() {
+    const a = arts[at(step)];
+    const extra = innerWidth < 1024 && longArts.includes(a) ? Math.max(0, a.offsetHeight - say.offsetHeight) : 0;
+    box.style.marginTop = extra ? extra + 'px' : '';
+    if (innerWidth >= 1024) return;
+    scale = extra ? Math.min(fitScale, (fitAvail - extra) / fitDh) : fitScale;
+    scr.style.transform = `scale(${scale})`;
+    box.style.height = (fitDh * scale) + 'px';
+    scr.style.left = Math.max(0, (fitW - fitDw * scale) / 2) + 'px';
+  }
+  let scale = 1;
+  function fit() {
+    const ph = innerWidth < 1024;
+    box.style.transition = 'none'; box.style.marginTop = '';
+    scr.classList.toggle('ph', ph);
+    /* 휴대폰 꼴은 진행 표시 셋이 한 줄에 겹치지 않고 들어갈 만큼 넓힘(표시 셋 + 양끝 14 + 사이 12씩) */
+    const dw = ph ? Math.max(400, Math.ceil(3 * bar.offsetWidth + 2 * 14 + 2 * 12)) : 900;
+    scr.style.width = ph ? dw + 'px' : '';
+    if (ph) say.style.setProperty('--say-h', Math.max(...arts.filter(a => !longArts.includes(a)).map(a => a.offsetHeight)) + 'px');
+    else say.style.removeProperty('--say-h');
+    const w = box.clientWidth;
+    const availH = ph ? innerHeight - box.getBoundingClientRect().top + box.closest('.stage').getBoundingClientRect().top - 16 : box.clientHeight;
+    /* 휴대폰: 넓힌 만큼 줄어든 화면을 남는 세로 자리만큼 길게 해서 빈칸 없이 채움 */
+    const dh = ph ? Math.min(960, Math.max(520, Math.floor(availH / Math.min(w / dw, 1)))) : 640; /* 세로가 짧은 창에선 그림 높이를 520까지 줄여 가로를 꽉 채움 */
+    scr.style.height = ph ? dh + 'px' : '';
+    scale = Math.min(w / dw, availH / dh, 1);
+    fitScale = scale; fitW = w; fitDw = dw; fitDh = dh; fitAvail = availH;
+    scr.style.transform = `scale(${scale})`;
+    if (ph) box.style.height = (dh * scale) + 'px'; else box.style.removeProperty('height');
+    scr.style.left = Math.max(0, (w - dw * scale) / 2) + 'px';
+    scr.style.top = ph ? '0px' : Math.max(0, (box.clientHeight - dh * scale) / 2) + 'px';
+    /* PC 출처: 채팅 화면 오른쪽 끝에 맞추고, 화면 아래 빈자리의 세로 가운데 */
+    const bc = $('#boxCredit');
+    if (!ph) {
+      bc.style.right = Math.max(0, w - parseFloat(scr.style.left) - dw * scale) + 'px';
+      const scrBot = parseFloat(scr.style.top) + dh * scale;
+      const space = box.closest('.stage').getBoundingClientRect().bottom - box.getBoundingClientRect().top - scrBot;
+      bc.style.top = (scrBot + Math.max(16, (space - bc.offsetHeight) / 2)) + 'px';
+    }
+    /* PC: 맨 끝까지 내렸을 때 페이지 이동 줄이 출처 마지막 줄과 같은 높이에 오게 */
+    const end = $('.hero.end'), nav = $('.down', end);
+    end.style.marginTop = '';
+    if (ph) {
+      /* 휴대폰: 마지막 장면의 채팅 화면 아래 56px 에 출처가 오게(화면이 무대 밖으로 조금 나와도 겹치지 않게) */
+      const stg = box.closest('.stage');
+      end.style.marginTop = (box.getBoundingClientRect().bottom - stg.getBoundingClientRect().bottom + 56) + 'px';
+    } else {
+      const stg = box.closest('.stage'), tR = $('#track').getBoundingClientRect(), sR = stg.getBoundingClientRect(), bR = bc.getBoundingClientRect(), eR = end.getBoundingClientRect(), nR = nav.getBoundingClientRect();
+      const lineMid = tR.bottom - stg.offsetHeight + (bR.bottom - sR.top) - parseFloat(getComputedStyle(bc).lineHeight) / 2;
+      const navMid = tR.bottom + (nR.top - eR.top) + nR.height / 2;
+      end.style.marginTop = (lineMid - navMid) + 'px';
+    }
+    placeSlots();
+    putBar(barSlot, false);
+    drop(); void box.offsetHeight; box.style.transition = '';
+  }
+
+  /* 진행 표시 자리 여섯 곳: 위 셋(위 막대 아래), 아래 셋(입력창 위) */
+  let barSlot = 'br';
+  const SL = {}; let SW = 132;
+  function placeSlots() {
+    const W = scr.offsetWidth, H = scr.offsetHeight, m = 14;
+    SW = Math.max(scr.classList.contains('ph') ? 112 : 132, bar.offsetWidth); /* 자리 칸이 진행 표시보다 좁으면 표시가 칸 밖으로 삐져나옴 */
+    const top = 40 + m, bottom = H - 72 - 34 - 6;
+    const xs = { l: m, c: (W - SW) / 2, r: W - SW - m };
+    for (const s of ['tl', 'tc', 'tr', 'bl', 'bc', 'br']) {
+      SL[s] = { x: xs[s[1]], y: s[0] === 't' ? top : bottom };
+      const el = $(`.slot[data-s="${s}"]`, scr);
+      el.style.left = SL[s].x + 'px'; el.style.top = SL[s].y + 'px'; el.style.width = SW + 'px';
+    }
+  }
+  /* 자리 이름이면 그 자리에 표시를 놓았을 때의 왼쪽 위 좌표 */
+  function slotPoint(s) {
+    const bw = bar.offsetWidth || SW, p = SL[s];
+    return { x: s[1] === 'l' ? p.x : s[1] === 'r' ? p.x + SW - bw : p.x + (SW - bw) / 2, y: p.y };
+  }
+  /* 놓을 수 있는 범위(왼쪽 위 좌표): 좌우는 채팅 칸 안쪽, 위는 위 막대 아래, 아래는 입력창 위. breeze progress.js 와 같은 범위 */
+  function range() {
+    const W = scr.offsetWidth, H = scr.offsetHeight, m = 14, bw = bar.offsetWidth || SW;
+    return { x0: m, x1: W - bw - m, y0: 40 + m, y1: H - 72 - 34 - 6 };
+  }
+  /* s 는 자리 이름('tl' 등) 이나 아무 데나 놓은 자리 { fx, fy }(범위 안 비율 0~1) */
+  function putBar(s, anim) {
+    barSlot = s;
+    placeSlots(); /* 자리 칸은 늘 지금 표시 너비에 맞춤(다른 장면의 넓은 표시 너비가 남지 않게) */
+    let pt;
+    if (typeof s === 'string') { if (!SL[s]) return; pt = slotPoint(s); }
+    else { const r = range(); pt = { x: r.x0 + s.fx * (r.x1 - r.x0), y: r.y0 + s.fy * (r.y1 - r.y0) }; }
+    bar.classList.toggle('snap', !!anim);
+    bar.style.left = pt.x + 'px'; bar.style.top = pt.y + 'px';
+  }
+
+  /* 끌기(진행 표시 장면만): 6px 넘게 움직이면 따라오고, 놓으면 정해진 자리에서 56px 안일 때만 그 자리에 붙는다(breeze progress.js SNAP_RANGE).
+     그 밖이면 놓은 곳(채팅 칸 안으로 맞춤)에 둔다. 화면이 줄어 있으니 움직인 거리를 배율로 나눈다 */
+  const SNAP_RANGE = 56;
+  let drag = null;
+  bar.addEventListener('pointerdown', e => {
+    if (step !== 2) return;
+    drag = { sx: e.clientX, sy: e.clientY, x: bar.offsetLeft, y: bar.offsetTop, on: false };
+    bar.setPointerCapture(e.pointerId);
+  });
+  bar.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.sx) / scale, dy = (e.clientY - drag.sy) / scale;
+    if (!drag.on && Math.hypot(dx, dy) < 6) return;
+    drag.on = true; bar.classList.remove('snap'); bar.classList.add('drag');
+    bar.style.left = (drag.x + dx) + 'px'; bar.style.top = (drag.y + dy) + 'px';
+    const n = nearest();
+    $$('.slot', scr).forEach(el => el.classList.toggle('near', el.dataset.s === n));
+  });
+  /* 지금 표시 자리에서 56px 안에 있는 가장 가까운 자리 이름. 없으면 null */
+  function nearest() {
+    let best = null, bd = SNAP_RANGE;
+    for (const s in SL) { const q = slotPoint(s), d = Math.hypot(q.x - bar.offsetLeft, q.y - bar.offsetTop); if (d < bd) { bd = d; best = s; } }
+    return best;
+  }
+  /* 아무 데나 놓은 자리: 범위 안으로 맞춘 비율 */
+  function freeSpot() {
+    const r = range(), c = (v, a, b) => Math.min(Math.max(v, a), b);
+    return { fx: (c(bar.offsetLeft, r.x0, r.x1) - r.x0) / ((r.x1 - r.x0) || 1), fy: (c(bar.offsetTop, r.y0, r.y1) - r.y0) / ((r.y1 - r.y0) || 1) };
+  }
+  function endDrag() {
+    if (!drag) return;
+    const was = drag.on; drag = null; bar.classList.remove('drag');
+    $$('.slot', scr).forEach(el => el.classList.remove('near'));
+    if (was) putBar(nearest() || freeSpot(), true);
+  }
+  bar.addEventListener('pointerup', endDrag);
+  bar.addEventListener('pointercancel', endDrag);
+  window.__barSlot = () => barSlot;
+
+  $$('#first button').forEach(b => b.addEventListener('click', () => {
+    $$('#first button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    first = b.dataset.first;
+    if (step === 4) applyFirst();
+  }));
+  /* 보기 방식 버튼 */
+  $$('#modes button').forEach(b => b.addEventListener('click', () => {
+    $$('#modes button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    scr.dataset.mode = b.dataset.mode;
+    const c = $('.s-chat', scr); c.scrollTo({ top: c.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }));
+
+  /* 장면 */
+  let step = -1, timer = null;
+  const tb1 = $('#tb1'), ta = $('#ta');
+  function icon(name, hot, ring) { tb1.className = 'tb fa-solid ' + name + (hot ? ' hot' : '') + (ring ? ' ring' : ''); }
+  function barMode(kind, text, n) {
+    bar.classList.toggle('show', kind !== 'off');
+    bar.classList.toggle('is-warn', kind === 'warn');
+    $('#bt').textContent = text || '번역 중';
+    $('#bn').textContent = n || '';
+    putBar(barSlot, false);
+  }
+  const ST = { en: [['Place', 'Under the lighthouse'], ['Weather', 'Storm coming'], ['Mood', 'Calm']], ko: [['장소', '등대 아래'], ['날씨', '폭풍이 다가옴'], ['기분', '차분함']] };
+  /* day: 매 답 바뀌는 숫자. 한글 쪽은 'Day {0}' 틀을 한 번 번역해 두고 값만 끼운다(breeze screen/strings.js) */
+  function status(lang, busy, day = 3, saved = false) {
+    const d = ST[lang], cd = $('#cday'), was = cd.textContent;
+    for (let i = 0; i < 3; i++) { $('#k' + i).textContent = d[i][0]; $('#v' + i).textContent = d[i][1]; }
+    cd.textContent = lang === 'en' ? 'Day ' + day : day + '일째';
+    cd.classList.toggle('chg', saved && was !== cd.textContent);
+    $('#busy').style.visibility = busy ? 'visible' : 'hidden';
+    $('#sttag').classList.toggle('on', saved);
+  }
+  /* 설정 장면 오른쪽 칸: p 사람, s 상태창 번역, m 그 밖의 설정. 왼쪽 칸은 아래 두 줄이 보이게 굴린다 */
+  const lin = $('#lin'), VIEW_T = { p: '린', s: '상태창 번역', m: '그 밖의 설정', r: '번역 프롬프트' };
+  function setView(v) {
+    $$('.rv', pan).forEach(e => e.classList.toggle('on', e.dataset.v === v));
+    $('.person.cur, .person.was', pan)?.classList.toggle('cur', v === 'p');
+    $$('.line[data-go]', pan).forEach(e => e.classList.toggle('cur', e.dataset.go === v));
+    $('#t2b').textContent = VIEW_T[v];
+    const lc = lin.parentElement, over = Math.max(0, lin.scrollHeight - lc.clientHeight + 28);
+    lin.style.transform = v === 'p' || v === 'r' ? '' : `translateY(${-over}px)`;
+  }
+
+  function go(k) {
+    if (k === step) return;
+    step = k;
+    clearInterval(timer); timer = null;
+    scr.dataset.step = k;
+    arts.forEach((a, i) => a.classList.toggle('on', i === at(k)));
+    drop();
+    $$('#ticks i').forEach((t, i) => t.classList.toggle('on', i <= at(k)));
+    $('#cnt').textContent = String(at(k) + 1).padStart(2, '0') + ' / 0' + N;
+    scr.classList.toggle('show-slots', k === 2);
+    pan.classList.toggle('show', k === 6 || k === 9); dim.classList.toggle('show', k === 6 || k === 9);
+    ta.textContent = '메시지 입력'; ta.classList.remove('typed');
+    $('#reload').classList.remove('on'); setView(k === 9 ? 'r' : 'p');
+    scr.dataset.mode = k === 4 ? $('#modes [aria-pressed="true"]').dataset.mode : 'none';
+    { const c = $('.s-chat', scr); c.scrollTop = k === 4 ? c.scrollHeight : 0; } /* 4번은 채팅 맨 아래(최근)부터 */
+
+    if (k === 0) {
+      for (let i = 0; i < 4; i++) setPara(i, 'en');
+      icon('fa-language', false, true); barMode('off');
+    } else if (k === 1) {
+      icon('fa-stop', true, false);
+      let got = 0;
+      const tick = () => {
+        for (let i = 0; i < 4; i++) setPara(i, i < got ? 'ko' : 'en', i < got ? (i === got - 1 ? 'got' : '') : 'wait');
+        barMode('busy', '번역 중', got + '/4');
+        got = got >= 4 ? 0 : got + 1;
+      };
+      tick(); timer = setInterval(tick, 1100);
+    } else if (k === 2) {
+      icon('fa-stop', true, false);
+      for (let i = 0; i < 4; i++) setPara(i, i < 2 ? 'ko' : 'en', i < 2 ? '' : 'wait');
+      barMode('busy', '번역 중', '2/4');
+    } else if (k === 3) {
+      icon('fa-right-left', false, false);
+      for (let i = 0; i < 4; i++) setPara(i, i < 3 ? 'ko' : 'en');
+      barMode('warn', '1문단을 못 받았어요.');
+    } else if (k === 7) {
+      /* 첫 답: 영어 → 번역. 다음 답: 숫자만 바뀌고 저장해 둔 번역을 그대로 입힘 */
+      icon('fa-right-left', false, false); barMode('off');
+      let n = 0;
+      const tick = () => { const f = n % 4; if (f === 0) status('en', true, 3); else if (f === 1) status('ko', false, 3); else if (f === 2) status('ko', false, 3); else status('ko', false, 4, true); n++; };
+      tick(); timer = setInterval(tick, 1500);
+    } else if (k === 8) {
+      /* 받는 중 새로고침 → 다시 열면 서버가 받아 둔 나머지가 붙는다 */
+      let n = 0;
+      const rl = $('#reload');
+      const tick = () => {
+        const f = n % 9; n++;
+        rl.classList.toggle('on', f === 2 || f === 3);
+        if (f <= 4) {
+          icon('fa-stop', true, false);
+          for (let i = 0; i < 4; i++) setPara(i, i < 2 ? 'ko' : 'en', i < 2 ? '' : 'wait');
+          barMode('busy', '번역 중', '2/4');
+        } else if (f === 5) { setPara(2, 'ko', 'got'); barMode('busy', '번역 중', '3/4'); }
+        else if (f === 6) { setPara(3, 'ko', 'got'); barMode('busy', '번역 중', '4/4'); }
+        else if (f === 7) { icon('fa-right-left', false, false); barMode('off'); }
+      };
+      tick(); timer = setInterval(tick, 900);
+    } else {
+      icon('fa-right-left', false, false); barMode('off');
+      for (let i = 0; i < 4; i++) setPara(i, 'ko');
+      if (k === 4) applyFirst();
+      if (k === 6) { const V = ['p', 's', 'm']; let n = 0; timer = setInterval(() => setView(V[++n % 3]), 3200); }
+    }
+  }
+
+  const track = $('#track');
+  function onScroll() {
+    const r = track.getBoundingClientRect();
+    const range = track.offsetHeight - innerHeight;
+    const p = Math.min(Math.max(-r.top / range, 0), 0.9999);
+    go(ORDER[Math.floor(p * N)]);
+  }
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', fit);
+  fit(); onScroll();
+  if (document.fonts) document.fonts.ready.then(fit);
+  window.__go = k => { const range = track.offsetHeight - innerHeight; scrollTo(0, track.offsetTop + range * (k + 0.5) / N); };
+})();
+</script>
+</body>
+</html>

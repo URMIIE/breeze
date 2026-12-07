@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>버벅임 줄이기, breeze</title>
+<meta name="description" content="긴 채팅과 긴 목록이 덜 끊기게, 안 보이는 것은 나중에 그립니다.">
+<!-- 시안: page-g2.html '버벅임 줄이기' 칸의 '자세히'. 동작과 기준 값은 breeze 1.7.7 코드(팀원 조사 2026-12-06): lazy_render, offscreen_frame_pause, light_chat_manager, light_worldinfo, regex_reload_defer, prompt_list_lazy, lazy_avatars, 서버 light_has, paint_first. 이 기능들은 화면에 새로 붙는 것이 없어서, 그림 속 점선 칸과 검은 딱지는 동작을 보이려고 사이트가 그린 것. 이름과 내용은 예시 -->
+<script src="theme.js"></script>
+<link rel="stylesheet" href="fa.css">
+<link rel="stylesheet" href="feature.css">
+<style>
+.pane { position: absolute; inset: 40px 0 0 0; padding: 18px 26px; overflow: hidden; }
+.ph .pane { padding: 14px 14px; }
+.pane h4 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.pane h4 small { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--s-mute); }
+
+/* 01 긴 채팅을 줄여 본 모습 */
+.strip { position: relative; display: grid; gap: 8px; }
+.mini { height: 46px; border-radius: 10px; display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: center; padding: 0 12px; transition: background .25s, border-color .25s; border: 1.5px solid transparent; }
+.mini .a { width: 30px; height: 30px; border-radius: 50%; background: var(--s-tint); }
+.mini .l { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--s-ink) 16%, transparent); }
+.mini .l + .l { margin-top: 6px; width: 70%; }
+.mini.ghost .a, .mini.ghost .l { visibility: hidden; }
+.mini:not(.ghost) { background: var(--s-field); }
+.mini.view-in { border-color: var(--rose); background: color-mix(in srgb, var(--rose) 8%, var(--paper)); }
+.mini.keep::after { content: "늘 그림"; position: absolute; right: 12px; font-size: 11px; color: var(--rose); font-weight: 700; }
+.mini { position: relative; }
+.frame { position: absolute; left: -10px; right: -10px; border: 2px solid var(--ink); border-radius: 12px; pointer-events: none; transition: top .5s; }
+.frame::before { content: "지금 보는 화면"; position: absolute; left: 12px; top: -12px; background: var(--ink); color: var(--on-ink); font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+
+/* 02 상태창 */
+.st { border: 1px solid var(--s-line); border-radius: 12px; overflow: hidden; margin-top: 10px; position: relative; }
+.st .sh { padding: 7px 12px; background: var(--s-ink); color: var(--s-on-ink); font-size: 12px; font-weight: 700; display: flex; justify-content: space-between; }
+.st .sb { height: 70px; position: relative; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--s-tint) 50%, var(--paper)), var(--s-tint)); }
+.st .sp { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--pen); animation: rise 2.4s linear infinite; }
+@keyframes rise { from { transform: translateY(70px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(-10px); opacity: 0; } }
+.st.paused .sp { animation-play-state: paused; }
+.st.paused { opacity: .55; }
+.edge { position: relative; margin: 14px 0 4px; border-top: 2px dashed var(--ink); }
+.edge span { position: absolute; left: 0; top: -12px; background: var(--ink); color: var(--on-ink); font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+
+/* 03 채팅 파일 창, 04 월드인포 창, 07 캐릭터 목록: 줄 목록 */
+.popw { position: absolute; left: 50%; top: 58px; width: 620px; margin-left: -310px; bottom: 18px; background: var(--paper); border-radius: 14px; box-shadow: 0 12px 32px rgb(var(--shade) / .25); padding: 16px 18px; overflow: hidden; }
+.ph .popw { width: 376px; margin-left: -188px; }
+.rows { display: grid; gap: 6px; }
+.row { border: 1px solid var(--s-line); border-radius: 10px; display: flex; align-items: center; gap: 12px; padding: 0 12px; font-size: 13.5px; transition: opacity .3s; }
+.row .t { flex: 1; min-width: 0; }
+.row .t b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .t small { display: block; color: var(--s-mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .m { font-size: 12px; color: var(--s-mute); white-space: nowrap; }
+.row.ghost > * { visibility: hidden; }
+.row.focus { border-color: var(--rose); box-shadow: 0 0 0 1px var(--rose); }
+.emptied .row { opacity: 0; }
+.ph .row .m { display: none; }
+
+/* 05 정규식 칸 */
+.ext { position: absolute; z-index: 5; top: 40px; right: 0; bottom: 0; width: 400px; background: var(--paper); border-left: 1px solid var(--s-line); box-shadow: -12px 0 30px rgb(var(--shade) / .12); padding: 16px 18px; transition: transform .35s, opacity .35s; }
+.ph .ext { width: auto; left: 0; }
+.ext.shut { transform: translateX(40px); opacity: 0; }
+.drw { border: 1px solid var(--s-line); border-radius: 10px; }
+.drw .dh { height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-weight: 600; font-size: 14px; }
+.rx { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-top: 1px solid var(--s-line); font-size: 13.5px; }
+.rx span { flex: 1; }
+.sw { width: 32px; height: 18px; border-radius: 9px; background: color-mix(in srgb, var(--s-ink) 20%, transparent); position: relative; transition: background .15s; flex: none; }
+.sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--s-knob); transition: transform .15s; }
+.sw.on { background: var(--rose); }
+.sw.on::after { transform: translateX(14px); }
+.flash { animation: flash .6s ease; }
+@keyframes flash { 0% { background: color-mix(in srgb, var(--rose) 22%, transparent); } 100% { background: transparent; } }
+
+/* 06 프롬프트 목록 */
+.lft { position: absolute; z-index: 5; top: 40px; left: 0; bottom: 0; width: 380px; background: var(--paper); border-right: 1px solid var(--s-line); box-shadow: 12px 0 30px rgb(var(--shade) / .12); padding: 16px 18px; transition: transform .35s, opacity .35s; }
+.ph .lft { width: auto; right: 0; }
+.lft.shut { transform: translateX(-40px); opacity: 0; }
+.pm { height: 36px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--s-line); font-size: 13.5px; transition: opacity .2s; }
+.pm i { color: var(--s-mute); font-size: 12px; }
+.pm span { flex: 1; }
+.pm.wait { opacity: 0; }
+.chat-wait .mes { opacity: 0; transition: opacity .3s; }
+
+/* 07 캐릭터 목록 사진 */
+.row .pic { width: 40px; height: 40px; border-radius: 50%; flex: none; background: radial-gradient(circle at 50% 38%, var(--av-head) 0 26%, transparent 27%), radial-gradient(circle at 50% 108%, var(--av-body) 0 44%, transparent 45%), var(--s-panel); transition: background .3s; }
+.row .pic.no { background: none; border: 1.5px dashed color-mix(in srgb, var(--s-ink) 25%, transparent); }
+
+/* 08 새 메시지 먼저 */
+.after { opacity: 0; transition: opacity .3s; }
+.after.on { opacity: 1; }
+.steps { position: absolute; z-index: 8; left: 26px; right: 26px; top: 58px; display: flex; gap: 8px; }
+.ph .steps { left: 14px; right: 14px; flex-wrap: wrap; }
+.steps .tag { position: static; }
+.steps .tag.dim { opacity: .35; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="./" aria-label="breeze 첫 페이지">breeze</a>
+</header>
+
+<section class="hero">
+  <h1>버벅임 줄이기</h1>
+  <p>화면에 새로 생기는 건 없습니다.<br>안 보이는 것은 자리만 잡아 두고, 가까워질 때 그려요.</p>
+  <div class="down"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i>점선 칸이 자리만 잡아 둔 곳이에요</div>
+</section>
+
+<section class="track" id="track" aria-label="버벅임 줄이기 장면">
+  <div class="stage">
+    <div class="copy">
+      <div class="count"><span id="cnt">01 / 08</span><span class="ticks" id="ticks" aria-hidden="true"></span></div>
+      <div class="say" id="say">
+        <article>
+          <h2>먼 메시지는 가까워질 때 그립니다</h2>
+          <p>보는 곳에서 위아래로 한 화면 넘게 떨어진 메시지는 그리기를 건너뛰어요. 높이는 재 둔 그대로라 스크롤 막대가 흔들리지 않고, 마지막 네 개와 고치는 중인 메시지는 늘 그립니다.</p>
+          <div class="feat"><i class="fa-solid fa-align-left"></i>보이는 메시지만 그리기</div>
+        </article>
+        <article>
+          <h2>지나간 상태창은 멈춰 둡니다</h2>
+          <p>스크롤해서 지나간 상태창은 움직임을 멈춰요. 다시 보이면 멈춘 자리에서 이어서 움직입니다.</p>
+          <div class="feat"><i class="fa-solid fa-pause"></i>화면 밖 상태창 멈추기</div>
+        </article>
+        <article>
+          <h2>채팅 파일이 수백 개여도</h2>
+          <p>채팅 파일 창에서 화면 밖 줄은 64px 자리만 잡고 건너뛰어요. 창을 닫으면 목록을 비워 두고, 다시 열면 실리가 새로 채웁니다.</p>
+          <div class="feat"><i class="fa-solid fa-file-lines"></i>보이는 채팅 파일만 그리기</div>
+        </article>
+        <article>
+          <h2>월드인포 항목이 많아도</h2>
+          <p>화면 밖 항목은 60px 자리만 잡고, 고치고 있는 항목은 그대로 둬요. 굴릴 때마다 열린 항목을 다 훑던 일도 지금 입력하는 칸 하나만 보게 바꿉니다.</p>
+          <div class="feat"><i class="fa-solid fa-map"></i>보이는 월드인포 항목만 그리기</div>
+        </article>
+        <article>
+          <h2>정규식은 칸을 닫을 때 한 번에</h2>
+          <p>정규식을 켜고 끌 때마다 채팅 전체를 다시 읽던 것을 미뤄 두었다가, 칸을 닫을 때 한 번만 다시 읽어요. AI에게 보내는 글에는 바로 반영됩니다.</p>
+          <div class="feat"><i class="fa-solid fa-arrows-rotate"></i>정규식 칸 닫을 때 한 번에 반영</div>
+        </article>
+        <article>
+          <h2>프롬프트 목록은 열 때 그립니다</h2>
+          <p>채팅을 열 때마다 프롬프트 목록을 다시 그리던 일을, 목록 창이 닫혀 있으면 미뤄요. 끌어서 순서 바꾸기도 처음 누르는 순간에 붙입니다.</p>
+          <div class="feat"><i class="fa-solid fa-list-check"></i>프롬프트 목록 나중에 그리기</div>
+        </article>
+        <article>
+          <h2>프로필 사진은 보이는 줄만</h2>
+          <p>캐릭터 목록, 페르소나 목록, 즐겨찾기 줄에서 화면 밖 사진은 잠시 미뤄 두고, 300px 안으로 들어오면 불러와요. 열자마자 요청이 몰리지 않습니다.</p>
+          <div class="feat"><i class="fa-solid fa-image"></i>보이는 프로필 사진만 불러오기</div>
+        </article>
+        <article>
+          <h2>새 메시지는 글부터 보입니다</h2>
+          <p>서버 플러그인이 있으면 확장들이 돌기 전에 새 답, 스와이프, 고친 메시지를 먼저 그려요. 화면 전체를 자꾸 다시 계산하게 만드는 CSS 규칙도 가볍게 바꿔 둡니다.</p>
+          <div class="feat"><i class="fa-solid fa-server"></i>서버 플러그인: 메시지를 먼저 그리기, CSS 규칙 가볍게 바꾸기</div>
+        </article>
+      </div>
+    </div>
+
+    <div class="box" id="box">
+      <div class="scr" id="scr" aria-hidden="true">
+        <div class="s-top"><i class="fa-solid fa-sliders" id="iPrompt"></i><i class="fa-solid fa-plug"></i><i class="fa-solid fa-font"></i><i class="fa-solid fa-book-atlas" id="iWi"></i><i class="fa-solid fa-user-gear"></i><i class="fa-solid fa-image"></i><i class="fa-solid fa-cubes" id="iExt"></i><i class="fa-solid fa-face-smile"></i><i class="fa-solid fa-address-card" id="iChar"></i></div>
+
+        <!-- 01 -->
+        <div class="view" data-v="long"><div class="pane"><h4>채팅 120개 메시지 중 일부<small>한 화면 = 3칸으로 줄여 그림</small></h4><div class="strip" id="strip"></div></div></div>
+
+        <!-- 02 -->
+        <div class="view" data-v="frames"><div class="pane">
+          <div class="mes"><div class="ava"></div><div class="mes-head"><div><span class="ch-name">Rin</span><span class="ch-time">9:02 PM</span></div></div>
+            <div class="mes-body"><div class="st paused" id="stA"><div class="sh"><span>LIGHTHOUSE</span><span>2일째</span></div><div class="sb"></div></div></div></div>
+          <div class="edge"><span>여기부터 화면 밖</span></div>
+          <div class="mes" style="margin-top:22px"><div class="ava"></div><div class="mes-head"><div><span class="ch-name">Rin</span><span class="ch-time">9:12 PM</span></div></div>
+            <div class="mes-body"><div class="st" id="stB"><div class="sh"><span>LIGHTHOUSE</span><span>3일째</span></div><div class="sb"></div></div></div></div>
+          <span class="tag" style="right:34px;top:76px"><i class="fa-solid fa-pause"></i>멈춤</span>
+          <span class="tag" style="right:34px;top:300px" id="tagB"><i class="fa-solid fa-play"></i>움직임</span>
+        </div></div>
+
+        <!-- 03 -->
+        <div class="view" data-v="files"><div class="popw" id="files"><h4 style="margin:0 0 12px;font-size:15px">Rin 의 채팅 파일<small style="float:right;font-weight:400;font-size:12px;color:var(--s-mute)">312개</small></h4><div class="rows" id="fileRows"></div></div>
+          <span class="tag" id="tagFile" style="right:60px;bottom:60px">화면 밖 줄은 64px 자리만</span></div>
+
+        <!-- 04 -->
+        <div class="view" data-v="wi"><div class="popw"><h4 style="margin:0 0 12px;font-size:15px"><i class="fa-solid fa-book-atlas"></i> 폭풍의 탑<small style="float:right;font-weight:400;font-size:12px;color:var(--s-mute)">항목 480개</small></h4><div class="rows" id="wiRows"></div></div>
+          <span class="tag" style="right:60px;bottom:60px">화면 밖 항목은 60px 자리만</span></div>
+
+        <!-- 05 -->
+        <div class="view" data-v="regex">
+          <div class="s-chat" id="rxChat"><div class="mes"><div class="ava"></div><div class="mes-head"><div><span class="ch-name">Rin</span><span class="ch-time">9:12 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>등대 불빛이 머리 위에서 천천히 돈다.</p><p><q>"식기 전에 마셔. 오늘 밤은 길 거야."</q></p></div></div></div></div>
+          <div class="ext" id="ext"><div class="drw"><div class="dh"><span><i class="fa-solid fa-code" style="margin-right:8px"></i>정규식</span><i class="fa-solid fa-chevron-up" style="font-size:11px"></i></div>
+            <div class="rx"><span>별표 문장 기울이기</span><i class="sw on"></i></div>
+            <div class="rx"><span>지난 상태창 줄이기</span><i class="sw"></i></div>
+            <div class="rx"><span>상태창 꾸밈</span><i class="sw on"></i></div>
+            <div class="rx"><span>선택지 버튼</span><i class="sw"></i></div></div></div>
+          <span class="tag" id="tagRx" style="left:26px;top:58px">다시 읽기 0번</span>
+        </div>
+
+        <!-- 06 -->
+        <div class="view" data-v="prompt">
+          <div class="s-chat" id="pChat"><div class="mes"><div class="ava me"></div><div class="mes-head"><div><span class="ch-name">User</span><span class="ch-time">8:46 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>계단을 따라 올라간다.</p></div></div></div><div class="mes"><div class="ava"></div><div class="mes-head"><div><span class="ch-name">Rin</span><span class="ch-time">9:02 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>바람이 창문을 두드린다.</p></div></div></div><div class="mes"><div class="ava me"></div><div class="mes-head"><div><span class="ch-name">User</span><span class="ch-time">9:11 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>창밖을 본다. <q>"오늘 밤에 정말 폭풍이 올까?"</q></p></div></div></div><div class="mes"><div class="ava"></div><div class="mes-head"><div><span class="ch-name">Rin</span><span class="ch-time">9:12 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>등대 불빛이 머리 위에서 천천히 돈다.</p></div></div></div></div>
+          <div class="lft shut" id="lft"><h4 style="margin:0 0 10px;font-size:15px">프롬프트</h4><div id="pmRows"></div></div>
+          <span class="tag" id="tagP" style="right:26px;top:58px">목록 창 닫힘: 목록은 아직 안 그림</span>
+        </div>
+
+        <!-- 07 -->
+        <div class="view" data-v="chars"><div class="popw" style="top:58px"><h4 style="margin:0 0 12px;font-size:15px">캐릭터<small style="float:right;font-weight:400;font-size:12px;color:var(--s-mute)">240명</small></h4><div class="rows" id="charRows"></div></div>
+          <span class="tag" style="right:60px;bottom:60px">300px 안으로 오면 사진을 불러옴</span></div>
+
+        <!-- 08 -->
+        <div class="view" data-v="paint">
+          <div class="s-chat"><div class="mes"><div class="ava me"></div><div class="mes-head"><div><span class="ch-name">User</span><span class="ch-time">8:46 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>계단을 따라 올라간다.</p></div></div></div><div class="mes"><div class="ava"></div><div class="mes-head"><div><span class="ch-name">Rin</span><span class="ch-time">9:02 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>바람이 창문을 두드린다.</p></div></div></div><div class="mes"><div class="ava me"></div><div class="mes-head"><div><span class="ch-name">User</span><span class="ch-time">9:11 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>창밖을 본다. <q>"오늘 밤에 정말 폭풍이 올까?"</q></p></div></div></div>
+            <div class="mes" id="newMes"><div class="ava"></div><div class="mes-head"><div><span class="ch-name">Rin</span><span class="ch-time">9:12 PM</span></div></div><div class="mes-body"><div class="mes-text"><p>등대 불빛이 머리 위에서 천천히 돈다.</p><p><q>"식기 전에 마셔. 오늘 밤은 길 거야."</q></p></div><div class="st after" id="late"><div class="sh"><span>LIGHTHOUSE</span><span>3일째</span></div><div class="sb"></div></div></div></div></div>
+          <div class="steps"><span class="tag" id="s1">1 새 메시지 그리기</span><span class="tag dim" id="s2">2 확장들 처리(상태창 등)</span></div>
+        </div>
+
+        <div class="s-send" id="send"><i class="fa-solid fa-bars"></i><i class="fa-solid fa-wand-magic-sparkles"></i><span class="ta">메시지 입력</span><span class="plane"><i class="fa-solid fa-paper-plane"></i></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="hero" style="padding-bottom:12svh">
+  <div class="down"><a href="./#features">breeze 첫 페이지로 돌아가기</a><a class="next" href="open.html">다음 기능: 빨리 열기<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div>
+</section>
+
+<script>
+window.FEATURE = (() => {
+  const $ = s => document.querySelector(s);
+  const NAMES = ['폭풍의 탑 - 셋째 밤', '등대 아래에서', '첫 만남', '비 오는 날 2', '서재의 열쇠', '탑의 층 정리', '오래된 편지', '새벽 순찰', '바다 쪽 창', '차 끓이는 법'];
+  const WI = ['등대지기 Rin', '세계 규칙', '탑의 층', '폭풍 전야', '서재', '날씨 규칙', '바다', '등대 불빛'];
+  const CH = ['Rin', 'Juniper Hale', 'Assistant', 'Mara', 'Theo', 'Iris', 'Corvin', 'Pell', 'Wren', 'Odette'];
+  function particles(el) { el.innerHTML = ''; for (let i = 0; i < 12; i++) { const s = document.createElement('span'); s.className = 'sp'; s.style.left = (6 + i * 8) + '%'; s.style.animationDelay = (-i * 0.37) + 's'; el.appendChild(s); } }
+  document.querySelectorAll('.st .sb').forEach(particles);
+  /* 01: 미니 메시지 15개, 한 화면 = 3칸 */
+  const strip = $('#strip');
+  for (let i = 0; i < 15; i++) { const d = document.createElement('div'); d.className = 'mini'; d.innerHTML = '<span class="a"></span><span><span class="l" style="display:block"></span><span class="l" style="display:block"></span></span>'; strip.appendChild(d); }
+  const frame = document.createElement('div'); frame.className = 'frame'; strip.appendChild(frame);
+  function rows(el, n, make) { el.innerHTML = ''; for (let i = 0; i < n; i++) el.insertAdjacentHTML('beforeend', make(i)); }
+  rows($('#fileRows'), 12, i => `<div class="row" style="height:64px"><span class="t"><b>${NAMES[i % 10]}</b><small>${['"식기 전에 마셔."', '창밖을 본다.', '"폭풍은 아직 멀었어."'][i % 3]}</small></span><span class="m">${120 - i * 7}개 · ${(2.4 - i * .15).toFixed(1)}MB</span></div>`);
+  rows($('#wiRows'), 12, i => `<div class="row" style="height:${i === 1 ? 120 : 60}px;${i === 1 ? 'align-items:flex-start;padding-top:12px' : ''}"><span class="t"><b>${WI[i % 8]}</b>${i === 1 ? '<small style="white-space:normal;margin-top:6px">고치는 중인 항목은 화면 밖으로 나가도 그대로 둬요.</small>' : '<small>키워드: ' + WI[i % 8].split(' ')[0] + '</small>'}</span></div>`);
+  rows($('#charRows'), 12, i => `<div class="row" style="height:56px"><span class="pic"></span><span class="t"><b>${CH[i % 10]}</b><small>채팅 ${12 - i}개</small></span></div>`);
+  rows($('#pmRows'), 10, i => `<div class="pm"><i class="fa-solid fa-grip-lines"></i><span>${['주 프롬프트', '캐릭터 설명', '성격', '시나리오', '월드인포 앞', '대화 예시', '채팅 기록', '이후 지시', '상태창 토글', '선택지 토글'][i]}</span><i class="sw ${i % 3 ? 'on' : ''}" style="font-style:normal"></i></div>`);
+
+  function at(el, api) { const s = api.scr.getBoundingClientRect(), r = el.getBoundingClientRect(); return { y: (r.top - s.top) / api.scale, h: r.height / api.scale }; }
+  return {
+    enter(k, api) {
+      const V = ['long', 'frames', 'files', 'wi', 'regex', 'prompt', 'chars', 'paint'];
+      api.view(V[k]);
+      $('#send').style.display = (k === 1 || k === 2 || k === 3 || k === 6) ? 'none' : '';
+      if (k === 0) {
+        const minis = [...strip.querySelectorAll('.mini')];
+        /* 시작: 보는 곳 3칸이 입력창에 가리지 않는 가장 아래 자리(많아야 7번째부터). 화면이 낮은 휴대폰에선 위로 당겨짐 */
+        const lim = at($('#send'), api).y - 8;
+        let start = 6;
+        while (start > 0 && at(minis[start + 2], api).y + at(minis[start + 2], api).h + 6 > lim) start--;
+        const end = Math.max(0, start - 4);
+        let top = start;
+        const tick = () => {
+          /* 보는 곳 3칸, 위아래로 한 화면(3칸)까지 그리고 나머지는 자리만. 마지막 4개는 늘 그림 */
+          minis.forEach((m, i) => {
+            const near = i >= top - 3 && i < top + 6;
+            const last = i >= 11;
+            m.className = 'mini' + (near || last ? '' : ' ghost') + (i >= top && i < top + 3 ? ' view-in' : '') + (last && !near ? ' keep' : '');
+          });
+          const a = minis[top].offsetTop, b = minis[top + 2].offsetTop + minis[top + 2].offsetHeight;
+          frame.style.top = (a - 6) + 'px'; frame.style.height = (b - a + 12) + 'px';
+          top = top <= end ? start : top - 1;
+        };
+        api.every(1400, tick);
+      }
+      if (k === 2) {
+        const r = [...$('#fileRows').children];
+        $('#files').classList.remove('emptied');
+        r.forEach((x, i) => x.classList.toggle('ghost', i >= 6));
+        $('#tagFile').textContent = '화면 밖 줄은 64px 자리만';
+        let shut = false;
+        api.every(2200, () => { $('#files').classList.toggle('emptied', shut); $('#tagFile').textContent = shut ? '창을 닫으면 목록을 비움' : '화면 밖 줄은 64px 자리만'; shut = !shut; });
+      }
+      if (k === 3) { [...$('#wiRows').children].forEach((x, i) => { x.classList.toggle('ghost', i >= 6); x.classList.toggle('focus', i === 1); }); }
+      if (k === 4) {
+        const sws = [...document.querySelectorAll('#ext .sw')], init = sws.map(s => s.classList.contains('on'));
+        let n = 0;
+        api.every(900, () => {
+          const ext = $('#ext'), chat = $('#rxChat'), tag = $('#tagRx');
+          if (n === 0) { ext.classList.remove('shut'); sws.forEach((s, i) => s.classList.toggle('on', init[i])); tag.textContent = '다시 읽기 0번'; }
+          if (n >= 1 && n <= 3) { sws[n].classList.toggle('on'); tag.textContent = '켜고 끄기 ' + n + '번, 다시 읽기 0번'; }
+          if (n === 4) { ext.classList.add('shut'); chat.classList.remove('flash'); void chat.offsetWidth; chat.classList.add('flash'); tag.textContent = '칸을 닫음: 다시 읽기 1번'; }
+          n = n >= 6 ? 0 : n + 1;
+        });
+      }
+      if (k === 5) {
+        let n = 0;
+        const pms = [...document.querySelectorAll('#pmRows .pm')];
+        api.every(700, () => {
+          const lft = $('#lft'), tag = $('#tagP'), chat = $('#pChat');
+          if (n === 0) { lft.classList.add('shut'); chat.classList.add('chat-wait'); pms.forEach(p => p.classList.add('wait')); tag.textContent = '채팅 여는 중'; }
+          if (n === 1) { chat.classList.remove('chat-wait'); tag.textContent = '목록 창 닫힘: 목록은 아직 안 그림'; }
+          if (n === 4) { lft.classList.remove('shut'); tag.textContent = '목록 창을 열 때 그림'; }
+          if (n >= 5 && n <= 7) pms.forEach((p, i) => { if (i < (n - 4) * 4) p.classList.remove('wait'); });
+          n = n >= 10 ? 0 : n + 1;
+        });
+      }
+      if (k === 6) {
+        const r = [...$('#charRows').children];
+        let shown = 5;
+        api.every(900, () => {
+          r.forEach((x, i) => x.querySelector('.pic').classList.toggle('no', i >= shown));
+          shown = shown >= 12 ? 5 : shown + 2;
+        });
+      }
+      if (k === 7) {
+        let n = 0;
+        api.every(800, () => {
+          const m = $('#newMes'), late = $('#late');
+          if (n === 0) { m.style.opacity = 0; late.classList.remove('on'); $('#s1').classList.add('dim'); $('#s2').classList.add('dim'); }
+          if (n === 1) { m.style.opacity = 1; $('#s1').classList.remove('dim'); }
+          if (n === 2) { late.classList.add('on'); $('#s2').classList.remove('dim'); }
+          n = n >= 4 ? 0 : n + 1;
+        });
+      }
+    },
+  };
+})();
+</script>
+<script src="feature.js"></script>
+</body>
+</html>

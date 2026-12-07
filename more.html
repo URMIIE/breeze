@@ -1,0 +1,2311 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>그 밖의 기능, breeze</title>
+<meta name="description" content="QR 책장, 프롬프트 토글 그룹, 캐릭터 목록 창, 월드인포 정리까지. breeze의 그 밖의 기능을 모았어요.">
+<!-- 글은 breeze 1.7.9 코드(features.js, 기능 파일, 각 기능의 한국어 문구)에서만 가져옴. 팀원 조사 2026-12-06.
+     그림 속 이름과 숫자는 예시. 테마 맞추기(시험판)와 포스트잇(1.7.9 목록에 없음)은 뺌 -->
+<script src="theme.js"></script>
+<link rel="stylesheet" href="fa.css">
+<link rel="stylesheet" href="feature.css">
+<style>
+:root {
+  /* 그림 속 예시 색: 실제 물건의 색이라 밝게, 어둡게 모두 그대로 */
+  --hl-yellow: #f6d36b; --hl-green: #9fd8b0; --hl-pink: #f2a7b8; --hl-blue: #9cc4f0;  /* 형광펜 */
+  --app-teal: #3a7680; --app-orange: #c9783d; --app-indigo: #6b6fb8; --app-rose: #d36c7d; --app-green: #5f9e6e;
+  --app-purple: #8a6bb8; --app-navy: #2f5a8c; --app-gray: #7a7f84; --app-gold: #c9a23d; --on-app: #ffffff;  /* 요술봉 앱 */
+  --sw-1: #fbf8f2; --sw-2: #f6efdc; --sw-3: #eadcc3; --sw-4: #f6d4bd; --sw-5: #f5d6dd;
+  --sw-6: #e3dcf2; --sw-7: #d9e9f5; --sw-8: #dfe3e6; --sw-9: #2c3446; --sw-10: #222222;  /* 테마 견본 */
+  --sp-bg: #f3ede2; --sp-ink: #3b3b3b; --sp-mute: #6b6255; --sp-ground1: #d9cdb8; --sp-ground2: #e6dcc9;
+  --sp-phone: #2a2622; --sp-phone-ink: #e8dcc6;  /* 로딩 화면 그림 */
+}
+.idx { max-width: 1200px; margin: 0 auto; padding: 0 24px 2svh; display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; font-weight: 700; }
+.idx a { text-decoration: none; color: var(--mute-site); white-space: nowrap; }
+.idx a:hover { color: var(--ink); }
+@media (max-width: 899px) { .idx { row-gap: 0; } .idx a { display: inline-flex; align-items: center; min-height: 40px; } } /* 휴대폰: 누르는 칸 40px */
+/* 탭: 누른 기능 하나만 보임. 주소 끝 #qr 처럼 바로 열 수 있음 */
+.idx a[aria-current="true"] { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+/* PC: 탭을 같은 폭 칸으로 7개씩 두 줄에 맞춰 놓음 */
+@media (min-width: 900px) {
+  .idx { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .idx a { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px 8px; border: 1px solid var(--s-line); border-radius: 10px; background: var(--paper); text-align: center; white-space: normal; line-height: 1.3; transition: border-color .15s, color .15s; }
+  .idx a:hover { border-color: var(--pen); }
+  .idx a[aria-current="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); text-decoration: none; }
+}
+.tabbed .big, .tabbed .quick { display: none; }
+.tabbed .big.on, .tabbed .quick.on { display: grid; }
+.tabbed .quick.on { display: block; }
+.tabbed .big + .big { border-top: 0; margin-top: 0; }
+.tabbed .quick { margin-top: 0; padding-top: 7svh; }
+
+.big { max-width: 1200px; margin: 0 auto; padding: 9svh 24px 0; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); grid-template-areas: "txt mk" "items mk"; gap: 0 48px; align-items: start; scroll-margin-top: 12px; }
+.big + .big { border-top: 1px solid var(--s-line); margin-top: 9svh; }
+.big .txt { grid-area: txt; }
+.big .items { grid-area: items; }
+.big > .mk { grid-area: mk; position: sticky; top: 24px; align-self: center; }  /* PC: 그림을 글 높이의 가운데에 */
+.big .kick { font-size: 12.5px; font-weight: 700; color: var(--rose); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.big .need { font-weight: 600; color: var(--mute-site); border: 1px solid var(--s-line); border-radius: 10px; padding: 1px 8px; }
+.big h2 { margin: 8px 0 0; font-size: clamp(28px, 3vw, 40px); line-height: 1.15; font-weight: 800; letter-spacing: -0.04em; text-wrap: balance; }
+.big .txt > p { margin: 14px 0 0; font-size: 16.5px; line-height: 1.65; color: var(--mute-site); text-wrap: pretty; }
+.items { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 28px; margin-top: 30px; }
+.items div h3 { margin: 0; font-size: 15.5px; font-weight: 800; display: flex; gap: 8px; align-items: center; }
+.items div h3 i { color: var(--rose); font-size: 13px; width: 16px; text-align: center; }
+.items div p { margin: 6px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--mute-site); text-wrap: pretty; }
+
+.quick { max-width: 1200px; margin: 12svh auto 0; padding: 0 24px; scroll-margin-top: 12px; }
+.quick h2 { margin: 0; font-size: clamp(28px, 3vw, 40px); font-weight: 800; letter-spacing: -0.04em; }
+.quick > p { margin: 10px 0 0; font-size: 16px; color: var(--mute-site); }
+.qgrid { list-style: none; padding: 0; margin: 26px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; }
+.qgrid li { padding: 16px 0; border-top: 1px solid var(--s-line); font-size: 14.5px; line-height: 1.55; }
+.qgrid li b { display: block; font-size: 15px; margin-bottom: 4px; }
+.qgrid li span { color: var(--mute-site); }
+
+/* 작은 그림: 실리 창을 줄인 꼴. 이름과 숫자는 예시 */
+.mk { border: 1px solid var(--s-line); border-radius: 16px; background: var(--paper); padding: 16px; font-size: 13px; color: var(--s-ink); box-shadow: 0 10px 30px rgb(var(--shade) / .08); overflow: hidden; }
+.mk .hd { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 10px; }
+.mk .hd i { color: var(--s-mute); }
+.mk .hd .sp { margin-left: auto; display: flex; gap: 12px; color: var(--s-mute); font-size: 12px; }
+.mk .r { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 8px; background: var(--paper); }
+.mk .r + .r { margin-top: 6px; }
+.mk .r .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk .r .m { color: var(--s-mute); font-size: 12px; white-space: nowrap; }
+.mk .r.in { margin-left: 18px; }
+.mk .r.off { opacity: .5; }
+.mk .r.cur { border-color: var(--rose); }
+.mk .tg { width: 28px; height: 16px; border-radius: 8px; background: var(--s-soft); position: relative; flex: none; }
+.mk .tg::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--s-knob); box-shadow: 0 1px 2px rgb(var(--shade-k) / .25); }
+.mk .tg.on { background: var(--rose); }
+.mk .tg.on::after { left: 14px; }
+.mk .gh { font-weight: 700; background: var(--s-field); }
+.mk .gh i { font-size: 10px; color: var(--s-mute); width: 10px; }
+.mk .btn { height: 26px; padding: 0 10px; border-radius: 13px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; background: var(--s-soft); white-space: nowrap; }
+.mk .btn.solid { background: var(--rose); color: var(--on-rose); }
+.mk .btn.line { background: var(--paper); border: 1px solid var(--s-line); }
+.mk .row { display: flex; flex-wrap: wrap; gap: 6px; }
+.mk .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+.mk .tabs span { height: 26px; padding: 0 10px; border-radius: 13px; display: inline-flex; align-items: center; font-size: 12px; color: var(--s-mute); }
+.mk .tabs span.on { background: var(--s-wash); color: var(--rose); font-weight: 700; }
+.mk .search { height: 32px; border: 1px solid var(--s-line); border-radius: 8px; background: var(--s-field); display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--s-mute); margin-bottom: 10px; }
+.mk .qg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.mk .qg div { border: 1px solid var(--s-line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; }
+.mk .qg b { font-size: 12.5px; }
+.mk .qg span { font-size: 11px; color: var(--s-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk .two { display: grid; grid-template-columns: 38% 1fr; gap: 10px; }
+.mk .side .r { border: 0; min-height: 30px; padding: 0 8px; }
+.mk .side .r.cur { background: var(--s-wash); color: var(--rose); font-weight: 700; }
+.mk .side .r i { width: 14px; color: var(--s-mute); font-size: 11px; }
+.mk .side .lbl { font-size: 11px; color: var(--s-mute); font-weight: 700; padding: 6px 8px 2px; }
+.mk .mes { display: grid; grid-template-columns: 34px 1fr; gap: 10px; }
+.mk .ava { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, var(--av-head) 0 30%, transparent 31%), radial-gradient(ellipse at 50% 100%, var(--av-body) 0 55%, transparent 56%), var(--s-panel); border: 1px solid var(--s-line); flex: none; }
+.mk .ava.me { background: radial-gradient(circle at 50% 38%, var(--av-me-head) 0 30%, transparent 31%), radial-gradient(ellipse at 50% 100%, var(--av-me-body) 0 55%, transparent 56%), var(--av-me-bg); }
+.mk .nm { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.mk .nm .t { font-weight: 400; color: var(--s-mute); font-size: 12px; }
+.mk .nm .ic { margin-left: auto; display: flex; gap: 12px; color: var(--s-mute); font-size: 12px; }
+.mk .nm .ic .pin { color: var(--rose); }
+.mk .tx { margin-top: 6px; line-height: 1.6; }
+.mk .tx q, .mk q { quotes: none; color: var(--rose); }
+.mk .sel { background: color-mix(in srgb, var(--pen) 45%, transparent); border-radius: 3px; }
+.mk .pop { display: inline-flex; margin-left: 4px; vertical-align: middle; width: 24px; height: 22px; border-radius: 6px; background: var(--s-ink); color: var(--s-on-ink); align-items: center; justify-content: center; font-size: 11px; }
+.mk .menu { margin-top: 8px; margin-left: 44px; width: 190px; border: 1px solid var(--s-line); border-radius: 10px; padding: 6px; background: var(--paper); box-shadow: 0 6px 18px rgb(var(--shade) / .12); }
+.mk .menu > div { padding: 6px 8px; border-radius: 6px; display: flex; gap: 8px; align-items: center; }
+.mk .menu > div:first-child { background: var(--s-field); }
+.mk .menu i { width: 14px; color: var(--s-mute); font-size: 11px; }
+.mk .menu .dots { display: flex; gap: 6px; }
+.mk .menu .dots span { width: 14px; height: 14px; border-radius: 50%; }
+.mk .sep { border-top: 1px solid var(--s-line); margin: 12px 0; }
+.mk .strip { margin-top: 8px; border-radius: 8px; background: var(--s-field); padding: 6px 10px; display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--s-mute); }
+.mk .strip b { color: var(--s-ink); }
+.mk .strip .sp { margin-left: auto; display: flex; gap: 6px; }
+.mk .shelfg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.mk .shelfg div { display: grid; justify-items: center; gap: 5px; font-size: 11.5px; }
+.mk .shelfg .ava { width: 44px; height: 44px; border-radius: 12px; }
+.mk.pg { padding: 12px; }
+.mk.pg .r { gap: 8px; }
+.mk.pg .gh { background: var(--paper); }
+.mk.pg .nest { margin: 6px 0 0 14px; padding-left: 8px; border-left: 1px solid var(--s-line); }
+.mk.pg .nest + .r, .mk.pg .r + .nest + .r { margin-top: 6px; }
+.mk.pg .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--pen); flex: none; }
+.mk.pg .dot.c2 { background: var(--s-mute); }
+.mk.pg .k { color: var(--s-mute); font-size: 12px; width: 10px; text-align: center; }
+.mk.pg .r.t { font-weight: 400; }
+.mk.pg .r.t.off { opacity: 1; color: var(--s-mute); border-style: dashed; background: var(--s-field); }
+.mk.pg .h { color: var(--s-mute); font-size: 11px; }
+.mk.pg .no { color: var(--s-mute); font-size: 11px; min-width: 22px; }
+.mk.pg .e { color: var(--s-mute); font-size: 11px; opacity: .6; }
+.mk.pg .one { font-size: 11px; font-weight: 400; color: var(--s-mute); border: 1px solid var(--s-line); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+.mk.pg .pill { font-size: 11px; font-weight: 400; background: var(--s-soft); border-radius: 12px; padding: 3px 8px; display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.mk.pg .pill i { width: auto; font-size: 10px; }
+.mk.cs { padding: 12px; }
+.mk.cs .cs-top { display: flex; align-items: center; justify-content: center; position: relative; height: 18px; margin-bottom: 8px; }
+.mk.cs .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--s-line); }
+.mk.cs .cs-top .sp { position: absolute; right: 0; display: flex; gap: 14px; color: var(--s-mute); }
+.mk.cs .cs-bar { display: flex; gap: 8px; }
+.mk.cs .cs-bar .search { flex: 1; margin: 0; border: 0; background: var(--s-soft); border-radius: 10px; }
+.mk.cs .seg3 { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--s-soft); }
+.mk.cs .seg3 i { width: 30px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--s-mute); font-size: 12px; }
+.mk.cs .seg3 i.on { background: var(--paper); color: var(--s-ink); }
+.mk.cs .lt { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 16px; color: var(--s-ink); background: var(--s-soft); border: 2px solid var(--s-line); }
+.mk.cs .lt.a { background: color-mix(in srgb, var(--pen) 35%, var(--paper)); }
+.mk.cs .lt.b { background: color-mix(in srgb, var(--rose) 18%, var(--paper)); }
+.mk.cs .lt.c { background: color-mix(in srgb, var(--pen) 18%, var(--s-soft)); }
+.mk.cs .faces { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--s-line); overflow: hidden; }
+.mk.cs .faces div { display: grid; justify-items: center; gap: 4px; font-size: 11.5px; flex: none; }
+.mk.cs .cs-h { font-weight: 700; margin: 12px 0 8px; }
+.mk.cs .fold { display: flex; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--s-line); }
+.mk.cs .fold > div { display: grid; justify-items: center; gap: 2px; font-size: 11.5px; }
+.mk.cs .fold em { font-style: normal; color: var(--s-mute); font-size: 11px; }
+.mk.cs .ft { width: 56px; height: 56px; border-radius: 14px; background: var(--s-soft); position: relative; display: grid; place-items: center; margin-bottom: 4px; }
+.mk.cs .ft .lt { width: 30px; height: 30px; font-size: 12px; border: 0; position: absolute; left: 7px; top: 7px; }
+.mk.cs .mini { position: absolute; right: 7px; bottom: 7px; width: 18px; height: 18px; border-radius: 50%; background: var(--s-line); font-size: 9px; display: grid; place-items: center; color: var(--s-mute); }
+.mk.cs .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.mk.cs .tiles div { display: grid; gap: 1px; font-size: 11.5px; }
+.mk.cs .tiles em { font-style: normal; color: var(--s-mute); font-size: 10.5px; }
+.mk.cs .pt { aspect-ratio: 3 / 4; border-radius: 10px; background: var(--s-soft); display: grid; place-items: center; font-size: 20px; font-weight: 700; color: var(--s-mute); margin-bottom: 4px; }
+/* 캐릭터 여러 명 고르기 아래 줄(breeze character_shelf/view.js 490~498 bulkHtml) */
+/* 채팅 파일 여러 개 고르기와 지운 뒤 알림(breeze features/chat_file_list.js 170~185 위 줄 · 아래 줄, 524 알림) */
+.mk.cfb { display: grid; gap: 8px; }
+.cfb-it { display: flex; align-items: center; gap: 10px; border: 1px solid var(--s-line); border-radius: 8px; padding: 8px 10px; }
+.cfb-it .ck { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--s-line); flex: none; display: grid; place-items: center; font-size: 9px; color: var(--paper); }
+.cfb-it .ck.on { background: var(--rose); border-color: var(--rose); }
+.cfb-it div { min-width: 0; display: grid; gap: 2px; }
+.cfb-it b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cfb-it small { color: var(--s-mute); font-size: 11px; }
+/* 지운 채팅 보관: 지우기, 두 줄이 빠짐, 위쪽 알림(실리태번 알림 자리 toast-top-center, script.js:349), 알림을 누름, 되돌림 알림, 줄이 돌아옴. 9초 반복 */
+.mk.cfa { position: relative; }
+.cfa-del { margin-left: auto; }
+.cfa-head { font-weight: 700; font-size: 13px; padding: 2px 2px 4px; }
+.cfa-toast { position: absolute; left: 50%; top: 10px; z-index: 2; width: min(270px, calc(100% - 24px)); display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--s-line); border-radius: 10px; background: var(--paper); box-shadow: 0 8px 24px rgb(var(--shade) / .2); font-size: 12px; line-height: 1.5; opacity: 0; transform: translate(-50%, -8px); pointer-events: none; }
+.cfa-toast b { display: block; font-size: 12.5px; }
+.cfa-toast > i:first-child { margin-top: 3px; color: var(--s-mute); }
+.cfa-t2 > i:first-child { color: var(--rose); }
+.cfa-tap { position: absolute; right: 18px; bottom: -6px; font-size: 16px; color: var(--s-ink); opacity: 0; }
+.cfa-gone { overflow: hidden; max-height: 60px; }
+.cfa-t1 { animation: cfa-t1 9s infinite; }
+.cfa-t2 { animation: cfa-t2 9s infinite; }
+.cfa-tap { animation: cfa-tap 9s infinite; }
+.cfa-gone { animation: cfa-gone 9s infinite; }
+.cfa-gone .ck.on { animation: cfa-ck 9s infinite; }
+.cfa-del { animation: cfa-del 9s infinite; }
+@keyframes cfa-del { 0%, 12%, 26%, 100% { box-shadow: none; } 16%, 22% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger, #c94a4a) 35%, transparent); } }
+@keyframes cfa-gone { 0%, 24% { opacity: 1; max-height: 60px; padding-top: 8px; padding-bottom: 8px; border-width: 1px; margin-top: 0; } 30%, 60% { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; margin-top: -8px; } 65%, 100% { opacity: 1; max-height: 60px; padding-top: 8px; padding-bottom: 8px; border-width: 1px; margin-top: 0; } } /* 모든 값을 시작 장면에도 적어야 처음부터 줄어들지 않음 */
+@keyframes cfa-ck { 0%, 4% { background: transparent; border-color: var(--s-line); } 8%, 60% { background: var(--rose); border-color: var(--rose); } 61%, 100% { background: transparent; border-color: var(--s-line); } } /* 처음엔 고르기 전, 곧 체크가 켜짐 */
+@keyframes cfa-t1 { 0%, 31% { opacity: 0; transform: translate(-50%, -8px); } 35%, 56% { opacity: 1; transform: translate(-50%, 0); } 60%, 100% { opacity: 0; transform: translate(-50%, -8px); } }
+@keyframes cfa-tap { 0%, 45% { opacity: 0; transform: translate(6px, 6px); } 50%, 56% { opacity: 1; transform: none; } 60%, 100% { opacity: 0; } }
+@keyframes cfa-t2 { 0%, 61% { opacity: 0; transform: translate(-50%, -8px); } 65%, 80% { opacity: 1; transform: translate(-50%, 0); } 84%, 100% { opacity: 0; transform: translate(-50%, -8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .cfa-t1, .cfa-t2, .cfa-tap, .cfa-gone, .cfa-gone .ck.on, .cfa-del { animation: none; }
+  .cfa-t1 { opacity: 1; transform: translate(-50%, 0); }
+}
+.mk.ex { padding: 12px; }
+.mk.ex .ex-two { display: grid; grid-template-columns: 46% 1fr; gap: 14px; }
+.mk.ex .ex-tools { display: flex; gap: 5px; align-items: center; }
+.mk.ex .ex-s { flex: 1; min-width: 0; border: 1px solid var(--s-line); border-radius: 14px; padding: 5px 10px; font-style: italic; color: var(--s-mute); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk.ex .rb { width: 26px; height: 26px; flex: none; border: 1px solid var(--s-line); border-radius: 50%; display: grid; place-items: center; font-size: 10px; }
+.mk.ex .ex-new { display: flex; justify-content: space-between; color: var(--s-mute); font-size: 11px; margin: 10px 4px 8px; }
+.mk.ex .ex-tag { display: flex; align-items: center; gap: 8px; background: var(--s-soft); border-radius: 8px; padding: 7px 8px; margin-top: 6px; font-size: 12px; }
+.mk.ex .ex-tag > i { font-size: 9px; color: var(--s-mute); }
+.mk.ex .ex-tag .sp { margin-left: auto; display: flex; gap: 9px; align-items: center; color: var(--s-mute); font-size: 10.5px; }
+.mk.ex .ex-it { display: flex; justify-content: space-between; align-items: center; padding: 7px 8px 7px 24px; border-radius: 8px; margin-top: 2px; }
+.mk.ex .ex-it i { color: var(--s-mute); font-size: 10px; }
+.mk.ex .ex-it.cur { background: var(--s-soft); margin-left: 14px; padding-left: 10px; font-weight: 700; }
+.mk.ex .ex-hint { border-top: 1px solid var(--s-line); margin-top: 8px; padding-top: 8px; text-align: center; color: var(--s-mute); font-size: 10.5px; }
+.mk.ex .ex-h { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; padding: 4px 2px 8px; border-bottom: 1px solid var(--s-line); }
+.mk.ex .ex-h i { font-size: 11px; color: var(--s-mute); }
+.mk.ex .ex-l { display: block; color: var(--s-mute); font-size: 11px; margin: 10px 0 4px; }
+.mk.ex .ex-f { border: 1px solid var(--s-line); border-radius: 4px; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+.mk.ex .ex-f i { color: var(--s-mute); font-size: 10px; }
+.mk.ex .ex-g { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mk.ex .ex-c { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; }
+.mk.ex .cb { width: 14px; height: 14px; border: 1.5px solid var(--s-mute); border-radius: 3px; flex: none; }
+.mk.ex .ex-sub { font-weight: 700; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--s-line); }
+/* 확장 창 켜고 끄기, 새 버전 그림(extension_panel.js:204 새로고침 줄, :181 탭, :320 새 버전 줄, :169 줄 업데이트 버튼) */
+.mk.ex.ey { display: grid; gap: 8px; }
+.mk.ex .rb.qx-hit { border-color: var(--s-ink); }
+.ey-reload, .ey-up { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--s-soft); font-size: 12px; }
+.ey-reload > span:first-child, .ey-up > span:first-child { flex: 1; min-width: 0; }
+.ey-up > i { color: var(--s-mute); font-size: 11px; }
+.mk .ey-tabs { margin-bottom: 0; }
+.ey-ic { display: flex; gap: 10px; align-items: center; }
+.mk.ex .ey-ic .qx-hit { color: var(--s-ink); font-size: 12px; }
+@media (max-width: 600px) { .mk.ex .ex-two { grid-template-columns: 1fr; } }
+.mk.cf { padding: 12px; }
+.mk.cf .cf-top { display: flex; align-items: center; gap: 10px; }
+.mk.cf .cf-top b { font-size: 15px; white-space: nowrap; }
+.mk.cf .cf-s { flex: 1; min-width: 0; border: 1px solid var(--s-line); border-radius: 4px; padding: 4px 8px; font-style: italic; color: var(--s-mute); font-size: 12px; }
+.mk.cf .cf-bar { display: flex; justify-content: space-between; margin: 10px 0; }
+.mk.cf .cf-sort, .mk.cf .cf-pick { border: 1px solid var(--s-line); border-radius: 14px; padding: 4px 12px; font-size: 12px; display: inline-flex; gap: 14px; align-items: center; }
+.mk.cf .cf-sort i { font-size: 10px; color: var(--s-mute); }
+.mk.cf .cf-row { border: 1px solid var(--s-line); border-radius: 10px; padding: 9px 10px; }
+.mk.cf .cf-row + .cf-row { margin-top: 6px; }
+.mk.cf .cf-row.on { border-color: var(--s-ink); }
+.mk.cf .cf-h { display: flex; align-items: center; gap: 12px; }
+.mk.cf .cf-h b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+.mk.cf .cf-h i { color: var(--s-mute); font-size: 10.5px; }
+.mk.cf .cf-m { margin-top: 3px; font-size: 11px; color: var(--s-mute); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mk.cf .now { background: var(--s-ink); color: var(--paper); border-radius: 9px; padding: 0 7px; font-size: 10.5px; }
+.mk.cf .cf-peek { margin-top: 8px; background: var(--s-soft); border-radius: 8px; padding: 8px 10px; }
+.mk.cf .cf-lb { font-size: 10.5px; color: var(--s-mute); margin: 2px 0 4px; }
+.mk.cf .cf-lb + .cf-l, .mk.cf .cf-l + .cf-l { margin-top: 4px; }
+.mk.cf .cf-l + .cf-lb { margin-top: 8px; }
+.mk.cf .cf-l { display: grid; grid-template-columns: 34px 1fr; gap: 8px; font-size: 11.5px; line-height: 1.5; }
+.mk.cf .cf-l span { color: var(--s-mute); font-size: 10.5px; }
+.mk.cf .cf-l p { margin: 0; }
+.mk.cf .cf-ft { display: flex; gap: 16px; margin-top: 8px; font-size: 11.5px; color: var(--s-mute); }
+.mk.cf .cf-ft span { display: inline-flex; gap: 5px; align-items: center; }
+.mk.cf .cf-pv { margin-top: 4px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk.sd { padding: 12px 14px; }
+.mk.sd button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.mk.sd button:focus-visible, .mk.sd input:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; border-radius: 6px; }
+.mk.sd .sd-top { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--s-line); }
+.mk.sd .sd-top b { flex: 1; }
+.mk.sd .sd-try { font-size: 11px; font-weight: 600; color: var(--rose); display: inline-flex; gap: 5px; align-items: center; }
+.mk.sd .sd-on { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.mk.sd .sd-on div { flex: 1; display: grid; gap: 2px; }
+.mk.sd .sd-on small { color: var(--s-mute); font-size: 11.5px; }
+.mk.sd .sd-ck { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--s-line) !important; display: grid; place-items: center; font-size: 10px; color: transparent; flex: none; }
+.mk.sd .sd-ck.on { background: var(--s-ink); border-color: var(--s-ink) !important; color: var(--paper); }
+.mk.sd .sd-fld { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.mk.sd .sd-fld.top { margin: 12px 0 4px; padding: 0 0 12px; border-bottom: 1px solid var(--s-line); }
+.mk.sd .sd-fld.top span { font-weight: 700; }
+.mk.sd .sd-fld span { white-space: nowrap; min-width: 26px; }
+.mk.sd .sd-fld input { flex: 1; min-width: 0; accent-color: var(--s-ink); }
+.mk.sd .sd-fld output { width: 26px; text-align: right; color: var(--s-mute); font-variant-numeric: tabular-nums; }
+.mk.sd .sd-lb { font-size: 11.5px; color: var(--s-mute); margin: 10px 0 2px; display: flex; justify-content: space-between; }
+.mk.sd .sd-ext { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--s-line); }
+.mk.sd .sd-row { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mk.sd .sd-rh { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; text-align: left; }
+.mk.sd .sd-rh b { font-size: 12.5px; }
+.mk.sd .sd-rh small { font-weight: 400; color: var(--s-mute); margin-left: 6px; }
+.mk.sd .sd-rh i { font-size: 10px; color: var(--s-mute); transition: transform .2s; }
+.mk.sd .sd-row.open .sd-rh i { transform: rotate(180deg); }
+.mk.sd .sd-in { display: none; flex-basis: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; background: var(--s-soft); border-radius: 10px; padding: 8px 10px 10px; }
+.mk.sd .sd-row.open .sd-in { display: block; }
+.mk.sd .sd-hd { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--s-mute); }
+.mk.sd .sd-reel { min-width: 0; display: flex; align-items: center; gap: 6px; margin: 6px 0 8px; }
+.mk.sd .sd-prev, .mk.sd .sd-next { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; color: var(--s-mute); font-size: 11px; }
+.mk.sd .sd-prev:hover, .mk.sd .sd-next:hover { background: var(--s-line); color: var(--s-ink); }
+.mk.sd .sd-list { position: relative; flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; gap: 22px; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; cursor: grab; user-select: none; -webkit-user-select: none; font-size: 12px; -webkit-mask-image: linear-gradient(90deg, transparent 2%, #000 32%, #000 68%, transparent 98%); mask-image: linear-gradient(90deg, transparent 2%, #000 32%, #000 68%, transparent 98%); }
+.mk.sd .sd-list::-webkit-scrollbar { display: none; }
+.mk.sd .sd-list::before, .mk.sd .sd-list::after { content: ''; flex: 0 0 50%; }
+.mk.sd .sd-list > span { flex: none; scroll-snap-align: center; opacity: .55; }
+.mk.sd .sd-list > span.cur { opacity: 1; font-weight: 700; color: var(--rose); }
+.mk.sd .sd-list.drag { scroll-snap-type: none; cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) { .mk.sd .sd-rh i { transition: none; } }
+.mk.wd { padding: 12px; }
+.mk.wd button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.mk.wd .wd-try { font-size: 11.5px; font-weight: 600; color: var(--rose); display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.mk.wd .wd-stage { position: relative; height: 380px; border-radius: 10px; background: var(--s-field); overflow: hidden; touch-action: none; }
+.mk.wd .wd-win { position: absolute; z-index: 2; left: 10px; top: 10px; width: 236px; max-width: calc(100% - 20px); border: 1px solid color-mix(in srgb, var(--s-ink) 16%, transparent); border-radius: 26px; background: color-mix(in srgb, var(--paper) 60%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 18px 50px rgb(var(--shade) / .28); padding: 8px 10px 12px; box-sizing: border-box; }
+.mk.wd .wd-win[hidden] { display: none; }
+.mk.wd .wd-head { position: relative; display: flex; align-items: center; gap: 12px; height: 24px; padding: 0 4px; color: var(--s-mute); font-size: 12px; }
+.mk.wd .wd-pin { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: var(--s-mute); }
+.mk.wd .wd-pin[aria-pressed="true"] { background: var(--s-soft); color: var(--s-ink); }
+.mk.wd .wd-pin[aria-pressed="true"] i { transform: rotate(-30deg); }
+.mk.wd .wd-grab { flex: 1; height: 24px; cursor: grab; }  /* 잡는 칸은 가운데 넓게, 막대는 창 머리 한가운데에 */
+.mk.wd .wd-grab::after { content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none; width: 44px; height: 5px; margin: -2.5px 0 0 -22px; border-radius: 3px; background: var(--s-mute); opacity: .7; }
+.mk.wd .wd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 10px 4px; margin-top: 8px; }
+.mk.wd .wd-app { display: grid; justify-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; text-align: center; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; min-width: 0; }
+.mk.wd .wd-app > span:last-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk.wd .wd-ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: #fff; font-size: 18px; box-shadow: 0 2px 6px rgb(60 40 20 / .18); transition: transform .15s; }
+.mk.wd .wd-ic.fo { background: color-mix(in srgb, #fff 55%, transparent); display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; place-items: stretch; gap: 4px; padding: 7px; box-sizing: border-box; }
+.mk.wd .wd-ic.fo i { border-radius: 4px; display: grid; place-items: center; font-size: 7px; font-style: normal; color: #fff; }
+/* 창 뒤 채팅: breeze 창은 채팅 위에 뜨는 흐린 유리라 뒤 글이 비침 */
+.mk.wd .wd-chat { position: absolute; inset: 0; padding: 14px 14px 64px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; font-size: 12.5px; line-height: 1.55; color: var(--s-ink); pointer-events: none; }
+.mk.wd .wd-msg { display: flex; gap: 8px; }
+.mk.wd .wd-msg > b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: #fff; background: var(--app-teal); }
+.mk.wd .wd-msg.me > b { background: var(--app-gray); }
+.mk.wd .wd-msg p { margin: 0; }
+.mk.wd .wd-msg em { color: var(--s-mute); }
+.mk.wd .wd-msg strong { display: block; font-size: 11.5px; }
+.mk.wd .wd-app.drag { opacity: .35; }
+.mk.wd .wd-app.target .wd-ic { transform: scale(1.12); box-shadow: 0 0 0 2px var(--rose); }
+.mk.wd .wd-ghost { position: absolute; z-index: 5; pointer-events: none; opacity: .9; }
+.mk.wd .wd-size { position: absolute; right: 4px; bottom: 4px; width: 14px; height: 14px; cursor: nwse-resize; border-right: 2px solid var(--s-line); border-bottom: 2px solid var(--s-line); border-radius: 0 0 8px 0; }
+.mk.wd .wd-fold { position: absolute; inset: 34px 8px 8px; border-radius: 16px; background: color-mix(in srgb, var(--paper) 94%, transparent); backdrop-filter: blur(6px); border: 1px solid var(--s-line); padding: 8px 10px; overflow: auto; }
+.mk.wd .wd-fold[hidden] { display: none; }
+.mk.wd .wd-fold { transition: opacity .15s; }
+.mk.wd .wd-fold.away { opacity: .12; pointer-events: none; }
+.mk.wd .wd-fh > span { display: flex; align-items: center; gap: 10px; }
+.mk.wd .wd-un { font-size: 11.5px; font-weight: 600; padding: 3px 9px !important; border: 1px solid var(--s-line) !important; border-radius: 10px; }
+.mk.wd .wd-ftip { margin: 10px 0 0; font-size: 11px; color: var(--s-mute); text-align: center; }
+.mk.wd .wd-fh { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; }
+.mk.wd .wd-dock { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--s-line); border-radius: 18px; background: var(--paper); box-shadow: 0 6px 16px rgb(var(--shade) / .1); }
+.mk.wd .wd-dg { width: 4px; height: 22px; border-radius: 2px; background: var(--s-mute); opacity: .6; }
+.mk.wd .wd-dock .wd-ic { width: 36px; height: 36px; border-radius: 11px; font-size: 15px; cursor: pointer; }
+.mk.wd .wd-toast { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); background: var(--s-ink); color: var(--paper); font-size: 11.5px; padding: 6px 12px; border-radius: 14px; white-space: nowrap; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.mk.wd .wd-toast.on { opacity: 1; }
+.mk.wd .wd-input { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 6px 10px; border: 1px solid var(--s-line); border-radius: 10px; color: var(--s-mute); font-size: 12px; }
+.mk.wd .wd-input > i { font-size: 14px; color: var(--s-ink); }
+.mk.wd .wd-wand { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 15px; color: var(--s-ink) !important; }
+.mk.wd .wd-wand[aria-expanded="true"] { background: var(--s-soft); }
+.mk.wd .wd-input span { flex: 1; text-align: right; font-style: italic; }
+.mk.wd button:focus-visible, .mk.wd .wd-app:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) { .mk.wd .wd-ic, .mk.wd .wd-toast { transition: none; } }
+.mk.lo { padding: 12px 14px; }
+.mk.lo button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.mk.lo button:focus-visible, .mk.lo .lo-look:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; border-radius: 8px; }
+.mk.lo .lo-try { font-size: 11.5px; font-weight: 600; color: var(--rose); display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.mk.lo .lo-hd { display: flex; justify-content: space-between; font-size: 12.5px; }
+.mk.lo .lo-hd span { display: flex; gap: 14px; color: var(--s-mute); }
+.mk.lo .lo-looks { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.mk.lo .lo-look { position: relative; display: grid; justify-items: center; gap: 4px; font-size: 11.5px; color: var(--s-mute); cursor: pointer; }
+.mk.lo .lo-look.on { color: var(--s-ink); }
+.mk.lo .lo-th { width: 86px; height: 52px; border-radius: 8px; border: 2px solid transparent; display: grid; place-items: center; font-size: 13px; }
+.mk.lo .lo-look.on .lo-th { border-color: var(--s-ink); }
+.mk.lo .lo-th.day { background: #e8e5df; color: #24221f; }
+.mk.lo .lo-th.night { background: #4a4b50; color: #e8e6e1; }
+.mk.lo .lo-del { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: rgb(0 0 0 / .55) !important; color: #fff !important; font-size: 9px; display: grid; place-items: center; opacity: 0; transition: opacity .15s; }
+.mk.lo .lo-look:hover .lo-del, .mk.lo .lo-del:focus-visible { opacity: 1; }
+@media (hover: none) { .mk.lo .lo-del { opacity: 1; } }
+.mk.lo .lo-empty { font-size: 11.5px; color: var(--s-mute); }
+.mk.lo .lo-empty[hidden] { display: none; }
+.mk.lo .lo-empty button { text-decoration: underline; color: var(--s-ink); }
+.mk.lo .lo-prev { display: grid; grid-template-columns: 1fr 88px; gap: 10px; margin-top: 10px; align-items: end; }
+.mk.lo .lo-ph small { display: block; font-size: 9.5px; color: var(--s-mute); margin-bottom: 4px; white-space: nowrap; }
+.mk.lo .lo-scr { position: relative; height: 150px; border: 2px solid var(--s-ink); border-radius: 10px; background: radial-gradient(circle, rgb(40 34 24 / .12) 1px, transparent 1.2px) 0 0/12px 12px, var(--lo-bg, #e8e5df); display: grid; place-items: center; overflow: hidden; transition: background-color .2s; }
+.mk.lo .lo-scr.ph { height: 140px; grid-template-columns: minmax(0,1fr); }
+.mk.lo .lo-card { width: 62%; border: 1px solid rgb(36 34 31 / .78); border-radius: 6px; background: #fcfbf8; color: #24221f; padding: 5px 6px 4px; position: relative; overflow: hidden; }
+/* 휴대폰 미리보기: 글자를 작게 쓰면 브라우저 최소 글자 크기에 걸려 줄이 깨지므로 큰 크기로 그린 뒤 통째로 줄임 */
+.mk.lo .lo-scr.ph .lo-card { width: 150px; flex: none; padding: 8px 10px 6px; transform: scale(.5); }
+.mk.lo .lo-scr.ph .lo-t { font-size: 13px; white-space: nowrap; }
+.mk.lo .lo-scr.ph .lo-cat { font-size: 24px; margin-top: 12px; }
+.mk.lo .lo-scr.ph .lo-gd { height: 2px; margin: 4px 0 10px; }
+.mk.lo .lo-scr.ph .lo-ft { font-size: 9.5px; letter-spacing: .08em; gap: 6px; }
+.mk.lo .lo-t { font: italic 600 8px/1 ui-monospace, monospace; text-align: center; }
+.mk.lo .lo-sky { height: 6px; }
+.mk.lo .lo-cat { display: block; font-size: 13px; margin: 8px auto 0; width: fit-content; animation: loBob .5s steps(2) infinite; }
+.mk.lo .lo-gd { display: block; height: 1px; margin: 2px 0 6px; background: repeating-linear-gradient(90deg, #24221f 0 6px, transparent 6px 10px); animation: loGround 1s linear infinite; }
+.mk.lo .lo-ft { display: flex; justify-content: space-between; white-space: nowrap; font: 6px/1 ui-monospace, monospace; letter-spacing: .06em; opacity: .7; }
+.mk.lo.night .lo-scr { --lo-bg: #3d3e43; background-image: radial-gradient(circle, rgb(255 255 255 / .08) 1px, transparent 1.2px); }
+.mk.lo.night .lo-card { background: #2c2d31; color: #e8e6e1; border-color: #6a6b70; }
+.mk.lo.night .lo-gd { background: repeating-linear-gradient(90deg, #e8e6e1 0 6px, transparent 6px 10px); }
+.mk.lo.only .lo-card { display: none; }
+.mk.lo.none .lo-card { width: auto; border: 0; background: none; }
+.mk.lo.none .lo-card > :not(.lo-cat) { display: none; }
+.mk.lo.none .lo-cat { animation: loSpin 1s linear infinite; }
+.mk.lo.none .lo-cat::before { content: "\f013"; }
+@keyframes loBob { 50% { transform: translateY(-1px); } }
+@keyframes loGround { to { background-position: -10px 0; } }
+@keyframes loSpin { to { transform: rotate(360deg); } }
+.mk.lo .lo-det { margin-top: 12px; border: 1px solid var(--s-line); border-radius: 12px; padding: 10px 12px; background: var(--s-field); }
+.mk.lo .lo-dh { font-size: 12.5px; padding-bottom: 8px; border-bottom: 1px solid var(--s-line); }
+.mk.lo .lo-seg { display: inline-flex; gap: 2px; padding: 3px; margin: 10px 0 4px; border: 1px solid var(--s-line); border-radius: 18px; font-size: 11px; }
+.mk.lo .lo-seg button { padding: 5px 10px; border-radius: 14px; color: var(--s-mute); }
+.mk.lo .lo-seg button.on { background: var(--s-line); color: var(--s-ink); }
+.mk.lo .lo-row { display: grid; grid-template-columns: 74px 1fr; gap: 8px; align-items: center; margin-top: 8px; font-size: 11px; color: var(--s-mute); }
+.mk.lo .lo-sw { display: flex; flex-wrap: wrap; gap: 5px; }
+.mk.lo .lo-sw button { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--s-line) !important; }
+.mk.lo .lo-sw button.def { width: auto; padding: 0 8px; border-radius: 6px; font-size: 10.5px; color: var(--s-ink); background: var(--paper); }
+.mk.lo .lo-sw button.on { box-shadow: 0 0 0 2px var(--s-ink); }
+.mk.lo .lo-row > div { display: flex; gap: 6px; }
+.mk.lo .lo-b { border: 1px solid var(--s-line); border-radius: 5px; padding: 3px 9px; font-size: 10.5px; color: var(--s-ink); background: var(--paper); display: inline-flex; gap: 5px; align-items: center; }
+@media (prefers-reduced-motion: reduce) { .mk.lo .lo-cat, .mk.lo .lo-gd { animation: none; } }
+.mk .lane { font-size: 11.5px; color: var(--s-mute); font-weight: 700; margin: 12px 0 6px; }
+.mk .folders { display: flex; gap: 6px; flex-wrap: wrap; }
+.mk .folders span { height: 28px; padding: 0 10px; border-radius: 8px; display: inline-flex; gap: 6px; align-items: center; background: var(--s-field); border: 1px solid var(--s-line); font-size: 12px; }
+.mk .folders i { color: var(--rose); font-size: 11px; }
+.mk .seg { display: inline-flex; border: 1px solid var(--s-line); border-radius: 8px; overflow: hidden; font-size: 12px; }
+.mk .seg span { padding: 4px 10px; color: var(--s-mute); }
+.mk .seg span.on { background: var(--s-wash); color: var(--rose); font-weight: 700; }
+.mk .peek { margin: 6px 0 0 0; border: 1px dashed var(--s-line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; font-size: 12px; }
+.mk .peek .gap { text-align: center; color: var(--s-mute); font-size: 11px; }
+.mk .reel { display: flex; gap: 6px; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+.mk .reel span { flex: none; height: 30px; padding: 0 12px; border-radius: 15px; display: inline-flex; align-items: center; font-size: 12px; border: 1px solid var(--s-line); color: var(--s-mute); }
+.mk .reel span.on { background: var(--rose); color: var(--on-rose); border-color: var(--rose); font-weight: 700; }
+.mk .vol { height: 6px; border-radius: 3px; background: var(--s-soft); position: relative; flex: 1; }
+.mk .vol i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--rose); }
+.mk .splash { border-radius: 10px; height: 150px; background: var(--sp-bg); position: relative; overflow: hidden; display: grid; place-items: center; }
+.mk .splash .cat { font-size: 34px; color: var(--sp-ink); }
+.mk .splash .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: repeating-linear-gradient(90deg, var(--sp-ground1) 0 18px, var(--sp-ground2) 18px 36px); }
+.mk .splash .steps { position: absolute; right: 10px; top: 8px; font-size: 11px; color: var(--sp-mute); font-weight: 700; }
+.mk .phone { width: 64px; height: 110px; border-radius: 12px; background: var(--sp-phone); display: grid; place-items: center; color: var(--sp-phone-ink); font-size: 20px; flex: none; }
+.mk .sw { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.mk .sw span { aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--s-line); }
+.mk .wand { border-radius: 14px; padding: 12px; background: color-mix(in srgb, var(--s-panel) 92%, transparent); border: 1px solid var(--s-line); }
+.mk .wand .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12px; font-weight: 700; color: var(--s-mute); }
+.mk .wand .bar .sp { margin-left: auto; display: flex; gap: 12px; }
+.mk .apps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px 6px; }
+.mk .apps div { display: grid; justify-items: center; gap: 4px; font-size: 10.5px; color: var(--s-ink); }
+.mk .apps .a { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; color: var(--on-app); font-size: 16px; }
+.mk .apps .f { background: var(--paper); border: 1px solid var(--s-line); display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 6px; }
+.mk .apps .f i { width: 100%; aspect-ratio: 1; border-radius: 4px; display: block; }
+.mk .dock { margin-top: 10px; display: inline-flex; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--s-ink); color: var(--s-on-ink); font-size: 13px; align-items: center; }
+.mk .dock .grip { opacity: .5; font-size: 11px; }
+.mk .diff { margin-top: 8px; border-radius: 8px; background: var(--s-field); padding: 8px 10px; font-size: 12px; line-height: 1.6; }
+.mk .diff b { color: var(--rose); }
+.mk code { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--s-mute); }
+.mk .rule { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; margin: 0; }
+.mk .rule dt { color: var(--s-mute); font-size: 12px; }
+.mk .rule dd { margin: 0; min-height: 30px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 8px; background: var(--s-field); display: flex; align-items: center; justify-content: space-between; }
+.mk .rule dd i { font-size: 10px; color: var(--s-mute); }
+.mk .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mk .cols3 > div { border: 1px solid var(--s-line); border-radius: 10px; padding: 8px; display: grid; gap: 6px; align-content: start; }
+.mk .cols3 .h { font-size: 11.5px; font-weight: 700; color: var(--s-mute); }
+.mk .cols3 .p { height: 26px; border-radius: 6px; background: var(--s-field); display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11.5px; }
+.mk .cols3 .p i { color: var(--s-mute); width: 12px; font-size: 10px; }
+
+.end { max-width: 1200px; margin: 0 auto; padding: 8svh 24px 12svh; }
+.end .down { font-size: 13px; color: var(--mute-site); display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.end .down .prev { display: inline-flex; gap: 6px; align-items: center; }
+
+.end .down .totop { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.end .down .totop:hover { color: var(--ink); }
+/* QR 책장 그림: 실제 책장 꼴(위 찾기 칸과 버튼, 카테고리 밑줄 탭, 가운데 정렬 칸) */
+.qs { padding: 14px; }
+.qs-top { display: flex; align-items: center; gap: 4px; }
+.qs-find { flex: 1; min-width: 0; height: 32px; border: 1px solid var(--s-line); border-radius: 8px; display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+.qs-find i { color: var(--s-ink); }
+.qs-ib { display: grid; justify-items: center; gap: 1px; min-width: 34px; font-size: 10.5px; color: var(--s-mute); }
+.qs-ib i { font-size: 14px; color: var(--s-ink); }
+.qs-grp { display: flex; gap: 16px; margin-top: 12px; font-size: 12px; color: var(--s-mute); }
+.qs-grp .on { color: var(--s-ink); font-weight: 700; }
+.qs-cat { display: flex; gap: 4px; margin-top: 6px; border-bottom: 1px solid var(--s-line); font-size: 12.5px; color: var(--s-mute); }
+.qs-cat span { padding: 6px 8px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.qs-cat .on { color: var(--s-ink); border-bottom-color: var(--s-ink); }
+.qs-cat .dice { padding: 6px 8px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; font: inherit; color: var(--s-mute); cursor: pointer; border-radius: 6px 6px 0 0; }
+.qs-cat .dice:hover { color: var(--s-ink); background: var(--s-soft); }
+.qs-cat .dice:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+.qs-cat .dice.roll i { animation: qsRoll .45s ease; }
+@keyframes qsRoll { 0% { transform: rotate(0); } 50% { transform: rotate(200deg) scale(1.15); } 100% { transform: rotate(360deg); } }
+.qs-hint { margin: 6px 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--rose); display: flex; align-items: center; gap: 5px; }
+.qs-hint i { font-size: 10px; }
+.qs-hint[hidden] { display: none; }
+.qs-pick { margin-top: 10px; background: var(--s-soft); border-radius: 10px; padding: 9px 10px; }
+.qs-pick[hidden] { display: none; }
+.qp-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.qp-t b { font-size: 13.5px; }
+.qp-t span { font-size: 11px; color: var(--s-mute); }
+.qp-d { font-size: 11.5px; color: var(--s-mute); margin-top: 2px; }
+.qp-b { display: flex; align-items: center; gap: 5px; margin-top: 8px; flex-wrap: wrap; }
+.qp-btn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 7px; background: var(--paper); font: inherit; font-size: 11.5px; color: var(--s-ink); }
+.qp-btn i { font-size: 10px; }
+.qp-btn.run { background: var(--s-line); }
+button.qp-btn { cursor: pointer; }
+.qp-x { margin-left: auto; border: 0; background: none; color: var(--s-mute); cursor: pointer; padding: 4px 6px; font-size: 12px; }
+.qp-b .qp-btn[hidden] { display: none; }
+/* 뽑은 칸의 제외 목록(breeze qr_shelf/drawer.js 455~463) */
+.qp-list { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--s-line); display: grid; gap: 4px; font-size: 12px; }
+.qp-list[hidden] { display: none; }
+.qp-help { font-size: 11.5px; color: var(--s-mute); line-height: 1.5; }
+.qp-spots { display: grid; }
+.qp-group .qp-spots { padding-left: 20px; }
+.qp-row { display: flex; align-items: center; gap: 7px; min-height: 28px; cursor: pointer; }
+.qp-row.ttl { font-weight: 700; }
+.qp-row input { margin: 0; width: 14px; height: 14px; accent-color: var(--rose); flex: none; }
+.qp-row small { margin-left: auto; font-size: 11px; color: var(--s-mute); }
+.qs-cards div.hit { border-color: var(--rose); box-shadow: 0 0 0 1px var(--rose); }
+@media (prefers-reduced-motion: reduce) { .qs-cat .dice.roll i { animation: none; } }
+.qs-set { margin: 12px 2px 8px; padding-bottom: 4px; border-bottom: 1px solid var(--s-line); font-size: 12px; color: var(--s-mute); }
+.qs-set small { margin-left: 4px; }
+.qs-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.qs-cards div { position: relative; border: 1px solid var(--s-line); border-radius: 10px; padding: 9px 8px 20px; text-align: center; }
+.qs-cards b { display: block; font-size: 13.5px; font-weight: 600; }
+.qs-cards span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; font-size: 11px; line-height: 1.45; color: var(--s-mute); }
+.qs-cards i { position: absolute; right: 8px; bottom: 6px; font-size: 10px; color: var(--s-mute); opacity: .7; }
+/* QR 책장: 묶음 넷, 묶음마다 글과 그림 */
+:is(#qr, #shelf, #wi):not(.tourd) { grid-template-areas: "txt txt" "qx qx"; }
+.qx { grid-area: qx; display: grid; gap: 56px; margin-top: 36px; }
+/* PC 도 휴대폰처럼 글 위, 그림 바로 아래. 한 줄로 가운데에 모음(좌우로 벌리면 읽기 어렵다는 말로 바꿈) */
+.qx-row { display: grid; grid-template-columns: minmax(0, 640px); justify-content: center; gap: 18px; }
+.qx-t h3 { margin: 0; font-size: 19px; font-weight: 800; display: flex; gap: 8px; align-items: center; }
+.qx-t h3 i { color: var(--rose); font-size: 15px; width: 18px; text-align: center; }
+.qx-t p { margin: 10px 0 0; font-size: 15px; line-height: 1.65; color: var(--mute-site); text-wrap: pretty; }
+/* 보기 창 */
+.qv { padding: 16px; }
+.qv-h { display: flex; align-items: flex-start; gap: 14px; }
+.qv-meta { display: grid; gap: 3px; }
+.qv-meta b { font-size: 13.5px; }
+.qv-meta small { font-size: 11.5px; color: var(--s-mute); display: flex; align-items: center; gap: 8px; }
+.qv-meta small i { width: 1px; height: 10px; background: var(--s-line); }
+.qv-x { margin-left: auto; color: var(--s-mute); }
+.qv-desc { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--s-line); border-radius: 10px; }
+.qv-src { margin-top: 10px; display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.qv-none { color: var(--s-mute); }
+.qv-add { margin-left: auto; display: inline-flex; gap: 5px; align-items: center; height: 22px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 11px; font-size: 11.5px; }
+.qv-acts { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.qv-acts span { height: 30px; padding: 0 12px; border: 1px solid var(--s-line); border-radius: 8px; display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; }
+.qv-acts span.run { background: var(--s-soft); }
+.qv-tabs { margin-top: 14px; display: flex; gap: 16px; border-bottom: 1px solid var(--s-line); font-size: 12.5px; color: var(--s-mute); }
+.qv-tabs span { padding: 0 0 7px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.qv-tabs .on { color: var(--s-ink); font-weight: 700; border-bottom-color: var(--s-ink); }
+.qv-code { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--s-line); border-radius: 10px; font-size: 11.5px; line-height: 1.55; }
+/* 돌린 답 */
+.qa-nm { display: block; margin-bottom: 4px; }
+.qa-mes p { margin: 0; line-height: 1.65; }
+.qa-mes p i { color: var(--s-mute); }
+.qa-mes q { quotes: none; background: var(--s-field); color: var(--s-ink); padding: 1px 3px; }
+.qa-run { margin: 12px 6% 0; padding-top: 8px; border-top: 1px solid var(--s-line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; }
+.qa-t { color: var(--s-mute); }
+.qa-b { margin-left: auto; display: flex; gap: 5px; }
+.qa-b span { height: 22px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 11px; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; white-space: nowrap; }
+.qa-b span.main { background: var(--s-soft); }
+.qa-sep { border-top: 1px solid var(--s-line); margin: 14px 0; }
+.qa-kept { display: inline-flex; gap: 5px; align-items: center; font-size: 11.5px; color: var(--s-mute); margin-bottom: 6px; }
+/* 기록창 */
+.ql { padding: 0; }
+.ql-top { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 44px 12px 16px; border-bottom: 1px solid var(--s-line); }
+.ql-ttl { font-size: 15px; }
+.ql-tabs { display: flex; gap: 12px; font-size: 12.5px; color: var(--s-mute); }
+.ql-tabs span { padding-bottom: 4px; border-bottom: 2px solid transparent; }
+.ql-tabs .on { color: var(--s-ink); border-bottom-color: var(--s-ink); }
+.ql-cur b { font-size: 13.5px; }
+.ql-cur small { margin-left: 6px; color: var(--s-mute); font-size: 11px; }
+.ql-find { flex: 1 1 180px; height: 30px; border-radius: 6px; background: var(--s-field); display: flex; align-items: center; padding: 0 12px; color: var(--s-mute); font-style: italic; white-space: nowrap; overflow: hidden; }
+.ql-pick { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
+.ql-x { position: absolute; right: 16px; top: 18px; color: var(--s-mute); } /* 줄이 바뀌어도 닫기는 늘 오른쪽 위 */
+.ql-fil { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px 4px; }
+.ql-fil span { height: 26px; padding: 0 12px; border-radius: 13px; border: 1px solid var(--s-line); display: inline-flex; align-items: center; font-size: 12px; color: var(--s-mute); }
+.ql-fil span.on { background: var(--s-ink); border-color: var(--s-ink); color: var(--paper); }
+.ql-main { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 14px; padding: 10px 14px 14px; }
+.ql-tl { position: relative; display: grid; gap: 4px; align-content: start; }
+.ql-tl::before { content: ""; position: absolute; left: 63px; top: 8px; bottom: 8px; width: 2px; background: var(--s-line); }
+.ql-cap, .ql-skip { position: relative; padding-left: 78px; font-size: 11.5px; color: var(--s-mute); min-height: 22px; display: flex; align-items: center; }
+.ql-cap i { position: absolute; left: 60px; width: 8px; height: 8px; border-radius: 50%; background: var(--s-line); }
+.ql-cap.now { color: var(--s-ink); font-weight: 700; }
+.ql-cap.now i { background: var(--s-ink); }
+.ql-ev { position: relative; display: grid; grid-template-columns: 50px 22px 1fr; gap: 6px; align-items: start; }
+.ql-when { display: grid; text-align: right; padding-top: 6px; line-height: 1.3; }
+.ql-when b { font-size: 12px; }
+.ql-when small { font-size: 10px; color: var(--s-mute); }
+.ql-pin { position: relative; display: grid; justify-items: center; padding-top: 8px; z-index: 1; }
+.ql-pin i { width: 13px; height: 13px; border-radius: 50%; background: var(--s-ink); }
+.ql-pin em { font-style: normal; font-size: 10px; color: var(--s-mute); margin-top: 2px; }
+.ql-grp { display: grid; min-width: 0; }
+.ql-c { padding: 7px 10px; border-radius: 8px; min-width: 0; }
+.ql-c + .ql-c { border-top: 1px solid var(--s-line); border-radius: 0 0 8px 8px; }
+.ql-c.sel { background: var(--s-soft); }
+.ql-ct { display: flex; justify-content: space-between; gap: 8px; }
+.ql-ct b { font-size: 12.5px; }
+.ql-ct small, .ql-cs { font-size: 10.5px; color: var(--s-mute); }
+.ql-pv { margin-top: 2px; font-size: 11px; color: var(--s-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* QR 기록창: PC 는 창 전체(qh-pc), 900px 이하는 실제 휴대폰처럼 연표 화면과 답 화면 두 장(qh-ph) */
+.qh-ph { display: none; }
+.qh-scr { border: 1px solid var(--s-line); border-radius: 18px; background: var(--paper); overflow: hidden; box-shadow: 0 6px 18px rgb(var(--shade) / .07); }
+.qh-bar { display: flex; align-items: center; gap: 10px; padding: 12px 12px 0; }
+.qh-bar > b { font-size: 14px; }
+.qh-ic { margin-left: auto; display: flex; gap: 14px; color: var(--s-mute); font-size: 14px; }
+.qh-cur { padding: 8px 12px 0; font-size: 12.5px; }
+.qh-cur small { margin-left: 6px; color: var(--s-mute); font-size: 11px; }
+.qh-find { margin: 8px 12px 0; height: 32px; border-radius: 6px; background: var(--s-field); display: flex; align-items: center; padding: 0 12px; color: var(--s-mute); font-style: italic; white-space: nowrap; overflow: hidden; }
+.qh-scr .ql-fil { padding: 10px 12px 4px; }
+.qh-scr .ql-tl { padding: 6px 10px 12px; }
+.qh-scr .ql-det { background: transparent; border-radius: 0; }
+.qh-go { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 12px; color: var(--s-mute); }
+@media (max-width: 900px) {
+  .mk.qh { border: 0; background: transparent; box-shadow: none; padding: 0; overflow: visible; }
+  .qh-pc { display: none; }
+  .qh-ph { display: grid; gap: 10px; }
+}
+.ql-bk { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; color: var(--s-mute); }
+.ql-det { background: var(--s-field); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.ql-dh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ql-dh > b { font-size: 16px; }
+.ql-acts { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 12px; }
+.ql-acts span { display: inline-flex; gap: 5px; align-items: center; }
+.ql-acts .del { color: var(--danger, #c94a4a); }
+.ql-sub { margin-top: 6px; font-size: 11.5px; color: var(--s-mute); }
+.ql-desc { margin-top: 3px; font-size: 12.5px; }
+.ql-date { display: inline-block; margin-top: 8px; padding: 2px 8px; border-radius: 5px; background: var(--s-soft); font-size: 11px; color: var(--s-mute); }
+.ql-seg { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--s-line); display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--s-mute); }
+.ql-seg .on { color: var(--s-ink); text-decoration: underline; text-underline-offset: 5px; }
+.ql-seg i { margin-left: auto; }
+.ql-ans { margin-top: 10px; }
+.ql-ans b { font-size: 12.5px; }
+.ql-ans p { margin: 4px 0 0; line-height: 1.65; font-size: 12.5px; }
+.ql-ctx { margin-top: 12px; padding: 8px 10px; border-top: 1px dashed var(--s-line); border-left: 2px solid var(--s-line); font-size: 11px; color: var(--s-mute); display: flex; gap: 8px; align-items: center; }
+.ql-ctx i { font-size: 9px; }
+/* 알림 그림(QR 넣기 칸의 한방 정리 알림, 채팅 파일 창의 지운 뒤 알림) */
+.qm-toast { justify-self: center; width: min(280px, 100%); border: 1px solid var(--s-line); border-radius: 10px; background: var(--paper); box-shadow: 0 8px 24px rgb(var(--shade) / .2); padding: 10px 14px; font-size: 12.5px; line-height: 1.5; }
+.qm-toast b { display: block; font-size: 13px; }
+.qm-toast u { color: var(--rose); font-weight: 700; text-underline-offset: 3px; }
+/* 줄마다 오른쪽 그림: 넣기 칸, 한방 정리 알림, 스와이프와 상자 버튼(breeze qr_shelf/add-qr.js 23~48 85~94, drawer.js 351 355, organize.js 147~155, run.js 455, messages.js 207) */
+.mk.qn, .mk.qo, .mk.qw, .mk.qd, .mk.qg2, .mk.qk-e, .mk.qk-a { display: grid; gap: 10px; }
+.qk-v .qx-tag { margin-top: 12px; }
+.mk.qs:not(.qg2) .qx-tag { margin: 12px 0 6px; }
+.qk-v .qo-t { margin-top: 8px; }
+.qk-gh { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.qk-gh i { font-size: 10px; color: var(--s-mute); }
+.qk-gh small { margin-left: auto; font-size: 11px; color: var(--s-mute); }
+.qa-run.qx-hit { padding: 8px 10px; border-radius: 8px; margin-left: 0; margin-right: 0; }
+.qa-kept.qx-hit { padding: 2px 8px; border-radius: 6px; }
+.qk-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px; border-radius: 10px; background: var(--s-field); font-size: 12px; }
+.qk-foot > span:first-child { color: var(--s-mute); margin-right: 2px; }
+.qk-foot .qn-b { background: var(--paper); }
+.qk-sel { height: 26px; padding: 0 8px; border: 1px solid var(--s-line); border-radius: 6px; background: var(--paper); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.qk-sel i { font-size: 10px; color: var(--s-mute); }
+.qg2 .qs-grp, .qg2 .qs-cat { margin-top: 0; }
+.qg2 .qs-grp span { padding: 2px 8px; border: 1px solid transparent; border-radius: 6px; }
+.qg2 .qs-cat { border-radius: 8px 8px 0 0; }
+.qg2-ed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 10px; border-top: 1px dashed var(--s-line); font-size: 12px; }
+.ql-seg.qx-hit { padding: 8px 10px; border-radius: 8px; }
+.qd .ql-det { display: grid; gap: 8px; }
+.qd-dots { width: 26px; height: 22px; border-radius: 6px; display: inline-grid !important; place-items: center; background: var(--s-soft); }
+.qx-hit { border: 1px solid var(--rose) !important; box-shadow: 0 0 0 1px var(--rose); }
+.mk .qx-tag { position: static; justify-self: start; max-width: 100%; font-size: 11.5px; height: 24px; }
+.qn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.qn-b { height: 26px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 6px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; }
+.qn-b i { font-size: 11px; color: var(--s-mute); }
+.qn-b.on { background: var(--s-soft); font-weight: 700; }
+.qn-b.end { margin-left: auto; }
+.qn-cat { border-top: 1px solid var(--s-line); padding-top: 8px; display: grid; gap: 6px; }
+.qn-cat small { font-size: 11.5px; color: var(--s-mute); }
+.qn-lab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.qn-top { display: grid; gap: 8px; }
+.qn-ph { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--s-mute); }
+.qn-ibs { display: flex; justify-content: space-between; gap: 2px; }
+.mk.qn .qs-ib { min-width: 0; flex: 1 1 0; gap: 2px; padding: 4px 0; border: 1px solid transparent; border-radius: 8px; font-size: 11px; }
+.mk.qn .qs-ib i { font-size: 14px; padding: 0; }
+.mk.qn .qs-ib.on, .mk.qn .qs-ib.on i { color: var(--rose); }
+.qn-panel { display: grid; gap: 9px; padding: 9px 10px; border-radius: 8px; background: var(--s-field); }
+.qn-tabs { margin-top: 0; overflow: hidden; }
+.qn-cat .qn-row > span { height: 24px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 12px; display: inline-flex; align-items: center; font-size: 12px; white-space: nowrap; }
+.qn-cat .qn-row > span.on { background: var(--rose); border-color: var(--rose); color: var(--on-rose); }
+.qn-cat .qn-row > em { font-style: normal; font-size: 11px; color: var(--s-mute); }
+.qn-form { border-top: 1px solid var(--s-line); padding-top: 8px; display: grid; gap: 6px; }
+.qn-f { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: 12px; }
+.qn-in { height: 28px; min-width: 0; border: 1px solid var(--s-line); border-radius: 6px; background: var(--s-field); display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; white-space: nowrap; overflow: hidden; }
+.qn-in.tall { height: 72px; }
+.qn-panel .qn-in { background: var(--paper); }
+.qn-in.tall { align-items: flex-start; }
+.qn-in i { font-size: 10px; color: var(--s-mute); }
+.qn-form .qn-row { justify-content: flex-end; }
+.qo-ban { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 8px; background: var(--s-field); font-size: 12px; }
+.qo-ban .qn-b { margin-left: auto; background: var(--paper); }
+.mk .qo-t { width: min(330px, 100%); display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 8px; }
+.qo-t > i { padding-top: 3px; color: var(--s-mute); }
+.qo-t > div { min-width: 0; overflow-wrap: anywhere; }
+.qo-t > div > b:not(:first-child) { display: inline; font-size: inherit; }
+.qo-to { justify-self: center; color: var(--s-mute); font-size: 11px; }
+.qw-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 4px; }
+.qw-hd .qa-nm { margin: 0; }
+.qw-btns { margin-left: auto; display: flex; flex-wrap: wrap; gap: 3px; }
+.qw-btns i { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--s-mute); font-size: 12px; }
+.qw-btns i.on { background: var(--s-soft); color: var(--s-ink); }
+.qw-btns i.qx-hit { color: var(--rose); }
+.qw-sw { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 6px; color: var(--s-mute); font-size: 12px; }
+.qw-sw i { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; color: var(--rose); }
+.qw-mes .mini-tip { margin: 2px 0 6px auto; width: fit-content; }
+/* 캐릭터 목록 창: 줄마다 그림(breeze character_shelf/view.js 의 마크업과 버튼 이름) */
+.mk.cs.cx-views, .mk.cs.cx-find, .mk.cs.cx-info, .mk.cs.cx-edit, .mk.cs.cx-bulk, .mk.cs.cx-fm { display: grid; gap: 8px; }
+.cx-views .tiles em, .cx-find .tiles em { font-size: 11px; }
+.mk.cs[class*="cx-"] .mini { font-size: 11px; }
+.mk.cs[class*="cx-"] .cs-h { margin: 4px 0 0; font-size: 12px; }
+.mk.cs[class*="cx-"] .faces, .mk.cs[class*="cx-"] .fold { padding: 4px 0 8px; }
+.mk.cs[class*="cx-"] .cs-bar .search { min-width: 0; white-space: nowrap; overflow: hidden; }
+.mk.cs[class*="cx-"] .cs-bar .search.qx-hit { border: 1px solid var(--rose); }
+.mk.cs[class*="cx-"] .seg3 { flex: none; }
+.cx-pick { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 10px; background: var(--s-soft); color: var(--s-mute); font-size: 12px; white-space: nowrap; }
+.cx-pick.on { background: var(--rose); color: var(--on-rose); }
+.cx-filt { display: flex; gap: 6px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.cx-filt span { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--s-soft); display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--s-mute); white-space: nowrap; }
+.cx-filt i { font-size: 10px; }
+.cx-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 2px 0; border-bottom: 1px solid var(--s-line); min-width: 0; }
+.cx-row .lt { width: 36px; height: 36px; font-size: 14px; flex: none; }
+.cx-rt { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.cx-rt b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cx-rt small { font-size: 11px; color: var(--s-mute); }
+.cx-tools { display: flex; gap: 10px; color: var(--s-mute); font-size: 12px; flex: none; }
+.cx-ck { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--s-line); font-size: 10px; }
+.cx-ck.on { background: var(--rose); border-color: var(--rose); color: var(--on-rose); }
+.mk.cs .pt { position: relative; }
+.cx-ov { position: absolute; right: 4px; top: 4px; display: flex; gap: 4px; font-size: 11px; color: var(--s-mute); }
+.cx-ov.cx-ov-b { top: auto; bottom: 4px; } /* 격자 카드: 즐겨찾기는 사진 오른쪽 위, 태그와 정보는 오른쪽 아래(style.js:94-97) */
+.cx-photo { height: 120px; border-radius: 12px; background: var(--s-soft); display: grid; place-items: center; }
+.cx-photo .lt { width: 64px; height: 64px; font-size: 24px; }
+.cx-name { display: flex; align-items: center; gap: 10px; }
+.cx-name b { font-size: 17px; margin-right: auto; }
+.cx-name i { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--s-soft); color: var(--s-mute); font-size: 12px; }
+.cx-name i.on { background: var(--s-ink); color: var(--paper); }
+.cx-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.cx-tiles span { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; background: var(--s-soft); text-align: center; min-width: 0; }
+.cx-tiles i { font-size: 12px; color: var(--s-mute); }
+.cx-tiles b { font-size: 13px; }
+.cx-tiles small { font-size: 11px; color: var(--s-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cx-facts { display: grid; gap: 6px; font-size: 12px; }
+.cx-facts div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cx-facts i { width: 14px; text-align: center; color: var(--s-mute); font-size: 11px; }
+.cx-facts span { color: var(--s-mute); }
+.cx-facts b, .cx-facts em { margin-left: auto; font-style: normal; }
+.cx-facts em { padding: 2px 8px; border-radius: 9px; border: 1px solid var(--s-line); color: var(--s-mute); font-size: 11.5px; white-space: nowrap; }
+.cx-sub { font-weight: 700; font-size: 12px; }
+.cx-quote { margin: 0; padding: 8px 10px; border-left: 2px solid var(--s-line); color: var(--s-mute); font-size: 12px; line-height: 1.55; }
+.cx-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px; border-radius: 12px; }
+.cx-acts span { height: 36px; border-radius: 10px; background: var(--s-soft); display: grid; place-items: center; font-size: 12.5px; }
+.cx-acts span.pri { background: var(--rose); color: var(--on-rose); font-weight: 700; }
+.cx-menu { justify-self: end; width: min(220px, 100%); border: 1px solid var(--s-line); border-radius: 10px; background: var(--paper); box-shadow: 0 8px 22px rgb(var(--shade) / .16); padding: 4px; display: grid; gap: 2px; }
+.cx-menu span { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 6px; font-size: 12.5px; white-space: nowrap; }
+.cx-menu i { width: 14px; text-align: center; font-size: 11px; color: var(--s-mute); }
+.cx-bbar { border-top: 1px solid var(--s-line); padding-top: 8px; display: grid; gap: 8px; }
+.cx-btop { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--s-mute); }
+.cx-btop > span:first-child { margin-right: auto; }
+.cx-btop b { color: var(--s-ink); font-size: 14px; margin-right: 2px; }
+.cx-btop .lk { color: var(--rose); }
+.cx-bacts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.cx-bacts span { display: grid; justify-items: center; gap: 3px; padding: 7px 2px; border-radius: 12px; background: var(--s-soft); font-size: 11px; text-align: center; min-width: 0; overflow-wrap: anywhere; }
+.cx-bacts i { font-size: 14px; }
+.cx-bacts .d { color: var(--danger, #c94a4a); }
+.cx-fmt { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cx-fmt b { font-size: 14px; }
+.cx-b { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 9px; background: var(--s-soft); font-size: 12px; white-space: nowrap; }
+.cx-sec { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--s-mute); }
+.cx-fmr { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--s-line); min-width: 0; }
+.cx-fmr.on { background: var(--s-soft); }
+.cx-fmr > i { color: var(--s-mute); font-size: 11px; flex: none; }
+.cx-fmr .ft { width: 40px; height: 40px; margin: 0; flex: none; }
+.cx-fmr .ft .lt { width: 22px; height: 22px; left: 5px; top: 5px; font-size: 11px; }
+.cx-fmr .ft .mini { right: 4px; bottom: 4px; width: 16px; height: 16px; }
+.cx-kind { flex: none; font-size: 11px; color: var(--s-mute); border: 1px solid var(--s-line); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+.cx-fmo { display: grid; gap: 8px; padding: 4px 8px 8px; }
+.cx-f { display: grid; gap: 4px; font-size: 12px; }
+.cx-f > span:first-child { color: var(--s-mute); font-size: 11.5px; }
+.cx-in { height: 30px; border: 1px solid var(--s-line); border-radius: 8px; background: var(--s-field); display: flex; align-items: center; padding: 0 10px; }
+.cx-sw { display: flex; flex-wrap: wrap; gap: 6px; }
+.cx-sw i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--s-line); display: grid; place-items: center; font-size: 10px; color: var(--s-mute); }
+.cx-sw i.on { box-shadow: 0 0 0 2px var(--s-ink); }
+.cx-seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: var(--s-soft); }
+.cx-seg span { flex: 1 1 auto; padding: 5px 8px; border-radius: 7px; text-align: center; font-size: 11.5px; color: var(--s-mute); white-space: nowrap; }
+.cx-seg span.on { background: var(--paper); color: var(--s-ink); font-weight: 700; }
+.cx-help { font-size: 11.5px; color: var(--s-mute); }
+.cx-foot { display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px solid var(--s-line); }
+.cx-foot small { white-space: normal; }
+.cx-track { width: 34px; height: 20px; border-radius: 10px; background: var(--rose); position: relative; flex: none; }
+.cx-track::after { content: ""; position: absolute; top: 3px; right: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--paper); }
+/* 다른 칸 그림이 같이 쓰는 줄과 작은 버튼(확장 창, 채팅 파일 창, 로딩 화면 꾸미기) */
+.wib-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.wib-row .cnt { font-weight: 700; margin-right: auto; }
+.wib-b { height: 26px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 6px; background: var(--s-field); display: inline-flex; align-items: center; white-space: nowrap; }
+.wib-b.d { color: var(--danger, #c94a4a); }
+.wib-foot { padding-top: 8px; border-top: 1px solid var(--s-line); }
+/* 월드인포 정리: 줄마다 그림(breeze features/worldinfo_library.js 마크업과 버튼 이름) */
+.mk.wx { padding: 12px; display: grid; gap: 8px; font-size: 12.5px; }
+.wx-now { display: flex; align-items: center; gap: 6px; }
+.wx-nowb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--s-line); border-radius: 10px; }
+.wx-nowb b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-nowb i, .wx-more i { color: var(--s-mute); font-size: 12px; }
+.wx-more { width: 34px; height: 34px; flex: none; border: 1px solid var(--s-line); border-radius: 10px; display: grid; place-items: center; }
+.wx-find { height: 30px; border: 1px solid var(--s-line); border-radius: 8px; background: var(--s-field); display: flex; align-items: center; padding: 0 10px; color: var(--s-mute); font-size: 12px; }
+.wx-views { display: flex; align-items: center; gap: 8px; }
+.wx-seg { flex: 1; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 10px; background: var(--s-soft); text-align: center; font-size: 12px; }
+.wx-seg span { padding: 5px 0; border-radius: 8px; color: var(--s-mute); }
+.wx-seg span.on { background: var(--paper); color: var(--s-ink); font-weight: 700; }
+.wx-add { width: 32px; height: 32px; flex: none; border: 1px solid var(--s-line); border-radius: 8px; display: grid; place-items: center; font-size: 12px; }
+.wx-fh, .wx-gh { display: flex; align-items: center; gap: 8px; padding: 4px 2px; font-weight: 700; min-width: 0; }
+.wx-fh > i, .wx-gh > i { font-size: 10px; color: var(--s-mute); }
+.wx-fh small, .wx-gh small { font-weight: 400; font-size: 11.5px; color: var(--s-mute); }
+.wx-favstar { color: var(--rose); font-size: 11px; margin-right: 4px; }
+.wx-ft { margin-left: auto; display: flex; gap: 12px; color: var(--s-mute); font-size: 12px; }
+.wx-bk { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 20px; border-radius: 8px; min-width: 0; }
+.wx-bk.on { background: var(--s-soft); }
+.wx-bk.on .wx-bn { font-weight: 700; }
+.wx-bk > i { flex: none; color: var(--s-mute); font-size: 13px; padding: 3px; border-radius: 6px; }
+.wx-bk > i.on { color: var(--rose); }
+.wx-bc { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.wx-bn { overflow-wrap: anywhere; }
+.wx-bs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--s-mute); width: fit-content; max-width: 100%; border-radius: 6px; padding: 1px 4px 1px 0; }
+.wx-av { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 700; color: var(--s-ink); flex: none; }
+.wx-av.a { background: color-mix(in srgb, var(--pen) 45%, var(--paper)); }
+.wx-av.b { background: color-mix(in srgb, var(--rose) 25%, var(--paper)); }
+.wx-hint { font-size: 11px; color: var(--s-mute); }
+.wx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wx-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; border-radius: 14px; }
+.wx-chips span { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--s-line); display: inline-flex; align-items: center; font-size: 11.5px; white-space: nowrap; }
+.wx-chips span.on { background: var(--s-ink); border-color: var(--s-ink); color: var(--paper); }
+.wx-btn { height: 28px; padding: 0 10px; border-radius: 8px; background: var(--s-soft); display: inline-flex; align-items: center; font-size: 12px; white-space: nowrap; }
+.wx-chips + .wx-btn { margin-left: auto; }
+.wx-cnt { font-weight: 700; margin-right: auto; }
+.wx-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 10px; border-radius: 8px; background: var(--s-field); font-size: 11px; color: var(--s-mute); }
+.wx-legend i { margin-left: auto; }
+.wx-en { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--s-line); border-radius: 8px; min-width: 0; }
+.wx-en.picked { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rose) 50%, transparent); }
+.wx-dh { color: var(--s-mute); font-size: 11px; }
+.wx-dr { color: var(--s-mute); font-size: 13px; }
+.wx-ks { color: var(--rose); font-size: 15px; }
+.wx-ks.off { color: var(--s-mute); }
+.wx-ti { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-st { font-size: 11px; }
+.wx-tok { width: 3.6em; text-align: right; font-size: 11px; color: var(--s-mute); }
+.wx-badge { font-size: 11px; padding: 0 6px; border-radius: 4px; line-height: 1.6; background: color-mix(in srgb, var(--pen) 22%, transparent); white-space: nowrap; }
+.wx-cb { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--s-line); flex: none; display: grid; place-items: center; font-size: 9px; color: var(--paper); }
+.wx-cb.on { background: var(--rose); border-color: var(--rose); }
+.wx-ed { display: grid; gap: 8px; }
+.wx-f { display: grid; gap: 4px; font-size: 11.5px; color: var(--s-mute); }
+.wx-f em { font-style: normal; border-radius: 6px; padding: 0 4px; }
+.wx-f div { border: 1px solid var(--s-line); border-radius: 6px; padding: 6px 8px; background: var(--s-field); color: var(--s-ink); font-size: 12px; }
+.wx-f .tall { min-height: 48px; }
+.wx-adv { display: flex; align-items: center; gap: 6px; padding: 8px 6px; border-radius: 8px; color: var(--s-mute); font-size: 12px; }
+.wx-adv i { font-size: 10px; transition: transform .15s; }
+/* 고급 설정: 사이트 그림에서도 눌러 펼침(details). 펼친 칸 순서는 확장 style.css 의 order(재귀, 덮어쓰기 칸, 그룹 칸)대로 */
+.wx-advd > summary { list-style: none; cursor: pointer; }
+.wx-advd > summary::-webkit-details-marker { display: none; }
+.wx-advd[open] > summary i { transform: rotate(180deg); }
+.wx-advb { display: grid; gap: 8px; padding: 4px 6px 6px; }
+.wx-adr { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; }
+.wx-adr i { margin-right: 5px; color: var(--s-mute); }
+.wx-adg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wx-adg label { display: grid; gap: 4px; font-size: 11.5px; color: var(--s-mute); min-width: 0; }
+.wx-fv { height: 28px; border-radius: 6px; background: var(--s-field); display: flex; align-items: center; padding: 0 8px; color: var(--s-mute); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-radius: 10px; }
+.wx-acts span { height: 28px; padding: 0 10px; border-radius: 8px; background: var(--s-soft); display: inline-flex; align-items: center; font-size: 12px; white-space: nowrap; }
+.wx-acts .d { color: var(--danger, #c94a4a); }
+.wx-sw { width: 30px; height: 18px; border-radius: 999px; background: var(--s-line); position: relative; flex: none; }
+.wx-sw.on { background: var(--rose); }
+.wx-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--paper); }
+.wx-sw.on::after { left: 14px; }
+.wx-gh .wx-sw { margin-left: auto; }
+.wx-gh .wx-sw + .wx-ft { margin-left: 4px; }
+.mk.wx .mini-tip { justify-self: start; }
+/* 토글 세트 메뉴(breeze prompt_groups/app.js 1109~1137 setMenuItems, ko-kr.json 231~235) */
+.items .mk { grid-column: 1 / -1; }
+/* 설명 많은 곳에 붙인 작은 그림(월드인포, 확장 창, 알림음, 메시지 버튼, 요술봉, 로딩 화면) */
+.mk.mini { display: grid; gap: 8px; }
+.mini-sub { font-weight: 700; font-size: 12.5px; }
+.mini-note { color: var(--s-mute); font-size: 11.5px; line-height: 1.5; }
+.mini-guide { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--s-mute); font-size: 11.5px; }
+.mini-guide i { margin-right: 3px; }
+.mini-f { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12px; }
+.mini-in { height: 28px; min-width: 0; border: 1px solid var(--s-line); border-radius: 6px; background: var(--s-field); display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--s-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-in.v { color: var(--s-ink); }
+.mini-in .sw { width: 16px; height: 16px; border-radius: 4px; background: var(--rose); flex: none; }
+.mini-tip { justify-self: end; max-width: min(300px, 100%); border-radius: 8px; background: var(--s-ink); color: var(--paper); padding: 8px 10px; font-size: 12px; line-height: 1.5; }
+.mini-rest { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mini-rest span { display: flex; align-items: center; gap: 6px; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--s-line); border-radius: 8px; color: var(--s-mute); white-space: nowrap; overflow: hidden; }
+.mini-rest span.on { color: var(--rose); border-color: var(--rose); font-weight: 700; }
+.mini-it { display: flex; align-items: center; gap: 8px; border: 1px solid var(--s-line); border-radius: 8px; padding: 6px 10px; }
+.mini-it .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.mini-it .grow small { color: var(--s-mute); font-size: 11.5px; }
+.mini-it > i { color: var(--s-mute); font-size: 12px; }
+.mini-ck { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.mini-ck .cb { width: 14px; height: 14px; border-radius: 3px; background: var(--rose); color: var(--paper); display: grid; place-items: center; font-size: 9px; flex: none; }
+.mk.pgs { padding: 12px; }
+.pgs-menu { margin: 6px 0 0 auto; width: min(250px, 100%); border: 1px solid var(--s-line); border-radius: 10px; background: var(--paper); box-shadow: 0 8px 22px rgb(var(--shade) / .16); padding: 4px; }
+.pgs-menu span { display: flex; gap: 8px; align-items: center; height: 30px; padding: 0 10px; border-radius: 6px; font-size: 12.5px; white-space: nowrap; }
+.pgs-menu span.on { background: var(--s-soft); }
+.pgs-menu i { width: 14px; text-align: center; font-size: 11px; color: var(--s-mute); }
+.pgs-menu small { color: var(--s-mute); font-size: 11px; }
+.pgs-menu hr { border: 0; border-top: 1px solid var(--s-line); margin: 4px 6px; }
+@media (max-width: 900px) {
+  :is(#qr, #shelf, #wi):not(.tourd) { grid-template-areas: "txt" "qx"; }
+  .qs-ib { min-width: 0; font-size: 0; gap: 0; }
+  .qs-ib i { font-size: 13px; padding: 0 3px; }
+  .qs-cat { overflow: hidden; }
+  .qs-cat .dice { min-width: 40px; min-height: 40px; } /* 누르는 칸 40px: 주사위, 뽑기 줄 버튼 */
+  .qp-b .qp-btn { height: 40px; }
+  .qp-x { min-width: 40px; min-height: 40px; }
+  .qp-row { min-height: 40px; }
+  .qx { gap: 44px; margin-top: 28px; }
+  .qx-row { grid-template-columns: 1fr; gap: 18px; }
+  .ql-main { grid-template-columns: 1fr; }
+  .ql-find { flex-basis: 100%; order: 9; }
+  .big { grid-template-columns: 1fr; grid-template-areas: "txt" "mk" "items"; padding-top: 7svh; }
+  .big > .mk { position: static; margin-top: 22px; }
+  .items { grid-template-columns: 1fr; gap: 18px; margin-top: 24px; }
+  .qgrid { grid-template-columns: 1fr; }
+  .mk { font-size: 12.5px; padding: 12px; }
+  .mk .qg { grid-template-columns: 1fr 1fr; }
+  .mk .shelfg { grid-template-columns: repeat(4, 1fr); }
+  .mk .shelfg > div:nth-child(5) { display: none; }
+  .mk .apps { grid-template-columns: repeat(4, 1fr); }
+  .mk .apps > div:nth-child(n+9) { display: none; }
+}
+/* 기능마다 같은 꼴: 왼쪽 설명 목록에서 하나를 누르면 오른쪽 그림 창이 그 그림으로 바뀜. 휴대폰은 위 버튼 줄, 고른 설명, 그림 */
+.big.tourd { grid-template-columns: minmax(0, 1fr); grid-template-areas: "txt" "tour"; }
+.tour { grid-area: tour; display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 0 48px; align-items: start; margin-top: 34px; }
+.tour-list { display: grid; gap: 4px; }
+.tour-it { display: block; position: relative; padding: 12px 16px 13px 18px; border-radius: 12px; cursor: pointer; outline-offset: 2px; }
+.tour-it::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: transparent; }
+.tour-it:hover { background: color-mix(in oklab, var(--ink) 4%, var(--paper)); }
+.tour-it.on { background: color-mix(in oklab, var(--rose) 9%, var(--paper)); }
+.tour-it.on::before { background: var(--rose); }
+.tour-it h3 { margin: 0; font-size: 16px; font-weight: 800; display: flex; gap: 8px; align-items: center; color: var(--mute-site); }
+.tour-it.on h3, .tour-it:hover h3 { color: var(--ink); }
+.tour-it h3 i { color: var(--rose); font-size: 13px; width: 16px; text-align: center; }
+.tour-it .tour-b > * { margin: 6px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--mute-site); text-wrap: pretty; }
+.tour-desc { display: none; }
+.tour-view { min-width: 0; transition: margin-top .25s ease; }  /* PC: 고른 설명 줄 높이에 맞춰 스크립트가 margin-top 을 줌 */
+@media (prefers-reduced-motion: reduce) { .tour-view { transition: none; } }
+.tour-pic { display: grid; gap: 16px; }
+.tour-pic:not(.on) { display: none; }
+.tour-pic > .mk { position: static; margin: 0; }
+@media (max-width: 900px) {
+  .tour { grid-template-columns: minmax(0, 1fr); margin-top: 24px; }
+  .tour-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tour-it { padding: 0 14px; min-height: 40px; display: inline-flex; align-items: center; border: 1px solid var(--s-line); border-radius: 999px; background: var(--paper); }
+  .tour-it::before, .tour-it .tour-b { display: none; }
+  .tour-it h3 { font-size: 14px; }
+  .tour-it.on { border-color: var(--rose); }
+  .tour-desc { display: block; margin: 16px 0 14px; }
+  .tour-desc h3 { margin: 0; font-size: 17px; font-weight: 800; display: flex; gap: 8px; align-items: center; }
+  .tour-desc h3 i { color: var(--rose); font-size: 14px; width: 16px; text-align: center; }
+  .tour-desc .tour-b > * { margin: 6px 0 0; font-size: 15px; line-height: 1.65; color: var(--mute-site); text-wrap: pretty; }
+  .tour-view { margin-top: 0 !important; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="./" aria-label="breeze 첫 페이지">breeze</a>
+</header>
+
+<section class="hero">
+  <h1>그 밖의 기능</h1>
+  <p>자주 여는 창과 메시지를 손보는 기능들이에요.<br>모두 처음엔 꺼져 있고, 필요한 것만 켜면 돼요.</p>
+</section>
+<nav class="idx" aria-label="기능으로 가기">
+  <a href="#qr">QR 책장</a><a href="#groups">프롬프트 토글 그룹</a><a href="#shelf">캐릭터 목록 창</a><a href="#wi">월드인포 정리</a><a href="#ext">확장 창 정리</a><a href="#files">채팅 파일 창 정리</a><a href="#sound">완료 알림음</a><a href="#buttons">메시지 버튼 정리</a><a href="#wand">요술봉 앱 서랍</a><a href="#splash">로딩 화면 꾸미기</a><a href="#themejs">테마별 스크립트</a><a href="#backup">프리셋 사본</a><a href="#quick">한 줄로 소개할 기능</a>
+</nav>
+
+<!-- ───────── QR 책장 ───────── -->
+<section class="big" id="qr">
+  <div class="txt">
+    <div class="kick">QR 책장</div>
+    <h2>QR을 책장에서 고르고, 답은 기록에 모아요</h2>
+    <p>기존 QR 책장 확장을 개조해서 넣었어요.<br>새로 생긴 것과 달라진 것만 소개할게요.</p>
+  </div>
+  <div class="qx">
+    <!-- 1 초성 찾기 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-magnifying-glass"></i>초성으로 찾기</h3>
+        <p>'ㅅㄹ'처럼 자음만 쳐도 '설렘'이 나와요. 초성 찾기는 책장과 QR 기록 모두에서 돼요.</p>
+      </div>
+      <div class="mk qs" aria-hidden="true">
+        <div class="qs-top"><span class="qs-find qx-hit"><i class="fa-solid fa-magnifying-glass"></i>ㅅㄹ</span></div>
+        <div class="qs-set">분위기 세트 <small>3</small></div>
+        <div class="qs-cards">
+          <div class="qx-hit"><b>설렘 한 스푼</b><span>둘 사이를 살짝 가깝게 당기는 순간</span><i class="fa-solid fa-eye"></i></div>
+          <div><b>새로운 하루</b><span>다음 날 아침으로 시간을 넘김</span><i class="fa-solid fa-eye"></i></div>
+          <div><b>슬로 모션</b><span>한 장면을 느리게 풀어 묘사</span><i class="fa-solid fa-eye"></i></div>
+        </div>
+        <span class="tag soft qx-tag">QR 기록</span>
+        <div class="qs-top"><span class="qs-find"><i class="fa-solid fa-magnifying-glass"></i>ㅅㄹ</span></div>
+      </div>
+    </div>
+    <!-- 2 그룹 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-layer-group"></i>그룹으로 묶기</h3>
+        <p>카테고리가 많으면 그룹으로 묶어요. 윗줄에 그룹, 아랫줄에 그 그룹의 카테고리가 놓이고, 카테고리 편집 칸에서 그룹을 더하고 순서를 바꿔요.</p>
+      </div>
+      <div class="mk qs qg2" aria-hidden="true">
+        <span class="tag soft qx-tag">윗줄: 그룹</span>
+        <div class="qs-grp"><span>즐겨찾기</span><span class="on qx-hit">장면</span><span>정보</span><span>꾸미기</span></div>
+        <span class="tag soft qx-tag">아랫줄: 장면 그룹의 카테고리</span>
+        <div class="qs-cat qx-hit"><span class="dice"><i class="fa-solid fa-dice"></i></span><span class="on">분위기</span><span>시간</span><span>날씨</span><span>최근</span><span>전체</span></div>
+        <div class="qg2-ed"><b>내 카테고리</b><div class="qn-row"><span class="qn-b"><i class="fa-solid fa-folder-plus"></i>그룹 추가</span><span class="qn-b"><i class="fa-solid fa-plus"></i>카테고리 추가</span></div></div>
+        <div class="qk-gh"><i class="fa-solid fa-chevron-down"></i><b>장면</b><small>3</small></div>
+        <div class="qn-row"><span class="qn-b"><i class="fa-solid fa-pen"></i>이름 바꾸기</span><span class="qn-b"><i class="fa-solid fa-chevron-up"></i>위로</span><span class="qn-b"><i class="fa-solid fa-chevron-down"></i>아래로</span><span class="qn-b"><i class="fa-solid fa-folder-minus"></i>그룹 지우기</span></div>
+      </div>
+    </div>
+    <!-- 3 주사위 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-dice"></i>주사위로 뽑기</h3>
+        <p>고르기 어려우면 주사위를 눌러요. 책장에서 QR 하나를 뽑아 줘요. 뽑은 칸의 '제외'를 누르면 카테고리 목록이 펼쳐지고, 체크를 끈 카테고리는 뽑지 않아요.</p>
+      </div>
+      <div class="mk qs">
+        <div class="qs-top">
+          <span class="qs-find"><i class="fa-solid fa-magnifying-glass"></i>ㅅㄹ</span>
+          <span class="qs-ib"><i class="fa-solid fa-masks-theater"></i>대상</span><span class="qs-ib"><i class="fa-solid fa-bolt"></i>gen</span><span class="qs-ib"><i class="fa-solid fa-box-archive"></i>기록</span><span class="qs-ib"><i class="fa-solid fa-pen"></i>고치기</span><span class="qs-ib"><i class="fa-solid fa-trash-can"></i>지우기</span><span class="qs-ib"><i class="fa-solid fa-gear"></i>설정</span>
+        </div>
+        <div class="qs-grp"><span>즐겨찾기</span><span class="on">장면</span><span>정보</span><span>꾸미기</span></div>
+        <div class="qs-cat"><button type="button" class="dice qx-hit" id="qsDice" aria-label="주사위로 QR 하나 뽑기" title="눌러 보세요"><i class="fa-solid fa-dice"></i></button><span class="on">분위기</span><span>시간</span><span>날씨</span><span>최근</span><span>전체</span></div>
+        <div class="qs-hint" id="qsHint"><i class="fa-solid fa-arrow-up"></i>주사위를 눌러 보세요</div>
+        <div class="qs-pick" id="qsPick" hidden aria-live="polite">
+          <div class="qp-t"><b id="qpName"></b><span id="qpWhere"></span></div>
+          <div class="qp-d" id="qpDesc"></div>
+          <div class="qp-b"><span class="qp-btn" id="qpView"><i class="fa-solid fa-eye"></i>보기</span><span class="qp-btn run" id="qpRun"><i class="fa-solid fa-play"></i>돌리기</span><button type="button" class="qp-btn" id="qpAgain"><i class="fa-solid fa-dice"></i>다시 뽑기</button><button type="button" class="qp-btn" id="qpEx" aria-expanded="false" aria-controls="qpList"><i class="fa-solid fa-filter"></i>제외</button><button type="button" class="qp-x" id="qpX" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button></div>
+          <div class="qp-list" id="qpList" hidden>
+            <div class="qp-help">체크를 끈 카테고리는 뽑지 않아요. 책장 목록에는 그대로 보여요.</div>
+            <div class="qp-spots"><label class="qp-row"><input type="checkbox" data-cat="정보" checked><span>정보</span><small>1</small></label></div>
+            <div class="qp-group">
+              <label class="qp-row ttl"><input type="checkbox" data-all><span>장면</span></label>
+              <div class="qp-spots"><label class="qp-row"><input type="checkbox" data-cat="분위기" checked><span>분위기</span><small>3</small></label><label class="qp-row"><input type="checkbox" data-cat="시간" checked><span>시간</span><small>1</small></label><label class="qp-row"><input type="checkbox" data-cat="날씨"><span>날씨</span><small>1</small></label></div>
+            </div>
+          </div>
+        </div>
+        <div class="qs-set">분위기 세트 <small>3</small></div>
+        <div class="qs-cards">
+          <div><b>설렘 한 스푼</b><span>둘 사이를 살짝 가깝게 당기는 순간</span><i class="fa-solid fa-eye"></i></div>
+          <div><b>새로운 하루</b><span>다음 날 아침으로 시간을 넘김</span><i class="fa-solid fa-eye"></i></div>
+          <div><b>슬로 모션</b><span>한 장면을 느리게 풀어 묘사</span><i class="fa-solid fa-eye"></i></div>
+        </div>
+      </div>
+    </div>
+    <!-- 4 보기 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-eye"></i>QR 보기</h3>
+        <p>QR 칸의 눈 버튼을 누르면 보기 창이 열려요. 길게 누르던 것을 버튼으로 바꾼 거예요. 명령 전체가 바로 보이고, 출처 링크를 달고, 이름과 내용을 그 자리에서 고쳐요. 지운 QR은 알림을 눌러 되돌릴 수 있어요.</p>
+      </div>
+      <div class="mk qv qk-v" aria-hidden="true">
+        <div class="qv-h"><span class="qv-meta"><b>설렘 한 스푼</b><small>분위기 세트<i></i>장면</small></span><i class="fa-solid fa-xmark qv-x"></i></div>
+        <div class="qv-desc">둘 사이를 살짝 가깝게 당기는 순간</div>
+        <div class="qv-src"><span>출처</span><span class="qv-none">없음</span><span class="qv-add"><i class="fa-solid fa-plus"></i>출처 넣기</span></div>
+        <div class="qv-acts"><span class="run"><i class="fa-solid fa-play"></i>실행</span><span><i class="fa-solid fa-star"></i>즐겨찾기</span><span><i class="fa-solid fa-pen"></i>고치기</span><span><i class="fa-solid fa-ellipsis"></i>더 보기</span></div>
+        <div class="qv-tabs"><span class="on">명령 전체</span><span>이름과 카테고리 바꾸기</span></div>
+        <div class="qv-code">Write one short paragraph where {{char}} and {{user}} share a quiet moment that brings them a little closer.</div>
+        <span class="tag soft qx-tag">지운 뒤</span>
+        <div class="qm-toast qo-t"><i class="fa-solid fa-circle-info"></i><div><b>QR 책장</b>'설렘 한 스푼' QR을 지웠어요.<br><b><u>되돌리기</u></b></div></div>
+      </div>
+    </div>
+    <!-- 5 넣기 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-folder-plus"></i>QR 넣기</h3>
+        <p>책장에서 QR 세트 파일을 넣거나 새 QR을 바로 만들고, 넣을 카테고리를 골라요. PC에서는 파일을 책장에 끌어다 놓아도 돼요.</p>
+      </div>
+      <div class="mk qn" aria-hidden="true">
+        <div class="qn-top">
+          <span class="qs-find"><i class="fa-solid fa-magnifying-glass"></i><span class="qn-ph">QR 검색 (이름, 설명, 세트)</span></span>
+          <div class="qn-ibs"><span class="qs-ib"><i class="fa-solid fa-masks-theater"></i>대상</span><span class="qs-ib"><i class="fa-solid fa-bolt"></i>gen</span><span class="qs-ib"><i class="fa-solid fa-box-archive"></i>기록</span><span class="qs-ib"><i class="fa-solid fa-pen"></i>고치기</span><span class="qs-ib on qx-hit"><i class="fa-solid fa-folder-plus"></i>넣기</span><span class="qs-ib"><i class="fa-solid fa-gear"></i>설정</span></div>
+        </div>
+        <div class="qn-panel">
+          <div class="qn-row"><span class="qn-b"><i class="fa-solid fa-file-import"></i>파일로 넣기</span><span class="qn-b on"><i class="fa-solid fa-plus"></i>새로 만들기</span><span class="qn-b end">끝내기</span></div>
+          <div class="qn-cat"><div class="qn-lab"><small>넣을 카테고리</small><span class="tag soft qx-tag">책장에서 보일 탭</span></div>
+            <div class="qn-row"><span>미분류</span></div>
+            <div class="qn-row"><em>장면</em><span class="on">분위기</span><span>시간</span><span>날씨</span></div>
+          </div>
+          <div class="qn-form">
+            <div class="qn-f">이름<span class="qn-in"></span></div>
+            <div class="qn-f"><span class="qn-lab">넣을 세트<span class="tag soft qx-tag">QR이 저장될 세트</span></span><span class="qn-in">정보 세트<i class="fa-solid fa-chevron-down"></i></span></div>
+            <div class="qn-f">내용<span class="qn-in tall"></span></div>
+            <div class="qn-row"><span class="qn-b">취소</span><span class="qn-b on">만들기</span></div>
+          </div>
+        </div>
+        <div class="qo-ban"><span>아직 정리 안 된 QR <b>1</b>개</span><span class="qn-b"><i class="fa-solid fa-wand-magic-sparkles"></i>한방 정리</span></div>
+        <div class="qs-cat qn-tabs"><span class="dice"><i class="fa-solid fa-dice"></i></span><span>즐겨찾기</span><span>장면</span><span>정보</span><span>꾸미기</span></div>
+      </div>
+    </div>
+    <!-- 6 한방 정리 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-wand-magic-sparkles"></i>AI 한방 정리</h3>
+        <p>AI 한방 정리에서 어디에도 안 맞는 QR이 있으면 새 카테고리를 세 개까지 권해요. 마음에 안 들면 알림을 눌러 되돌릴 수 있어요.</p>
+      </div>
+      <div class="mk qo" aria-hidden="true">
+        <div class="qo-ban"><span>아직 정리 안 된 QR <b>5</b>개</span><span class="qn-b"><i class="fa-solid fa-wand-magic-sparkles"></i>한방 정리</span></div>
+        <div class="qm-toast qo-t qx-hit"><i class="fa-solid fa-circle-info"></i><div><b>QR 책장</b>새 분류 2개: 시간, 날씨<br><b><u>되돌리기</u></b> (누르면 분류를 빼고 그 QR은 원래 분류로)</div></div>
+        <i class="fa-solid fa-arrow-down qo-to"></i>
+        <div class="qm-toast qo-t"><i class="fa-solid fa-circle-check"></i><div>새 분류를 되돌렸어요.</div></div>
+      </div>
+    </div>
+    <!-- 7 돌린 답 아래 버튼 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-play"></i>돌린 답 아래 버튼</h3>
+        <p>책장에서 QR을 돌리면 QR이 올린 내 메시지는 지우고 AI 답만 남겨요. 책장 설정에서 'QR 기록에 두기'를 켜 두면, 이야기 밖 QR의 답 아래에 QR 이름과 다시, 남기기, 치우기 버튼이 붙어요.</p>
+      </div>
+      <div class="mk qa" aria-hidden="true">
+        <div class="qa-mes"><b class="qa-nm">Rin</b>
+          <p><i>린은 찻잔만 만지작거린다.</i> <q>"폭풍이 오기 전에 말해야 하는데."</q></p>
+          <div class="qa-run qx-hit"><span class="qa-t">속마음</span><span class="qa-b"><span><i class="fa-solid fa-rotate-right"></i>다시</span><span><i class="fa-solid fa-thumbtack"></i>남기기</span><span class="main"><i class="fa-solid fa-box"></i>치우기</span></span></div>
+        </div>
+      </div>
+    </div>
+    <!-- 8 치우기 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-box"></i>치우기</h3>
+        <p>치우기를 누르면 답이 채팅에서 빠져 QR 기록으로 가요. 아무것도 안 누르고 다음 메시지를 보내도 그 답이 끝날 때 알아서 치워져요.</p>
+      </div>
+      <div class="mk qa qk-a" aria-hidden="true">
+        <div class="qa-mes"><b class="qa-nm">Rin</b>
+          <p><i>린은 찻잔만 만지작거린다.</i> <q>"폭풍이 오기 전에 말해야 하는데."</q></p>
+          <div class="qa-run"><span class="qa-t">속마음</span><span class="qa-b"><span><i class="fa-solid fa-rotate-right"></i>다시</span><span><i class="fa-solid fa-thumbtack"></i>남기기</span><span class="main qx-hit"><i class="fa-solid fa-box"></i>치우기</span></span></div>
+        </div>
+        <i class="fa-solid fa-arrow-down qo-to"></i>
+        <div class="qm-toast qo-t"><i class="fa-solid fa-circle-check"></i><div>QR 기록으로 치웠어요.</div></div>
+      </div>
+    </div>
+    <!-- 9 남기기 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-thumbtack"></i>남기기</h3>
+        <p>이야기에 넣고 싶은 답은 남기기를 누르면 채팅에 남고, 답 위에 어떤 QR로 무엇을 넣었는지 한 줄로 보여 줘요.</p>
+      </div>
+      <div class="mk qa" aria-hidden="true">
+        <div class="qa-mes"><span class="qa-kept qx-hit"><i class="fa-solid fa-book"></i>설렘 한 스푼</span><b class="qa-nm">Rin</b>
+          <p><i>린이 어깨를 살짝 기댄다.</i> <q>"바람 소리, 같이 듣자."</q></p>
+        </div>
+      </div>
+    </div>
+    <!-- 10 넘겨서 다시 받기 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-chevron-right"></i>넘겨서 다시 받기</h3>
+        <p>QR 답을 오른쪽으로 넘기면 같은 QR을 넣은 말 그대로 다시 돌려 새 스와이프로 받아요.</p>
+      </div>
+      <div class="mk qw" aria-hidden="true">
+        <div class="qa-mes qw-mes"><span class="qa-kept"><i class="fa-solid fa-book"></i>속마음</span><b class="qa-nm">Rin</b>
+          <p><i>린은 찻잔만 만지작거린다.</i> <q>"폭풍이 오기 전에 말해야 하는데."</q></p>
+          <div class="qw-sw"><span>1/1</span><i class="fa-solid fa-chevron-right qx-hit"></i></div>
+        </div>
+      </div>
+    </div>
+    <!-- 11 상자 버튼 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-box-archive"></i>상자 버튼</h3>
+        <p>책장에서 돌리지 않은 답도 메시지 메뉴의 상자 버튼으로 QR 기록에 둘 수 있어요.</p>
+      </div>
+      <div class="mk qw" aria-hidden="true">
+        <span class="tag soft qx-tag">메시지 메뉴</span>
+        <div class="qa-mes qw-mes">
+          <div class="qw-hd"><b class="qa-nm">Rin</b><span class="qw-btns"><i class="fa-solid fa-ellipsis on"></i><i class="fa-solid fa-language"></i><i class="fa-solid fa-eye"></i><i class="fa-solid fa-code-branch"></i><i class="fa-solid fa-copy"></i><i class="fa-solid fa-box-archive qx-hit"></i><i class="fa-solid fa-flag"></i><i class="fa-solid fa-pencil"></i></span></div>
+          <div class="mini-tip">QR 책장: 이 답을 채팅에서 치워 QR 기록에 두기</div>
+          <p><i>린이 어깨를 살짝 기댄다.</i> <q>"바람 소리, 같이 듣자."</q></p>
+        </div>
+      </div>
+    </div>
+    <!-- 12 기록창: PC 는 창 전체, 휴대폰은 연표 화면과 답 화면 두 장 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-clock-rotate-left"></i>QR 기록창</h3>
+        <p>치운 답은 채팅마다 QR 기록에 모여, QR을 쓴 자리 순서대로 연표에 놓여요.</p>
+      </div>
+      <div class="mk ql qh" aria-hidden="true">
+        <div class="qh-pc">
+          <div class="ql-top">
+            <b class="ql-ttl">QR 기록</b>
+            <span class="ql-tabs"><span class="on">보관함</span><span>채팅에 남긴 QR</span></span>
+            <span class="ql-cur"><b>Rin</b><small>메시지 128개, QR 3개</small></span>
+            <span class="ql-find">QR 이름이나 답 내용으로 찾기</span>
+            <span class="ql-pick"><i class="fa-solid fa-list-check"></i>여러 개 지우기</span>
+            <i class="fa-solid fa-xmark ql-x"></i>
+          </div>
+          <div class="ql-fil"><span class="on">전체 3</span><span>분위기 세트 2</span><span>정보 세트 1</span></div>
+          <div class="ql-main">
+            <div class="ql-tl">
+              <div class="ql-cap"><i></i>채팅 시작</div>
+              <div class="ql-skip">메시지 24개</div>
+              <div class="ql-ev"><div class="ql-when"><b>#24</b><small>12/3 20:41</small></div><div class="ql-pin"><i></i></div>
+                <div class="ql-grp"><div class="ql-c"><div class="ql-ct"><b>지금 기분</b><small>20:41</small></div><div class="ql-cs">정보 세트</div><div class="ql-pv">맑음. 조금 들떠 있음. 창밖 날씨를 자꾸 본다.</div></div></div></div>
+              <div class="ql-skip">메시지 41개</div>
+              <div class="ql-ev"><div class="ql-when"><b>#66</b><small>12/5 21:10</small></div><div class="ql-pin"><i></i><em>2</em></div>
+                <div class="ql-grp"><div class="ql-c sel qx-hit"><div class="ql-ct"><b>속마음</b><small>21:14</small></div><div class="ql-cs">분위기 세트</div><div class="ql-pv">린은 찻잔만 만지작거린다. 폭풍이 오기 전에 말해야 하는데.</div></div>
+                <div class="ql-c"><div class="ql-ct"><b>설렘 한 스푼</b><small>21:16</small></div><div class="ql-cs">분위기 세트</div><div class="ql-pv">린이 어깨를 살짝 기댄다. 바람 소리, 같이 듣자.</div></div></div></div>
+              <div class="ql-skip">메시지 61개</div>
+              <div class="ql-cap now"><i></i>지금, #127</div>
+            </div>
+            <div class="ql-det">
+              <div class="ql-dh"><b>속마음</b><span class="ql-acts"><i class="fa-solid fa-ellipsis"></i></span></div>
+              <div class="ql-sub">분위기 세트, #66 Rin 메시지 뒤</div>
+              <div class="ql-seg"><span class="on">번역</span><span>원문</span><span>같이</span></div>
+              <div class="ql-ans"><b>Rin</b><p>린은 찻잔만 만지작거린다. 폭풍이 오기 전에 말해야 하는데. 창문이 덜컹일 때마다 시선이 문 쪽으로 간다.</p></div>
+            </div>
+          </div>
+        </div>
+        <div class="qh-ph">
+          <div class="qh-scr">
+            <div class="qh-bar"><b>QR 기록</b><span class="ql-tabs"><span class="on">보관함</span><span>채팅에 남긴 QR</span></span><span class="qh-ic"><i class="fa-solid fa-list-check"></i><i class="fa-solid fa-xmark"></i></span></div>
+            <div class="qh-cur"><b>Rin</b><small>메시지 128개, QR 3개</small></div>
+            <div class="qh-find">QR 이름이나 답 내용으로 찾기</div>
+            <div class="ql-fil"><span class="on">전체 3</span><span>분위기 세트 2</span><span>정보 세트 1</span></div>
+            <div class="ql-tl">
+              <div class="ql-cap"><i></i>채팅 시작</div>
+              <div class="ql-skip">메시지 24개</div>
+              <div class="ql-ev"><div class="ql-when"><b>#24</b><small>12/3 20:41</small></div><div class="ql-pin"><i></i></div>
+                <div class="ql-grp"><div class="ql-c"><div class="ql-ct"><b>지금 기분</b><small>20:41</small></div><div class="ql-cs">정보 세트</div><div class="ql-pv">맑음. 조금 들떠 있음. 창밖 날씨를 자꾸 본다.</div></div></div></div>
+              <div class="ql-skip">메시지 41개</div>
+              <div class="ql-ev"><div class="ql-when"><b>#66</b><small>12/5 21:10</small></div><div class="ql-pin"><i></i><em>2</em></div>
+                <div class="ql-grp"><div class="ql-c sel qx-hit"><div class="ql-ct"><b>속마음</b><small>21:14</small></div><div class="ql-cs">분위기 세트</div><div class="ql-pv">린은 찻잔만 만지작거린다. 폭풍이 오기 전에 말해야 하는데.</div></div>
+                <div class="ql-c"><div class="ql-ct"><b>설렘 한 스푼</b><small>21:16</small></div><div class="ql-cs">분위기 세트</div><div class="ql-pv">린이 어깨를 살짝 기댄다. 바람 소리, 같이 듣자.</div></div></div></div>
+              <div class="ql-skip">메시지 61개</div>
+              <div class="ql-cap now"><i></i>지금, #127</div>
+            </div>
+          </div>
+          <div class="qh-go"><i class="fa-solid fa-arrow-down"></i>속마음을 누르면</div>
+          <div class="qh-scr">
+            <div class="ql-det">
+              <div class="ql-dh"><span class="ql-bk qx-hit" title="목록으로"><i class="fa-solid fa-arrow-left"></i></span><b>속마음</b><span class="ql-acts"><i class="fa-solid fa-ellipsis"></i><i class="fa-solid fa-xmark"></i></span></div>
+              <div class="ql-sub">분위기 세트, #66 Rin 메시지 뒤</div>
+              <div class="ql-seg"><span class="on">번역</span><span>원문</span><span>같이</span></div>
+              <div class="ql-ans"><b>Rin</b><p>린은 찻잔만 만지작거린다. 폭풍이 오기 전에 말해야 하는데. 창문이 덜컹일 때마다 시선이 문 쪽으로 간다.</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- 14 기록창의 답 다루기 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-arrow-up-from-bracket"></i>기록의 답 다루기</h3>
+        <p>답은 채팅 맨 끝에 다시 넣거나, 그 시점으로 가거나, 복사하거나 지울 수 있어요. 보관함에서 지운 답은 알림을 눌러 되돌릴 수 있어요.</p>
+      </div>
+      <div class="mk qd" aria-hidden="true">
+        <div class="ql-det">
+          <div class="ql-dh"><b>속마음</b><span class="ql-acts"><span><i class="fa-solid fa-arrow-up-from-bracket"></i>채팅에 넣기</span><span class="del"><i class="fa-solid fa-trash-can"></i>지우기</span><span class="qd-dots qx-hit"><i class="fa-solid fa-ellipsis"></i></span></span></div>
+          <div class="pgs-menu"><span><i class="fa-solid fa-location-crosshairs"></i>그 시점으로 가기</span><span><i class="fa-solid fa-copy"></i>복사</span></div>
+        </div>
+        <span class="tag soft qx-tag">지운 뒤</span>
+        <div class="qm-toast qo-t"><i class="fa-solid fa-circle-info"></i><div><b>QR 책장</b>답을 지웠어요.<br><b><u>되돌리기</u></b></div></div>
+      </div>
+    </div>
+    <!-- 15 남긴 답 내보내기 -->
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-download"></i>남긴 답 내보내기</h3>
+        <p>채팅에 남긴 QR 탭에서는 보이는 답을 복사하거나 txt로 저장해요.</p>
+      </div>
+      <div class="mk qk-e" aria-hidden="true">
+        <div class="ql-tabs"><span>보관함</span><span class="on">채팅에 남긴 QR</span></div>
+        <div class="qk-foot qx-hit"><span>보이는 답 내보내기</span><span class="qk-sel">펼친 답만<i class="fa-solid fa-chevron-down"></i></span><span class="qk-sel">원문<i class="fa-solid fa-chevron-down"></i></span><span class="qn-b"><i class="fa-solid fa-copy"></i>복사</span><span class="qn-b"><i class="fa-solid fa-download"></i>txt 저장</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 프롬프트 토글 그룹 ───────── -->
+<section class="big" id="groups">
+  <div class="txt">
+    <div class="kick">프롬프트 토글 그룹</div>
+    <h2>많은 토글을 그룹으로 접어 둬요</h2>
+    <p>프롬프트 관리자의 토글을 접고 펼치는 그룹으로 묶어요.<br>그룹을 프리셋 파일에도 저장해서, 프리셋을 나누면 그룹도 같이 가요.</p>
+  </div>
+  <div class="items">
+    <div><h3><i class="fa-solid fa-layer-group"></i>그룹 안에 그룹</h3><p>그룹 안에 그룹을 몇 단계든 만들어요. 그룹 머리에 켜진 개수가 보이고, 머리 스위치 하나로 그룹 전체를 켜고 꺼요.</p></div>
+    <div><h3><i class="fa-solid fa-circle-dot"></i>하나만 켜기</h3><p>택1 그룹에서는 토글 하나를 켜면 나머지가 저절로 꺼져요. 언어나 시점처럼 하나만 골라야 하는 토글에 써요.</p></div>
+    <div><h3><i class="fa-solid fa-bookmark"></i>토글 세트</h3><p>지금 켜진 토글을 '일상', '시리어스'처럼 세트로 저장해 두고 골라서 바꿔 끼워요.</p></div>
+    <div class="mk pg pgs" aria-hidden="true">
+      <div class="r gh"><i class="fa-solid fa-chevron-down"></i><span class="dot"></span><span class="n">문장 규칙</span><span class="pill">담백하게<i class="fa-solid fa-caret-down"></i></span><span class="m">2/4</span><span class="tg on"></span><i class="fa-solid fa-ellipsis-vertical k"></i></div>
+      <div class="pgs-menu"><span><i class="fa-solid fa-blank"></i>전부 (세트 없이)</span><span class="on"><i class="fa-solid fa-check"></i>담백하게 <small>2</small></span><span><i class="fa-solid fa-blank"></i>풍부하게 <small>3</small></span><hr><span><i class="fa-solid fa-plus"></i>지금 켜진 토글로 새 세트</span><span><i class="fa-solid fa-pen"></i>세트 고치기: 담백하게</span><span><i class="fa-solid fa-trash-can"></i>세트 지우기: 담백하게</span></div>
+    </div>
+    <div><h3><i class="fa-solid fa-robot"></i>자동으로 묶기</h3><p>구분선과 비슷한 이름끼리 묶은 안을 먼저 보여 주고 고쳐서 만들어요. AI로 묶을 때는 토글 이름만 보내요.</p></div>
+    <div><h3><i class="fa-solid fa-box-open"></i>기본 그룹</h3><p>토글이 많은 프리셋 11개는 그룹을 미리 만들어 두었어요. 그 프리셋을 열면 가져오기 안내가 떠요.</p></div>
+    <div><h3><i class="fa-solid fa-right-left"></i>새 버전으로 옮기기</h3><p>프리셋을 새 버전으로 바꿔도 예전 버전에서 만든 그룹을 가져와 쓸 수 있어요. 가져오기 전에 토글이 몇 개 맞았는지 먼저 보여 줘요.</p></div>
+    <div><h3><i class="fa-solid fa-hand"></i>끌어서 정리</h3><p>토글과 그룹 머리를 끌어서 옮기고, 그룹 머리 위에 놓으면 그 안으로 들어가요. 여러 개를 한 번에 골라 옮기고, 알림에서 되돌릴 수 있어요.</p></div>
+    <div><h3><i class="fa-solid fa-hashtag"></i>실제 위치</h3><p>토글마다 실제로 들어가는 자리 번호가 붙어요. 마우스를 올리면 앞뒤 토글 이름이 보여요.</p></div>
+  </div>
+  <div class="mk pg" aria-hidden="true">
+    <div class="r gh"><i class="fa-solid fa-chevron-right"></i><span class="dot c2"></span><span class="n">기본 설정</span><span class="m">2/6</span><span class="tg"></span><i class="fa-solid fa-ellipsis-vertical k"></i></div>
+    <div class="r gh"><i class="fa-solid fa-chevron-down"></i><span class="dot"></span><span class="n">문장</span><span class="m">2/6</span><span class="tg"></span><i class="fa-solid fa-ellipsis-vertical k"></i></div>
+    <div class="nest">
+      <div class="r gh"><i class="fa-solid fa-chevron-down"></i><span class="dot"></span><span class="n">문장 규칙</span><span class="pill">담백하게<i class="fa-solid fa-caret-down"></i></span><span class="m">2/4</span><span class="tg on"></span><i class="fa-solid fa-ellipsis-vertical k"></i></div>
+      <div class="nest">
+        <div class="r t off"><i class="fa-solid fa-bars h"></i><span class="no">#7</span><span class="n">긴 문장 줄이기</span><i class="fa-solid fa-pencil e"></i><span class="tg"></span></div>
+        <div class="r t"><i class="fa-solid fa-bars h"></i><span class="no">#8</span><span class="n">반복 표현 피하기</span><i class="fa-solid fa-pencil e"></i><span class="tg on"></span></div>
+        <div class="r t"><i class="fa-solid fa-bars h"></i><span class="no">#9</span><span class="n">대사 늘리기</span><i class="fa-solid fa-pencil e"></i><span class="tg on"></span></div>
+        <div class="r t off"><i class="fa-solid fa-bars h"></i><span class="no">#12</span><span class="n">감각 묘사 더하기</span><i class="fa-solid fa-pencil e"></i><span class="tg"></span></div>
+      </div>
+      <div class="r gh"><i class="fa-solid fa-chevron-right"></i><span class="dot"></span><span class="n">시점</span><span class="one">택1</span><span class="m">0/2</span><span class="tg"></span><i class="fa-solid fa-ellipsis-vertical k"></i></div>
+    </div>
+    <div class="r gh"><i class="fa-solid fa-chevron-right"></i><span class="dot"></span><span class="n">언어</span><span class="one">택1</span><span class="m">1/4</span><span class="tg on"></span><i class="fa-solid fa-ellipsis-vertical k"></i></div>
+    <div class="r gh"><i class="fa-solid fa-chevron-right"></i><span class="dot c2"></span><span class="n">상태창</span><span class="m">3/8</span><span class="tg"></span><i class="fa-solid fa-ellipsis-vertical k"></i></div>
+  </div>
+</section>
+
+<!-- ───────── 캐릭터 목록 창 ───────── -->
+<section class="big" id="shelf">
+  <div class="txt">
+    <div class="kick">캐릭터 목록 창</div>
+    <h2>캐릭터를 하나의 창에서 찾고 골라요</h2>
+    <p>맨 위 캐릭터 버튼을 누르면 오른쪽 서랍 대신 옮기고 크기를 바꿀 수 있는 창이 떠요. 채팅을 연 채로 누르면 지금 캐릭터의 편집 화면부터 떠요.</p>
+  </div>
+  <div class="qx">
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-layer-group"></i>선반으로 보기</h3>
+        <p>맨 위에 즐겨찾기한 캐릭터 얼굴이 놓이고, 그 아래로 폴더와 최근에 이야기한, 한동안 안 연, 대화가 많은 캐릭터 줄이 이어져요.</p>
+      </div>
+      <div class="mk cs cx-views" aria-hidden="true">
+          <div class="cs-bar"><div class="search"><i class="fa-solid fa-magnifying-glass"></i>이름으로 찾기</div><span class="seg3"><i class="fa-solid fa-layer-group on qx-hit"></i><i class="fa-solid fa-list"></i><i class="fa-solid fa-table-cells-large"></i></span></div>
+          <div class="faces"><div><span class="lt a">R</span>Rin</div><div><span class="lt b">J</span>Juniper</div><div><span class="lt c">등</span>등대지기</div><div><span class="lt d">M</span>Mara</div><div><span class="lt a">T</span>Theo</div></div>
+          <div class="cs-h">폴더</div>
+          <div class="fold"><div><span class="ft"><span class="lt b">등</span><span class="mini">R</span></span>등대 이야기<em>4명</em></div><div><span class="ft"><span class="lt c">학</span><span class="mini">J</span></span>학원물<em>7명</em></div></div>
+          <div class="cs-h">최근에 이야기한</div>
+          <div class="tiles"><div><span class="pt">R<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-circle-info"></i></span></span>Rin<em>오늘</em></div><div><span class="pt">J<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-circle-info"></i></span></span>Juniper<em>오늘</em></div><div><span class="pt">등<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-circle-info"></i></span></span>등대지기<em>어제</em></div><div><span class="pt">M<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-circle-info"></i></span></span>Mara<em>3일 전</em></div></div>
+          <div class="cs-h">한동안 안 연</div>
+          <div class="tiles"><div><span class="pt">T<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-circle-info"></i></span></span>Theo<em>2달 전</em></div><div><span class="pt">M<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-circle-info"></i></span></span>Mara<em>3일 전</em></div></div>
+          <div class="cs-h">대화가 많은</div>
+          <div class="tiles"><div><span class="pt">R<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-circle-info"></i></span></span>Rin<em>오늘</em></div><div><span class="pt">등<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-circle-info"></i></span></span>등대지기<em>어제</em></div><div><span class="pt">J<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-circle-info"></i></span></span>Juniper<em>오늘</em></div></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-list"></i>목록으로 보기</h3>
+        <p>한 줄에 한 명씩 놓여요. 줄 오른쪽의 즐겨찾기, 태그, 정보 버튼을 바로 누를 수 있어요.</p>
+      </div>
+      <div class="mk cs cx-views" aria-hidden="true">
+          <div class="cs-bar"><div class="search"><i class="fa-solid fa-magnifying-glass"></i>이름으로 찾기</div><span class="seg3"><i class="fa-solid fa-layer-group"></i><i class="fa-solid fa-list on qx-hit"></i><i class="fa-solid fa-table-cells-large"></i></span><span class="cx-pick"><i class="fa-solid fa-check-double"></i>고르기</span></div>
+          <div class="faces"><div><span class="lt a">R</span>Rin</div><div><span class="lt b">J</span>Juniper</div><div><span class="lt c">등</span>등대지기</div><div><span class="lt d">M</span>Mara</div><div><span class="lt a">T</span>Theo</div></div>
+          <div class="cs-h">폴더 2개</div>
+          <div class="fold"><div><span class="ft"><span class="lt b">등</span><span class="mini">R</span></span>등대 이야기<em>4명</em></div><div><span class="ft"><span class="lt c">학</span><span class="mini">J</span></span>학원물<em>7명</em></div></div>
+          <div class="cs-h">전체 5개</div>
+          <div class="cx-row"><span class="lt a">R</span><span class="cx-rt"><b>Rin</b><small>오늘</small></span><span class="cx-tools"><i class="fa-solid fa-star"></i><i class="fa-solid fa-tag"></i><i class="fa-solid fa-circle-info"></i></span></div><div class="cx-row"><span class="lt b">J</span><span class="cx-rt"><b>Juniper</b><small>오늘</small></span><span class="cx-tools"><i class="fa-solid fa-star"></i><i class="fa-solid fa-tag"></i><i class="fa-solid fa-circle-info"></i></span></div><div class="cx-row"><span class="lt c">등</span><span class="cx-rt"><b>등대지기</b><small>어제</small></span><span class="cx-tools"><i class="fa-solid fa-star"></i><i class="fa-solid fa-tag"></i><i class="fa-solid fa-circle-info"></i></span></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-table-cells-large"></i>격자로 보기</h3>
+        <p>사진 카드로 놓여요. 즐겨찾기 버튼은 사진 오른쪽 위, 태그와 정보 버튼은 오른쪽 아래에 있어요.</p>
+      </div>
+      <div class="mk cs cx-views" aria-hidden="true">
+          <div class="cs-bar"><div class="search"><i class="fa-solid fa-magnifying-glass"></i>이름으로 찾기</div><span class="seg3"><i class="fa-solid fa-layer-group"></i><i class="fa-solid fa-list"></i><i class="fa-solid fa-table-cells-large on qx-hit"></i></span><span class="cx-pick"><i class="fa-solid fa-check-double"></i>고르기</span></div>
+          <div class="faces"><div><span class="lt a">R</span>Rin</div><div><span class="lt b">J</span>Juniper</div><div><span class="lt c">등</span>등대지기</div><div><span class="lt d">M</span>Mara</div><div><span class="lt a">T</span>Theo</div></div>
+          <div class="cs-h">폴더 2개</div>
+          <div class="fold"><div><span class="ft"><span class="lt b">등</span><span class="mini">R</span></span>등대 이야기<em>4명</em></div><div><span class="ft"><span class="lt c">학</span><span class="mini">J</span></span>학원물<em>7명</em></div></div>
+          <div class="cs-h">전체 5개</div>
+          <div class="tiles"><div><span class="pt">R<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-tag"></i><i class="fa-solid fa-circle-info"></i></span></span>Rin<em>오늘</em></div><div><span class="pt">J<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-tag"></i><i class="fa-solid fa-circle-info"></i></span></span>Juniper<em>오늘</em></div><div><span class="pt">등<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-tag"></i><i class="fa-solid fa-circle-info"></i></span></span>등대지기<em>어제</em></div><div><span class="pt">M<span class="cx-ov"><i class="fa-solid fa-star"></i></span><span class="cx-ov cx-ov-b"><i class="fa-solid fa-tag"></i><i class="fa-solid fa-circle-info"></i></span></span>Mara<em>3일 전</em></div></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-filter"></i>찾기와 필터</h3>
+        <p>이름을 초성으로도 찾을 수 있어요. 목록과 격자에서는 정렬 열한 가지와 즐겨찾기, 그룹, 폴더, 태그로 좁혀 볼 수 있어요.</p>
+      </div>
+      <div class="mk cs cx-find" aria-hidden="true">
+        <div class="cs-bar"><div class="search qx-hit"><i class="fa-solid fa-magnifying-glass"></i>ㄷㄷ</div><span class="seg3"><i class="fa-solid fa-layer-group"></i><i class="fa-solid fa-list on"></i><i class="fa-solid fa-table-cells-large"></i></span><span class="cx-pick"><i class="fa-solid fa-check-double"></i>고르기</span></div>
+        <div class="cx-filt"><span><i class="fa-solid fa-arrow-down-wide-short"></i>가나다순</span><span><i class="fa-solid fa-star"></i>즐겨찾기만</span><span><i class="fa-solid fa-users"></i>그룹만</span><span><i class="fa-solid fa-folder"></i>폴더만</span><span>등대 이야기</span><span>학원물</span></div>
+        <div class="faces"><div><span class="lt a">R</span>Rin</div><div><span class="lt b">J</span>Juniper</div><div><span class="lt c">등</span>등대지기</div><div><span class="lt d">M</span>Mara</div><div><span class="lt a">T</span>Theo</div></div>
+        <div class="cs-h">폴더 1개</div>
+        <div class="fold"><div><span class="ft"><span class="lt b">등</span><span class="mini">R</span></span>등대 이야기<em>4명</em></div></div>
+        <div class="cs-h">1개</div>
+        <div class="cx-row"><span class="lt c">등</span><span class="cx-rt"><b>등대지기</b><small>어제</small></span><span class="cx-tools"><i class="fa-solid fa-star"></i><i class="fa-solid fa-tag"></i><i class="fa-solid fa-circle-info"></i></span></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-circle-info"></i>정보 화면</h3>
+        <p>카드나 줄의 정보 버튼을 누르면 열려요. 여기서 바로 이어서 대화하거나 새 대화를 열 수 있어요.</p>
+      </div>
+      <div class="mk cs cx-info" aria-hidden="true">
+        <div class="cx-photo"><span class="lt a">R</span></div>
+        <div class="cx-name"><b>Rin</b><i class="fa-solid fa-star"></i><i class="fa-solid fa-ellipsis"></i></div>
+        <div class="cx-tiles"><span><i class="fa-solid fa-comments"></i><b>3</b><small>대화</small></span><span><i class="fa-solid fa-clock"></i><b>오늘</b><small>2026. 12. 5.</small></span><span><i class="fa-solid fa-database"></i><b>240KB</b><small>대화 용량</small></span></div>
+        <div class="cx-facts"><div><i class="fa-solid fa-calendar"></i><span>만든 날</span><b>2026. 10. 4.</b></div><div><i class="fa-solid fa-comment-dots"></i><span>그리팅</span><b>2개</b></div><div><i class="fa-solid fa-folder"></i><span>폴더</span><em>등대 이야기</em></div></div>
+        <div class="cx-sub">마지막 대사</div>
+        <p class="cx-quote">폭풍이 오기 전에 말해야 하는데.</p>
+        <div class="cx-acts qx-hit"><span class="pri">이어서 대화</span><span>새 대화</span></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-pen-to-square"></i>채팅 그대로 두고 편집</h3>
+        <p>정보 화면의 더 보기에서 카드 편집을 열면, 지금 채팅을 그대로 둔 채 창 안에서 캐릭터 카드를 고칠 수 있어요.</p>
+      </div>
+      <div class="mk cs cx-edit" aria-hidden="true">
+        <div class="cx-name"><b>등대지기</b><i class="fa-solid fa-star"></i><i class="fa-solid fa-ellipsis on"></i></div>
+        <div class="cx-menu"><span class="qx-hit"><i class="fa-solid fa-pen-to-square"></i>카드 편집 열기</span><span><i class="fa-solid fa-clone"></i>복제</span><span><i class="fa-solid fa-user-tag"></i>페르소나로 만들기</span><span><i class="fa-solid fa-trash-can"></i>삭제</span></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-check-double"></i>여러 명 한 번에</h3>
+        <p>목록이나 격자에서 고르기를 누르고 여러 명을 골라 한 번에 할 수 있어요. 선반 보기에는 고르기가 없어요.</p>
+      </div>
+      <div class="mk cs cx-bulk" aria-hidden="true">
+        <div class="cs-bar"><div class="search"><i class="fa-solid fa-magnifying-glass"></i>이름으로 찾기</div><span class="seg3"><i class="fa-solid fa-layer-group"></i><i class="fa-solid fa-list on"></i><i class="fa-solid fa-table-cells-large"></i></span><span class="cx-pick on"><i class="fa-solid fa-check-double"></i>고르기 끝</span></div>
+        <div class="faces"><div><span class="lt a">R</span>Rin</div><div><span class="lt b">J</span>Juniper</div><div><span class="lt c">등</span>등대지기</div><div><span class="lt d">M</span>Mara</div><div><span class="lt a">T</span>Theo</div></div>
+        <div class="cs-h">전체 5개</div>
+        <div class="cx-row"><span class="cx-ck on"><i class="fa-solid fa-check"></i></span><span class="lt a">R</span><span class="cx-rt"><b>Rin</b><small>오늘</small></span></div><div class="cx-row"><span class="cx-ck on"><i class="fa-solid fa-check"></i></span><span class="lt b">J</span><span class="cx-rt"><b>Juniper</b><small>오늘</small></span></div><div class="cx-row"><span class="cx-ck"></span><span class="lt c">등</span><span class="cx-rt"><b>등대지기</b><small>어제</small></span></div><div class="cx-row"><span class="cx-ck"></span><span class="lt d">M</span><span class="cx-rt"><b>Mara</b><small>3일 전</small></span></div>
+        <div class="cx-bbar">
+          <div class="cx-btop"><span><b>2</b>명 고름</span><span class="lk">모두 고르기</span><span class="lk">모두 풀기</span></div>
+          <div class="cx-bacts"><span><i class="fa-solid fa-star"></i>즐겨찾기</span><span><i class="fa-solid fa-tags"></i>태그</span><span><i class="fa-solid fa-clone"></i>복제</span><span><i class="fa-solid fa-user-tag"></i>페르소나</span><span class="d"><i class="fa-solid fa-trash-can"></i>삭제</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-folder-tree"></i>태그를 폴더로</h3>
+        <p>맨 위 폴더 관리 버튼에서 실리태번 태그를 폴더로 쓸 수 있어요. 실리태번 태그 그대로라 실리태번 목록에도 똑같이 보여요.</p>
+      </div>
+      <div class="mk cs cx-fm" aria-hidden="true">
+        <div class="cx-fmt"><b>폴더 관리</b><span class="cx-b"><i class="fa-solid fa-folder-plus"></i>새 폴더</span></div>
+        <div class="cx-sec"><span>폴더 2</span><span>끌어서 차례 바꾸기</span></div>
+        <div class="cx-fmr on"><i class="fa-solid fa-grip-vertical"></i><span class="ft"><span class="lt b">등</span><span class="mini">R</span></span><span class="cx-rt"><b>등대 이야기</b><small>4명</small></span><span class="cx-kind">목록에도 보임</span><i class="fa-solid fa-chevron-up"></i></div>
+        <div class="cx-fmo">
+          <div class="cx-f"><span>이름</span><span class="cx-in">등대 이야기</span></div>
+          <div class="cx-f"><span>색</span><span class="cx-sw"><i class="fa-solid fa-xmark"></i><i style="background:rgba(222, 120, 120, 0.55)"></i><i style="background:rgba(230, 160, 90, 0.55)"></i><i class="on" style="background:rgba(100, 170, 190, 0.55)"></i><i style="background:rgba(170, 130, 200, 0.55)"></i></span></div>
+          <div class="cx-f"><span>폴더 종류</span><span class="cx-seg qx-hit"><span class="on">목록에도 보임</span><span>폴더 안에만</span><span>태그로만</span></span></div>
+          <span class="cx-help">이 폴더 캐릭터도 목록과 선반에 같이 나와요</span>
+        </div>
+        <div class="cx-fmr"><i class="fa-solid fa-grip-vertical"></i><span class="ft"><span class="lt c">학</span><span class="mini">J</span></span><span class="cx-rt"><b>학원물</b><small>7명</small></span><span class="cx-kind">폴더 안에만</span><i class="fa-solid fa-chevron-down"></i></div>
+        <div class="cx-foot"><span class="cx-rt"><b>태그를 폴더로 쓰기</b><small>끄면 폴더 없이 모든 캐릭터가 목록에 나와요</small></span><span class="cx-track"></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 월드인포 정리 ───────── -->
+<section class="big" id="wi">
+  <div class="txt">
+    <div class="kick">월드인포 정리</div>
+    <h2>월드인포가 많아도 하나의 창에서</h2>
+    <p>월드인포 창 맨 위 칸을 누르면 월드인포 목록이 펼쳐지고, 아래에는 항목을 한 줄씩 접어 보여 줘요. 펼치면 원래 편집 칸이 그대로 나와요. 폴더와 묶음은 breeze 설정에만 적고 월드인포 파일은 바꾸지 않아요.</p>
+  </div>
+  <div class="qx">
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-link"></i>연결별로</h3>
+        <p>월드인포를 어디에 쓰는지에 따라 저절로 나눠 보여 줘요. 지금 채팅에 쓰는 중, 캐릭터 태그별, 최근 대화한 때, 페르소나, 어디에도 안 걸림 순서예요.</p>
+      </div>
+      <div class="mk wx" aria-hidden="true">
+        <div class="wx-now"><span class="wx-nowb"><i class="fa-solid fa-folder-open"></i><b>폭풍의 탑</b><i class="fa-solid fa-chevron-down"></i></span><span class="wx-more"><i class="fa-solid fa-ellipsis"></i></span></div>
+        <div class="wx-find">월드인포 찾기</div><div class="wx-views"><span class="wx-seg"><span class="on qx-hit">연결별</span><span>내 폴더</span></span><span class="wx-add"><i class="fa-solid fa-folder-plus"></i></span></div>
+        <div class="wx-fh"><i class="fa-solid fa-chevron-down"></i><span>지금 채팅에 쓰는 중</span><small>2</small></div>
+        <div class="wx-bk on"><span class="wx-bc"><span class="wx-bn">폭풍의 탑</span><span class="wx-bs"><em class="wx-av a">R</em>켜짐 4 / 6, 941 토큰</span></span><i class="fa-regular fa-star"></i></div><div class="wx-bk"><span class="wx-bc"><span class="wx-bn">등대지기</span><span class="wx-bs"><em class="wx-av b">J</em>켜짐 6 / 6, 389 토큰</span></span><i class="fa-regular fa-star"></i></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-star"></i>즐겨찾기</h3>
+        <p>줄 오른쪽 즐겨찾기를 누르면 연결별과 내 폴더 두 보기 모두 맨 위 즐겨찾기에 늘 보여요.</p>
+      </div>
+      <div class="mk wx" aria-hidden="true">
+        <div class="wx-find">월드인포 찾기</div><div class="wx-views"><span class="wx-seg"><span class="on">연결별</span><span>내 폴더</span></span><span class="wx-add"><i class="fa-solid fa-folder-plus"></i></span></div>
+        <div class="wx-fh"><i class="fa-solid fa-chevron-down"></i><span><i class="fa-solid fa-star wx-favstar"></i>즐겨찾기</span><small>1</small></div>
+        <div class="wx-bk on"><span class="wx-bc"><span class="wx-bn">폭풍의 탑</span><span class="wx-bs"><em class="wx-av a">R</em>켜짐 4 / 6, 941 토큰</span></span><i class="fa-solid on fa-star qx-hit"></i></div>
+        <div class="wx-fh"><i class="fa-solid fa-chevron-down"></i><span>지금 채팅에 쓰는 중</span><small>2</small></div>
+        <div class="wx-bk on"><span class="wx-bc"><span class="wx-bn">폭풍의 탑</span><span class="wx-bs"><em class="wx-av a">R</em>켜짐 4 / 6, 941 토큰</span></span><i class="fa-solid on fa-star"></i></div><div class="wx-bk"><span class="wx-bc"><span class="wx-bn">등대지기</span><span class="wx-bs"><em class="wx-av b">J</em>켜짐 6 / 6, 389 토큰</span></span><i class="fa-regular fa-star"></i></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-folder"></i>내 폴더</h3>
+        <p>내 폴더 보기에서 새 폴더를 만들고, 월드인포를 끌어서 넣을 수 있어요.</p>
+      </div>
+      <div class="mk wx" aria-hidden="true">
+        <div class="wx-find">월드인포 찾기</div><div class="wx-views"><span class="wx-seg"><span>연결별</span><span class="on">내 폴더</span></span><span class="wx-add qx-hit"><i class="fa-solid fa-folder-plus"></i></span></div>
+        <div class="wx-fh"><i class="fa-solid fa-chevron-down"></i><span>등대 이야기</span><small>2</small><span class="wx-ft"><i class="fa-solid fa-pencil"></i><i class="fa-solid fa-trash-can"></i></span></div>
+        <div class="wx-bk on"><span class="wx-bc"><span class="wx-bn">폭풍의 탑</span><span class="wx-bs"><em class="wx-av a">R</em>켜짐 4 / 6, 941 토큰</span></span><i class="fa-regular fa-star"></i></div><div class="wx-bk"><span class="wx-bc"><span class="wx-bn">등대지기</span><span class="wx-bs"><em class="wx-av b">J</em>켜짐 6 / 6, 389 토큰</span></span><i class="fa-regular fa-star"></i></div>
+        <div class="wx-fh"><i class="fa-solid fa-chevron-down"></i><span>폴더 없음</span><small>0</small></div>
+        <small class="wx-hint">월드인포를 끌어서 폴더에 넣어요</small>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-image-portrait"></i>줄마다 보이는 것</h3>
+        <p>이름 아래에 걸린 캐릭터 사진이 보여요. 캐릭터가 없으면 모든 채팅, 이 채팅, 페르소나 중 어디에 켜 두었는지가 보여요. 서버 플러그인이 있으면 켜진 항목 수와 토큰 수도 보여요.</p>
+      </div>
+      <div class="mk wx" aria-hidden="true">
+        <div class="wx-bk on"><span class="wx-bc"><span class="wx-bn">폭풍의 탑</span><span class="wx-bs qx-hit"><em class="wx-av a">R</em>켜짐 4 / 6, 941 토큰</span></span><i class="fa-regular fa-star"></i></div><div class="wx-bk"><span class="wx-bc"><span class="wx-bn">등대지기</span><span class="wx-bs"><em class="wx-av b">J</em>켜짐 6 / 6, 389 토큰</span></span><i class="fa-regular fa-star"></i></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-filter"></i>필터</h3>
+        <p>항목 목록 위 줄에서 켜짐, 꺼짐, 방금 발동, 키워드 없음으로 좁혀 볼 수 있어요. 항목은 한 줄씩 접혀 보여요.</p>
+      </div>
+      <div class="mk wx" aria-hidden="true">
+        <div class="wx-bar"><span class="wx-chips qx-hit"><span class="on">전체 6</span><span>켜짐 4</span><span>꺼짐 2</span><span>방금 발동 1</span><span>키워드 없음 0</span></span><span class="wx-btn">항목 선택</span></div>
+        <div class="wx-legend"><span>🔵 늘 들어감</span><span>🟢 키워드가 나오면 들어감</span><span>🔗 비슷한 내용이면 들어감</span><span>오른쪽 숫자는 토큰 수</span><i class="fa-solid fa-xmark"></i></div>
+        <div class="wx-en"><span class="wx-dh">&#9776;</span><i class="fa-solid fa-circle-chevron-down wx-dr"></i><i class="fa-solid fa-toggle-on wx-ks"></i><span class="wx-ti">꼭대기 방</span><span class="wx-st">🟢</span><small class="wx-tok">128</small></div><div class="wx-en"><span class="wx-dh">&#9776;</span><i class="fa-solid fa-circle-chevron-down wx-dr"></i><i class="fa-solid fa-toggle-on wx-ks"></i><span class="wx-ti">등불</span><span class="wx-badge">발동</span><span class="wx-st">🟢</span><small class="wx-tok">96</small></div><div class="wx-en"><span class="wx-dh">&#9776;</span><i class="fa-solid fa-circle-chevron-down wx-dr"></i><i class="fa-solid fa-toggle-on wx-ks"></i><span class="wx-ti">나선 계단</span><span class="wx-st">🟢</span><small class="wx-tok">188</small></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-angles-down"></i>잘 안 쓰는 칸은 접어 두기</h3>
+        <p>항목을 펼치면 키워드와 콘텐츠가 먼저 보여요. 재귀, 스캔 깊이, 포함 그룹 같은 칸은 고급 설정 아래에 접혀 있어서 눌러 펼칠 수 있어요.</p>
+      </div>
+      <div class="mk wx" aria-hidden="true">
+        <div class="wx-ed">
+          <div class="wx-en"><span class="wx-dh">&#9776;</span><i class="fa-solid fa-circle-chevron-up wx-dr"></i><i class="fa-solid fa-toggle-on wx-ks"></i><span class="wx-ti">꼭대기 방</span><span class="wx-st">🟢</span><small class="wx-tok">128</small></div>
+          <div class="wx-f"><span>기본 키워드</span><div>꼭대기, 등불</div></div>
+          <div class="wx-f"><span>콘텐츠 <em>(토큰: 128)</em></span><div class="tall">등대 꼭대기 방에는 늘 등불이 켜져 있어요.</div></div>
+          <details class="wx-advd"><summary class="wx-adv qx-hit"><span>고급 설정</span><i class="fa-solid fa-chevron-down"></i></summary>
+            <div class="wx-advb">
+              <div class="wx-adr"><span><i class="fa-regular fa-square"></i>추가 재귀 방지</span><span><i class="fa-regular fa-square"></i>재귀까지 지연</span></div>
+              <div class="wx-adg"><label>스캔 깊이<span class="wx-fv">전역 설정 사용</span></label></div>
+              <div class="wx-adg"><label>포함 그룹<span class="wx-fv">&nbsp;</span></label><label>그룹 가중치<span class="wx-fv">100</span></label></div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-object-group"></i>묶음</h3>
+        <p>항목을 묶음으로 모아 묶음째 켜고 끌 수 있어요.</p>
+      </div>
+      <div class="mk wx" aria-hidden="true">
+        <div class="wx-gh"><i class="fa-solid fa-chevron-down"></i><span>등대</span><small>3개, 412 토큰</small><span class="wx-sw on qx-hit"></span><span class="wx-ft"><i class="fa-solid fa-pencil"></i><i class="fa-solid fa-trash-can"></i></span></div>
+        <div class="wx-en"><span class="wx-dh">&#9776;</span><i class="fa-solid fa-circle-chevron-down wx-dr"></i><i class="fa-solid fa-toggle-on wx-ks"></i><span class="wx-ti">꼭대기 방</span><span class="wx-st">🟢</span><small class="wx-tok">128</small></div><div class="wx-en"><span class="wx-dh">&#9776;</span><i class="fa-solid fa-circle-chevron-down wx-dr"></i><i class="fa-solid fa-toggle-on wx-ks"></i><span class="wx-ti">등불</span><span class="wx-st">🟢</span><small class="wx-tok">96</small></div><div class="wx-en"><span class="wx-dh">&#9776;</span><i class="fa-solid fa-circle-chevron-down wx-dr"></i><i class="fa-solid fa-toggle-on wx-ks"></i><span class="wx-ti">나선 계단</span><span class="wx-st">🟢</span><small class="wx-tok">188</small></div>
+        <div class="wx-gh"><i class="fa-solid fa-chevron-right"></i><span>묶음 없음</span><small>2개</small><span class="wx-sw"></span></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-check-double"></i>여러 항목 한 번에</h3>
+        <p>항목 선택을 누르고 여러 항목을 골라 한 번에 할 수 있어요.</p>
+      </div>
+      <div class="mk wx" aria-hidden="true">
+        <div class="wx-bar"><span class="wx-cnt">2개 선택</span><span class="wx-btn">전체 선택</span><span class="wx-btn">끝내기</span></div>
+        <div class="wx-gh"><i class="fa-solid fa-chevron-down"></i><span>등대</span><small>3개, 412 토큰</small></div>
+        <div class="wx-en picked"><span class="wx-cb on"><i class="fa-solid fa-check"></i></span><span class="wx-dh">&#9776;</span><i class="fa-solid fa-circle-chevron-down wx-dr"></i><i class="fa-solid fa-toggle-on wx-ks"></i><span class="wx-ti">꼭대기 방</span><span class="wx-st">🟢</span><small class="wx-tok">128</small></div><div class="wx-en picked"><span class="wx-cb on"><i class="fa-solid fa-check"></i></span><span class="wx-dh">&#9776;</span><i class="fa-solid fa-circle-chevron-down wx-dr"></i><i class="fa-solid fa-toggle-on wx-ks"></i><span class="wx-ti">등불</span><span class="wx-st">🟢</span><small class="wx-tok">96</small></div><div class="wx-en"><span class="wx-cb"></span><span class="wx-dh">&#9776;</span><i class="fa-solid fa-circle-chevron-down wx-dr"></i><i class="fa-solid fa-toggle-on wx-ks"></i><span class="wx-ti">나선 계단</span><span class="wx-st">🟢</span><small class="wx-tok">188</small></div>
+        <div class="wx-acts qx-hit"><span>켜기</span><span>끄기</span><span>묶음으로</span><span>다른 월드인포로</span><span class="d">지우기</span></div>
+      </div>
+    </div>
+    <div class="qx-row">
+      <div class="qx-t">
+        <h3><i class="fa-solid fa-calculator"></i>실제 토큰 수</h3>
+        <p>콘텐츠 옆 토큰 수는 {{// }} 주석을 뺀, 실제로 보내는 숫자예요. 마우스를 올리면 주석을 넣은 숫자도 보여요.</p>
+      </div>
+      <div class="mk wx" aria-hidden="true">
+        <div class="wx-f"><span>콘텐츠 <em class="qx-hit">(토큰: 128)</em></span></div>
+        <div class="mini-tip">주석({{// }})을 빼고 센 실제 토큰 수예요. 주석 포함: 164</div>
+        <div class="wx-f"><div class="tall">등대 꼭대기 방에는 늘 등불이 켜져 있어요.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 확장 창 정리 ───────── -->
+<section class="big" id="ext">
+  <div class="txt">
+    <div class="kick">확장 창 정리</div>
+    <h2>확장 창을 태그별로 정리해요</h2>
+    <p>확장마다 접힌 칸이 길게 늘어서던 확장 창을 왼쪽에 태그별 목록, 오른쪽에 고른 확장 하나로 바꿔요. 휴대폰에서는 맨 위 줄을 누르면 목록이 펼쳐져요.</p>
+  </div>
+  <div class="items">
+    <div><h3><i class="fa-solid fa-tags"></i>태그를 짐작해서</h3><p>처음 켜면 확장 이름을 보고 번역, 기억과 요약, 음성, 그림, 프롬프트와 프리셋 같은 태그를 붙여 둬요. 틀린 건 끌어서 옮기면 돼요.</p></div>
+    <div><h3><i class="fa-solid fa-magnifying-glass"></i>찾기</h3><p>확장 이름을 초성으로도 찾아요. 확장 관리 창 맨 위에도 이름, 폴더, 설명으로 찾는 칸이 생겨요.</p></div>
+    <div><h3><i class="fa-solid fa-palette"></i>태그 꾸미기</h3><p>태그마다 이름을 바꾸고, 앞에 붙일 아이콘 24가지와 색 9가지 중에 골라요.</p></div>
+    <div><h3><i class="fa-solid fa-star"></i>즐겨찾기와 숨기기</h3><p>즐겨찾기를 누르면 맨 위 즐겨찾기에 늘 보여요. 줄을 끌어 순서를 바꾸거나 다른 태그, 숨김으로 옮겨요.</p></div>
+    <div><h3><i class="fa-solid fa-power-off"></i>켜고 끄기</h3><p>맨 위 전원 버튼을 누르면 켜진 확장과 쉬는 확장 탭이 생겨서, 꺼 둔 확장도 여기서 켤 수 있어요. 바꾼 게 있으면 목록 맨 위에 새로고침 줄이 떠요.</p></div>
+    <div class="mk ex ey" aria-hidden="true">
+      <div class="ex-tools"><span class="ex-s">찾기 (ㅈㄱㅅ, 정규...)</span><span class="rb"><i class="fa-solid fa-angles-up"></i></span><span class="rb"><i class="fa-solid fa-square-check"></i></span><span class="rb qx-hit"><i class="fa-solid fa-power-off"></i></span></div>
+      <div class="ey-reload qx-hit"><span>켠 확장 1개</span><span class="wib-b">새로고침해서 적용</span></div>
+      <div class="tabs ey-tabs"><span>켜진 확장 <small>12</small></span><span class="on">쉬는 확장 <small>2</small></span></div>
+      <div class="mini-rest"><span class="on"><i class="fa-solid fa-power-off"></i>이미지 캡셔닝</span><span><i class="fa-solid fa-power-off"></i>채팅 요약</span></div>
+    </div>
+    <div><h3><i class="fa-solid fa-arrows-rotate"></i>새 버전</h3><p>새 버전이 나온 확장은 이름 옆에 업데이트 버튼이 붙어요. 하나씩 또는 모두 업데이트할 수 있어요. 확장 창을 열면 확인한 지 하루 가까이 지난 확장만 뒤에서 다시 확인하고, 새로고침 버튼으로 바로 확인할 수도 있어요.</p></div>
+    <div class="mk ex ey" aria-hidden="true">
+      <div class="ex-tools"><span class="ex-s">찾기 (ㅈㄱㅅ, 정규...)</span><span class="rb"><i class="fa-solid fa-angles-up"></i></span><span class="rb"><i class="fa-solid fa-square-check"></i></span><span class="rb"><i class="fa-solid fa-power-off"></i></span></div>
+      <div class="ey-up"><span>새 버전 2개</span><span class="wib-b qx-hit"><i class="fa-solid fa-circle-arrow-up"></i>&nbsp;모두 업데이트</span><i class="fa-solid fa-rotate"></i></div>
+      <div class="ex-tag"><i class="fa-solid fa-chevron-down"></i><b>그림</b><span class="sp">2<i class="fa-solid fa-shapes"></i><i class="fa-solid fa-pencil"></i><i class="fa-solid fa-trash-can"></i></span></div>
+      <div class="ex-it"><span>이미지 생성</span><span class="ey-ic"><i class="fa-solid fa-circle-arrow-up qx-hit"></i><i class="fa-regular fa-star"></i></span></div>
+      <div class="ex-it"><span>이미지 캡셔닝</span><span class="ey-ic"><i class="fa-regular fa-star"></i></span></div>
+      <div class="ex-tag"><i class="fa-solid fa-chevron-down"></i><b>기억/요약</b><span class="sp">2<i class="fa-solid fa-shapes"></i><i class="fa-solid fa-pencil"></i><i class="fa-solid fa-trash-can"></i></span></div>
+      <div class="ex-it"><span>벡터 저장소</span><span class="ey-ic"><i class="fa-solid fa-circle-arrow-up qx-hit"></i><i class="fa-regular fa-star"></i></span></div>
+    </div>
+  </div>
+  <div class="mk ex" aria-hidden="true">
+    <div class="ex-two">
+      <div>
+        <div class="ex-tools"><span class="ex-s">찾기 (ㅈㄱㅅ, 정규...)</span><span class="rb"><i class="fa-solid fa-angles-up"></i></span><span class="rb"><i class="fa-solid fa-square-check"></i></span><span class="rb"><i class="fa-solid fa-power-off"></i></span></div>
+        <div class="ex-new">새 버전 없음<i class="fa-solid fa-arrows-rotate"></i></div>
+        <div class="ex-tag"><i class="fa-solid fa-chevron-down"></i><b>그림</b><span class="sp">2<i class="fa-solid fa-shapes"></i><i class="fa-solid fa-pencil"></i><i class="fa-solid fa-trash-can"></i></span></div>
+        <div class="ex-it">이미지 생성<i class="fa-solid fa-star"></i></div>
+        <div class="ex-it">이미지 캡셔닝<i class="fa-solid fa-star"></i></div>
+        <div class="ex-tag"><i class="fa-solid fa-chevron-down"></i><b>기억/요약</b><span class="sp">2<i class="fa-solid fa-shapes"></i><i class="fa-solid fa-pencil"></i><i class="fa-solid fa-trash-can"></i></span></div>
+        <div class="ex-it cur">벡터 저장소<i class="fa-solid fa-star"></i></div>
+        <div class="ex-it">채팅 요약<i class="fa-solid fa-star"></i></div>
+        <div class="ex-tag"><i class="fa-solid fa-chevron-right"></i><b>숨김</b><span class="sp">0</span></div>
+        <div class="ex-hint">끌어서 순서를 바꾸거나 다른 태그로 옮겨요</div>
+      </div>
+      <div class="ex-r">
+        <div class="ex-h">벡터 저장소<i class="fa-solid fa-chevron-up"></i></div>
+        <div class="ex-l">벡터화 근원</div>
+        <div class="ex-f">Local (Transformers)<i class="fa-solid fa-caret-down"></i></div>
+        <div class="ex-g"><div><span class="ex-l">쿼리 메시지 수</span><div class="ex-f">2</div></div><div><span class="ex-l">점수 임계값</span><div class="ex-f">0.25</div></div></div>
+        <div class="ex-c"><span class="cb"></span>월드인포를 스캔 대상에 포함</div>
+        <div class="ex-sub">채팅 벡터화 설정</div>
+        <div class="ex-c"><span class="cb"></span>채팅 메시지에 활성화</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 채팅 파일 창 정리 ───────── -->
+<section class="big" id="files">
+  <div class="txt">
+    <div class="kick">채팅 파일 창 정리</div>
+    <h2>열어 보지 않아도 어떤 채팅인지</h2>
+    <p>채팅 파일 창의 줄마다 날짜, 메시지 수, 며칠 동안 한 채팅인지, 크기를 보여 주고 지금 열린 채팅을 표시해요.</p>
+  </div>
+  <div class="items">
+    <div><h3><i class="fa-solid fa-chevron-down"></i>처음과 끝 미리 보기</h3><p>줄의 ∨를 누르면 채팅을 열지 않고 처음 두 마디와 끝 두 마디를 보여 줘요. 번역문이 있으면 번역문으로, 정규식을 거친 화면 글로 보여요.</p></div>
+    <div><h3><i class="fa-solid fa-check-double"></i>여러 개 한 번에</h3><p>여러 채팅을 골라 한 번에 내보내거나(여러 개면 zip) 지워요. 고른 채팅의 메시지 수 합계도 보여요.</p></div>
+    <div class="mk cfb" aria-hidden="true">
+      <div class="wib-row"><span class="cnt">2개 선택</span><span class="wib-b">전체 선택</span><span class="wib-b">끝내기</span></div>
+      <div class="cfb-it"><span class="ck on"><i class="fa-solid fa-check"></i></span><div><b>Rin - 등대 아래에서</b><small>21일 전 · 메시지 88개</small></div></div>
+      <div class="cfb-it"><span class="ck on"><i class="fa-solid fa-check"></i></span><div><b>Rin - 첫 만남</b><small>34일 전 · 메시지 142개</small></div></div>
+      <div class="cfb-it"><span class="ck"></span><div><b>Rin - 폭풍의 탑, 셋째 밤</b><small>7시간 전 · 메시지 142개</small></div></div>
+      <div class="wib-row wib-foot"><span class="cnt">메시지 230개</span><span class="wib-b"><i class="fa-solid fa-file-export"></i>&nbsp;내보내기</span><span class="wib-b d"><i class="fa-solid fa-trash-can"></i>&nbsp;지우기</span></div>
+    </div>
+    <div><h3><i class="fa-solid fa-trash-can-arrow-up"></i>지운 채팅 보관</h3><p>지우기 전에 보관해 둬서 알림을 누르거나 보관함에서 되돌릴 수 있어요. 보관 기간은 기본 7일이고, 끄거나 30일까지 늘려요.</p></div>
+    <div class="mk cfb cfa" aria-hidden="true">
+      <div class="cfa-toast cfa-t1"><i class="fa-solid fa-circle-info"></i><span><b>채팅 2개를 지웠어요</b>여기를 누르면 되돌려요.</span><i class="fa-solid fa-hand-pointer cfa-tap"></i></div>
+      <div class="cfa-toast cfa-t2"><i class="fa-solid fa-circle-check"></i><span><b>채팅 2개를 되돌렸어요.</b></span></div>
+      <div class="cfa-head">채팅 기록</div>
+      <div class="cfb-it cfa-gone"><span class="ck on"><i class="fa-solid fa-check"></i></span><div><b>Rin - 등대 아래에서</b><small>21일 전, 메시지 88개</small></div></div>
+      <div class="cfb-it cfa-gone"><span class="ck on"><i class="fa-solid fa-check"></i></span><div><b>Rin - 첫 만남</b><small>34일 전, 메시지 142개</small></div></div>
+      <div class="cfb-it"><span class="ck"></span><div><b>Rin - 폭풍의 탑, 셋째 밤</b><small>7시간 전, 메시지 142개</small></div></div>
+      <div class="wib-row wib-foot"><span class="wib-b d cfa-del"><i class="fa-solid fa-trash-can"></i>&nbsp;지우기</span></div>
+    </div>
+    <div><h3><i class="fa-solid fa-shield-halved"></i>날아감 방지</h3><p>덮어쓰기처럼 지우지 않았는데 크게 줄어든 채팅은 직전 모습을 보관해요. 채팅을 다시 불러오다 실패해도 그리팅만 남지 않고 원래 채팅으로 되돌려요.</p></div>
+    <div><h3><i class="fa-solid fa-arrow-down-wide-short"></i>정렬과 내보내기</h3><p>최근 대화순, 오래된 대화순, 메시지 많은 순, 이름순으로 정렬해요. 채팅마다 원래 파일이나 글 파일로 내보내고, 이름을 바로 바꿔요.</p></div>
+  </div>
+  <div class="mk cf" aria-hidden="true">
+    <div class="cf-top"><b>채팅 기록</b><span class="cf-s">검색...</span></div>
+    <div class="cf-bar"><span class="cf-sort">최근 대화순<i class="fa-solid fa-caret-down"></i></span><span class="cf-pick">선택</span></div>
+    <div class="cf-row on">
+      <div class="cf-h"><b>Rin - 폭풍의 탑, 셋째 밤</b><i class="fa-solid fa-pencil"></i><i class="fa-solid fa-chevron-up"></i></div>
+      <div class="cf-m"><span class="now">지금</span>7시간 전 · 메시지 142개 · 12월 3일부터 5일 동안 · 256.86KB</div>
+      <div class="cf-peek">
+        <div class="cf-lb">처음</div>
+        <div class="cf-l"><span>Rin</span><p>"등대는 처음이야?" 린이 문을 열어 준다.</p></div>
+        <div class="cf-l"><span>user</span><p>계단이 끝도 없이 이어진다.</p></div>
+        <div class="cf-lb">끝</div>
+        <div class="cf-l"><span>user</span><p>폭풍이 지나가면 같이 내려가자.</p></div>
+        <div class="cf-l"><span>Rin</span><p>린은 창가로 걸어가 바다를 내다본다.</p></div>
+      </div>
+      <div class="cf-ft"><span><i class="fa-solid fa-file-export"></i>내보내기</span><span><i class="fa-solid fa-file-lines"></i>글 파일로</span></div>
+    </div>
+    <div class="cf-row">
+      <div class="cf-h"><b>Rin - 등대 아래에서</b><i class="fa-solid fa-pencil"></i><i class="fa-solid fa-chevron-down"></i></div>
+      <div class="cf-m">21일 전 · 메시지 88개 · 11월 2일부터 12일 동안 · 154.07KB</div>
+      <div class="cf-pv">파도 소리가 잦아들자 린이 등불을 하나 더 켰다.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 완료 알림음 ───────── -->
+<section class="big" id="sound">
+  <div class="txt">
+    <div class="kick">완료 알림음</div>
+    <h2>다 써지면 소리로, 오류 알림도</h2>
+    <p>답이 다 써지면 짧은 소리로 알려 줘요. 기본 소리는 브라우저가 직접 만드는 음이라 받을 파일이 없어요.</p>
+  </div>
+  <div class="items">
+    <div><h3><i class="fa-solid fa-triangle-exclamation"></i>오류 알림음</h3><p>요청이 실패하거나 빨간 오류 알림이 뜨면 다른 소리로 알려요. 기다리다 다른 일을 해도 실패를 바로 알아요.</p></div>
+    <div><h3><i class="fa-solid fa-music"></i>소리 열 가지</h3><p>맑은 두 음, 올라가는 세 음, 물방울, 나무 두드림, 잔잔한 화음 같은 소리를 옆으로 밀어서 고르고, 알림마다 크기를 따로 정해요.</p></div>
+    <div><h3><i class="fa-solid fa-puzzle-piece"></i>다른 확장이 끝날 때도</h3><p>깔린 확장의 끝남 신호를 찾아 확장마다 줄로 보여 줘요. breeze 번역이 끝날 때나 다른 확장의 AI 요청이 끝날 때도 켜서 알려요.</p></div>
+    <div><h3><i class="fa-solid fa-file-audio"></i>내 소리 파일</h3><p>가진 소리 파일을 여러 개 올려 알림 소리로 써요.</p></div>
+    <div><h3><i class="fa-solid fa-eye-slash"></i>안 보고 있을 때만</h3><p>PC에서는 다른 탭이나 다른 창을 볼 때만 울리게 할 수 있어요.</p></div>
+    <div class="mk mini" aria-hidden="true">
+      <div class="mini-sub">다른 확장이 일을 끝낼 때도 알리기</div>
+      <div class="mini-it"><span class="grow"><b>breeze 번역</b><small>번역이 끝날 때</small></span><span class="tg on"></span></div>
+      <div class="mini-it"><span class="grow">확장 더 보기 (3개)</span><i class="fa-solid fa-chevron-down"></i></div>
+      <div class="mini-sub">그 밖에</div>
+      <div class="mini-it"><span class="grow"><b>실리태번을 안 보고 있을 때만 울리기</b><small>다른 탭이나 다른 앱을 볼 때만 울려요</small></span><span class="tg on"></span></div>
+    </div>
+  </div>
+  <div class="mk sd" id="sdBox">
+    <div class="sd-top"><b>완료 알림음</b><span class="sd-try"><i class="fa-solid fa-volume-high"></i>눌러서 들어 보세요</span></div>
+    <div class="sd-on"><div><b>켜짐</b><small>답이 다 써지면 소리로 알려 줘요</small></div><button type="button" class="sd-ck on" aria-pressed="true" aria-label="완료 알림음 켜기"><i class="fa-solid fa-check"></i></button></div>
+    <label class="sd-fld top"><span>전체 크기</span><input type="range" min="0" max="100" value="50" id="sdMaster"><output>50</output></label>
+    <div class="sd-lb">언제 울릴까요</div>
+    <div class="sd-row open" data-key="main">
+      <button type="button" class="sd-rh" aria-expanded="true"><b>메시지 생성이 끝날 때</b><i class="fa-solid fa-chevron-down"></i></button>
+      <div class="sd-in">
+        <div class="sd-hd"><span>알림음</span><span class="sd-cnt"></span></div>
+        <div class="sd-reel"><button type="button" class="sd-prev" aria-label="앞 소리"><i class="fa-solid fa-chevron-left"></i></button><div class="sd-list" tabindex="0" role="listbox" aria-label="알림음"></div><button type="button" class="sd-next" aria-label="다음 소리"><i class="fa-solid fa-chevron-right"></i></button></div>
+        <label class="sd-fld"><span>크기</span><input type="range" min="0" max="100" value="100" class="sd-vol"><output>100</output></label>
+      </div>
+    </div>
+    <div class="sd-row" data-key="error">
+      <button type="button" class="sd-rh" aria-expanded="false"><b>오류가 날 때</b><i class="fa-solid fa-chevron-down"></i></button><button type="button" class="sd-ck on" aria-pressed="true" aria-label="오류가 날 때 켜기"><i class="fa-solid fa-check"></i></button>
+      <div class="sd-in">
+        <div class="sd-hd"><span>알림음</span><span class="sd-cnt"></span></div>
+        <div class="sd-reel"><button type="button" class="sd-prev" aria-label="앞 소리"><i class="fa-solid fa-chevron-left"></i></button><div class="sd-list" tabindex="0" role="listbox" aria-label="알림음"></div><button type="button" class="sd-next" aria-label="다음 소리"><i class="fa-solid fa-chevron-right"></i></button></div>
+        <label class="sd-fld"><span>크기</span><input type="range" min="0" max="100" value="100" class="sd-vol"><output>100</output></label>
+      </div>
+    </div>
+    <div class="sd-lb sd-ext">다른 확장이 일을 끝낼 때도 알리기<span>1개 켜짐</span></div>
+    <div class="sd-row" data-key="tr">
+      <button type="button" class="sd-rh" aria-expanded="false"><b>breeze 번역 <small>번역이 끝날 때</small></b><i class="fa-solid fa-chevron-down"></i></button><button type="button" class="sd-ck on" aria-pressed="true" aria-label="breeze 번역 <small>번역이 끝날 때</small> 켜기"><i class="fa-solid fa-check"></i></button>
+      <div class="sd-in">
+        <div class="sd-hd"><span>알림음</span><span class="sd-cnt"></span></div>
+        <div class="sd-reel"><button type="button" class="sd-prev" aria-label="앞 소리"><i class="fa-solid fa-chevron-left"></i></button><div class="sd-list" tabindex="0" role="listbox" aria-label="알림음"></div><button type="button" class="sd-next" aria-label="다음 소리"><i class="fa-solid fa-chevron-right"></i></button></div>
+        <label class="sd-fld"><span>크기</span><input type="range" min="0" max="100" value="100" class="sd-vol"><output>100</output></label>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 프리셋 사본 ───────── -->
+<section class="big" id="buttons">
+  <div class="txt">
+    <div class="kick">메시지 버튼 정리</div>
+    <h2>쓰는 버튼만 손 닿는 곳에</h2>
+    <p>메시지마다 붙는 버튼과, 글을 고르면 여러 확장이 띄우는 버튼을 정리해요. 버튼을 복제하지 않고 진짜 버튼을 옮겨서 동작은 그대로예요.</p>
+  </div>
+  <div class="items">
+    <div><h3><i class="fa-solid fa-thumbtack"></i>바로 표시, ⋯ 메뉴, 숨김</h3><p>버튼마다 이름 옆에 바로 꺼내 둘지, ⋯ 메뉴에 둘지, 숨길지를 세 칸 사이로 끌어서 정해요. ⋯ 메뉴 안 순서와 ⋯ 버튼 자리도 정해요.</p></div>
+    <div><h3><i class="fa-solid fa-ellipsis"></i>접히는 ⋯ 메뉴</h3><p>'메시지 동작 모두 펼치기'를 켜 두어도 ⋯ 를 눌렀을 때만 펼쳐요. 펼친 메뉴는 ⋯ 바로 아래 작은 상자로 열려요.</p></div>
+    <div><h3><i class="fa-solid fa-i-cursor"></i>드래그 메뉴 합치기</h3><p>글을 고르면 확장들이 띄우는 버튼을 모아 고른 글 끝에 ⋯ 하나만 띄워요. 누르면 모은 버튼이 목록으로 나오고, 형광펜 색 같은 버튼은 색 점으로 한 줄에 모여요.</p></div>
+    <div><h3><i class="fa-solid fa-mobile-screen"></i>휴대폰 메뉴와 겹치지 않게</h3><p>휴대폰에서는 ⋯ 를 고른 글 마지막 줄 오른쪽에 둬서 복사 같은 휴대폰 메뉴와 겹치지 않아요.</p></div>
+    <div><h3><i class="fa-solid fa-list-ol"></i>메뉴 순서와 이름</h3><p>모은 버튼의 순서와 메뉴 이름을 바꾸고, 원래 자리에 둘 버튼이나 아예 숨길 버튼을 골라요.</p></div>
+    <div class="mk mini" aria-hidden="true">
+      <div class="mini-sub">⋯ 메뉴에 모은 버튼</div>
+      <div class="mini-note">글을 고르면 ⋯ 하나만 뜨고, 누르면 아래 버튼들이 이 순서로 나와요.</div>
+      <div class="mini-guide"><span><i class="fa-solid fa-chevron-up"></i><i class="fa-solid fa-chevron-down"></i>순서 바꾸기</span><span><i class="fa-solid fa-eye-slash"></i>아예 숨기기</span><span><i class="fa-solid fa-xmark"></i>원래 자리에 두기</span></div>
+      <div class="mini-it"><i class="fa-solid fa-chevron-up"></i><i class="fa-solid fa-chevron-down"></i><span class="mini-in v grow">고른 글 번역</span><i class="fa-solid fa-eye-slash"></i><i class="fa-solid fa-xmark"></i></div>
+      <div class="mini-it"><i class="fa-solid fa-chevron-up"></i><i class="fa-solid fa-chevron-down"></i><span class="mini-in v grow">메모에 담기</span><i class="fa-solid fa-eye-slash"></i><i class="fa-solid fa-xmark"></i></div>
+      <div class="mini-sub">원래 자리에 두는 버튼</div>
+      <div class="mini-note">⋯ 메뉴로 모으지 않아서, 그 확장이 띄우는 자리에 따로 떠요.</div>
+      <div class="mini-it"><span class="grow">이름 모를 버튼</span><i class="fa-solid fa-eye-slash"></i></div>
+    </div>
+  </div>
+  <div class="mk" aria-hidden="true">
+    <div class="mes"><span class="ava"></span><div>
+      <div class="nm">Rin <span class="t">9:12 PM</span><span class="ic"><i class="fa-solid fa-language pin"></i><i class="fa-solid fa-copy pin"></i><i class="fa-solid fa-pencil"></i><i class="fa-solid fa-ellipsis"></i></span></div>
+      <div class="tx">등대 불빛이 <span class="sel">머리 위에서 천천히 돈다.</span><span class="pop"><i class="fa-solid fa-ellipsis"></i></span></div>
+    </div></div>
+    <div class="menu"><div><i class="fa-solid fa-language"></i>고른 글 번역</div><div><i class="fa-solid fa-note-sticky"></i>메모에 담기</div><div><i class="fa-solid fa-highlighter"></i><span class="dots"><span style="background:var(--hl-yellow)"></span><span style="background:var(--hl-green)"></span><span style="background:var(--hl-pink)"></span><span style="background:var(--hl-blue)"></span></span></div></div>
+    <div class="sep"></div>
+    <div class="cols3">
+      <div><span class="h">바로 표시</span><span class="p"><i class="fa-solid fa-language"></i>번역</span><span class="p"><i class="fa-solid fa-copy"></i>복사</span></div>
+      <div><span class="h">⋯ 메뉴</span><span class="p"><i class="fa-solid fa-angles-right"></i>복제</span><span class="p"><i class="fa-solid fa-bookmark"></i>책갈피</span></div>
+      <div><span class="h">숨김</span><span class="p"><i class="fa-solid fa-image"></i>그림</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 요술봉 앱 서랍 ───────── -->
+<section class="big" id="wand">
+  <div class="txt">
+    <div class="kick">요술봉 앱 서랍</div>
+    <h2>요술봉 메뉴를 앱 서랍처럼</h2>
+    <p>요술봉 버튼을 누르면 긴 메뉴 대신 아이콘이 놓인 창이 떠요. 아이콘을 누르면 원래 메뉴를 대신 눌러 줘요.</p>
+  </div>
+  <div class="items">
+    <div><h3><i class="fa-solid fa-up-down-left-right"></i>옮기고 크기 바꾸기</h3><p>머리 줄을 끌어 옮기고 가장자리를 끌어 크기를 바꿔요. 자리는 휴대폰과 넓은 화면마다 따로 기억해요.</p></div>
+    <div><h3><i class="fa-solid fa-folder"></i>폴더로 묶기</h3><p>아이콘을 끌어 순서를 바꾸고, 다른 아이콘 가운데에 잠깐 겹쳐 두면 폴더가 돼요. 폴더는 다시 풀 수 있고, 안 쓰는 아이콘은 숨겨요.</p></div>
+    <div><h3><i class="fa-solid fa-icons"></i>아이콘 바꾸기</h3><p>아이콘마다 이름, 아이콘 모양, 색을 바꾸거나 그림을 올려요.</p></div>
+    <div class="mk mini" aria-hidden="true">
+      <div class="mini-sub">이미지 생성</div>
+      <div class="mini-f"><span>이름</span><span class="mini-in">이미지 생성</span></div>
+      <div class="mini-f"><span>아이콘</span><span class="mini-in">예: palette</span></div>
+      <div class="mini-note">Font Awesome 아이콘 이름을 적거나 그림을 올려요.</div>
+      <div class="wib-row"><span class="wib-b">그림 올리기</span></div>
+      <div class="mini-f"><span>색</span><span class="mini-in"><i class="sw"></i></span></div>
+      <div class="mini-ck"><span class="cb"><i class="fa-solid fa-check"></i></span>늘 떠 있는 줄에 두기</div>
+      <div class="wib-row"><span class="wib-b">원래대로</span><span class="wib-b">닫기</span></div>
+    </div>
+    <div><h3><i class="fa-solid fa-thumbtack"></i>창 고정과 늘 떠 있는 줄</h3><p>창을 고정하면 아이콘을 눌러도 창이 남아요. 자주 쓰는 아이콘은 창을 닫아도 작은 줄로 띄워 둬요.</p></div>
+    <div><h3><i class="fa-solid fa-droplet"></i>모양</h3><p>색 아이콘과 단색 버튼 중에 고르고, 투명도, 뒤 흐림, 아이콘과 글자 크기, 창 색을 정해요.</p></div>
+  </div>
+  <div class="mk wd">
+    <div class="wd-try"><i class="fa-solid fa-hand-pointer"></i>요술봉을 눌러 보고, 아이콘을 끌어 보세요</div>
+    <div class="wd-stage" id="wdStage">
+      <div class="wd-chat" aria-hidden="true">
+        <div class="wd-msg"><b>하</b><p><strong>하린</strong>비 오는 날엔 창가 자리가 제일이야. 따뜻한 거 마실래?</p></div>
+        <div class="wd-msg me"><b>나</b><p><strong>나</strong>응, 코코아로. 오늘은 좀 오래 있다 가도 돼?</p></div>
+        <div class="wd-msg"><b>하</b><p><strong>하린</strong><em>하린이 웃으며 머그잔 두 개를 꺼낸다.</em> 물론이지. 문 닫을 때까지 있어도 돼.</p></div>
+      </div>
+      <div class="wd-win" id="wdWin">
+        <div class="wd-head"><button type="button" class="wd-pin" aria-pressed="false" aria-label="창 고정"><i class="fa-solid fa-thumbtack"></i></button><i class="fa-solid fa-ellipsis wd-dim"></i><span class="wd-grab" title="끌어서 옮기기"></span><i class="fa-solid fa-sliders wd-dim"></i></div>
+        <div class="wd-grid" id="wdGrid"></div>
+        <span class="wd-size" title="끌어서 크기 바꾸기"></span>
+        <div class="wd-fold" id="wdFold" hidden><div class="wd-fh"><b></b><span><button type="button" class="wd-un">폴더 풀기</button><button type="button" class="wd-fx" aria-label="폴더 닫기"><i class="fa-solid fa-xmark"></i></button></span></div><div class="wd-grid"></div><p class="wd-ftip">꺼낼 땐 아이콘을 폴더 밖으로 끌어요</p></div>
+      </div>
+      <div class="wd-dock" id="wdDock"><span class="wd-dg"></span></div>
+      <div class="wd-toast" id="wdToast" role="status"></div>
+    </div>
+    <div class="wd-input"><i class="fa-solid fa-bars"></i><button type="button" class="wd-wand" id="wdWand" aria-expanded="true" aria-label="요술봉"><i class="fa-solid fa-wand-magic-sparkles"></i></button><span>메시지를 입력하세요</span></div>
+  </div>
+</section>
+
+<!-- ───────── 로딩 화면 꾸미기 ───────── -->
+<section class="big" id="splash">
+  <div class="txt">
+    <div class="kick">로딩 화면 꾸미기</div>
+    <h2>로딩 화면을 내 마음대로 꾸며요</h2>
+    <p>로딩 화면의 보기, 배경, 로고를 골라요. 서버 플러그인이 없으면 안내대로 설정 파일에 한 줄을 직접 넣으면 돼요.</p>
+  </div>
+  <div class="items">
+    <div><h3><i class="fa-solid fa-cat"></i>보기</h3><p>고양이 낮, 고양이 밤 두 가지 로딩 화면이 기본으로 들어 있어요. 목록에서 지울 수 있어요.</p></div>
+    <div><h3><i class="fa-solid fa-mobile-screen"></i>가로와 세로</h3><p>가로 화면과 휴대폰 세로 화면을 나란히 미리 보고 전체 화면으로도 봐요. 세로 화면에는 다른 보기를 따로 고를 수 있어요.</p></div>
+    <div><h3><i class="fa-solid fa-image"></i>배경과 로고</h3><p>배경색 견본 열 가지나 직접 고른 색, 배경 그림이나 GIF, 로고 그림을 넣어요. 고른 보기 위에 덧입히거나 보기 없이 꾸미기만 써요.</p></div>
+    <div><h3><i class="fa-solid fa-code"></i>CSS로 직접</h3><p>문구, 글꼴, 글자색까지 CSS로 직접 꾸며요.</p></div>
+    <div><h3><i class="fa-solid fa-floppy-disk"></i>내 세트</h3><p>꾸민 것을 이름 붙여 저장해 두고 골라 불러요. 그림과 글꼴까지 담아 파일 하나로 내보내요.</p></div>
+    <div class="mk mini" aria-hidden="true">
+      <div class="mini-sub">내 세트</div>
+      <div class="wib-row"><span class="mini-in" style="flex:1">세트 이름</span><span class="wib-b">지금 화면을 세트로 추가</span></div>
+      <div class="wib-row wib-foot"><span class="wib-b"><i class="fa-solid fa-check"></i>&nbsp;로딩 화면에 적용</span><span class="mini-note">다음 새로고침부터 이 화면이 떠요</span></div>
+    </div>
+    <div><h3><i class="fa-solid fa-palette"></i>테마와 같이</h3><p>테마에 로딩 화면이 들어 있으면 그 테마의 로딩 화면이 떠요. 세부 설정의 '지금 테마에서 내가 고른 로딩 화면 쓰기'를 켜면 그 테마에서도 내가 고른 화면이 떠요.</p></div>
+  </div>
+  <div class="mk lo" id="loBox">
+    <div class="lo-try"><i class="fa-solid fa-hand-pointer"></i>보기와 배경색을 눌러 보세요</div>
+    <div class="lo-hd"><b>보기</b><span><i class="fa-solid fa-file-export"></i><i class="fa-solid fa-file-import"></i></span></div>
+    <div class="lo-looks" id="loLooks">
+      <div class="lo-look on" data-look="day" role="button" tabindex="0"><span class="lo-th day"><i class="fa-solid fa-cat"></i></span><button type="button" class="lo-del" aria-label="고양이 낮 보기를 목록에서 지우기"><i class="fa-solid fa-xmark"></i></button>고양이 · 낮</div>
+      <div class="lo-look" data-look="night" role="button" tabindex="0"><span class="lo-th night"><i class="fa-solid fa-cat"></i></span><button type="button" class="lo-del" aria-label="고양이 밤 보기를 목록에서 지우기"><i class="fa-solid fa-xmark"></i></button>고양이 · 밤</div>
+      <div class="lo-empty" hidden>보기를 다 지웠어요. 실리태번 기본 로딩 화면이 떠요. <button type="button" id="loBack">다시 넣기</button></div>
+    </div>
+    <div class="lo-prev">
+      <div class="lo-scr" id="loScr"><div class="lo-card"><div class="lo-t">daytime walk</div><div class="lo-sky"></div><i class="fa-solid fa-cat lo-cat"></i><span class="lo-gd"></span><div class="lo-ft"><span>ON THE WAY</span><span class="lo-steps">STEPS 0</span></div></div></div>
+      <div class="lo-ph"><small>세로 화면(휴대폰)</small><div class="lo-scr ph" id="loPh"><div class="lo-card"><div class="lo-t">daytime walk</div><i class="fa-solid fa-cat lo-cat"></i><span class="lo-gd"></span><div class="lo-ft"><span>ON THE WAY</span><span class="lo-steps">STEPS 0</span></div></div></div></div>
+    </div>
+    <div class="lo-det">
+      <div class="lo-dh">세부 설정</div>
+      <div class="lo-seg" role="group" aria-label="꾸미는 방식"><button type="button" class="on" data-mode="over" aria-pressed="true">고른 화면 위에 덧입히기</button><button type="button" data-mode="only" aria-pressed="false">화면 없이 꾸미기만</button></div>
+      <div class="lo-row"><span>배경색</span><div class="lo-sw" id="loSw"><button type="button" class="def on" aria-label="기본">기본</button><button type="button" style="background:var(--sw-1)" data-c="#fbf8f2" aria-label="배경색 1"></button><button type="button" style="background:var(--sw-3)" data-c="#eadcc3" aria-label="배경색 2"></button><button type="button" style="background:var(--sw-4)" data-c="#f6d4bd" aria-label="배경색 3"></button><button type="button" style="background:var(--sw-5)" data-c="#f5d6dd" aria-label="배경색 4"></button><button type="button" style="background:var(--sw-6)" data-c="#e3dcf2" aria-label="배경색 5"></button><button type="button" style="background:var(--sw-7)" data-c="#d9e9f5" aria-label="배경색 6"></button><button type="button" style="background:var(--sw-9)" data-c="#2c3446" aria-label="배경색 7"></button><button type="button" style="background:var(--sw-10)" data-c="#222222" aria-label="배경색 8"></button></div></div>
+      <div class="lo-row"><span>배경 그림 · GIF</span><div><span class="lo-b"><i class="fa-solid fa-image"></i>고르기</span><span class="lo-b">지우기</span></div></div>
+      <div class="lo-row"><span>로고 · GIF</span><div><span class="lo-b"><i class="fa-solid fa-image"></i>고르기</span><span class="lo-b">지우기</span></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 테마별 스크립트 ───────── -->
+<section class="big" id="themejs">
+  <div class="txt">
+    <div class="kick">테마 손보기</div>
+    <h2>테마 전용 스크립트는 그 테마에서만</h2>
+    <p>테마 제작자가 따로 주는 스크립트는 다른 테마로 바꿔도 계속 돌아서 빈 칸이나 깨진 모양을 남기곤 해요. 테마별 스크립트는 정해 둔 테마일 때만 그 스크립트를 켜고, 다른 테마로 바꾸면 꺼요.</p>
+  </div>
+  <div class="items">
+    <div><h3><i class="fa-solid fa-palette"></i>언제 켤지</h3><p>이 테마에서만, 또는 이름에 같은 글자가 든 같은 시리즈 테마 전부에서 켜요.</p></div>
+    <div><h3><i class="fa-solid fa-file-code"></i>켤 스크립트 고르기</h3><p>태번 헬퍼 전역 스크립트 중에서 고르거나, 제작자가 준 JS 파일을 고르거나 내용을 직접 붙여 넣어요.</p></div>
+    <div><h3><i class="fa-solid fa-file-export"></i>내보내기와 불러오기</h3><p>정해 둔 규칙을 파일로 내보내고 불러와요. 불러올 때 무엇이 들어오는지 먼저 보여 주고, JS가 들었으면 알려 줘요.</p></div>
+  </div>
+  <div class="mk" aria-hidden="true">
+    <div class="hd"><i class="fa-solid fa-scroll"></i>테마별 스크립트</div>
+    <dl class="rule">
+      <dt>언제</dt><dd>이름에 Paper가 들어간 테마<i class="fa-solid fa-chevron-down"></i></dd>
+      <dt>JS</dt><dd><code>paper-hud.js</code><i class="fa-solid fa-chevron-down"></i></dd>
+      <dt>이름</dt><dd>날씨 위젯<i class="fa-solid fa-chevron-down"></i></dd>
+    </dl>
+    <div class="sep"></div>
+    <div class="r"><span class="tg on"></span><span class="n">날씨 위젯</span><span class="m" style="color:var(--rose)">지금 실행 중</span></div>
+    <div class="r"><span class="tg on"></span><span class="n">Night 시계</span><span class="m"></span></div>
+  </div>
+</section>
+
+<!-- ───────── 한 줄로 소개할 기능 ───────── -->
+<section class="big" id="backup">
+  <div class="txt">
+    <div class="kick">프리셋 지킴이<span class="need">서버 플러그인이 있어야 해요</span></div>
+    <h2>잘못 저장한 프리셋도 되돌릴 수 있어요</h2>
+    <p>실리태번은 프리셋을 저장할 때 파일을 통째로 덮어써요. 프리셋 사본 남기기를 켜면 저장할 때마다 저장 직전 파일을 사본으로 남겨요. 내용이 같으면 남기지 않아요.</p>
+  </div>
+  <div class="items">
+    <div><h3><i class="fa-solid fa-list"></i>모든 종류의 프리셋</h3><p>채팅 완성, 텍스트 완성, 지시 템플릿, 컨텍스트 템플릿, 시스템 프롬프트, 추론 프리셋까지 남겨요.</p></div>
+    <div><h3><i class="fa-solid fa-code-compare"></i>미리 보기</h3><p>사본과 지금 파일에서 값이 다른 칸과 내용이 다른 프롬프트, 한쪽에만 있는 프롬프트를 보여 줘요.</p></div>
+    <div><h3><i class="fa-solid fa-note-sticky"></i>메모</h3><p>'말투 고치기 전'처럼 사본에 메모를 붙여요. 메모를 붙인 사본은 남길 개수(기본 30개)를 넘어도 지우지 않아요.</p></div>
+    <div><h3><i class="fa-solid fa-rotate-left"></i>되돌리기</h3><p>한 번 더 눌러야 되돌려요. 되돌리기 전 파일도 사본으로 남아서 다시 돌아갈 수 있어요.</p></div>
+  </div>
+  <div class="mk" aria-hidden="true">
+    <div class="hd"><i class="fa-solid fa-clone"></i>장편 RP<span class="sp">사본 12개</span></div>
+    <div class="r cur"><span class="n">12/6 9:02 PM</span><span class="m">말투 고치기 전</span><span class="btn line">미리 보기</span></div>
+    <div class="diff"><b>값이 다른 칸</b> 온도, 최대 길이<br><b>내용이 다른 프롬프트</b> 문체, 상태창 규칙<br><b>사본에만 있는 프롬프트</b> 실험 3</div>
+    <div class="r" style="margin-top:6px"><span class="n">12/5 11:40 PM</span><span class="m"></span><span class="btn line">되돌리기</span></div>
+    <div class="r"><span class="n">12/3 7:15 PM</span><span class="m"></span><span class="btn line">되돌리기</span></div>
+  </div>
+</section>
+
+<!-- ───────── 메시지 버튼 정리 ───────── -->
+<section class="quick" id="quick">
+  <h2>한 줄로 소개할 기능</h2>
+  <p>켜 두면 알아서 하는 작은 기능들이에요.</p>
+  <ul class="qgrid">
+    <li><b>세 번 눌러 수정</b><span>메시지 글을 빠르게 세 번 누르면 그 자리에서 고치는 칸이 열려요.</span></li>
+    <li><b>고칠 때 화면 고정</b><span>휴대폰에서 키보드가 올라와도 고치는 메시지가 제자리에 있어요.</span></li>
+    <li><b>키보드는 누를 때만</b><span>휴대폰에서 채팅을 열거나 고치는 칸을 열 때 키보드가 저절로 뜨지 않아요.</span></li>
+    <li><b>답을 옆 스와이프에 복사</b><span>» 버튼이나 /dup 으로 지금 답을 번역까지 그대로 새 스와이프에 복사해요.</span></li>
+    <li><b>메시지 삭제 직후 바로 수정</b><span>지우고 바로 연필을 눌러도 고치는 칸이 열리고, 보던 자리에 그대로 있어요.</span></li>
+    <li><b>읽던 자리 기억</b><span>채팅을 다시 열면 읽던 메시지로 가요. 테마를 바꿀 때도 보던 문단을 지켜요.</span></li>
+    <li><b>답 끝나면 첫 줄로</b><span>새 답이 다 오면 그 답의 첫 줄이 보이게 올려 줘요.</span></li>
+    <li><b>알림 바로 닫기</b><span>모든 알림에 × 버튼이 생겨요.</span></li>
+    <li><b>안 볼 알림 숨기기</b><span>알림의 눈 버튼을 누르면 그 알림은 다음부터 안 떠요.</span></li>
+    <li><b>프리셋에 바로 저장</b><span>프롬프트를 저장하면 그 프롬프트 하나만 프리셋 파일에도 바로 들어가요.</span></li>
+    <li><b>채팅 미리보기에 번역과 정규식 적용</b><span>채팅 목록과 홈의 마지막 말 미리보기가 채팅 화면처럼 보여요.</span></li>
+    <li><b>추론 칸 꾸미기</b><span>AI가 생각한 내용이 담긴 칸을 네 가지 모양 중에 고르거나 내 CSS로 꾸며요.</span></li>
+    <li><b>상태창 흰 바탕 제거</b><span>어두운 테마에서 상태창이 하얀 상자로 뜨지 않아요.</span></li>
+  </ul>
+</section>
+
+<section class="end">
+  <div class="down"><a class="prev" href="translate.html"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>이전 기능: 번역</a><button type="button" class="totop" id="toTop"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i>맨 위로, 다른 기능 보기</button></div>
+</section>
+<script>
+/* 탭 전환: 목차를 누르면 그 기능 칸만 보이고, 목차가 화면 위에 오게 */
+(function () {
+  const idx = document.querySelector('.idx'), links = [...idx.querySelectorAll('a')];
+  const ids = links.map(a => a.getAttribute('href').slice(1));
+  document.body.classList.add('tabbed');
+  function show(id, scroll) {
+    if (!ids.includes(id)) id = ids[0];
+    ids.forEach(x => document.getElementById(x).classList.toggle('on', x === id));
+    links.forEach(a => a.setAttribute('aria-current', String(a.getAttribute('href') === '#' + id)));
+    if (scroll && scrollY > idx.offsetTop) scrollTo(0, idx.offsetTop - 12);
+  }
+  links.forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    history.replaceState(null, '', a.getAttribute('href'));
+    show(a.getAttribute('href').slice(1), true);
+  }));
+  addEventListener('hashchange', () => show(location.hash.slice(1), true));
+  document.getElementById('toTop').addEventListener('click', () => { scrollTo({ top: Math.max(0, idx.offsetTop - 24), behavior: 'smooth' }); idx.querySelector('[aria-current="true"]')?.focus({ preventScroll: true }); });
+  show(location.hash.slice(1), false);
+  if (location.hash) scrollTo(0, 0);
+})();
+</script>
+<script>
+/* QR 책장 그림: 주사위를 누르면 QR 하나를 뽑아 실제처럼 뽑기 줄을 보여 줌 */
+(function () {
+  const dice = document.getElementById('qsDice'); if (!dice) return;
+  const box = document.getElementById('qsPick');
+  const POOL = [
+    ['설렘 한 스푼', '분위기 세트', '분위기', '둘 사이를 살짝 가깝게 당기는 순간'],
+    ['슬로 모션', '분위기 세트', '분위기', '한 장면을 느리게 풀어 묘사'],
+    ['새로운 하루', '분위기 세트', '분위기', '다음 날 아침으로 시간을 넘김'],
+    ['한밤중으로', '시간 세트', '시간', '장면을 그날 밤으로 옮김'],
+    ['갑작스런 소나기', '날씨 세트', '날씨', '비가 쏟아지며 둘이 한곳에 갇힘'],
+    ['상황 요약', '정보 세트', '정보', '방금 일어난 일과 감정 변화를 요약'],
+  ];
+  let last = -1;
+  const ex = document.getElementById('qpEx');
+  const list = document.getElementById('qpList');
+  const cats = [...list.querySelectorAll('[data-cat]')];
+  const all = list.querySelector('[data-all]');
+  const groupCats = [...all.closest('.qp-group').querySelectorAll('[data-cat]')];
+  /* 묶음 제목 체크: 안의 카테고리가 다 켜졌으면 켜짐, 일부만이면 반쯤 */
+  function paintAll() {
+    const on = groupCats.filter(c => c.checked).length;
+    all.checked = on === groupCats.length; all.indeterminate = on > 0 && on < groupCats.length;
+  }
+  paintAll();
+  all.addEventListener('change', () => { groupCats.forEach(c => { c.checked = all.checked; }); paintAll(); });
+  groupCats.forEach(c => c.addEventListener('change', paintAll));
+  ex.addEventListener('click', () => {
+    list.hidden = !list.hidden;
+    ex.setAttribute('aria-expanded', String(!list.hidden));
+  });
+  function pick() {
+    document.getElementById('qsHint').hidden = true;
+    const off = new Set(cats.filter(c => !c.checked).map(c => c.dataset.cat));
+    const pool = POOL.map((p, n) => n).filter(n => !off.has(POOL[n][2]));
+    const has = pool.length > 0;
+    document.getElementById('qpView').hidden = !has;
+    document.getElementById('qpRun').hidden = !has;
+    dice.classList.remove('qx-hit'); ex.classList.add('qx-hit');
+    box.hidden = false;
+    if (!has) {
+      document.getElementById('qpName').textContent = '제외한 카테고리뿐이에요.';
+      document.getElementById('qpWhere').textContent = '';
+      document.getElementById('qpDesc').textContent = '';
+      document.querySelectorAll('#qsPick ~ .qs-cards div.hit').forEach(d => d.classList.remove('hit'));
+      return;
+    }
+    const choices = pool.length > 1 ? pool.filter(n => n !== last) : pool;
+    const i = choices[Math.floor(Math.random() * choices.length)];
+    last = i;
+    const [name, set, cat, desc] = POOL[i];
+    document.getElementById('qpName').textContent = name;
+    document.getElementById('qpWhere').textContent = set + ' | ' + cat;
+    document.getElementById('qpDesc').textContent = desc;
+    document.querySelectorAll('#qsPick ~ .qs-cards div').forEach(d => d.classList.toggle('hit', d.querySelector('b').textContent === name));
+    dice.classList.remove('roll'); void dice.offsetWidth; dice.classList.add('roll');
+  }
+  dice.addEventListener('click', pick);
+  document.getElementById('qpAgain').addEventListener('click', pick);
+  document.getElementById('qpX').addEventListener('click', () => { box.hidden = true; ex.classList.remove('qx-hit'); dice.classList.add('qx-hit'); document.querySelectorAll('#qsPick ~ .qs-cards div.hit').forEach(d => d.classList.remove('hit')); dice.focus(); });
+})();
+</script>
+<script>
+/* 완료 알림음 그림: breeze 의 기본 소리(done_sound/synth.js 의 TONES, playNotes)를 그대로 옮겨 실제로 울림.
+   실제 크기 = 전체 크기 x 그 알림의 크기(done_sound.js volumeOf) */
+(function () {
+  const box = document.getElementById('sdBox'); if (!box) return;
+  const TONES = [
+    ['맑은 두 음', [[880, 0], [1320, 0.13]]],
+    ['짧은 한 음', [[1047, 0]]],
+    ['낮은 두 음', [[523, 0], [659, 0.15]]],
+    ['올라가는 세 음', [[659, 0], [880, 0.12], [1175, 0.24]]],
+    ['낮게 두 번', [[392, 0], [392, 0.18]]],
+    ['둔탁하게 내려감', [[330, 0], [262, 0.16]]],
+    ['낮고 길게 한 음', [[294, 0]], 0.09, 1.1],
+    ['물방울', [[660, 0, 1320]], 0.008, 0.2],
+    ['나무 두드림', [[784, 0], [784, 0.15]], 0.004, 0.07],
+    ['잔잔한 화음', [[392, 0], [494, 0.06], [587, 0.12]], 0.07, 1.3, 0.5],
+  ];
+  const START = { main: 0, error: 4, tr: 2 };
+  let ctx = null, master = 0.5;
+  function play(i, vol) {
+    try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    if (ctx.state !== 'running') ctx.resume && ctx.resume();
+    const [, notes, attack = 0.02, len = 0.25, g = 1] = TONES[i];
+    const peak = master * vol * 0.3 * g; if (peak <= 0) return;
+    const t0 = ctx.currentTime + 0.01;
+    for (const [freq, at, slide] of notes) {
+      const o = ctx.createOscillator(), gn = ctx.createGain(), from = t0 + at;
+      o.type = 'sine'; o.frequency.setValueAtTime(freq, from);
+      if (slide) o.frequency.exponentialRampToValueAtTime(slide, from + len * 0.4);
+      gn.gain.setValueAtTime(0, from); gn.gain.linearRampToValueAtTime(peak, from + attack); gn.gain.exponentialRampToValueAtTime(0.0001, from + len);
+      o.connect(gn).connect(ctx.destination); o.start(from); o.stop(from + len + 0.02);
+    }
+  }
+  const mOut = box.querySelector('#sdMaster + output');
+  box.querySelector('#sdMaster').addEventListener('input', e => { master = e.target.value / 100; mOut.textContent = e.target.value; });
+  box.querySelector('#sdMaster').addEventListener('change', () => play(0, 1));
+  /* 소리 고르기 줄: breeze tone-picker.js 와 같은 방식. 이름이 옆으로 늘어선 줄을 밀거나 끌거나 화살표 · 휠 · 글쇠로 움직이고, 멈춘 자리의 가운데 이름을 한 번만 고름 */
+  box.querySelectorAll('.sd-row').forEach(row => {
+    const reel = row.querySelector('.sd-list'), cnt = row.querySelector('.sd-cnt');
+    reel.innerHTML = TONES.map((t, k) => '<span role="option" data-i="' + k + '">' + t[0] + '</span>').join('');
+    const names = [...reel.children];
+    let picked = START[row.dataset.key] ?? 0, aim = picked, shown = -1, byHand = false, down = false, timer = 0, vol = 1;
+    const mid = n => n.offsetLeft + n.offsetWidth / 2;
+    const nearest = () => { const m = reel.scrollLeft + reel.clientWidth / 2; let best = 0; names.forEach((n, k) => { if (Math.abs(mid(n) - m) < Math.abs(mid(names[best]) - m)) best = k; }); return best; };
+    const show = k => { if (k === shown) return; names[shown]?.classList.remove('cur'); shown = k; names[k].classList.add('cur'); names[k].setAttribute('aria-selected', 'true'); cnt.textContent = (k + 1) + '/' + TONES.length; };
+    const center = (k, smooth = true) => { if (reel.clientWidth) reel.scrollTo({ left: mid(names[k]) - reel.clientWidth / 2, behavior: smooth ? 'smooth' : 'auto' }); };
+    const settled = () => { if (down || !reel.clientWidth) return; const k = nearest(); byHand = false; aim = k; show(k); if (k !== picked) { picked = k; play(k, vol); } };
+    const wait = () => { clearTimeout(timer); timer = setTimeout(settled, 160); };
+    const aimAt = k => { aim = Math.min(names.length - 1, Math.max(0, k)); byHand = true; wait(); center(aim); };
+    show(picked);
+    reel.addEventListener('scroll', () => { if (byHand) { show(nearest()); wait(); } }, { passive: true });
+    reel.addEventListener('touchstart', () => { down = true; byHand = true; }, { passive: true });
+    ['touchend', 'touchcancel'].forEach(t => reel.addEventListener(t, () => { down = false; wait(); }, { passive: true }));
+    let dragged = false;
+    reel.addEventListener('pointerdown', e => {
+      dragged = false;
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      const x0 = e.clientX, left0 = reel.scrollLeft;
+      const move = ev => { if (!dragged && Math.abs(ev.clientX - x0) < 4) return; dragged = true; down = true; byHand = true; reel.classList.add('drag'); reel.scrollLeft = left0 - (ev.clientX - x0); };
+      const up = () => { window.removeEventListener('pointermove', move); if (!dragged) return; down = false; reel.classList.remove('drag'); aimAt(nearest()); };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up, { once: true });
+    });
+    /* 이름 누르기: 그 이름으로 가고, 이미 가운데 이름이면 다시 들려줌 */
+    reel.addEventListener('click', e => { const nm = e.target.closest('[data-i]'); if (!dragged && nm) { const k = +nm.dataset.i; if (k === picked) play(k, vol); else aimAt(k); } dragged = false; });
+    reel.addEventListener('keydown', e => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by) { e.preventDefault(); aimAt(aim + by); } });
+    let last = 0;
+    reel.addEventListener('wheel', e => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { byHand = true; wait(); return; }
+      if (document.activeElement !== reel) return;
+      e.preventDefault(); if (e.timeStamp - last < 90) return; last = e.timeStamp; aimAt(aim + Math.sign(e.deltaY));
+    }, { passive: false });
+    row.querySelector('.sd-prev').addEventListener('click', () => aimAt(aim - 1));
+    row.querySelector('.sd-next').addEventListener('click', () => aimAt(aim + 1));
+    new ResizeObserver(() => { if (!byHand) center(picked, false); }).observe(reel);
+    const v = row.querySelector('.sd-vol'), vo = v.nextElementSibling;
+    v.addEventListener('input', () => { vol = v.value / 100; vo.textContent = v.value; });
+    v.addEventListener('change', () => play(picked, vol));
+    const rh = row.querySelector('.sd-rh');
+    rh.addEventListener('click', () => { const op = row.classList.toggle('open'); rh.setAttribute('aria-expanded', String(op)); });
+  });
+  box.querySelectorAll('.sd-ck').forEach(b => b.addEventListener('click', () => { const on = b.classList.toggle('on'); b.setAttribute('aria-pressed', String(on)); }));
+})();
+</script>
+<script>
+/* 요술봉 앱 서랍 그림: 실제처럼 열고 닫기, 아이콘 누르기, 끌어서 순서 바꾸기와 겹쳐서 폴더 만들기, 창 고정, 옮기기, 크기 바꾸기, 늘 떠 있는 줄 */
+(function () {
+  const stage = document.getElementById('wdStage'); if (!stage) return;
+  const win = document.getElementById('wdWin'), grid = document.getElementById('wdGrid'), fold = document.getElementById('wdFold');
+  const wandBtn = document.getElementById('wdWand'), pin = win.querySelector('.wd-pin'), toastEl = document.getElementById('wdToast');
+  const G = { pink: ['#e07a96', '#e0947a'], green: ['#6cc26a', '#2ec9a6'], violet: ['#a99cf7', '#d09ef0'], orange: ['#e08a3a', '#d4a52a'], teal: ['#2ab3b0', '#55a7e0'], rose: ['#e07ac8', '#f28aa8'], olive: ['#b8b45a', '#8cc27a'], blue: ['#4aa6f2', '#9a8cf2'], coral: ['#e07a7a', '#d4945a'], mint: ['#3cc28a', '#22c4c4'] };
+  /* breeze 색 아이콘처럼 두 색을 흰색과 섞어 부드럽게 */
+  const bg = c => 'linear-gradient(135deg,color-mix(in oklch,' + G[c][0] + ' 80%,#fff),color-mix(in oklch,' + G[c][1] + ' 80%,#fff))';
+  /* 실리태번 기본 요술봉 메뉴만(한국어 화면 이름) */
+  let items = [
+    { f: '이미지', kids: [{ n: '이미지 생성', i: 'paintbrush', c: 'violet' }, { n: '캡션 생성', i: 'image', c: 'orange' }, { n: '갤러리 보기', i: 'sd-card', c: 'teal' }] },
+    { n: '파일 첨부하기', i: 'paperclip', c: 'green' },
+    { n: '오픈데이터뱅크', i: 'book-open-reader', c: 'pink' },
+    { n: '채팅 번역하기', i: 'language', c: 'blue' },
+    { n: '입력 번역하기', i: 'keyboard', c: 'mint' },
+    { n: '전체 읽어 주기', i: 'radio', c: 'rose' },
+    { n: '토큰 카운터', i: '1', c: 'olive' },
+  ];
+  const DOCK = ['채팅 번역하기', '파일 첨부하기', '토큰 카운터'];
+  const dockItems = () => { const all = items.flatMap(x => x.f ? x.kids : [x]); return DOCK.map(n => all.find(x => x.n === n)).filter(Boolean); };
+  const icon = it => it.i === '1' ? '<b style="font-size:20px">1</b>' : '<i class="fa-solid fa-' + it.i + '"></i>';
+  let tt = 0;
+  function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toastEl.classList.remove('on'), 1600); }
+  function run(it) {
+    toast("원래 메뉴의 '" + it.n + "'를 대신 눌렀어요");
+    if (pin.getAttribute('aria-pressed') !== 'true') setOpen(false);
+  }
+  function setOpen(on) { win.hidden = !on; wandBtn.setAttribute('aria-expanded', String(on)); if (!on) closeFolder(); }
+  wandBtn.addEventListener('click', () => setOpen(win.hidden));
+  pin.addEventListener('click', () => { const on = pin.getAttribute('aria-pressed') !== 'true'; pin.setAttribute('aria-pressed', String(on)); toast(on ? '창을 고정했어요. 아이콘을 눌러도 창이 남아요' : '고정을 풀었어요'); });
+  function cell(it, k) {
+    const d = document.createElement('div'); d.className = 'wd-app'; d.tabIndex = 0; d.dataset.k = k; d.setAttribute('role', 'button');
+    if (it.f) d.innerHTML = '<span class="wd-ic fo">' + it.kids.slice(0, 4).map(x => '<i style="background:' + bg(x.c) + '">' + (x.i === '1' ? '1' : '<b class="fa-solid fa-' + x.i + '"></b>') + '</i>').join('') + '</span><span>' + it.f + '</span>';
+    else d.innerHTML = '<span class="wd-ic" style="background:' + bg(it.c) + '">' + icon(it) + '</span><span>' + it.n + '</span>';
+    return d;
+  }
+  /* 폴더 창 */
+  const fg = fold.querySelector('.wd-grid');
+  let openF = null;
+  function drawFold() { fold.querySelector('b').textContent = openF.f; fg.innerHTML = ''; openF.kids.forEach((x, j) => fg.appendChild(cell(x, j))); }
+  function openFolder(it) { openF = it; fold.hidden = false; drawFold(); }
+  function closeFolder() { openF = null; fold.hidden = true; fold.classList.remove('away'); }
+  /* 폴더 풀기: 안의 아이콘은 폴더가 있던 자리에 그대로 놓임 */
+  function unfold(it) { const k = items.indexOf(it); if (k < 0) return; items.splice(k, 1, ...it.kids); closeFolder(); draw(); toast('폴더를 풀었어요'); }
+  fold.querySelector('.wd-fx').addEventListener('click', closeFolder);
+  fold.querySelector('.wd-un').addEventListener('click', () => { if (openF) unfold(openF); });
+  function draw() {
+    grid.innerHTML = '';
+    items.forEach((it, k) => grid.appendChild(cell(it, k)));
+    const dock = document.getElementById('wdDock'); dock.querySelectorAll('.wd-ic').forEach(x => x.remove());
+    dockItems().forEach(it => { const b = document.createElement('span'); b.className = 'wd-ic'; b.style.background = bg(it.c); b.innerHTML = icon(it); b.title = it.n; b.setAttribute('role', 'button'); b.tabIndex = 0; b.addEventListener('click', () => toast("늘 떠 있는 줄에서 '" + it.n + "'를 눌렀어요")); dock.appendChild(b); });
+  }
+  const press = it => it.f ? openFolder(it) : run(it);
+  grid.addEventListener('keydown', e => { const c = e.target.closest('.wd-app'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); press(items[+c.dataset.k]); } });
+  fg.addEventListener('keydown', e => { const c = e.target.closest('.wd-app'); if (c && openF && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); run(openF.kids[+c.dataset.k]); } });
+  /* 아이콘 끌기 (breeze wand_window/edit.js 처럼)
+     다른 아이콘 위에 놓으면 그 자리로 옮김. 가장자리에 잠깐 대고 있으면 미리 자리를 비켜 줌.
+     아이콘 그림 가운데(가로 세로 60%)에 잠깐 대고 있으면 폴더로 묶임. 폴더끼리, 폴더 안에서는 묶지 않음.
+     폴더 창 안의 아이콘은 창 밖으로 끌고 나가면 꺼내짐. */
+  function startDrag(e, inFold) {
+    const gridEl = inFold ? fg : grid;
+    const c = e.target.closest('.wd-app'); if (!c || e.button !== 0 || (inFold && !openF)) return;
+    const list = inFold ? openF.kids : items;
+    let k = +c.dataset.k; const it = list[k];
+    const x0 = e.clientX, y0 = e.clientY;
+    let ghost = null, timer = 0, zone = '', over = null, merge = null, out = false;
+    const redraw = () => { inFold ? drawFold() : draw(); gridEl.querySelectorAll('.wd-app').forEach(x => x.classList.toggle('drag', +x.dataset.k === k)); };
+    const unmark = () => { clearTimeout(timer); timer = 0; merge = null; gridEl.querySelectorAll('.target').forEach(x => x.classList.remove('target')); };
+    const move = ev => {
+      if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      const sr = stage.getBoundingClientRect();
+      if (!ghost) { ghost = c.cloneNode(true); ghost.classList.add('wd-ghost'); ghost.style.width = c.offsetWidth + 'px'; stage.appendChild(ghost); redraw(); }
+      ghost.style.left = (ev.clientX - sr.left - ghost.offsetWidth / 2) + 'px'; ghost.style.top = (ev.clientY - sr.top - 24) + 'px';
+      if (inFold) {
+        const fr = fold.getBoundingClientRect();
+        out = ev.clientX < fr.left || ev.clientX > fr.right || ev.clientY < fr.top || ev.clientY > fr.bottom;
+        fold.classList.toggle('away', out);
+        if (out) { unmark(); zone = ''; over = null; return; }
+      }
+      const el = document.elementFromPoint(ev.clientX, ev.clientY), t = el && el.closest('.wd-app');
+      if (!t || !gridEl.contains(t) || +t.dataset.k === k) { unmark(); zone = ''; over = null; return; }
+      const j = +t.dataset.k, ic = t.querySelector('.wd-ic').getBoundingClientRect();
+      const fx = (ev.clientX - ic.left) / ic.width, fy = (ev.clientY - ic.top) / ic.height;
+      const center = fx > .2 && fx < .8 && fy > .2 && fy < .8 && !inFold && !it.f;
+      const z = j + (center ? 'c' : 'e');
+      over = j;
+      if (z === zone) return;
+      unmark(); zone = z;
+      if (center) timer = setTimeout(() => { merge = j; const tc = gridEl.querySelector('.wd-app[data-k="' + j + '"]'); if (tc) tc.classList.add('target'); }, 450);
+      else timer = setTimeout(() => { list.splice(k, 1); list.splice(j, 0, it); k = j; over = null; zone = ''; redraw(); }, 280);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointercancel', up);
+      clearTimeout(timer);
+      if (!ghost) { inFold ? run(it) : press(it); return; }
+      ghost.remove(); fold.classList.remove('away');
+      if (inFold && out) {
+        const F = openF; F.kids.splice(k, 1);
+        const at = items.indexOf(F);
+        items.splice(at + 1, 0, it);
+        if (F.kids.length === 1) items.splice(at, 1, F.kids[0]);
+        else if (!F.kids.length) items.splice(at, 1);
+        closeFolder(); draw(); toast(F.kids.length > 1 ? '폴더에서 꺼냈어요' : '하나만 남아 폴더가 풀렸어요');
+        return;
+      }
+      if (merge !== null) {
+        const b = list[merge];
+        if (b.f) b.kids.push(it); else list[merge] = { f: '새 폴더', kids: [b, it] };
+        list.splice(k, 1); toast(b.f ? "'" + b.f + "' 폴더에 넣었어요" : '겹쳐서 폴더를 만들었어요');
+      } else if (over !== null && over !== k) { list.splice(k, 1); list.splice(over, 0, it); toast('순서를 바꿨어요'); }
+      if (inFold && openF) drawFold();
+      draw();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+    window.addEventListener('pointercancel', up, { once: true });
+  }
+  grid.addEventListener('pointerdown', e => startDrag(e, false));
+  fg.addEventListener('pointerdown', e => startDrag(e, true));
+  /* 머리 줄을 끌어 옮기기, 오른쪽 아래 모서리를 끌어 크기 바꾸기 (그림 칸 안에서만) */
+  function dragBy(handle, onMove) {
+    handle.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return; e.preventDefault();
+      const x0 = e.clientX, y0 = e.clientY, st = { l: win.offsetLeft, t: win.offsetTop, w: win.offsetWidth, h: win.offsetHeight };
+      const mv = ev => onMove(ev.clientX - x0, ev.clientY - y0, st);
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', () => window.removeEventListener('pointermove', mv), { once: true });
+    });
+  }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  dragBy(win.querySelector('.wd-grab'), (dx, dy, st) => { win.style.left = clamp(st.l + dx, 0, stage.clientWidth - st.w) + 'px'; win.style.top = clamp(st.t + dy, 0, stage.clientHeight - 60) + 'px'; });
+  dragBy(win.querySelector('.wd-size'), (dx, dy, st) => { win.style.width = clamp(st.w + dx, 170, stage.clientWidth - st.l) + 'px'; });
+  draw();
+})();
+</script>
+<script>
+/* 로딩 화면 꾸미기 그림: 보기 고르기(고양이 낮 · 밤), 목록에서 지우기, 덧입히기 / 꾸미기만, 배경색 */
+(function () {
+  const box = document.getElementById('loBox'); if (!box) return;
+  const looks = [...box.querySelectorAll('.lo-look')], empty = box.querySelector('.lo-empty');
+  let steps = 0;
+  setInterval(() => { steps++; box.querySelectorAll('.lo-steps').forEach(x => { x.textContent = 'STEPS ' + steps; }); }, 1000);
+  function pick(k) {
+    looks.forEach(l => l.classList.toggle('on', l.dataset.look === k));
+    box.classList.toggle('night', k === 'night'); box.classList.toggle('none', !k);
+    box.querySelectorAll('.lo-t').forEach(t => { t.textContent = k === 'night' ? 'night walk' : 'daytime walk'; });
+  }
+  looks.forEach(l => {
+    l.addEventListener('click', e => {
+      if (e.target.closest('.lo-del')) {
+        if (!confirm("'" + l.textContent.trim() + "' 보기를 목록에서 지울까요?")) return;
+        l.hidden = true;
+        const left = looks.filter(x => !x.hidden);
+        if (l.classList.contains('on')) pick(left[0] ? left[0].dataset.look : null);
+        empty.hidden = left.length > 0;
+        return;
+      }
+      pick(l.dataset.look);
+    });
+    l.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(l.dataset.look); } });
+  });
+  document.getElementById('loBack').addEventListener('click', () => { looks.forEach(l => { l.hidden = false; }); empty.hidden = true; pick('day'); });
+  box.querySelectorAll('.lo-seg button').forEach(b => b.addEventListener('click', () => {
+    box.querySelectorAll('.lo-seg button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+    box.classList.toggle('only', b.dataset.mode === 'only');
+  }));
+  box.querySelectorAll('#loSw button').forEach(b => b.addEventListener('click', () => {
+    box.querySelectorAll('#loSw button').forEach(x => x.classList.toggle('on', x === b));
+    box.querySelectorAll('.lo-scr').forEach(sc => { if (b.dataset.c) sc.style.setProperty('--lo-bg', b.dataset.c); else sc.style.removeProperty('--lo-bg'); });
+  }));
+})();
+</script>
+<script>
+/* 기능마다 설명 목록 + 그림 창으로 다시 짬. 원본 HTML 은 두 꼴(.qx-row, .items + 큰 그림)이라 여기서 하나로 맞춤 */
+(() => {
+  const mkPic = nodes => { const d = document.createElement('div'); d.className = 'tour-pic'; nodes.forEach(n => d.appendChild(n)); return d; };
+  document.querySelectorAll('section.big').forEach(sec => {
+    const entries = []; let main = null;
+    const qx = sec.querySelector(':scope > .qx');
+    if (qx) {
+      qx.querySelectorAll(':scope > .qx-row').forEach(r => {
+        const t = r.querySelector(':scope > .qx-t');
+        entries.push({ t, pics: [...r.children].filter(c => c !== t) });
+      });
+    } else return;  /* 설명마다 그림이 있는 기능(.qx: QR 책장, 캐릭터 목록 창, 월드인포)만. 나머지는 원래 배치 그대로 */
+    if (!entries.length) return;
+    const tour = document.createElement('div'); tour.className = 'tour';
+    const list = document.createElement('div'); list.className = 'tour-list'; list.setAttribute('role', 'tablist');
+    const desc = document.createElement('div'); desc.className = 'tour-desc';
+    const view = document.createElement('div'); view.className = 'tour-view';
+    const mainPic = main ? mkPic([main]) : null; if (mainPic) view.appendChild(mainPic);
+    const btns = entries.map((e, i) => {
+      const b = document.createElement('div'); b.className = 'tour-it'; b.tabIndex = 0; b.setAttribute('role', 'tab');
+      const h = e.t.querySelector('h3'); const body = document.createElement('div'); body.className = 'tour-b';
+      [...e.t.childNodes].forEach(n => { if (n !== h) body.appendChild(n); });
+      if (h) b.appendChild(h); b.appendChild(body);
+      e.pic = e.pics.length ? mkPic(e.pics) : mainPic; if (e.pics.length) view.appendChild(e.pic);
+      const pick = () => {
+        btns.forEach((x, j) => { x.classList.toggle('on', j === i); x.setAttribute('aria-selected', String(j === i)); });
+        view.querySelectorAll(':scope > .tour-pic').forEach(p => p.classList.toggle('on', p === e.pic));
+        desc.innerHTML = ''; desc.appendChild(b.querySelector('h3')?.cloneNode(true) || document.createTextNode('')); desc.appendChild(body.cloneNode(true));
+      };
+      b.addEventListener('click', pick);
+      b.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
+      b._pick = pick; return b;
+    });
+    /* PC: 그림 가운데를 고른 설명 가운데에 맞춤. 목록 위아래를 넘지 않게, 긴 그림은 맨 위부터 */
+    const place = () => {
+      const cur = btns.find(x => x.classList.contains('on')); if (!cur || !matchMedia('(min-width: 901px)').matches) return;
+      const pic = view.querySelector(':scope > .tour-pic.on'); if (!pic) return;
+      const want = cur.offsetTop - list.offsetTop + cur.offsetHeight / 2 - pic.offsetHeight / 2;
+      view.style.marginTop = Math.round(Math.max(0, Math.min(want, list.offsetHeight - pic.offsetHeight))) + 'px';
+    };
+    btns.forEach(b => { b.addEventListener('click', place); b.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') place(); }); });
+    new ResizeObserver(place).observe(list);
+    view.querySelectorAll(':scope > .tour-pic').forEach(x => new ResizeObserver(place).observe(x));
+    btns.forEach(b => list.appendChild(b));
+    tour.append(list, desc, view);
+    qx.replaceWith(tour);
+    sec.classList.add('tourd');
+    btns[0]._pick();
+  });
+})();
+</script>
+</body>
+</html>
