@@ -12,6 +12,7 @@ import { eventGroup } from '../lib/events.js';
 import { onThemeCss } from '../lib/theme-css.js';
 import { createPlace } from '../lib/keep-place.js';
 import { proseIn } from '../lib/prose.js';
+import { swapIn } from '../lib/wrap.js';
 
 const STORE = 'breeze.reading-positions';
 const MAX_CHATS = 300;
@@ -105,6 +106,8 @@ function holdPlace() {
     if (!job?.jumped || job.lastTop === null) return;
     const mes = chat.querySelector(`:scope > .mes[mesid="${job.entry.id}"]`);
     if (!mes || Math.abs(chat.scrollTop - job.lastTop) < chat.clientHeight / 2) return;
+    // scrollTop 을 안 거치는 길(scrollTo, scrollBy, 안쪽 요소의 scrollIntoView)로 옮긴 것: 막 불린 그 호출의 주인을 봄
+    if (lastCall && Date.now() - lastCall.at < CALL_MS) { const st = lastCall.stack; lastCall = null; otherPull(st); }
     chat.scrollTop = Math.max(0, chat.scrollTop + mes.getBoundingClientRect().top - chat.getBoundingClientRect().top + job.entry.offset);
 }
 
@@ -123,11 +126,53 @@ function guardOn() {
         get() { return protoTop.get.call(this); },
         set(v) {
             const t = job?.jumped ? targetTop() : null;
-            protoTop.set.call(this, t !== null && Math.abs(Number(v) - t) > this.clientHeight / 2 ? t : v);
+            const far = t !== null && Math.abs(Number(v) - t) > this.clientHeight / 2;
+            if (far) otherPull(new Error().stack || '');
+            protoTop.set.call(this, far ? t : v);
         },
     });
+    // 다른 길로 옮기는 것도 볼 수 있게, 그 호출 기록만 남김(옮기기는 막지 않고 holdPlace 가 되돌림)
+    const mark = () => { lastCall = { stack: new Error().stack || '', at: Date.now() }; };
+    for (const name of ['scrollTo', 'scroll', 'scrollBy']) {
+        const base = chat[name];
+        if (typeof base !== 'function') continue;
+        const slot = swapIn(chat, name, function (...args) { if (slot.active()) mark(); return base.apply(this, args); });
+        pathSlots.push([chat, name, slot]);
+    }
+    const P = Element.prototype, baseInto = P.scrollIntoView;
+    const into = swapIn(P, 'scrollIntoView', function (...args) { if (into.active() && chat?.contains(this)) mark(); return baseInto.apply(this, args); });
+    pathSlots.push([P, 'scrollIntoView', into]);
 }
-function guardOff() { if (chat && Object.prototype.hasOwnProperty.call(chat, 'scrollTop')) delete chat.scrollTop; }
+const CALL_MS = 1500;   // 부드럽게 옮기기는 스크롤 신호가 조금 뒤에 옴
+let pathSlots = [], lastCall = null;
+
+// 겹침 보기: 막은 값을 넣은 쪽이 다른 확장 · 테마면 그쪽도 읽던 자리로 옮기는 중(둘이 기억한 자리가 다르면 2초 동안 서로 당김).
+// 실리태번이 맨 아래로 내리는 것은 실리태번 것이라 안 걸림(그게 먼저 오므로 첫 번만 보면 놓침). 채팅을 열 때마다 다른 호출 기록 몇 개까지만 봄
+// (실리태번은 같은 자리에서 여러 번 내려서, 횟수로 세면 그것만으로 다 써 버려 뒤에 온 다른 쪽을 놓쳤음)
+const PULL_CHECKS = 8;
+function otherPull(stack) {
+    if (!job) return;
+    const seen = job.pullSeen ||= new Set();
+    if (seen.has(stack) || seen.size >= PULL_CHECKS) return;
+    seen.add(stack);
+    const at = job;
+    import('../lib/who.js').then(async (who) => {
+        const w = await who.fromStack(stack);
+        if (!who.isOther(w) || resting) return;
+        resting = true;
+        api?.rest?.('same', { saw: '채팅을 열 때 다른 쪽도 읽던 자리로 스크롤을 옮겨서, 둘이 서로 당겨요', who: w, back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
+        if (job === at) finish();
+    }).catch(() => {});
+}
+function guardOff() {
+    if (chat && Object.prototype.hasOwnProperty.call(chat, 'scrollTop')) delete chat.scrollTop;
+    for (const [obj, name, slot] of pathSlots) {
+        // 요소 자신에 얹은 것은 맨 바깥이면 지워서 원래(프로토타입) 것이 보이게
+        if (slot.restore() && obj !== Element.prototype && obj[name] === Element.prototype[name]) delete obj[name];
+    }
+    pathSlots = [];
+    lastCall = null;
+}
 
 function finish() {
     guardOff();

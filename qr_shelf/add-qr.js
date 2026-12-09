@@ -33,7 +33,7 @@ export function managePanelHtml() {
         ${inside}
       </div>`;
 }
-/** 넣은 QR 이 들어갈 카테고리: 고른 것, 안 골랐으면 지금 보는 카테고리 탭, 그 밖의 탭이면 미분류 */
+/** 넣은 QR이 들어갈 카테고리: 고른 것, 안 골랐으면 지금 보는 카테고리 탭, 그 밖의 탭이면 미분류 */
 function chosenAddCat() {
     const labels = categories().map(c => c.label);
     const pick = shelfState.addCat ?? (shelfState.currentTab?.startsWith('cat:') ? shelfState.currentTab.slice(4) : '');
@@ -52,7 +52,7 @@ function addCatHtml() {
     const rows = groups.map(g => `<div class="qrs-addcat-row">${g.name ? `<span class="qrs-addcat-group">${esc(g.name)}</span>` : ''}${g.buttons.join('')}</div>`).join('');
     return `<div class="qrs-addcat"><div class="qrs-addcat-title">넣을 카테고리</div>${rows}</div>`;
 }
-/** 방금 넣은 QR 에 고른 카테고리를 붙임. 직접 고른 것으로 적어서 AI 정리가 옮기지 않음(QR 보기 창에서 고친 것과 같은 꼴) */
+/** 방금 넣은 QR에 고른 카테고리를 붙임. 직접 고른 것으로 적어서 AI 정리가 옮기지 않음(QR 보기 창에서 고친 것과 같은 꼴) */
 function placeInAddCat(set, qrs = set?.qrList ?? []) {
     const cat = chosenAddCat();
     if (!cat || !set) return;
@@ -64,7 +64,7 @@ function placeInAddCat(set, qrs = set?.qrList ?? []) {
     }
     save();
 }
-/** 새 QR 을 넣을 수 있는 세트: 통째로 숨긴 세트에 넣으면 만들어도 책장에 안 보여서 뺌 */
+/** 새 QR을 넣을 수 있는 세트: 통째로 숨긴 세트에 넣으면 만들어도 책장에 안 보여서 뺌 */
 function setsForNewQr() {
     const hiddenSets = new Set(S().hiddenSets ?? []);
     return allSets().map(set => set.name).filter(name => !hiddenSets.has(name));
@@ -189,7 +189,7 @@ async function createNewQr(button) {
         showNewCard(keyOf(shelfState.qrApi.getSetByName(setName), qr));
         toastr.success(`'${label}' QR을 만들었어요.${hiddenSetNote(setName)}`);
     } catch (e) {
-        console.warn(LOG, 'QR 을 만들지 못함', e);
+        console.warn(LOG, 'QR을 만들지 못함', e);
         button.disabled = false;
         toastr.error('만들지 못했어요.');
     }

@@ -133,7 +133,7 @@ export function describe(el) {
     const r = el.getBoundingClientRect();
     const useful = [...el.classList].find(c => !STATE.test(c));
     const code = el.id ? `#${el.id}` : `${el.tagName.toLowerCase()}${useful ? `.${useful}` : ''}`;
-    return `${knownName(el) || '부분'} · ${code} (${Math.round(r.width)}×${Math.round(r.height)})`;
+    return `${knownName(el) || '부분'}, ${code} (${Math.round(r.width)}×${Math.round(r.height)})`;
 }
 
 export function styleEntry(el, create) {

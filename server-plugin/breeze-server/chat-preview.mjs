@@ -196,7 +196,7 @@ function cachedList(key, stampOf, fileOf, withSource = false, memo = true) {
                 if (useMemo) memoSet(chatMemo, memoKey, { stamp, json }, CHAT_MEMO_MAX);
                 response.type('application/json').send(json);
             }).catch((e) => {
-                console.warn(`${TAG} 채팅 목록 기억 실패 — ${e.message}`);
+                console.warn(`${TAG} 채팅 목록 기억 실패: ${e.message}`);
                 if (!response.headersSent) send(value);
             });
             return response;
@@ -222,7 +222,7 @@ export async function setupChats({ load, putFirst, makeLayer, wanted, status, re
     // 끄면 '바뀌지 않았으면 기억해 둔 응답 다시 쓰기'만 안 함
     const memo = wanted('chat_cache');
     status.chat_cache = memo ? 'on' : 'off';
-    const fail = (why) => { if (memo) rest('chat_cache', why); else console.warn(`${TAG} 채팅 목록 미리보기 칸을 못 붙임 — ${why}`); };
+    const fail = (why) => { if (memo) rest('chat_cache', why); else console.warn(`${TAG} 채팅 목록 미리보기 칸을 못 붙임: ${why}`); };
     let chatsRouter, charactersRouter;
     try { chatsRouter = (await load('src/endpoints/chats.js')).router; charactersRouter = (await load('src/endpoints/characters.js')).router; } catch (e) { return fail(`본체 모듈을 못 읽음(${e.message})`); }
     const has = (router, p) => router?.stack?.some(l => l.route?.path === p && l.route.methods?.post);

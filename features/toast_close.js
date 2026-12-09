@@ -40,8 +40,8 @@ function checkToast(el) {
 function watchOptions() {
     const o = window.toastr?.options;
     if (!o) return;
-    if (o.closeButton === true) return restSame('알림 설정(toastr.options.closeButton)이 실리태번 기본과 달리 이미 켜져 있어요(다른 쪽이 모든 알림에 × 를 켬)', UNKNOWN);
-    optWatch = fromWrite(o, 'closeButton', { ms: Infinity, onWrite: ({ value, who }) => { if (value === true && isOther(who)) restSame('다른 확장이 알림 설정(toastr.options.closeButton)을 켜서 모든 알림에 × 를 달아요', who); } });
+    if (o.closeButton === true) return restSame('알림에 닫기 버튼(×)을 다는 설정이 실리태번 기본과 달리 이미 켜져 있어요(다른 쪽이 모든 알림에 × 를 켬)', UNKNOWN);
+    optWatch = fromWrite(o, 'closeButton', { ms: Infinity, onWrite: ({ value, who }) => { if (value === true && isOther(who)) restSame('다른 확장이 알림에 닫기 버튼(×)을 다는 설정을 켜서 모든 알림에 × 를 달아요', who); } });
 }
 
 const mode = () => (!api ? 'none' : api.options().mode === 'sticky' ? 'sticky' : 'all');

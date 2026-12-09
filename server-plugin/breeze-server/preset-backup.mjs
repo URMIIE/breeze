@@ -8,11 +8,12 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 // 실리태번 presets.js 의 getPresetSettingsByAPI 와 같은 짝(그 함수는 밖으로 안 내보냄). koboldhorde 는 kobold 와 같은 폴더라 한 이름으로
-const DIR_OF_API = {
+// 프리셋 종류 → 실리태번 사용자 폴더 칸. preset-files.mjs 도 이 표를 씀(같은 표가 두 파일에 복사돼 있었음, 2026-12-09 배포 전 점검)
+export const DIR_OF_API = {
     kobold: 'koboldAI_Settings', novel: 'novelAI_Settings', textgenerationwebui: 'textGen_Settings', openai: 'openAI_Settings',
     instruct: 'instruct', context: 'context', sysprompt: 'sysprompt', reasoning: 'reasoning',
 };
-const canonical = (apiId) => (apiId === 'koboldhorde' ? 'kobold' : apiId);
+export const canonical = (apiId) => (apiId === 'koboldhorde' ? 'kobold' : apiId);
 const FOLDER = 'breeze-presets';
 const SNAPSHOT_FILE = /^\d{17}(-\d+)?\.json$/;
 
@@ -40,7 +41,7 @@ const idOf = (api, name, file) => `${api}/${name}/${file}`;
 
 // 사용자가 보낸 api · 이름 · 사본 파일 이름이 폴더 밖을 가리키지 않는지
 function checkName(api, name) {
-    if (!DIR_OF_API[api] || typeof name !== 'string' || !name) return false;
+    if (!Object.hasOwn(DIR_OF_API, api) || typeof name !== 'string' || !name) return false;
     return sanitize(name) === name;
 }
 function checkTarget(body) {
@@ -131,14 +132,14 @@ export async function setupPresetBackup({ load, root, putFirst, makeLayer, isPau
         // 사본을 다 남긴 뒤에 원래 처리기로 넘김(원래 처리기가 파일을 덮어쓰기 전에)
         putFirst(router, makeLayer('post', '/save', (request, response, next) => {
             if (isPaused()) return next();
-            const run = saveChain.then(() => onSave(request, isInstalled)).catch((e) => console.warn(`${tag} 프리셋 사본을 남기지 못함 — ${e.message}`));
+            const run = saveChain.then(() => onSave(request, isInstalled)).catch((e) => console.warn(`${tag} 프리셋 사본을 남기지 못함: ${e.message}`));
             saveChain = run;
             run.then(() => next());
         }));
         hooked = true;
     } catch (e) {
         whyNot = e.message;
-        console.warn(`${tag} preset_backup: 이 실리태번 버전과 안 맞아 쉼 — ${e.message}`);
+        console.warn(`${tag} preset_backup: 이 실리태번 버전과 안 맞아 쉼: ${e.message}`);
     }
 }
 

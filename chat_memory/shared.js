@@ -99,4 +99,4 @@ export const repaintBar = () => paintBar();
 // restoring: 기억한 설정으로 맞추는 중, switching: 프리셋을 바꾸는 중(둘 다 그동안은 기억하지 않는다: 다른 채팅 · 다른 프리셋 상태가 섞이지 않게).
 // lastChanged: 채팅을 열며 기억대로 바꾼 월드인포 항목(로어북\u0000uid) · 정규식 id. ⓘ 창이 그 줄에 '바뀜'을 붙임 { chat, entries, regex }
 // lastEntries: 미리 읽어 둔 로어북 항목 켜짐 상태, lastToggleChanges: 방금 맞추며 바꾼 토글 이름(알림에서 펼쳐 봄)
-export const S = { ready: false, readyChat: null, restoring: false, switching: false, seq: 0, running: Promise.resolve(), saveTimer: null, lastEntries: null, lastToggleChanges: { on: [], off: [] }, lastChanged: null };
+export const S = { ready: false, readyChat: null, restoring: false, switching: false, seq: 0, running: Promise.resolve(), saveTimer: null, lastEntries: null, lastToggleChanges: { on: [], off: [] }, lastChanged: null, switchToggles: null, onToggleClash: null, toggleSpy: null };

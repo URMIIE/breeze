@@ -54,7 +54,7 @@ ${foldHtml(`e-${l.lang}`, false, '')}`).join('');
     const usedBy = id => (auto ? s.langs.filter(l => l.used.id === id).map(l => `<b class="bdg">${LANG_NAME[l.lang]}</b>`).join('') : '');
     const rows = s.list.map(p => `<div class="rule"><span>${esc(nameOf(p))}${usedBy(p.id)}</span><i class="fa-solid fa-pen-to-square" data-t="el-${esc(p.id)}" role="button" tabindex="0" aria-label="${esc(nameOf(p))} 고치기"></i></div>${foldHtml(`el-${p.id}`, false, '')}`).join('');
     const fresh = `<div class="ed"><div class="lab">이름</div><input type="text" class="input" data-field="new" placeholder="새 프롬프트 이름" enterkeyhint="done" aria-label="새 프롬프트 이름">
-<div class="note">지금 쓰는 프롬프트의 글을 베껴서 만들어요</div><div class="acts"><button type="button" class="go sm" data-act="make">만들기</button></div></div>`;
+<div class="note">지금 쓰는 프롬프트의 글을 복사해서 만들어요</div><div class="acts"><button type="button" class="go sm" data-act="make">만들기</button></div></div>`;
     const head = label ? `<div class="two solo btr-prompts-head"><span>${IC('pen-nib')}번역 프롬프트</span></div>` : '';
     return `${head}<div class="group btr-prompts-mode">${modeRow(MODES[0], auto)}${foldHtml('langs', auto, `<div class="kids">${langs}</div>`)}
 ${modeRow(MODES[1], !auto)}${foldHtml('one', !auto, auto ? '' : oneHtml(s, choices))}</div>

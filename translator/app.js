@@ -280,6 +280,7 @@ async function start() {
     import('./api.js').then(module => { api = module; api.start({ queue, context, layers, inBatch: () => Boolean(batch.running()), holdFor: skipRulesFor }); }, error => console.warn('[번역] 번역 끝 신호를 켜지 못했어요', error));   // 다른 기능이 듣는 번역 끝 신호(api.js). 못 켜도 번역은 돈다
     import('./screen/start.js').then(module => { screen = module.startScreen({ queue, context, layers, status: store.status }); }, error => console.warn('[번역] 상태창 번역을 켜지 못했어요', error));   // 상태창 번역과 카드 한글 글꼴(screen/start.js). 못 켜도 본문 번역은 돈다
     import('./ui/rename.js').then(rename => rename.startRename({ context, hash: getStringHash, hold: skipRulesFor }), error => console.warn('[번역] 채팅 기록 이름 바꾸기를 켜지 못했어요', error));   // 채팅 글 속 이름 바꾸기(ui/rename.js). 못 켜도 번역은 돈다
+    import('./screen/held.js').then(held => held.startHeld({ context, viewOf }), error => console.warn('[번역] 스크립트가 그리는 덩이 번역을 켜지 못했어요', error));   // 프리셋 스크립트가 원문에서 그리는 덩이(단평 등)를 번역 보기에서도(screen/held.js)
     import('./store/mirror.js').then(mirror => mirror.mirrorStyles(layers, context), error => console.warn('[번역] 옛 자리에 말투를 같이 적는 것을 켜지 못했어요', error));   // 사람의 말투를 옛 자리에도 같이 적기(store/mirror.js)
     startInput();
     listen();

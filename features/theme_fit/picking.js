@@ -15,7 +15,7 @@ export function startPicking(zap) {
     clearTimeout(swallowT);
     for (const t of SWALLOW) window.addEventListener(t, swallow, { capture: true, passive: false });
     window.addEventListener('pointermove', onPickMove, true);
-    mode.bar.querySelector('.etk-tf-title').title = zap ? '숨길 곳을 누르세요. Esc 로 그만' : '고칠 곳을 누르세요. Esc 로 그만';
+    mode.bar.querySelector('.etk-tf-title').title = zap ? '숨길 곳을 누르세요. Esc로 그만' : '고칠 곳을 누르세요. Esc로 그만';
     paintBar();
 }
 // 고른 바로 그 누름의 손 뗌(mouseup · click)까지 실리태번에 안 가게: 고르자마자 막기를 풀면 그 click 이 들어가 메뉴 항목이 실행됐음 → 잠깐 뒤에 풂

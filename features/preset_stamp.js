@@ -81,7 +81,7 @@ export function options(box, a) {
     api = a;
     const o = a.options();
     box.innerHTML = `<label class="checkbox_label"><input type="checkbox" data-k="separate"><span>확장 창에도 보이기</span></label>
-<small>켜면 확장 창에도 ‘프리셋 스탬프’ 줄이 생겨요.</small><div class="etk-sub">알림에 보일 정보</div><div class="etk-ps-box"></div>`;
+<small>확장 창에 ‘프리셋 스탬프’ 줄이 생겨요.</small><div class="etk-sub">알림에 보일 정보</div><div class="etk-ps-box"></div>`;
     const sep = box.querySelector('[data-k="separate"]');
     sep.checked = !!o.separate;
     sep.addEventListener('change', () => { o.separate = sep.checked; a.save(); if (on) placeDrawer(); });

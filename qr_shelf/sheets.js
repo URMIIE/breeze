@@ -177,7 +177,7 @@ function settingsSheetHtml(s, done, total) {
       </div>
       <div class="qrs-section">
         <div class="qrs-section-title">내 카테고리</div>
-        <div class="qrs-help">그룹은 책장 윗줄 탭, 그 안의 카테고리는 그룹을 눌렀을 때 둘째 줄에 나와요. 설명을 적어 두면 AI 정리가 더 잘 나눠요. 이름을 바꾸면 그 안의 QR도 같이 따라가요.</div>
+        <div class="qrs-help">그룹은 책장 윗줄 탭, 그 안의 카테고리는 그룹을 눌렀을 때 둘째 줄에 나와요. 설명을 적어 두면 AI가 더 잘 나눠 줘요. 이름을 바꾸면 그 안의 QR도 같이 따라가요.</div>
         <div class="qrs-cated"></div>
         <div class="qrs-actions"><button class="qrs-btn" data-act="cated-addgroup"><i class="fa-solid fa-folder-plus"></i>그룹 추가</button><button class="qrs-btn" data-act="cated-addcat"><i class="fa-solid fa-plus"></i>카테고리 추가</button></div>
         <div class="qrs-actions"><button class="qrs-btn qrs-btn-main" data-act="cats-save">카테고리 저장</button><button class="qrs-btn" data-act="cats-text">글로 고치기</button><button class="qrs-btn" data-act="cats-reset">기본값으로</button></div>
@@ -196,10 +196,10 @@ function settingsSheetHtml(s, done, total) {
         <div class="qrs-section-title">QR 기록</div>
         <div class="qrs-help">QR 답은 채팅에서 치워져 이 채팅의 QR 기록(상자 아이콘)에 쓴 자리, 시간과 함께 남아요. AI는 읽지 않고, 여기서 언제든 채팅으로 꺼낼 수 있어요.</div>
         <label class="qrs-check"><input type="checkbox" data-k="autoArchive" ${s.autoArchive ? 'checked' : ''}> 책장에서 돌린 QR 답은 다음 메시지를 보낼 때 채팅에서 치워 QR 기록에 두기</label>
-        <label class="qrs-check"><input type="checkbox" data-k="excludePending" ${s.excludePending ? 'checked' : ''}> 치우기 전에도 다음 답변에는 QR 답 안 읽히게</label>
+        <label class="qrs-check"><input type="checkbox" data-k="excludePending" ${s.excludePending ? 'checked' : ''}> 치우기 전에도 다음 답변에서 QR 답을 읽지 않게</label>
         <label class="qrs-check"><input type="checkbox" data-k="hideFromMemory" ${s.hideFromMemory ? 'checked' : ''}> QR 답이 나오자마자 기억/요약 확장에서 숨기기</label>
         <label class="qrs-check"><input type="checkbox" data-k="archiveSystem" ${s.archiveSystem ? 'checked' : ''}> 시스템 메시지(/sys 메뉴)도 치우기</label>
-        <label class="qrs-check"><input type="checkbox" data-k="restoreAtUse" ${s.restoreAtUse ? 'checked' : ''}> 채팅에 넣을 때 맨 끝 대신 QR 을 쓴 자리에 넣기 (다른 확장의 요약, 기록이 어긋날 수 있어요)</label>
+        <label class="qrs-check"><input type="checkbox" data-k="restoreAtUse" ${s.restoreAtUse ? 'checked' : ''}> 채팅에 넣을 때 맨 끝 대신 QR을 쓴 자리에 넣기 (다른 확장의 요약, 기록이 어긋날 수 있어요)</label>
       </div>
       <div class="qrs-section">
         <div class="qrs-section-title">정리 결과 옮기기</div>
@@ -255,7 +255,7 @@ function settingsSheetHtml(s, done, total) {
         <label>설명 언어 <input class="qrs-in" data-k="outputLang" value="${esc(s.outputLang)}"></label>
         <label>'캐릭터' 대신 쓸 말 <input class="qrs-in" data-k="charWord" value="${esc(s.charWord ?? '')}" placeholder="비우면 '캐릭터' 그대로"></label>
         <label>'유저' 대신 쓸 말 <input class="qrs-in" data-k="userWord" value="${esc(s.userWord ?? '')}" placeholder="비우면 '유저' 그대로"></label>
-        <div class="qrs-help">QR 이름의 '캐릭터 ○○'나 '유저 ○○'를 이 말로 바꿔 보여줘요 (예: 깡통 해리포터 / 깡캐 해리포터). 설명 속 실제 봇이나 페르소나 이름은 그대로예요. 이미 정리된 것도 바로 바뀌어요.</div>
+        <div class="qrs-help">QR 이름의 '캐릭터 ○○'나 '유저 ○○'를 이 말로 바꿔 보여 줘요 (예: 깡통 해리포터 / 깡캐 해리포터). 설명 속 실제 봇이나 페르소나 이름은 그대로예요. 이미 정리된 것도 바로 바뀌어요.</div>
       </div>`;
 }
 
@@ -415,7 +415,7 @@ function renderCatEditor(sheet) {
     }));
     box.querySelectorAll('[data-cdel]').forEach(b => b.addEventListener('click', async () => {
         const c = cOf(b); const n = counts[c.orig] ?? 0;
-        if (n && !await ctx().Popup.show.confirm(`'${esc(c.label)}'를 지울까요?`, `이 카테고리의 QR ${n}개는 '미분류'가 돼요. 저장하기 전까지는 바뀌지 않아요.`)) return;
+        if (n && !await ctx().Popup.show.confirm(`'${esc(c.label)}' 카테고리를 지울까요?`, `이 카테고리의 QR ${n}개는 '미분류'가 돼요. 저장하기 전까지는 바뀌지 않아요.`)) return;
         gOf(b).cats.splice(gOf(b).cats.indexOf(c), 1); renderCatEditor(sheet);
     }));
 }
@@ -600,7 +600,7 @@ async function loadWorldNames(sheet, reopen) {
     const have = new Set(castList());
     const uniq = [...new Set(names)].filter(n => !have.has(n));
     if (!uniq.length) { box.innerHTML = '<div class="qrs-help">새로 추가할 항목이 없어요.</div>'; return; }
-    box.innerHTML = `<div class="qrs-help">캐릭터인 항목만 골라주세요 (장소나 설정은 빼고요).</div>
+    box.innerHTML = `<div class="qrs-help">캐릭터인 항목만 골라 주세요 (장소나 설정은 빼고요).</div>
         <div class="qrs-wi-list">${uniq.map(n => `<label class="qrs-wi-chip"><input type="checkbox" value="${esc(n)}"> ${esc(n)}</label>`).join('')}</div>
         <button class="qrs-btn qrs-btn-main" data-act="wi-add">선택한 것 추가</button>`;
     box.querySelector('[data-act="wi-add"]').addEventListener('click', () => {

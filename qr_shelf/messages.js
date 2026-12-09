@@ -349,7 +349,7 @@ export async function keepRun(run) {
     c.chat.forEach((m, i) => { const q = m?.extra?.qrShelf; if (q?.run === run) { before.push([m, q.state, !!m.is_system]); q.state = 'kept'; if (!q.instr) setHidden(i, false); } });
     await c.saveChat();
     shelfHooks.decorateChat();
-    toastr.success('채팅에 남겨뒀어요.<br><b><u>되돌리기</u></b>', 'QR 책장', {
+    toastr.success('채팅에 남겨 뒀어요.<br><b><u>되돌리기</u></b>', 'QR 책장', {
         timeOut: 10000, extendedTimeOut: 5000, escapeHtml: false,
         onclick: async () => {
             const cc = ctx();
@@ -409,7 +409,7 @@ function showSwipe(msg, k) {
  *  only=true 면 그 답 하나만(스와이프 하나짜리 메시지로) 넣고 항목은 기록에 남김(그 답을 빼는 일은 부른 쪽이).
  */
 export async function restoreEntry(entry, pos, pick = null) {
-    if (shelfState.busy || isGenerating()) { toastr.info('생성이 끝난 뒤에 해주세요.'); return false; }
+    if (shelfState.busy || isGenerating()) { toastr.info('생성이 끝난 뒤에 해 주세요.'); return false; }
     const c = ctx();
     const picked = pick ? entry.msgs.indexOf(pick.msg) : -1;
     const src = pick?.only && picked >= 0 ? [entry.msgs[picked]] : entry.msgs;
@@ -478,7 +478,7 @@ function shiftOtherIds(from, n) {
     };
     for (const byChat of Object.values(hl.highlights ?? {})) shift(byChat?.[file]?.highlights);
     for (const byChat of Object.values(hl.bookmarks ?? {})) shift(byChat?.[file]?.bookmarks);
-    if (moved) { c.saveSettingsDebounced(); console.info(LOG, `형광펜 · 책갈피 ${moved}개의 메시지 번호를 ${n}씩 밀었어요`); }
+    if (moved) { c.saveSettingsDebounced(); console.info(LOG, `형광펜, 책갈피 ${moved}개의 메시지 번호를 ${n}씩 밀었어요`); }
 }
 
 // 치우기 전 QR 답을 프롬프트에서 뺌(breeze 의 generate_interceptor 가 이 기능이 켜졌을 때만 부름)

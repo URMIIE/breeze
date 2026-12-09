@@ -11,7 +11,7 @@ import { pickFile } from '../lib/files.js';
 import { addMaximize } from '../lib/textarea-max.js';
 import { esc, nfc } from '../lib/util.js';
 
-const WHEN = { theme: '이 테마에서만', series: '이름에 이 글자가 든 테마 전부', cssvar: '테마가 이 CSS 변수를 쓸 때', csstext: '테마 CSS 에 이 글자가 있을 때' };
+const WHEN = { theme: '이 테마에서만', series: '이름에 이 글자가 든 테마 전부', cssvar: '테마가 이 CSS 변수를 쓸 때', csstext: '테마 CSS에 이 글자가 있을 때' };
 let api = null, off = null, running = new Map(), helperWait = 0;   // 규칙 id → { style, cleanups }
 
 const rules = () => (api.options().rules ??= []);
@@ -365,7 +365,7 @@ async function importRules(text) {
     }));
     const withJs = [...list.filter(r => r.js.trim()), ...scripts];
     const msg = `<b>스크립트 ${list.length}개를 불러올까요?</b><br>${list.map(r => `· ${esc(r.name)}: ${esc(WHEN[r.when])} ‘${esc(r.value)}’${r.js.trim() ? ' <b>(JS 포함)</b>' : ''}`).join('<br>')}`
-        + (withJs.length ? '<br><br>JS 가 든 스크립트는 그 테마일 때 실리태번 안에서 코드를 실행해요. 믿을 수 있는 곳에서 받은 것만 불러오세요.' : '');
+        + (withJs.length ? '<br><br>JS가 든 스크립트는 그 테마일 때 실리태번 안에서 코드를 실행해요. 믿을 수 있는 곳에서 받은 것만 불러오세요.' : '');
     const ok = await withDialogHidden(() => c.callGenericPopup(msg, c.POPUP_TYPE.CONFIRM, '', { okButton: '불러오기', cancelButton: '취소' }));
     if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
     try { await addMissingScripts(scripts); } catch (e) { console.error('[Breeze] 태번 헬퍼 스크립트 넣기', e); }

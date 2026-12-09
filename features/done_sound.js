@@ -71,7 +71,7 @@ function notify(why = '', key = 'main', every = false) {
     // 아이폰에서 노래와 섞어 울릴 땐 다른 탭에선 소리를 못 내서 이 칸은 안 씀(켜 두면 아예 안 울림)
     if (api.options().onlyHidden && !quietIOS() && document.visibilityState === 'visible' && document.hasFocus()) return;
     const at = Date.now();
-    if (!every && at - lastBeep < COOLDOWN) { log(`${why} — 방금 울려서 건너뜀`); return; }
+    if (!every && at - lastBeep < COOLDOWN) { log(`${why}: 방금 울려서 건너뜀`); return; }
     lastBeep = at;
     log(why);
     // 다른 확장이 같은 순간에 소리를 내는지 잠깐 보고
@@ -461,7 +461,7 @@ function watchGeneration(c) {
         if (id !== undefined && id !== null) return;
         if (main.active) main.stopped = true;
         if (quiet.active) quiet.stopped = true;
-        log('멈춤 — 이번 생성은 안 울림');
+        log('멈춤: 이번 생성은 안 울림');
         settle();
     });
     on(ev.CHARACTER_MESSAGE_RENDERED, (_id, type) => {
@@ -495,9 +495,9 @@ function watchGeneration(c) {
             const end = Date.now() + 30 * 60 * 1000;
             while (pendingGen > 0 && quiet.token === token && Date.now() < end) await sleep(500);
             await sleep(1200);   // 스크립트가 바로 다음 생성을 이어 하는지
-            if (quiet.token !== token) return log('이어서 다른 생성 — 기다림 넘김');
+            if (quiet.token !== token) return log('이어서 다른 생성: 기다림 넘김');
             quiet.waiting = false;
-            if (['error', 'aborted'].includes(lastGen)) log(`조용한 생성 요청 ${lastGen} — 안 울림`);
+            if (['error', 'aborted'].includes(lastGen)) log(`조용한 생성 요청 ${lastGen}: 안 울림`);
             else notify('조용한 생성 끝');
             settle();
         })();

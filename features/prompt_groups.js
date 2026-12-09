@@ -4,6 +4,7 @@
 // 옵션: 없음(설정은 위 저장 자리에 그 확장과 같은 이름으로 둔다)
 import { catchStop } from '../lib/stopped.js';
 import { fromStack, fromMarks, fromInsert } from '../lib/who.js';
+import { appReady } from '../lib/util.js';
 const LOG = '[Breeze] 프롬프트 토글 그룹';   // ../prompt_groups/app.js 의 로그 머리와 같게
 let api = null, app = null, wanted = false, recheck = 0;
 let resting = false, reached = false;
@@ -18,11 +19,6 @@ const REST_INFO = Object.freeze({
 const standaloneOn = () => Boolean(window.__pfExclusiveHooked || window.__pfFreeDocHooked || document.getElementById('pf_settings'));
 
 // 확장들이 다 올라온 뒤(실리태번 준비 끝)에 판단한다: breeze 가 먼저 올라오면 그 확장의 표시가 아직 없다. 이미 준비가 끝났으면 바로 넘어간다
-function appReady() {
-    const { eventSource, event_types } = api.ctx();
-    return new Promise(done => eventSource.once(event_types.APP_READY, done));
-}
-
 function rest() {
     resting = true;
     api.rest('same', REST_INFO);
@@ -65,6 +61,21 @@ function listWrapped() {
     }
     return null;
 }
+// 목록 칸 안에 프롬프트 줄이 아닌 남의 줄(머리 줄 등)을 끼워 넣은 경우: 실리태번이 두는 줄은 프롬프트 줄(data-pm-identifier) · 머리 줄 · 구분 줄뿐.
+// 줄은 그대로 두고 그룹 머리 줄만 끼우는 꼴(접으면 줄에 클래스를 달아 숨김)이라 감싼 칸이 없어 위 검사에 안 걸림. 둘이 같이 그리면 머리 줄이 두 겹
+const HEADED = '프롬프트 목록 사이에 다른 코드가 자기 그룹 머리 줄을 끼워 넣어서, breeze 그룹과 겹쳐 보여요';
+const ST_ROW = /(^|_)prompt_manager_(list_head|list_separator)$/;
+function listHeaded() {
+    const list = document.querySelector(LIST);
+    if (!list) return null;
+    for (const li of list.querySelectorAll('li')) {
+        // breeze 그룹 칸(li.etk-pg-group) 안에 끼운 남의 줄도 잡아야 해서, 줄 자신이 breeze 것인지만 봄
+        if (li.hasAttribute('data-pm-identifier') || ours(li)) continue;
+        if ([...li.classList].some(c => ST_ROW.test(c))) continue;
+        return li;
+    }
+    return null;
+}
 // 다른 코드는 목록을 아무 때나(프리셋을 바꾸거나 창을 열 때) 다시 그리므로 한 번만 보지 않고 목록이 바뀔 때마다 본다(한 화면 그림에 한 번).
 // 목록 칸 관찰자는 ../prompt_groups/app.js 의 것 하나를 같이 쓴다(watchBox)
 let unwatchBox = null, watchFrame = 0;
@@ -75,7 +86,9 @@ function checkList() {
     const swapped = listSwapped();
     if (swapped) { backOff(SWAPPED, fromMarks(swapped.closest('li') || swapped)); return; }
     const wrap = listWrapped();
-    if (wrap) backOff(WRAPPED, null, () => wrapperOwner(wrap));
+    if (wrap) { backOff(WRAPPED, null, () => wrapperOwner(wrap)); return; }
+    const head = listHeaded();
+    if (head) backOff(HEADED, null, () => wrapperOwner(head));
 }
 // 감싼 칸을 붙인 쪽: 칸에 남은 표시로 먼저 보고, 모르면(스크립트가 지은 <style> 로만 꾸민 칸) 실리태번이 목록을 한 번 다시 그리게 해서
 // 그 칸을 다시 붙이는 순간의 호출 기록으로 찾는다. 이유를 화면에 보여 줄 때 한 번만 불림(다시 그리기는 화면만, 저장 · 요청 없음)
@@ -104,7 +117,7 @@ function onWindowClick(e) {
     const stop = catchStop(e);
     reached = false;
     setTimeout(() => {
-        if (!reached && stop.stack) backOff('프롬프트 토글을 눌렀는데, 다른 코드가 그 누름을 breeze보다 먼저 받아 멈췄어요(택1 그룹이 다른 토글을 끄지 못해요)', fromStack(stop.stack));
+        if (!reached && stop.stack) backOff('프롬프트 토글을 눌렀는데, 다른 코드가 그것을 breeze보다 먼저 가로챘어요(택1 그룹이 다른 토글을 끄지 못해요)', fromStack(stop.stack));
     }, 0);
 }
 // breeze 그룹의 토글 처리 바로 뒤에 다는 표시: 여기까지 오면 그 처리도 불린 것
@@ -114,7 +127,7 @@ export async function start(a) {
     api = a;
     wanted = true;
     resting = false;
-    await appReady();
+    await appReady(api.ctx());
     if (!wanted) return;
     if (standaloneOn()) { rest(); return; }
     app ||= await import('../prompt_groups/app.js');

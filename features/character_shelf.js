@@ -45,7 +45,7 @@ function onPress(e) {
     const me = press = { reached: false, kids: new Set(document.body.children), stops: stopsDuring(ev => ev.type === 'click' && !!ev.target?.closest?.('#unimportantYes'), 800) };
     setTimeout(() => {
         if (press !== me || me.reached || !me.stops.stack) return;
-        fromStack(me.stops.stack).then(who => rest('clash', '맨 위 캐릭터 버튼 누름을 다른 확장이 breeze보다 먼저 받아 멈춰요', who));
+        fromStack(me.stops.stack).then(who => rest('clash', '맨 위 캐릭터 버튼을 누르는 것을 다른 확장이 breeze보다 먼저 가로채요', who));
     }, 800);
 }
 // 우리 창을 연 뒤: 그 누름에서 body 에 새로 붙은, 보이는 남의 창

@@ -36,8 +36,8 @@ const watchers = new WeakMap();   // 지켜보는 요소 → Map(옵션 열쇠 �
  * 한 요소 아래의 바뀜(subtree · childList, 고르면 characterData)을 여러 곳이 같이 듣는다. 감시(MutationObserver)는 요소와 옵션마다 하나만 둔다.
  * fn(records) 은 붙인 차례대로 불리고, 하나가 오류를 내도 나머지는 불린다. 돌려준 함수를 부르면 그 fn 만 떼고, 남은 것이 없으면 감시를 끊는다.
  */
-export function watchSubtree(target, fn, { characterData = false } = {}) {
-    const key = characterData ? 'text' : 'nodes';
+export function watchSubtree(target, fn, { characterData = false, shown = false } = {}) {
+    const key = (characterData ? 'text' : 'nodes') + (shown ? '+shown' : '');
     let byKey = watchers.get(target);
     if (!byKey) watchers.set(target, (byKey = new Map()));
     let entry = byKey.get(key);
@@ -50,7 +50,8 @@ export function watchSubtree(target, fn, { characterData = false } = {}) {
                 try { each(records); } catch (error) { (globalThis.reportError ?? console.error)(error); }
             }
         });
-        observer.observe(target, { subtree: true, childList: true, characterData });
+        // shown: 숨긴 칸이 드러나는 바뀜(hidden, class, style 속성)도 듣는다. 잠금을 풀거나 탭을 누르면 칸을 보이기만 하는 화면이 있다
+        observer.observe(target, { subtree: true, childList: true, characterData, ...(shown ? { attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'class', 'style'] } : {}) });
         entry = { observer, fns };
         byKey.set(key, entry);
     }

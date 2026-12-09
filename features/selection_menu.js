@@ -637,7 +637,7 @@ export function options(box, a) {
         // 낸 확장 빈칸: 글을 고르는 동안 그 버튼이나 안의 것이 붙는 걸 못 본 경우(고르기 전부터 화면에 붙어 있던 버튼) → 다시 골라도 알 길이 없으니 그렇게 말함.
         //   아직 한 번도 적힌 적 없는 줄만 글을 고르면 찾아본다고 안내
         const noFrom = info()[sel] ? '어느 확장의 버튼인지 알 수 없어요' : '글을 한 번 고르면 어느 확장의 버튼인지 찾아봐요';
-        fromEl.textContent = meta.from === OWN_PART ? 'breeze 번역' : meta.from ? `${meta.from} 확장` : does ? noFrom : '지금 이 버튼을 띄우는 확장이 없어서(꺼졌거나 지워짐) 무슨 버튼인지 알 수 없어요. 필요 없으면 지워요';
+        fromEl.textContent = meta.from === OWN_PART ? 'breeze 번역' : meta.from ? `${meta.from} 확장` : does ? noFrom : '지금 이 버튼을 띄우는 확장이 없어서(꺼졌거나 지워짐) 무슨 버튼인지 알 수 없어요. 필요 없으면 지워도 돼요';
         row.dataset.orphan = does ? '' : '1';
         if (meta.from && meta.from !== OWN_PART) extensionName(meta.from).then(n => { fromEl.textContent = `${n} 확장`; });
     };

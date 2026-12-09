@@ -8,7 +8,21 @@ export async function start(api) {
     screen = await import('../chat_memory/options.js');   // 세부 설정 칸은 열 때 바로 그려야 해서(breeze 가 그 뒤에 줄을 끼움) 미리 불러 둠
     const rest = () => { resting = app.REST_INFO; api.rest('same', resting); };
     resting = null;
-    if (!(await app.start(rest)) && app.otherRunning()) rest();
+    // 채팅을 열 때 프롬프트 켜짐을 다른 쪽도 맞추면(같은 토글을 번갈아 바꿈) 알리기만: 어느 프롬프트인지
+    let clashNoted = false;
+    // stacks: 그 토글 값을 써 넣은 호출 기록들(remember.js spyToggles) → breeze 가 아닌 첫 확장 · 테마가 누구
+    const onClash = async (names, stacks = []) => {
+        if (clashNoted || resting) return;
+        clashNoted = true;
+        let who = { kind: 'unknown' };
+        try {
+            const w = await import('../lib/who.js');
+            for (const st of stacks) { const found = await w.fromStack(st); if (w.isOther(found)) { who = found; break; } }
+        } catch { /* 못 찾으면 모름 */ }
+        if (resting) return;
+        api.rest('notice', { saw: `채팅을 열 때 다른 쪽도 프롬프트 켜짐을 바꿔서, 같은 토글을 서로 다르게 맞췄어요: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` 외 ${names.length - 5}개` : ''}`, who, back: '그쪽에서 이 프롬프트를 채팅에 묶어 두지 않으면 없어져요.' });
+    };
+    if (!(await app.start(rest, onClash)) && app.otherRunning()) rest();
 }
 
 export function stop() {

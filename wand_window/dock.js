@@ -18,7 +18,7 @@ function paint() {
     const items = itemsFor();
     const body = items.length
         ? items.map(i => appHtml(S.o, i)).join('')
-        : '<div class="bw-dock-empty">꾸미기에서 아이콘을 눌러 줄에 둘 것을 골라요.</div>';
+        : '<div class="bw-dock-empty">꾸미기에서 아이콘을 눌러 줄에 둘 것을 골라 주세요.</div>';
     el.innerHTML = `<div class="bw-dock-grip" aria-label="줄 옮기기"></div>${body}`;
     fillPictures(el, new Map(items.map(i => [i.key, i])));
     el.querySelector('.bw-dock-grip').addEventListener('pointerdown', onGripDown);

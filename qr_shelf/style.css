@@ -595,11 +595,11 @@ body[data-qrs-handle-pos="right"] #qrs_handle { left: 78%; }
 .qrs-top .qrs-icon-btn:hover, .qrs-top .qrs-icon-btn.on { opacity: 1; }
 .qrs-top .qrs-icon-btn.on { color: var(--qrs-accent); border: 0; }
 .qrs-dot { width: 5px; height: 5px; top: 3px; right: 3px; }
-/* tabs: plain words, the chosen one underlined */
+/* tabs: plain words, the chosen one on a light pill. 2026-12-09 사용자 '굵은띠 같은 꾸밈 다 다른걸로'(화면.md 17~18): 밑줄 대신 옅은 바탕 */
 .qrs-tabs { gap: 2px; border-bottom: 1px solid var(--qrs-border); margin: 0 10px 8px; padding: 0; }
-.qrs-tab { border: 0 !important; border-bottom: 2px solid transparent !important; background: transparent !important; box-shadow: none !important; border-radius: 0 !important; padding: 6px 10px 7px; opacity: 0.65; margin-bottom: -1px; }
+.qrs-tab { border: 0 !important; background: transparent !important; box-shadow: none !important; border-radius: 8px !important; padding: 6px 10px; opacity: 0.65; margin-bottom: 4px; }
 .qrs-tab:hover { opacity: 0.9; }
-.qrs-tab.on { color: var(--qrs-fg); border-bottom-color: var(--qrs-fg) !important; opacity: 1; }
+.qrs-tab.on { color: var(--qrs-fg); background: color-mix(in srgb, var(--qrs-fg) 8%, transparent) !important; opacity: 1; }
 .qrs-tab-edit { opacity: 0.45; padding: 6px 8px; }
 /* banner and small buttons: no dashed frame, no filled pills */
 .qrs-banner { border: 0; background: color-mix(in srgb, var(--qrs-fg) 6%, transparent); border-radius: 8px; }
@@ -657,8 +657,8 @@ body[data-qrs-handle-pos="right"] #qrs_handle { left: 78%; }
 /* QR answers panel */
 .qsp-panel-tools { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 4px; }
 .qsp-views { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; border-bottom: 1px solid var(--qrs-border); }
-.qsp-view { border: 0 !important; border-bottom: 2px solid transparent !important; background: transparent !important; box-shadow: none !important; border-radius: 0 !important; color: inherit; padding: 5px 10px 6px; opacity: 0.6; margin-bottom: -1px; cursor: pointer; font-size: 0.9em; }
-.qsp-view.on { opacity: 1; border-bottom-color: currentColor !important; }
+.qsp-view { border: 0 !important; background: transparent !important; box-shadow: none !important; border-radius: 8px !important; color: inherit; padding: 5px 10px; opacity: 0.6; margin-bottom: 4px; cursor: pointer; font-size: 0.9em; }
+.qsp-view.on { opacity: 1; background: color-mix(in srgb, currentColor 8%, transparent) !important; }
 .qsp-views .qsp-qr { width: auto !important; max-width: 50%; margin: 0 0 4px auto; padding: 3px 6px; font-size: 0.85em; }
 .qsp-qr.qrs-hidden, .qsp-panel-foot.qrs-hidden, .qsp-more.qrs-hidden { display: none; }
 .qrs-arch-item summary { align-items: center; }
@@ -709,8 +709,8 @@ body[data-qrs-handle-pos="right"] #qrs_handle { left: 78%; }
 
 /* second tab row: the categories inside the chosen group */
 .qrs-tabs.qrs-subtabs { margin-top: -4px; border-bottom: 0; font-size: 0.92em; }
-.qrs-subtabs .qrs-tab { padding: 4px 9px 5px; opacity: 0.55; }
-.qrs-subtabs .qrs-tab.on { opacity: 1; border-bottom-color: color-mix(in srgb, var(--qrs-fg) 60%, transparent) !important; }
+.qrs-subtabs .qrs-tab { padding: 4px 9px; opacity: 0.55; }
+.qrs-subtabs .qrs-tab.on { opacity: 1; background: color-mix(in srgb, var(--qrs-fg) 6%, transparent) !important; }
 
 
 /* category editor */
@@ -791,10 +791,10 @@ body.salty #qsp_line {
 
 #qsp_line .qln-top { display: flex; align-items: center; gap: 14px; padding: 14px 20px 0; }
 #qsp_line .qln-logo .ttl { font-weight: 800; font-size: 18px; letter-spacing: -.5px; white-space: nowrap; }
-#qsp_line .qln-tabs { display: flex; gap: 18px; margin-left: 2px; align-self: stretch; }
-#qsp_line .qln-tabs button { padding: 6px 0; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0; font-size: 13px; color: var(--qln-sub); }
+#qsp_line .qln-tabs { display: flex; gap: 4px; margin-left: 2px; align-self: stretch; }
+#qsp_line .qln-tabs button { padding: 6px 10px; border: 0 !important; border-radius: 8px; font-size: 13px; color: var(--qln-sub); }
 #qsp_line .qln-tabs button:hover { color: var(--qln-ink); }
-#qsp_line .qln-tabs button.on { border-bottom-color: var(--qln-ink) !important; color: var(--qln-ink); font-weight: 600; }
+#qsp_line .qln-tabs button.on { background: color-mix(in srgb, var(--qln-ink) 8%, transparent); color: var(--qln-ink); font-weight: 600; }
 /* 굵게 바뀌어도 탭 폭이 그대로이게(굵은 글 폭을 미리 잡아 둠): 탭을 바꿀 때 머리 줄이 움직였다 */
 #qsp_line .qln-tabs button { display: inline-flex; flex-direction: column; align-items: center; }
 #qsp_line .qln-tabs button::after { content: attr(data-label); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }
@@ -854,11 +854,6 @@ body.salty #qsp_line {
 #qsp_line .qln-empty { padding: 48px 16px; text-align: center; color: var(--qln-sub); line-height: 1.7; }
 #qsp_line .qln-empty small { font-size: 12px; }
 
-#qsp_line .qln-foot { display: flex; align-items: center; gap: 7px; padding: 10px 20px; border-top: 1px solid var(--qln-line); font-size: 13px; color: var(--qln-sub); flex-wrap: wrap; }
-#qsp_line .qln-foot > span { margin-right: auto; }
-#qsp_line .qln-foot .qln-b { padding: 7px 6px; }   /* 버튼 안쪽 여백이 양옆으로 겹쳐 두 버튼이 30px 넘게 벌어져 보였다 */
-#qsp_line .qln-sel { background: var(--qln-field); border: 1px solid var(--qln-line); border-radius: 6px; padding: 5px 8px; font-size: 12.5px; color: var(--qln-ink); }
-#qsp_line select option { background: var(--qln-panel); color: var(--qln-ink); }
 
 #qsp_line .qln-card { background: var(--qln-panel); border-radius: 12px; margin: 0 0 8px; padding: 10px 14px; box-shadow: 0 1px 4px rgba(0, 0, 0, .04); }
 #qsp_line .qln-card summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; list-style: none; }
@@ -881,7 +876,6 @@ body.salty #qsp_line {
     #qsp_line .qln-back { display: block; border: 0 !important; text-align: left; padding: 12px 16px 0; font-size: 13px; color: var(--qln-sub); }
     #qsp_line .qln-head, #qsp_line .qln-body { padding-left: 16px; padding-right: 16px; }
     #qsp_line .qln-actions { padding: 12px 16px 16px; }
-    #qsp_line .qln-foot { padding: 10px 12px; }
 }
 
 /* 연표: 왼쪽 시각 · 가운데 한 줄 · 오른쪽 카드 */
@@ -917,7 +911,7 @@ body.salty #qsp_line {
 #qsp_line .qln-ev.qr { margin: 4px 0; }
 #qsp_line .qln-group { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 
-#qsp_line .qln-ctx { border-left: 3px solid var(--qln-rail); padding: 2px 0 2px 12px; }
+#qsp_line .qln-ctx { background: color-mix(in srgb, var(--qln-rail) 8%, transparent); border-radius: 8px; padding: 6px 12px; }   /* 2026-12-09 사용자 '굵은띠 같은 꾸밈 다 다른걸로'(화면.md 17~18): 왼쪽 3px 띠 대신 */
 #qsp_line .qln-ctx small { font-size: 11.5px; color: var(--qln-sub); margin-bottom: 2px; }
 #qsp_line .qln-ctx div { font-size: 13px; line-height: 1.6; color: var(--qln-sub); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 #qsp_line .qln-head { padding: 22px 24px 16px; }
@@ -945,7 +939,7 @@ body.salty #qsp_line {
 /* '같이' 보기의 원문 칸은 채팅에서 번역기가 그리는 원문 칸(translator/ui/message/view.css .btr-view-box)과 같은 간격 · 선 · 글 크기로 */
 /* 실리태번은 <q> 의 브라우저 기본 따옴표를 .mes 안에서만 지운다(답 글에 따옴표 글자가 이미 있음). 기록 창 글은 .mes 밖이라 따옴표가 겹쳐 보였다 */
 #qsp_line .qln-mes q::before, #qsp_line .qln-mes q::after { content: ""; }
-#qsp_line .qln-pair-o { padding: 8px 0 8px 12px !important; border-left: 2px solid color-mix(in srgb, var(--SmartThemeQuoteColor, var(--qln-rail)) 55%, transparent); color: color-mix(in srgb, var(--SmartThemeBodyColor, var(--qln-ink)) 72%, transparent) !important; font-size: max(13px, var(--btr-orig-size, .88em)); line-height: 1.6; }
+#qsp_line .qln-pair-o { padding: 8px 12px !important; background: color-mix(in srgb, var(--SmartThemeQuoteColor, var(--qln-rail)) 7%, transparent); border-radius: 8px; color: color-mix(in srgb, var(--SmartThemeBodyColor, var(--qln-ink)) 72%, transparent) !important; font-size: max(13px, var(--btr-orig-size, .88em)); line-height: 1.6; }
 #qsp_line .qln-pair-o * { color: inherit; }
 /* 칸 앞뒤 간격도 채팅과 같게(채팅에서 잰 값: 번역 문단 → 칸 14px, 칸 → 다음 문단 16px). 채팅은 문단 여백과 칸 여백이 겹쳐 정해지는데,
    기록 창은 문단마다 따로 감싼 .mes_text 라 여백이 겹치는 꼴이 달라 어긋났다 → 안쪽 끝 여백은 0, 간격은 칸과 짝 사이 여백 하나로만 */
@@ -1004,6 +998,19 @@ body.salty #qsp_line {
 #qsp_line .qln-input-v { padding: 2px 9px; border-radius: 8px; border: 1px solid var(--qln-line, var(--qrs-border)); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* QR 기록: 여러 개 골라 지우기 */
 #qsp_line .qln-pickbtn { flex: none; color: var(--qln-sub); }
+/* 내보내기: 머리 줄은 그림만(글까지 넣으면 줄이 넘쳐 탭이 두 줄로 꺾였음), 누르면 그 버튼 바로 아래에 칸이 펼쳐짐 */
+#qsp_line .qln-expbtn { flex: none; color: var(--qln-sub); }
+/* 머리 줄 오른쪽 버튼들은 안쪽 여백을 줄여 그림 사이 간격을 닫기 버튼 쪽과 비슷하게(양옆 12px 씩 더해져 두 그림이 40px 떨어져 보였음) */
+#qsp_line .qln-top :is(.qln-expbtn, .qln-pickbtn) { padding-left: 8px; padding-right: 8px; }
+#qsp_line .qln-expbtn.on { color: var(--qln-accent); background: var(--qln-hover); }
+#qsp_line .qln-exp { position: absolute; z-index: 20; width: min(320px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--qln-bg); border: 1px solid var(--qln-line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); font-size: 13px; }
+#qsp_line .qln-exp-row { display: flex; align-items: center; gap: 10px; }
+#qsp_line .qln-exp-seg { flex: 1; display: flex; border: 1px solid var(--qln-line); border-radius: 8px; overflow: hidden; }
+#qsp_line .qln-exp-seg button { flex: 1; min-width: 0; border: 0 !important; border-radius: 0; padding: 6px 4px; font-size: 12.5px; color: var(--qln-sub); white-space: nowrap; }
+#qsp_line .qln-exp-seg button + button { border-left: 1px solid var(--qln-line) !important; }
+#qsp_line .qln-exp-seg button.on { background: color-mix(in srgb, var(--qln-accent) 16%, transparent); color: var(--qln-ink); font-weight: 600; }
+#qsp_line .qln-exp-acts { display: flex; justify-content: flex-end; gap: 6px; }
+#qsp_line .qln-exp-acts .qln-b i { line-height: 1; }
 /* 그 탭에 맞지 않을 때는 자리를 비워 둔 채 숨김: 탭마다 검색칸 폭 · 닫기 자리가 달라지지 않게 */
 #qsp_line .qln-pickbtn.qln-vacant { visibility: hidden; pointer-events: none; }
 #qsp_line .qln-selbar.qrs-hidden { display: none; }
@@ -1014,7 +1021,7 @@ body.salty #qsp_line {
 #qsp_line .qln-card2.picked { background: color-mix(in srgb, var(--qln-accent) 14%, transparent); }
 #qsp_line .qln-card2.picked .qln-pick { color: var(--qln-accent); }
 @media (max-width: 760px) {
-    #qsp_line .qln-pickbtn { margin-left: auto; }
+    #qsp_line .qln-expbtn { margin-left: auto; }   /* 내보내기, 여러 개 지우기 두 버튼을 한 묶음으로 오른쪽에 */
     #qsp_line .qln-selbar { padding: 8px 12px; }
 }
 
@@ -1177,7 +1184,7 @@ body.salty #qsp_line {
     #qsp_line .qln-narrow { display: flex; }
     /* 머리 줄: 여러 개 지우기는 그림만, 닫기는 첫 줄 끝. 답을 여는 동안은 머리 줄과 거르기 줄을 숨기고 답 머리의 닫기를 씀 */
     #qsp_line .qln-pickbtn > span { display: none; }
-    #qsp_line .qln-pickbtn i { font-size: 15px; }
+    #qsp_line :is(.qln-pickbtn, .qln-expbtn) i { font-size: 15px; }
     #qsp_line .qln-top .qln-x { margin-left: 0; }
     #qsp_line .qln-head-acts .qln-x { display: block; }
     #qsp_line .qln-pop:has(.show-detail .qln-head) :is(.qln-top, .qln-filters) { display: none; }
@@ -1223,9 +1230,9 @@ body:has(#qrs_root.qrs-open, #qsp_line, .qrs-modal) #toast-container { z-index: 
 .qrs-view-sheet .qrs-view-more-note { flex: 1 1 100%; color: var(--qrs-em); font-size: 0.8em; }
 .qrs-view-sheet .qrs-pre.qrs-view-pre { max-height: none; }
 /* 명령 전체 / 이름과 카테고리 바꾸기: 밑줄로 고른 쪽을 보이는 두 칸 */
-.qrs-view-tabs { display: flex; gap: 18px; margin: 12px 0 10px; border-bottom: 1px solid var(--qrs-border); }
-.qrs-view-tabs > button { border: 0; background: transparent; color: inherit; padding: 6px 0 8px; margin-bottom: -1px; font: inherit; font-size: 0.9em; opacity: 0.6; border-bottom: 2px solid transparent; cursor: pointer; }
-.qrs-view-tabs > button.on { opacity: 1; font-weight: 600; border-bottom-color: currentColor; }
+.qrs-view-tabs { display: flex; gap: 4px; margin: 12px 0 10px; border-bottom: 1px solid var(--qrs-border); }
+.qrs-view-tabs > button { border: 0; background: transparent; color: inherit; padding: 6px 10px; margin-bottom: 4px; border-radius: 8px; font: inherit; font-size: 0.9em; opacity: 0.6; cursor: pointer; }
+.qrs-view-tabs > button.on { opacity: 1; font-weight: 600; background: color-mix(in srgb, currentColor 8%, transparent); }
 .qrs-view-meta label { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 0.88em; }
 .qrs-view-meta .qrs-actions { justify-content: flex-end; margin-top: 10px; }
 /* 휴대폰에서 기록 창 높이를 줄이면 아래에 붙는다(책장 · 아래 판처럼 머리를 끌어 맞춤) */
@@ -1327,3 +1334,10 @@ body:has(#qrs_root.qrs-open, #qsp_line, .qrs-modal) #toast-container { z-index: 
 #qsp_line .qln-b { flex-wrap: wrap !important; align-items: baseline !important; align-content: center !important; }
 .qrs-mini i, .qrs-btn i { top: 0 !important; }
 .qrs-runbar .qrs-mini i, .qrs-view-src .qrs-mini i { top: -.5px !important; }
+
+/* QR 을 보낸 뒤 답 칸이 생기기 전까지 입력창 위에 뜨는 줄(wait-line.js). 위치는 스크립트가 입력창에 맞춰 넣음 */
+.qrs-wait { position: fixed; z-index: 3000; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 0.85em; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; color: var(--SmartThemeBodyColor); background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); box-shadow: 0 2px 8px rgb(0 0 0 / 0.15); }
+.qrs-wait .qrs-wait-text { overflow: hidden; text-overflow: ellipsis; opacity: 0.85; }
+/* QR 이름 칸: 회색 바탕은 눌린 버튼처럼 보여서(사용자 '여전히 눌린것같아') 글자 아래 절반만 테마 인용 색으로 칠한 형광펜 꼴 */
+.qrs-wait .qrs-wait-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; padding: 0 2px; background: linear-gradient(transparent 58%, color-mix(in srgb, var(--SmartThemeQuoteColor) 28%, transparent) 58%); }
+.qrs-wait i { opacity: 0.6; flex: none; }

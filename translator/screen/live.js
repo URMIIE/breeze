@@ -16,6 +16,21 @@ import { watchIn } from '../ui/dom.js';
 const books = new Map();      // 기록 이름 → { name, rec, handle(저장을 여는 손이 준 것), ready(약속) }
 const seen = new WeakMap();   // 글 조각 → 우리가 써 넣은 글
 const watched = new WeakSet();   // 감시를 붙인 iframe 문서
+/**
+ * 속성 바뀜이 숨겨 둔 칸을 드러냈나: hidden 이 빠짐, style 의 display 나 visibility 가 바뀜, class 가 바뀐 요소 아래에 글이 있음.
+ * 숨긴 칸 안의 글은 입히지 않고 넘기므로(host.skip) 드러날 때 다시 입혀야 한다(2026-12-09 휴대폰 화면: 잠금을 풀면 목록이 원문).
+ * style 이 계속 바뀌는 화면(시계, 움직임)에서 자꾸 다시 입히지 않게 보이기와 상관없는 바뀜은 넘긴다
+ */
+function uncovered(record) {
+    const el = record.target, name = record.attributeName, was = record.oldValue ?? '';
+    if (name === 'hidden') return !el.hasAttribute('hidden');
+    if (name === 'style') {
+        const part = text => (String(text ?? '').match(/(?:display|visibility)\s*:[^;]*/gi) ?? []).join(';').replace(/\s+/g, '');
+        return part(was) !== part(el.getAttribute('style'));
+    }
+    return was !== (el.getAttribute('class') ?? '') && Boolean(el.textContent?.trim());
+}
+
 /** 우리가 번역을 써 넣어 생긴 바뀜인가(그 글 조각의 글이 우리가 써 넣은 글 그대로) */
 const ownWrite = record => record.type === 'characterData' && seen.get(record.target) === record.target.nodeValue;
 
@@ -104,13 +119,16 @@ function paint(host, id, entry, tpl, kept, again = false) {
             // 다만 우리가 번역을 써 넣은 것(seen 과 같은 글)뿐이면 넘긴다: 다시 입혀도 바꿀 것이 없다
             let queued = false;
             watchIn(r.el, r.doc.body, records => {
-                if (queued || host.busy() || records.every(ownWrite)) return;
+                if (queued || host.busy() || records.every(record => ownWrite(record) || (record.type === 'attributes' && !uncovered(record)))) return;
                 queued = true;
-                r.doc.defaultView.requestAnimationFrame(() => {
+                // 속성만 바뀐 것(칸 보이기)은 잇달아 오기 쉽다: 조금 더 묶어 화면 전체를 자주 다시 훑지 않게
+                const wait = records.every(record => record.type === 'attributes') ? 150 : 50;
+                // 그림 그리기 차례(requestAnimationFrame)에 맡기면 화면 밖이나 뒤에 있는 iframe 에서는 돌지 않는다: 짧은 시계로
+                r.doc.defaultView.setTimeout(() => {
                     queued = false;
                     if (r.doc.body) { dressCss(stylesIn(r), entry.rec); dress(r.doc.body, entry.rec, base); }
-                });
-            }, { characterData: true });
+                }, wait);
+            }, { characterData: true, shown: true });
         }
     }
     return missing;

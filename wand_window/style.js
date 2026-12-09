@@ -96,7 +96,7 @@ html.bw-probe #extensionsMenu {
 }
 .bw-x::after { content: ''; position: absolute; inset: -8px; }
 #bw_win:not(.bw-editing) .bw-x, .bw-sheet .bw-x, #bw_dock .bw-x { display: none; }
-.bw-editing .bw-app { touch-action: none; }
+.bw-editing .bw-app { touch-action: pan-y; }   /* 손가락은 위아래로 쓸면 서랍이 굴러감, 끌기는 길게 눌러야(edit.js HOLD_MS) */
 .bw-editing .bw-app.bw-drag { z-index: 5; pointer-events: none; opacity: .85; }
 .bw-editing .bw-app.bw-drop > .bw-ic { outline: 2px solid currentColor; outline-offset: 2px; }
 /* 아이콘 한가운데에 겹쳐 놓으면 폴더가 된다: 자리 바꾸기(테두리 선)와 다르게 둘레에 옅은 판이 번짐 */

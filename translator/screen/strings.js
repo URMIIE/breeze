@@ -98,8 +98,17 @@ export function talkOf(text) {
     const rows = String(text ?? '').split(/\r?\n/).map(row => row.trim()).filter(Boolean);
     const talks = rows.map(row => TALK.exec(row)).filter(Boolean);
     if (talks.length * 2 <= rows.length || rows.some(row => /^<\/?[a-z]/i.test(row))) return [];
-    if (new Set(talks.map(m => m[0].split(/[|｜]/)[0].trim())).size === talks.length) return [];
-    return [...new Set(talks.map(m => squash(m[1]).replace(MARK, '')))].filter(readable);
+    const names = talks.map(m => m[0].split(/[|｜]/)[0].trim());
+    if (new Set(names).size === talks.length) return [];
+    // 대화 칸에 같이 든 줄도 화면에 글로 그려진다(2026-12-09 휴대폰 화면: 시스템 알림, 임시 저장 글, 시간 줄, 닉네임, 대화방 표시가 원문으로 남음).
+    //   ! 알림 · ~ 임시 저장 · # 시간 줄은 표시를 뗀 글, @이름|표시 는 이름과 표시. 이름은 그려진 글만 바뀌고 자료의 이름은 그대로라 말한 사람을 가리는 데 지장이 없다
+    const extra = [];
+    for (const row of rows) {
+        const marked = /^[!！~#＃]\s*(\S.*)$/u.exec(row), head = /^[@＠]([^|｜]+)(?:[|｜](.*))?$/u.exec(row);
+        if (marked) extra.push(marked[1]);
+        else if (head) extra.push(head[1], ...(head[2] ?? '').split(/[|｜]/));
+    }
+    return [...new Set([...talks.map(m => squash(m[1]).replace(MARK, '')), ...names, ...extra.map(squash)])].filter(t => t && readable(t));
 }
 
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -138,6 +147,9 @@ function templatesOf(dict) {
  * @param {Map<string, string>} dict 글 → 번역 ("{0} 位" → "{0}명" 같은 틀 포함)
  * @returns {string | null}
  */
+// 값 여럿을 ' · ' 같은 구분자로 이어 만든 줄("2 个对话 · 98 条消息")의 구분자
+const SEP = /\s+[·•|｜/]\s+/;
+
 export function fill(text, dict) {
     const t = squash(text);
     if (dict.has(t)) return dict.get(t);
@@ -147,10 +159,19 @@ export function fill(text, dict) {
         const value = dict.get(key);
         const m = shapeOf(key).exec(t);
         if (!m) continue;
+        // 값 자리가 구분자를 삼켰으면 이 틀은 줄 전체가 아니라 끝 조각에만 맞은 것이다('{0} 条消息'이 '2 个对话 · 98'을 값으로 삼켰다, 12-09 사용자 휴대폰 화면)
+        if (m.slice(1).some(g => SEP.test(g) && !SEP.test(key))) continue;
         const holes = key.match(/\{\d\}/g), got = {};
         holes.forEach((ph, i) => { const g = m[i + 1].trim(); got[ph] = dict.get(g) ?? g; });
         const out = value.replace(/\{\d\}/g, ph => got[ph] ?? ph);
         if (out !== t) return out;
+    }
+    // 줄 전체에 맞는 것이 없으면 구분자로 나눠 조각마다 번역한다(구분자는 그대로)
+    if (SEP.test(t)) {
+        const parts = t.split(new RegExp(`(${SEP.source})`));
+        let changed = false;
+        const out = parts.map((part, i) => { if (i % 2) return part; const got = fill(part, dict); if (got === null || got === part) return part; changed = true; return got; }).join('');
+        if (changed) return out;
     }
     return null;
 }

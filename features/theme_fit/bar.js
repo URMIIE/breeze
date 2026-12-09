@@ -160,7 +160,7 @@ export function paintBar() {
     mode.bar.querySelector('.etk-tf-snapbtn').classList.toggle('etk-on', !opts().noSnap);
     mode.bar.querySelector('.etk-tf-pickbtn').classList.toggle('etk-on', !!mode.picking && !mode.zap);
     // 고르기 버튼은 늘 막대에(고르는 중에만 보이게 했더니, 한 번 그만 고르면 막대에서 다시 고를 수가 없어 테마 맞추기를 닫았다 열어야 했음)
-    { const pb = mode.bar.querySelector('.etk-tf-pickbtn'), on = !!mode.picking && !mode.zap; pb.hidden = false; pb.innerHTML = `<i class="fa-solid fa-crosshairs"></i> ${on ? '고르는 중' : '고르기'}`; pb.title = on ? '고르는 중이에요. 누르면 그만 골라요(Esc 도 돼요)' : '화면에서 고칠 곳 고르기'; }
+    { const pb = mode.bar.querySelector('.etk-tf-pickbtn'), on = !!mode.picking && !mode.zap; pb.hidden = false; pb.innerHTML = `<i class="fa-solid fa-crosshairs"></i> ${on ? '고르는 중' : '고르기'}`; pb.title = on ? '고르는 중이에요. 누르면 고르기를 멈춰요(Esc도 돼요)' : '화면에서 고칠 곳 고르기'; }
     mode.bar.querySelector('.etk-tf-zapbtn').classList.toggle('etk-on', !!mode.picking && !!mode.zap);
     mode.box.classList.toggle('etk-tf-zapping', !!mode.picking && !!mode.zap);
     mode.bar.querySelector('.etk-tf-areabtn')?.classList.toggle('etk-on', !!mode.area);

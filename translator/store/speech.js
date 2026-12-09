@@ -13,7 +13,7 @@ import { newId } from '../../lib/util.js';
 
 // 사람 화면 글(번역 설정 창 안이라 '번역'은 이름에 넣지 않는다)
 export const SPEECH_LABEL = '말투 이어 가기';
-export const SPEECH_NOTE = '이 사람 말투 칸이 비어 있으면 지난 번역에서 한 대사 한 줄을 다음 번역에 같이 보내 말투를 이어요. 그 줄은 x 로 지울 수 있어요.';
+export const SPEECH_NOTE = '이 사람 말투 칸이 비어 있으면 지난 번역에서 한 대사 한 줄을 다음 번역에 같이 보내 말투를 이어요. 그 줄은 x로 지울 수 있어요.';
 
 /** 이 채팅에 적어 둔 대사: 사람 id → { line }. view 는 layers.view() */
 export const heardOf = view => {

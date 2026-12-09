@@ -6,6 +6,8 @@ import { ctx, LOG, S, save, lateRuns, isGenerating, shelfState, shelfHooks } fro
 import { prepareMessage, speakerName, cardName } from './data.js';
 import { mesElement, foldPending, cutIndices, tagSource, setHidden, applyHiddenFlags, findItemAnySection, findItemBySource, removeMessage, syncLastMesClass, redrawBox, setSwipeCounter, newRunId } from './messages.js';
 import { connectionProfiles } from './organize.js';
+import { holdGap } from './gap-hold.js';
+import { waitLine } from './wait-line.js';
 
 // 슬래시 명령 없는 평문 QR 은 코어가 입력칸에 넣고 보내기 버튼을 누른 뒤 기다리지 않음 → 실행이 답보다 먼저 끝나
 // 답에 어느 QR 것인지 못 적음. 평문 QR 의 원래 뜻(내 메시지로 보내고 답을 받음) 그대로, 보내기 모드 QR 과 같은 /send | /trigger 꼴로 돌림
@@ -146,6 +148,7 @@ export async function runQr(item, opts = {}) {
     let usedLastVar = false;
     shelfState.runInstructions = [];
     let restoreProfile = null;
+    let releaseGap = () => {};
     try {
         restoreProfile = await switchToQrProfile();
         let altered = plainToScript(set, prepareMessage(qr.message));
@@ -163,6 +166,9 @@ export async function runQr(item, opts = {}) {
         armQrInputHelpers();
         watchInputs(); // 입력 도우미가 /input 을 다시 감쌌을 수 있어 우리 것을 맨 바깥에 다시 씌움
         watchCommands();
+        // 기다리는 줄은 처음 보낼 때만(2026-12-09 사용자 '스와이프할땐 보냈어요 같은게 안뜨면', 목적이 처음 보낼 때 보냈는지 긴가민가한 것)
+        const gapRelease = holdGap(), endWait = swipeOf ? () => {} : waitLine(qr.label);   // 받기가 끝나 다른 쪽 실시간 카드가 지워질 때 화면이 위로 튀지 않게(gap-hold.js), 답 칸이 생기기 전까지 기다리는 줄(wait-line.js)
+        releaseGap = () => { endWait(); gapRelease(); };
         if (altered !== qr.message) await set.execute(qr, altered);
         else await qr.execute();
     } catch (e) {
@@ -173,34 +179,41 @@ export async function runQr(item, opts = {}) {
         shelfState.busy = false;
         if (usedLastVar) { try { c.variables.local.del(LAST_VAR); } catch { /* ignore */ } }
     }
-    const thisRun = shelfState.curRun;
-    shelfState.curRun = null;
-    if (swipeOf) {
-        // 백그라운드 답장이 스크립트를 먼저 놓아줬으면 답이 올 때까지 기다림
-        const end = Date.now() + 30 * 60 * 1000;
-        while (Date.now() < end && ctx().getCurrentChatId() === chatId && await stillReleased(thisRun, bgBase)) await new Promise(r => setTimeout(r, 1500));
-        if (ctx().getCurrentChatId() === chatId) await waitIdle();
-        if (swipeHide) { swipeHide.is_system = false; if (swipeHide.extra) delete swipeHide.extra.qrsRerunHide; mesElement(ctx().chat.indexOf(swipeHide))?.setAttribute('is_system', 'false'); }
-        swipeView?.stop();
+    // 빈칸 감시(gap-hold.js)는 답이 실제로 다 올 때까지: 백그라운드 답장이 스크립트를 먼저 놓아주면 execute 가 일찍 끝남
+    let lateHold = false;
+    try {
+        const thisRun = shelfState.curRun;
+        shelfState.curRun = null;
+        if (swipeOf) {
+            // 백그라운드 답장이 스크립트를 먼저 놓아줬으면 답이 올 때까지 기다림
+            const end = Date.now() + 30 * 60 * 1000;
+            while (Date.now() < end && ctx().getCurrentChatId() === chatId && await stillReleased(thisRun, bgBase)) await new Promise(r => setTimeout(r, 1500));
+            if (ctx().getCurrentChatId() === chatId) await waitIdle();
+            if (swipeHide) { swipeHide.is_system = false; if (swipeHide.extra) delete swipeHide.extra.qrsRerunHide; mesElement(ctx().chat.indexOf(swipeHide))?.setAttribute('is_system', 'false'); }
+            swipeView?.stop();
+            if (ctx().getCurrentChatId() !== chatId) return;
+            // 옮기지 못했으면(답이 안 옴, 백그라운드로 넘어감, 지우기 실패) 숨긴 메시지를 보이고 옛 답 칸을 되돌림
+            if (!await absorbAsSwipe(swipeOf, start, thisRun)) await swipeView?.restore();
+            await dropSentMessages(thisRun);
+            return;
+        }
         if (ctx().getCurrentChatId() !== chatId) return;
-        // 옮기지 못했으면(답이 안 옴, 백그라운드로 넘어감, 지우기 실패) 숨긴 메시지를 보이고 옛 답 칸을 되돌림
-        if (!await absorbAsSwipe(swipeOf, start, thisRun)) await swipeView?.restore();
+        if (thisRun && await stillReleased(thisRun, bgBase)) {
+            // the script was let go before its reply came: wait for it, tagging what arrives meanwhile
+            const late = { ...thisRun, start, base: bgBase, intoBox: !!intoBox };
+            lateRuns.add(late);
+            lateHold = true;
+            void finishLateRun(late).finally(releaseGap);   // 놓아준 답이 올 때까지 빈칸 감시를 켜 둠
+            return;
+        }
+        const run = await markRun(start, item, !!intoBox, thisRun?.run, { inputs: thisRun?.inputs, onlyOwn: !!thisRun?.ctrl, dirty: !!thisRun?.dirty });
         await dropSentMessages(thisRun);
-        return;
-    }
-    if (ctx().getCurrentChatId() !== chatId) return;
-    if (thisRun && await stillReleased(thisRun, bgBase)) {
-        // the script was let go before its reply came: wait for it, tagging what arrives meanwhile
-        const late = { ...thisRun, start, base: bgBase, intoBox: !!intoBox };
-        lateRuns.add(late);
-        void finishLateRun(late);
-        return;
-    }
-    const run = await markRun(start, item, !!intoBox, thisRun?.run, { inputs: thisRun?.inputs, onlyOwn: !!thisRun?.ctrl, dirty: !!thisRun?.dirty });
-    await dropSentMessages(thisRun);
-    if (run && intoBox) {
-        await waitIdle();
-        await foldPending(run);
+        if (run && intoBox) {
+            await waitIdle();
+            await foldPending(run);
+        }
+    } finally {
+        if (!lateHold) releaseGap();
     }
 }
 
@@ -675,6 +688,9 @@ export async function absorbAsSwipe(target, start, run) {
     }
     target.swipe_info ??= [];
     while (target.swipe_info.length < target.swipes.length) target.swipe_info.push({ send_date: target.send_date, extra: {} });
+    // 보이던 스와이프의 extra 를 그 자리에 맞춰 둠(실리태번 syncMesToSwipe 처럼): 답이 다 그려진 뒤 메시지 extra 에만 적힌 QR 표시 · 넣은 말이 스와이프를 넘기면 사라지던 것
+    const cur = target.swipe_id ?? 0;
+    if (target.swipe_info[cur]) target.swipe_info[cur].extra = structuredClone(target.extra ?? {});
     try {
         for (let i = chat.length - 1; i >= start; i--) await removeMessage(chat[i]);
     } catch (e) {

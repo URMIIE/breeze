@@ -21,7 +21,8 @@ function bindPress(el, { onPress, onHold }) {
     el.addEventListener('click', () => { if (held) held = false; else onPress(); });
     el.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
+        // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
+        event.preventDefault(); event.stopPropagation();
         onPress();
     });
 }

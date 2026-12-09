@@ -26,11 +26,11 @@ const route = (handler) => (req, res, next) => {
 };
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 따로 매김. 서버 플러그인이 바뀐 배포에서만 올림.
 // 화면과 자동 업데이트가 이 값으로 새 판을 견주고, versionOf 가 이 줄을 글자 꼴로 읽으므로 꼴(const PLUGIN_VERSION = '…';)을 바꾸지 않음
-const PLUGIN_VERSION = '1.2.14';
+const PLUGIN_VERSION = '1.2.15';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
 // 이 줄은 새 판의 applyUpdate 가 글자 꼴로 읽어 복사할 파일을 정함(filesOf). 꼴(한 줄, 작은따옴표 파일 이름)을 바꾸지 않음
-const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'package.json'];
+const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'package.json'];
 let updatedTo = 0;
 // 디스크에 있는 플러그인 파일 내용의 지문. /status 가 보내고, 화면은 새 버전으로 저절로 다시 켤 때 같은 까닭으로 두 번 켜지 않게 이 값을 열쇠로 쓴다.
 // /status 는 자주 불려서 파일마다 수정 시각 · 크기가 그대로면 지난번 지문을 다시 씀
@@ -87,6 +87,14 @@ function countBusy(req, res, next) {
     res.once('finish', end);
     res.once('close', end);
     next();
+}
+// 일 하나를 끝날 때까지 처리 중으로 센다. breeze 주소는 위에서 빼지만, 오래 걸리며 파일을 쓰는 일(다른 앱과 맞추기)은 스스로 부른다.
+// 요청이 아니라 일(promise)에 묶어, 화면을 닫아 연결이 끊겨도 일이 끝날 때까지 센다
+function holdWhile(label, job) {
+    const id = ++pendingSeq;
+    pending.set(id, { path: label, since: Date.now(), socket: null });
+    const end = () => { pending.delete(id); };
+    Promise.resolve(job).then(end, end);   // 실패도 여기서 받음(.finally 는 실패를 다시 던져, 받을 곳 없는 실패로 서버가 꺼졌음)
 }
 
 // 업데이트: 확장을 업데이트해도 실리태번 plugins 폴더의 이 사본은 그대로라, 새 기능을 쓰려면 사람이 다시 복사해야 했음.
@@ -164,12 +172,12 @@ function fillMissingFiles() {
     for (const f of filled) fs.copyFileSync(path.join(from, f), path.join(here, f));
     if (filled.length) console.log(`${TAG} 업데이트 때 빠진 파일(${filled.join(', ')})을 채웠어요.`);
 }
-try { fillMissingFiles(); } catch (e) { console.warn(`${TAG} 빠진 파일 채우기 실패 — ${e.message}`); }
-const optionalModule = (file) => import(`./${file}`).catch((e) => { console.warn(`${TAG} ${file} 을 못 읽어 그 기능은 쉼 — ${e.message}`); return null; });
+try { fillMissingFiles(); } catch (e) { console.warn(`${TAG} 빠진 파일 채우기 실패: ${e.message}`); }
+const optionalModule = (file) => import(`./${file}`).catch((e) => { console.warn(`${TAG} ${file} 을 못 읽어 그 기능은 쉼: ${e.message}`); return null; });
 const chatPreview = await optionalModule('chat-preview.mjs');
 const expressHooks = await optionalModule('express-hooks.mjs');
 const serverControl = await optionalModule('server-control.mjs');
-const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold'];
+const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold', 'preset_files'];
 /** 기능 → 'on' | 'off' | 'mismatch: 까닭' | 'same: 까닭'(다른 쪽이 같은 일을 이미 해서 쉼, 까닭은 화면에 그대로 보이는 글) */
 const status = {};
 // 잠시 끔: breeze 설정 창의 '전부 잠시 끄기'가 켜고 끔. 켜져 있으면 가로챈 요청을 전부 원래 처리기로 넘기고 파일도 원본 그대로 보냄
@@ -184,9 +192,12 @@ const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold']);
 // cfg: 이미 읽은 config.json(여러 기능을 한 번에 볼 때 파일을 한 번만 읽게)
 const wanted = (name, cfg = readConfig()) => ALWAYS_ON.has(name) || (cfg.features || {})[name] !== false;
 const wantedAll = (cfg = readConfig()) => Object.fromEntries(FEATURES.map(f => [f, wanted(f, cfg)]));
-function rest(name, why) { status[name] = `mismatch: ${why}`; console.warn(`${TAG} ${name}: 이 실리태번 버전과 안 맞아 쉼 — ${why}`); }
-function same(name, why) { status[name] = `same: ${why}`; console.warn(`${TAG} ${name}: 다른 쪽이 같은 일을 해서 쉼 — ${why}`); }
+function rest(name, why) { status[name] = `mismatch: ${why}`; console.warn(`${TAG} ${name}: 이 실리태번 버전과 안 맞아 쉼: ${why}`); }
+function same(name, why) { status[name] = `same: ${why}`; console.warn(`${TAG} ${name}: 다른 쪽이 같은 일을 해서 쉼: ${why}`); }
 const resting = (name) => String(status[name]).startsWith('same');
+// 서버를 다시 켜지 않아도 켜고 끄기가 바로 듣는 기능은 지금 상태를 켜 둔 값대로(준비에 실패해 쉬는 것은 그대로)
+const LIVE = ['preset_files'];
+function liveStatus(cfg) { for (const f of LIVE) if (status[f] === 'on' || status[f] === 'off') status[f] = wanted(f, cfg) ? 'on' : 'off'; }
 
 // 같은 주소를 맡은 다른 처리기: 실리태번 처리기는 주소마다 하나라, 같은 주소 POST 처리기가 둘 넘게 있으면 다른 플러그인이 끼운 것.
 // 끼우기 전에 이미 있으면 그 기능은 끼우지 않고 쉼(routeTaken). 플러그인은 서버를 켤 때 차례로 불려 우리보다 늦게 끼우는 쪽도 있어서,
@@ -400,7 +411,7 @@ async function setupSettings() {
             if (!cache) partMemo.clear();
             body = settingsBody(request, restJson, status.lazy_load === 'on');   // 화면 쪽 조각이 안 맞아 쉬게 됐으면 전부 내용째
         } catch (e) {
-            console.warn(`${TAG} 설정 묶음을 만들지 못해 원래 처리기로 넘김 — ${e.message}`);
+            console.warn(`${TAG} 설정 묶음을 만들지 못해 원래 처리기로 넘김: ${e.message}`);
             return next();
         }
         response.type('application/json').send(body);
@@ -425,18 +436,20 @@ async function setupSettings() {
 
 export async function init(router) {
     scratch = router;
-    if (readConfig().autoUpdate === true) { try { applyUpdate(); } catch (e) { console.warn(`${TAG} 플러그인 자동 업데이트 실패 — ${e.message}`); } }
+    if (readConfig().autoUpdate === true) { try { applyUpdate(); } catch (e) { console.warn(`${TAG} 플러그인 자동 업데이트 실패: ${e.message}`); } }
     for (const f of FEATURES) status[f] = 'off';
-    try { await setupSettings(); } catch (e) { console.warn(`${TAG} 설정 묶음 준비 실패 — ${e.message}`); }
-    try { if (!chatPreview) throw new Error('chat-preview.mjs 를 못 읽음'); await chatPreview.setupChats({ load, putFirst, makeLayer, wanted, status, rest, same, resting, routeTaken, watchRoute, isPaused: () => paused, tag: TAG }); } catch (e) { console.warn(`${TAG} 채팅 목록 준비 실패 — ${e.message}`); }
+    try { await setupSettings(); } catch (e) { console.warn(`${TAG} 설정 묶음 준비 실패: ${e.message}`); }
+    try { if (!chatPreview) throw new Error('chat-preview.mjs 를 못 읽음'); await chatPreview.setupChats({ load, putFirst, makeLayer, wanted, status, rest, same, resting, routeTaken, watchRoute, isPaused: () => paused, tag: TAG }); } catch (e) { console.warn(`${TAG} 채팅 목록 준비 실패: ${e.message}`); }
     // 프리셋 사본 · 업데이트 실패 까닭은 따로 둔 파일: 그 파일이 빠진 설치여도 나머지 기능은 돌게 불러오다 실패하면 그 일만 쉼
     try {
         const backup = await import('./preset-backup.mjs');
         await backup.setupPresetBackup({ load, root: ROOT, putFirst, makeLayer, isPaused: () => paused, isInstalled: breezeInstalled, tag: TAG });
         backup.presetBackupRoutes(router, route);
-    } catch (e) { console.warn(`${TAG} 프리셋 사본 준비 실패 — ${e.message}`); }
-    try { (await import('./ext-update-why.mjs')).extUpdateWhyRoutes(router, ROOT, route); } catch (e) { console.warn(`${TAG} 업데이트 실패 까닭 찾기 준비 실패 — ${e.message}`); }
-    try { await (await import('./preset-prompt.mjs')).presetPromptRoutes(router, { load, root: ROOT, route }); } catch (e) { console.warn(`${TAG} 프리셋 프롬프트 하나만 저장 준비 실패 — ${e.message}`); }
+    } catch (e) { console.warn(`${TAG} 프리셋 사본 준비 실패: ${e.message}`); }
+    try { (await import('./ext-update-why.mjs')).extUpdateWhyRoutes(router, ROOT, route); } catch (e) { console.warn(`${TAG} 업데이트 실패 까닭 찾기 준비 실패: ${e.message}`); }
+    try { await (await import('./preset-prompt.mjs')).presetPromptRoutes(router, { load, root: ROOT, route }); } catch (e) { console.warn(`${TAG} 프리셋 프롬프트 하나만 저장 준비 실패: ${e.message}`); }
+    // 프리셋 이름 바꾸기와 휴지통: 서버 플러그인 화면에서 끄면 그 주소들이 거절한다(요청마다 config 를 보므로 서버를 다시 켜지 않아도 바로)
+    try { (await import('./preset-files.mjs')).presetFilesRoutes(router, { root: ROOT, route, holdWhile, isPaused: () => paused, isOff: () => !wanted('preset_files') }); status.preset_files = 'on'; } catch (e) { rest('preset_files', e.message); }
     // 번역 이어 받기: 따로 둔 파일이라 빠진 설치여도 나머지는 돎. 끼울 자리를 못 찾으면 이 기능만 쉼
     try {
         translateHold = await import('./translate-hold.mjs');
@@ -449,7 +462,7 @@ export async function init(router) {
     const withApp = (app) => {
         if (appDone || !app?._router?.stack) return;
         appDone = true;
-        try { if (!expressHooks) throw new Error('express-hooks.mjs 를 못 읽음'); expressHooks.setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused: () => paused, breezeInstalled, here: HERE, root: ROOT, status, rest, same, tag: TAG }); } catch (e) { console.warn(`${TAG} 앱 단계 준비 실패 — ${e.message}`); }
+        try { if (!expressHooks) throw new Error('express-hooks.mjs 를 못 읽음'); expressHooks.setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused: () => paused, breezeInstalled, here: HERE, root: ROOT, status, rest, same, tag: TAG }); } catch (e) { console.warn(`${TAG} 앱 단계 준비 실패: ${e.message}`); }
         const on = FEATURES.filter(f => status[f] === 'on');
         console.log(`${TAG} 켜진 기능: ${on.join(', ') || '없음'}`);
     };
@@ -484,6 +497,7 @@ export async function init(router) {
         withApp(req.app);
         const disk = codeStamp();
         const cfg = readConfig();
+        liveStatus(cfg);
         checkRoutes();
         res.send({ version: 2, ...updateInfo(cfg), features: status, patchUrls: expressHooks?.patchUrls?.() || {}, wanted: wantedAll(cfg), paused, boot: BOOT, codeChanged: !STOP_ONLY && newVersionOnDisk(), codeStamp: disk, busy: busyCount(), busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE, stopOnly: STOP_ONLY });
     });
@@ -537,11 +551,12 @@ export async function init(router) {
         const json = readConfig();
         json.features = { ...(json.features || {}), [name]: on };
         writeConfig(json);
+        liveStatus(json);
         res.send({ version: 2, features: status, wanted: wantedAll(json) });
     }));
 }
 
 export async function exit() {
-    try { translateHold?.exitTranslateHold(); } catch (e) { console.warn(`${TAG} 번역 이어 받기 정리 실패 — ${e.message}`); }
+    try { translateHold?.exitTranslateHold(); } catch (e) { console.warn(`${TAG} 번역 이어 받기 정리 실패: ${e.message}`); }
     for (const fn of undo.reverse()) { try { fn(); } catch { /* 끄는 중 */ } }
 }

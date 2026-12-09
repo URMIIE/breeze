@@ -24,9 +24,9 @@ function fixItems() {
     const unit = (k) => SLIDERS[k].unit;
     const offKey = (key, it) => Object.assign(it, { off: isOff(key, t), toggle: () => { const tt = themeOpt(true); tt.offs ??= []; if (tt.offs.includes(key)) tt.offs = tt.offs.filter(x => x !== key); else tt.offs.push(key); } });
     const whole = (name, text, drop, key) => items.push(key ? offKey(key, { area: 'all', name, text, drop }) : { area: 'all', name, text, drop });
-    for (const k of SCREEN_KEYS) if (s[k]) whole(SLIDERS[k].label, `${s[k]}${unit(k)} · 모든 테마(예전 값)`, () => { delete s[k]; }, `scr:${k}`);
-    for (const k of SCREEN_KEYS) { const g = shareOf(k); if (g) whole(SLIDERS[k].label, `${g.v ? `${g.v}${unit(k)}` : '테마대로'} · 테마 ${g.themes.length}개가 함께`, () => { g.themes = g.themes.filter(n => n !== themeName()); if (g.themes.length < 2) delete opts().share[dev()][k]; }, `scr:${k}`); }
-    for (const [k, v] of Object.entries(t.scr?.[dev()] || {})) whole(SLIDERS[k]?.label || k, `${v ? `${v}${unit(k)}` : '테마대로'} · 이 테마만`, () => { delete t.scr[dev()][k]; }, `scr:${k}`);
+    for (const k of SCREEN_KEYS) if (s[k]) whole(SLIDERS[k].label, `${s[k]}${unit(k)}, 모든 테마(예전 값)`, () => { delete s[k]; }, `scr:${k}`);
+    for (const k of SCREEN_KEYS) { const g = shareOf(k); if (g) whole(SLIDERS[k].label, `${g.v ? `${g.v}${unit(k)}` : '테마대로'} , 테마 ${g.themes.length}개가 함께`, () => { g.themes = g.themes.filter(n => n !== themeName()); if (g.themes.length < 2) delete opts().share[dev()][k]; }, `scr:${k}`); }
+    for (const [k, v] of Object.entries(t.scr?.[dev()] || {})) whole(SLIDERS[k]?.label || k, `${v ? `${v}${unit(k)}` : '테마대로'}, 이 테마만`, () => { delete t.scr[dev()][k]; }, `scr:${k}`);
     if (t.avatar > 0) whole('프로필 사진 최대 폭', `${t.avatar}px`, () => { delete t.avatar; }, 'avatar');
     if (t.noFont) whole('테마 글꼴', '끔', () => { delete t.noFont; delete t.font; }, 'noFont');
     if (t.area?.mg != null) items.push(offKey('mg', { area: 'chat', name: '메시지 사이 간격', text: `${t.area.mg > 0 ? '+' : ''}${t.area.mg}px`, drop: () => { delete t.area.mg; delete t.area.mgX; delete t.area.mgV0; } }));
@@ -34,8 +34,8 @@ function fixItems() {
     if (t.area?.d != null) items.push(offKey('d', { area: 'panel', name: '프롬프트와 캐릭터 목록 줄 간격', text: `${t.area.d > 0 ? '+' : ''}${t.area.d}px`, drop: () => { delete t.area.d; delete t.area.rowH; } }));
     // 지금 기기에서 고친 것만 보이고, 지우면 이 기기 값만 지움(다른 기기 값이 남으면 항목은 둠)
     (t.styles || []).forEach((x, i) => { if (Object.keys(x.props).length) items.push({ area: areaOf(x.sel), name: x.label || x.sel, text: PROP_TEXT(x.props), sel: x.sel, at: x.at || 0, order: i, obj: x, drop: () => { delete x.dev[dev()]; if (!devCount(x)) t.styles = t.styles.filter(y => y !== x); } }); });
-    (t.fixes || []).forEach((f, i) => items.push({ area: areaOf(f.sel), name: f.label || f.sel, text: f.how === 'hide' ? '숨김 · 이 테마만' : '뒤에 있는 것 누르기', sel: f.sel, at: f.at || 0, order: 1000 + i, obj: f, hide: f.how === 'hide' ? 'theme' : null, drop: () => { t.fixes = t.fixes.filter(x => x !== f); } }));
-    (opts().hideAll || []).forEach((f, i) => items.push({ area: areaOf(f.sel), name: f.label || f.sel, text: '숨김 · 모든 테마', sel: f.sel, at: f.at || 0, order: 2000 + i, obj: f, hide: 'all', drop: () => { opts().hideAll = opts().hideAll.filter(x => x !== f); } }));
+    (t.fixes || []).forEach((f, i) => items.push({ area: areaOf(f.sel), name: f.label || f.sel, text: f.how === 'hide' ? '숨김, 이 테마만' : '뒤에 있는 것 누르기', sel: f.sel, at: f.at || 0, order: 1000 + i, obj: f, hide: f.how === 'hide' ? 'theme' : null, drop: () => { t.fixes = t.fixes.filter(x => x !== f); } }));
+    (opts().hideAll || []).forEach((f, i) => items.push({ area: areaOf(f.sel), name: f.label || f.sel, text: '숨김, 모든 테마', sel: f.sel, at: f.at || 0, order: 2000 + i, obj: f, hide: 'all', drop: () => { opts().hideAll = opts().hideAll.filter(x => x !== f); } }));
     return items;
 }
 // 화면에서 그 칸 찾기(보이는 것 먼저)
@@ -89,7 +89,7 @@ export function toggleList() {
         // 처음 열 때: 15개 이하면 다 펼치고, 많으면 맨 위 묶음만
         if (first) { first = false; for (const [i, g] of groups.entries()) if (all.length <= 15 || i === 0) mode.listOpen.add(g.k); }
         body.innerHTML = '';
-        if (!all.length) { body.innerHTML = '<small class="etk-tf-empty">아직 없어요. 레이아웃 창에서 고르거나 \'화면에서 고르기\'로 이상한 곳을 눌러 보세요</small>'; return; }
+        if (!all.length) { body.innerHTML = '<small class="etk-tf-empty">아직 없어요. 레이아웃 창에서 고르거나 \'화면에서 고르기\'를 눌러 이상한 곳을 골라 보세요</small>'; return; }
         if (!items.length) { body.innerHTML = '<small class="etk-tf-empty">찾는 항목이 없어요</small>'; return; }
         for (const g of groups) {
             const open = !!q || mode.listOpen.has(g.k);
@@ -105,13 +105,13 @@ export function toggleList() {
                 row.className = `etk-tf-list-row${off ? ' etk-off' : ''}${it.sel && !it.hide ? ' interactable' : ''}`;
                 row.innerHTML = `<div class="etk-tf-list-txt"><b></b><small></small></div>${it.hide ? `<div class="fa-solid fa-layer-group interactable etk-tf-list-scope" title="${it.hide === 'all' ? '이 테마에서만 숨기기로 바꾸기' : '모든 테마에서 숨기기로 바꾸기'}"></div>` : ''}${it.obj || it.toggle ? `<div class="fa-solid ${off ? 'fa-eye-slash' : 'fa-eye'} interactable etk-tf-list-off" title="${off ? '다시 켜기' : '잠깐 끄기(지우지 않고 원래 테마대로 보기)'}"></div>` : ''}<div class="fa-solid fa-xmark interactable etk-tf-list-del" title="지우기"></div>`;
                 row.querySelector('b').textContent = it.name;
-                row.querySelector('small').textContent = off ? `꺼 둠 · ${it.text}` : it.text;
+                row.querySelector('small').textContent = off ? `꺼 둠, ${it.text}` : it.text;
                 row.querySelector('.etk-tf-list-del').addEventListener('click', (e) => { e.stopPropagation(); remember(); it.drop(); tidy(); commit(); paintBar(); draw(); });
                 row.querySelector('.etk-tf-list-off')?.addEventListener('click', (e) => { e.stopPropagation(); remember(); if (it.toggle) it.toggle(); else if (it.obj.off) delete it.obj.off; else it.obj.off = true; tidy(); commit(); draw(); });
                 row.querySelector('.etk-tf-list-scope')?.addEventListener('click', (e) => { e.stopPropagation(); remember(); addHide(it.sel, it.name, it.hide !== 'all', it.obj); tidy(); commit(); paintBar(); draw(); });
                 if (it.sel && !it.hide) row.addEventListener('click', () => {
                     const el = findOnScreen(it.sel);
-                    if (!el) { row.querySelector('small').textContent = `지금 화면에 없어요 · ${it.text}`; return; }
+                    if (!el) { row.querySelector('small').textContent = `지금 화면에 없어요, ${it.text}`; return; }
                     el.scrollIntoView({ block: 'center', behavior: 'instant' });
                     const r = el.getBoundingClientRect();
                     toggleList();

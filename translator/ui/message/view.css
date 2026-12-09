@@ -12,15 +12,16 @@
 /* 다른 쪽 글이 든 칸 */
 .btr-view .btr-view-box {
     display: flow-root; position: relative; box-sizing: border-box;
-    margin: 6px 0 16px; padding: 8px 0 8px 12px;
-    --btr-box-fill: transparent; --btr-box-line: color-mix(in srgb, var(--btr-rose) 55%, transparent);
-    border-left: 2px solid var(--btr-box-line);
+    margin: 6px 0 16px; padding: 8px 12px;
+    /* 2026-12-09 사용자 '굵은띠 같은 꾸밈 다 다른걸로'(화면.md 17~18): 왼쪽 2px 띠 대신 옅은 바탕 */
+    --btr-box-fill: color-mix(in srgb, var(--btr-rose) 6%, transparent); --btr-box-line: transparent;
+    border: 0; border-radius: 8px; background: var(--btr-box-fill);
     /* 글자 크기는 고를 수 있다(prefs.js 가 <html> 에 건다). 두지 않으면 작게 */
     font-size: max(13px, var(--btr-orig-size, .88em)); line-height: 1.6; color: var(--btr-mute);
     /* 본문에 낱말 단위 줄바꿈이 걸려 있으면 띄어쓰기 없는 원문이 통째로 다음 줄로 넘어간다: 칸은 보통 줄바꿈 */
     white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; cursor: pointer;
 }
-.btr-view .btr-view-box[data-on] { --btr-box-fill: color-mix(in srgb, var(--btr-rose) 5%, transparent); background: var(--btr-box-fill); border-radius: 0 8px 8px 0; }
+.btr-view .btr-view-box[data-on] { --btr-box-fill: color-mix(in srgb, var(--btr-rose) 10%, transparent); background: var(--btr-box-fill); }
 .btr-view .btr-view-fixed { margin: 2px 0 10px; }
 /* 문단이 원문일 때 칸에는 번역이 든다: 읽는 글이라 덜 흐리게, 줄바꿈은 그려진 그대로 */
 .btr-view .btr-view-tr { color: color-mix(in srgb, var(--btr-ink) 88%, transparent); white-space: normal; }

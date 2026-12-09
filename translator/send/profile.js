@@ -150,7 +150,7 @@ async function sendOnce(context, settings, prompt, { onText, signal, model, room
         const payload = payloadFor(context, settings, profile, model);
         if (ticket) payload.breeze_hold = ticket.field;
         const stream = await context.ConnectionManagerRequestService.sendRequest(profile.id, messages, ticket?.attach ? 1 : room, custom, payload);
-        if (typeof stream !== 'function') throw new Error('연결 프로필이 흘려 주는 답을 내주지 않았어요.');
+        if (typeof stream !== 'function') throw new Error('연결 프로필이 답을 실시간으로 보내 주지 않았어요.');
         await readStream(stream, { onText, clock, got });
         if (!got.text.trim()) throw Object.assign(new Error('연결 프로필에서 빈 답을 받았어요.'), { empty: true });
         // 다시 붙은 답은 실은 최대 출력 토큰(1)과 상관없이 온 것이라 잘림을 배우지 않는다

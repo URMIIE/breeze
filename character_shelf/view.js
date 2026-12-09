@@ -490,7 +490,7 @@ export function infoHtml(e, sum, entryTags, allTags, s, now, f) {
 /** 고르기 모드의 아래 줄: 고른 수 · 모두 고르기, 하는 일 버튼, 태그를 누르면 그 위에 태그 고르기 */
 export function bulkHtml(s, shared, allTags) {
     const n = s.selected.size;
-    const tagPanel = s.bulkTagOpen ? `<div class="bcs-bulktags"><span class="bcs-help">누르면 고른 ${n}명 모두에 붙이고, 모두에 붙은 태그는 x 로 모두에서 떼요</span>`
+    const tagPanel = s.bulkTagOpen ? `<div class="bcs-bulktags"><span class="bcs-help">누르면 고른 ${n}명 모두에 붙이고, 모두에 붙은 태그는 x로 모두에서 떼요</span>`
         + tagChipsHtml(shared, 'bulk', s.tagQuery, allTags, true) + '</div>' : '';
     const act = (name, iconName, text, danger = false) => `<button type="button" data-act="${name}"${n ? '' : ' disabled'}${danger ? ' class="bcs-danger"' : ''}>${icon(iconName)}<span>${text}</span></button>`;
     return `<div class="bcs-bulk">${tagPanel}<div class="bcs-bulk-top"><span><b>${n}</b>명 고름</span><button type="button" data-act="select-all">모두 고르기</button>${n ? '<button type="button" data-act="select-none">모두 풀기</button>' : ''}</div>`

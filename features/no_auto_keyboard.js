@@ -39,7 +39,7 @@ function onFocusOut(e) {
     if (resting.on || blurring || !narrow()) return;
     const el = e.target;
     if (!(el instanceof HTMLElement) || !autoTarget(el) || byKey || (lastPressed && el.contains(lastPressed))) return;
-    fromScripted(e).then(who => resting.restIfOther('same', { saw: '휴대폰에서 입력칸에 먼저 든 초점을 다른 확장도 바로 빼요', who })).catch(() => {});
+    fromScripted(e).then(who => resting.restIfOther('same', { saw: '다른 확장도 휴대폰에서 입력칸에 커서가 먼저 잡히면 바로 풀어 줘요', who })).catch(() => {});
 }
 
 function checkBlocked() {

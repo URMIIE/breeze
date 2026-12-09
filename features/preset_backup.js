@@ -152,7 +152,7 @@ async function restore(item, button, reload) {
         return;
     }
     const res = await post('restore', { api: item.api, name: item.name, file: item.file });
-    if (!res.ok) { toastr.error(`프리셋 '${item.name}'을 되돌리지 못했어요`); return; }
+    if (!res.ok) { toastr.error(`'${item.name}' 프리셋을 되돌리지 못했어요`); return; }
     const out = await res.json();
     if (!out.same) toastr.warning('되돌린 파일이 사본과 달라요. 프리셋 파일을 직접 확인해 주세요.');
     const how = applyInMemory(item.api, item.name, out.text);
@@ -193,7 +193,7 @@ function groupRow(key, items, opened, reload) {
     group.className = 'etk-pb-group';
     group.innerHTML = '<div class="etk-flex etk-pb-head"><i class="fa-solid fa-chevron-right"></i><span></span><small></small></div><div class="etk-pb-items" hidden></div>';
     group.querySelector('span').textContent = name;
-    group.querySelector('small').textContent = `${API_NAMES[apiId] || apiId} · ${items.length}개`;
+    group.querySelector('small').textContent = `${API_NAMES[apiId] || apiId}, ${items.length}개`;
     const list = group.querySelector('.etk-pb-items');
     const icon = group.querySelector('i');
     const setOpen = (on) => {

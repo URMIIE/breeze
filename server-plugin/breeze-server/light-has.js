@@ -249,6 +249,8 @@
             token: /#preloader(?![\w-])|#loader(?![\w-])|#load-spinner(?![\w-])|\.splash-(screen|message|logo)(?![\w-])/,
             self: ':is(#preloader, #loader, #load-spinner, .splash-screen, .splash-message, .splash-logo)',
             popup: true,
+            // 로딩 화면 안쪽은 끝 겹이 무엇이든(#loader.splash-screen * 등) 로딩 화면 규칙. 앞 겹 이름이 괄호 밖에 있을 때만
+            inside: { before: /#preloader(?![\w-])|#loader(?![\w-])|#load-spinner(?![\w-])|\.splash-(screen|message|logo)(?![\w-])/, subject: /^[\s\S]*$/ },
         },
     ];
     // 서버가 켠 자리(서버 기능마다 하나). 표시가 없는 자리는 지키지 않음

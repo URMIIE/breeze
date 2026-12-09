@@ -251,7 +251,7 @@ async function openFromWand(id) {
     try {
         const mod = await import(`${BASE}features/${id}.js`);
         if (typeof mod.openFromWand === 'function' && await mod.openFromWand() !== false) return;
-    } catch (e) { console.warn('[Breeze] 마법봉 줄', id, e); }
+    } catch (e) { console.warn('[Breeze] 요술봉 줄', id, e); }
     openOptions(id);
 }
 function wandRowEl(r) {
@@ -310,7 +310,7 @@ function placeWandCheck(box, f) {
     label.className = 'checkbox_label etk-wand-check';
     label.innerHTML = `<input type="checkbox" data-wand-check="${esc(id)}"${inWand(id) ? ' checked' : ''}><span>요술봉 메뉴에도 보이기</span>`;
     note.className = 'etk-wand-check';
-    note.textContent = `켜면 요술봉 메뉴에도 ‘${f.name}’ 줄이 생겨요.`;
+    note.textContent = `요술봉 메뉴에 ‘${f.name}’ 줄이 생겨요.`;
     label.firstElementChild.addEventListener('change', () => toggleWand(id));
     const above = box.querySelector(':scope > label:has([data-k="separate"])');
     const after = above?.nextElementSibling?.tagName === 'SMALL' ? above.nextElementSibling : above;
@@ -498,7 +498,7 @@ jQuery(async () => {
         if (settings().paused?.length) return false;
         const d = await askServer();
         return d?.features?.tab_icon === 'on' && !d.paused && m.hasTabIcon();
-    }, () => import(`${BASE}lib/server-overlap.js`).then(o => o.tabIconTaken(setState)))).catch(e => console.warn('[Breeze] 탭 그림 지키기', e));
+    }, (stack) => import(`${BASE}lib/server-overlap.js`).then(o => o.tabIconTaken(setState, stack)))).catch(e => console.warn('[Breeze] 탭 그림 지키기', e));
     // 서버 플러그인 기능도 다른 쪽과 겹치는지(서버가 알아챈 것 + 화면에서 보는 것). 전부 잠시 끈 동안은 서버 기능이 안 돌아 보지 않음
     if (!settings().paused?.length) askServer().then(d => d && import(`${BASE}lib/server-overlap.js`).then(o => o.checkServerOverlap(d, { report: setState, askAgain: () => askServer(true) })))
         .catch(e => console.warn('[Breeze] 서버 기능 겹침 보기', e));

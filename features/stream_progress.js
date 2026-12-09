@@ -68,7 +68,7 @@ function tick() {
     if (!text || (!len && !waiting)) { hide(); return; }
     if (len !== lastLen) { lastLen = len; lastAt = Date.now(); }
     const quiet = Math.floor((Date.now() - lastAt) / 1000);
-    const label = `받는 중 · ${len.toLocaleString('ko-KR')}자${quiet >= 5 ? ` · ${quiet}초째 새 글 없음` : ''}`;
+    const label = `받는 중: ${len.toLocaleString('ko-KR')}자${quiet >= 5 ? `, ${quiet}초째 새 글 없음` : ''}`;
     // 글 칸 끝에 글 칸 자신의 꾸밈(::after)으로 적음 — 메시지 안에 줄을 따로 끼우면 테마가 메시지 안을 격자 · 순서로 다시 짜 놓은 곳에서 자리가 제각각이었음.
     // 실리태번이 글 칸 안을 글자마다 다시 그려도 글 칸에 붙인 속성은 남음
     if (shownOn !== text) { hide(); shownOn = text; }
@@ -95,7 +95,7 @@ function labelCard(card) {
     if (!text) return;
     // 아직 글이 없으면 꾸밈 요소 없이 안내 글만 들어 있음
     const len = text.firstElementChild ? text.textContent.trim().length : 0;
-    const label = len ? `받는 중 · ${len.toLocaleString('ko-KR')}자` : '';
+    const label = len ? `받는 중: ${len.toLocaleString('ko-KR')}자` : '';
     if (!label) text.removeAttribute(ATTR);
     else if (text.getAttribute(ATTR) !== label) text.setAttribute(ATTR, label);
 }

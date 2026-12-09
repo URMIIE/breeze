@@ -1,0 +1,243 @@
+/* 프리셋 폴더: 칸 밑 목록(.etk-pf-panel)과 자세히 보기 창(.etk-pf-win). 색은 실리태번 테마 변수만 써서 테마를 따라감.
+   값은 breeze 설정 창(.etk-window, .etk-search), 그룹 편집 창(.etk-pg-ed-chip, .etk-pg-be-dot), 확장 창 정리 목록(.etk-xp-side .etk-wip-fhead / .etk-wip-book)과 같게 */
+.etk-pf-panel, .etk-pf-win {
+    --pf-line: color-mix(in srgb, var(--SmartThemeBodyColor) 12%, transparent);
+    --pf-soft: color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent);
+    --pf-muted: color-mix(in srgb, var(--SmartThemeBodyColor) 55%, transparent);
+    --pf-accent: var(--SmartThemeQuoteColor, #7a9cc6);
+    --pf-fav: #f5b912;   /* 즐겨찾기 별: 테마 색과 상관없이 밝은 노랑 */
+    --pf-danger: #b04a3a;
+    color: var(--SmartThemeBodyColor); background: var(--SmartThemeBlurTintColor); border: 1px solid var(--pf-line);
+    font-size: calc(var(--mainFontSize, 15px) * .95);
+}
+/* 테마 바탕색이 반투명이면 뒤의 글이 비쳐 겹쳐 보여서 같은 색을 불투명하게(breeze 설정 창과 같은 방법) */
+@supports (color: rgb(from red r g b)) { .etk-pf-panel, .etk-pf-win { background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); } }
+.etk-pf-grow { flex: 1; }
+
+/* ── 공통 부품 ── */
+.etk-pf-chips { display: flex; gap: 6px; flex: none; }
+.etk-pf-chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--pf-line);
+    font-size: .88em; color: var(--pf-muted); cursor: pointer; white-space: nowrap; flex: none; }
+.etk-pf-chip:hover { color: var(--SmartThemeBodyColor); }
+.etk-pf-chip[aria-pressed="true"], .etk-pf-chip.etk-pf-on { color: var(--SmartThemeBodyColor); border-color: transparent; background: color-mix(in srgb, var(--SmartThemeBodyColor) 12%, transparent); }
+.etk-pf-chip small { opacity: .6; font-variant-numeric: tabular-nums; }
+.etk-pf-chip:focus-visible, .etk-pf-tool:focus-visible, .etk-pf-btn:focus-visible { outline: 2px solid var(--pf-accent); outline-offset: 1px; }
+.etk-pf-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 999px; background: var(--pf-soft); cursor: text; box-sizing: border-box; }
+.etk-pf-search i { opacity: .5; font-size: .85em; line-height: 1; }
+.etk-pf-search input { all: unset; flex: 1; min-width: 0; font-size: .92em; color: inherit; }
+.etk-pf-search input::placeholder { color: var(--pf-muted); }
+.etk-pf-search input::-webkit-search-cancel-button { cursor: pointer; }
+.etk-pf-tool { border: 0; background: none; color: inherit; margin: 0; padding: 0; box-sizing: border-box; flex: none; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px;
+    cursor: pointer; opacity: .55; font-size: .95em; line-height: 1; }
+.etk-pf-tool:hover { opacity: .85; background: var(--pf-soft); }
+.etk-pf-tool[aria-pressed="true"] { opacity: 1; color: var(--pf-accent); background: var(--pf-soft); }
+.etk-pf-dot { flex: none; width: 1.15em; font-size: .9em; line-height: 1; text-align: center; color: var(--pf-color, color-mix(in srgb, var(--SmartThemeBodyColor) 42%, transparent)); }
+.etk-pf-dot-none { color: var(--pf-muted); }
+/* 설정 '폴더 아이콘 쓰지 않기': 폴더 아이콘을 숨기고 이름 글자를 폴더 색으로(옅은 색이 읽히게 글자색과 섞음). 폴더 밖, 즐겨찾기 표시는 그대로 */
+body.etk-pf-noicon .etk-pf-dot:not(.etk-pf-dot-none) { display: none; }
+body.etk-pf-noicon .etk-pf-tinted { color: color-mix(in srgb, var(--pf-color, currentColor) 55%, var(--SmartThemeBodyColor)); }
+/* 2026-12-09 사용자 '이름색은 좀더 진하게', '이름색 전혀 눈에 안띄잖아': 글자색과 섞으면 밝기는 맞지만 색이 빠져 회색처럼 보였음.
+   oklch 로 섞어 밝기는 글자색 쪽으로(어두운 테마에선 밝게) 두고, 빠진 색 짙기(c)를 키워 폴더 색이 또렷하게 */
+@supports (color: oklch(from red l c h)) {
+    body.etk-pf-noicon .etk-pf-tinted { color: oklch(from color-mix(in oklch, var(--pf-color, currentColor) 60%, var(--SmartThemeBodyColor)) l calc(c * 2.6) h); }
+}
+/* 설정 '폴더 색 쓰지 않기'(2026-12-09 사용자 '아예 색을 안쓰는 옵션도'): 폴더 아이콘은 회색, 이름은 보통 글자색. 정해 둔 색은 지우지 않고 안 보이기만 */
+body.etk-pf-nocolor .etk-pf-dot:not(.etk-pf-dot-none) { color: color-mix(in srgb, var(--SmartThemeBodyColor) 42%, transparent); }
+body.etk-pf-nocolor .etk-pf-tinted { color: inherit; }
+.etk-pf-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etk-pf-hint { display: block; font-size: .8em; color: var(--pf-muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.etk-pf-count { flex: none; color: var(--pf-muted); font-weight: 400; font-size: .85em; font-variant-numeric: tabular-nums; }
+.etk-pf-noteicon { flex: none; font-size: .78em; opacity: .45; line-height: 1; }
+.etk-pf-notebtn { border: 0; background: none; color: inherit; margin: 0; padding: 4px 6px; cursor: pointer; }
+.etk-pf-notebtn:hover, .etk-pf-notebtn:focus-visible { opacity: .85; }
+.etk-pf-star { border: 0; background: none; color: inherit; margin: 0; flex: none; padding: 4px 6px; font-size: .85em; line-height: 1; opacity: .25; cursor: pointer; }
+.etk-pf-star:hover { opacity: .6; }
+.etk-pf-star.etk-pf-on { opacity: 1; color: var(--pf-fav); }
+.etk-pf-empty { padding: 22px 12px; text-align: center; color: var(--pf-muted); word-break: keep-all; }
+.etk-pf-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--pf-line);
+    font-size: .88em; white-space: nowrap; cursor: pointer; background: color-mix(in srgb, var(--SmartThemeBodyColor) 3%, transparent); flex: none; }
+.etk-pf-btn i { font-size: .9em; line-height: 1; }
+.etk-pf-btn:hover { background: var(--pf-soft); }
+.etk-pf-btn[aria-pressed="true"] { color: var(--pf-accent); border-color: color-mix(in srgb, var(--pf-accent) 50%, transparent); }
+.etk-pf-pri { background: var(--pf-accent); border-color: transparent; color: #fff; }
+.etk-pf-danger { color: var(--pf-danger); }
+.etk-pf-danger-fill { background: var(--pf-danger); border-color: transparent; color: #fff; }
+.etk-pf-pri:hover, .etk-pf-danger-fill:hover { filter: brightness(1.08); background-color: inherit; }
+.etk-pf-pri:hover { background: var(--pf-accent); }
+.etk-pf-danger-fill:hover { background: var(--pf-danger); }
+
+/* ── 칸 밑 목록 ── */
+.etk-pf-panel { position: fixed; z-index: 4000; display: flex; flex-direction: column; min-height: 180px; border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / .18); overflow: hidden; }
+.etk-pf-head { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 8px; border-bottom: 1px solid var(--pf-line); }
+.etk-pf-head > .etk-pf-search { flex: none; }   /* 세로로 쌓이는 머리에서는 flex: 1 이 높이를 줄여 버림 */
+.etk-pf-hrow { display: flex; align-items: center; gap: 6px; }
+.etk-pf-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px 8px; }
+/* 폴더 하나가 얇은 테두리 카드 하나(2026-12-09 사용자가 시안 2번을 고름, '폴더마다 간격이 좀 큰듯' → 사이 4px). 펼치면 머리 아래 가는 선, 그 밑에 프리셋 줄 */
+.etk-pf-tree { display: flex; flex-direction: column; gap: 4px; }
+.etk-pf-fold { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--pf-line); border-radius: 10px; background: color-mix(in srgb, var(--SmartThemeBodyColor) 2.5%, transparent); overflow: clip; }   /* hidden 이면 칸이 줄어들 수 있게 돼 좁은 창 두 단 격자에서 카드가 15px 로 눌렸음. clip 은 자르기만 함 */
+.etk-pf-fh { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-weight: 600; cursor: pointer; min-width: 0; outline: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.etk-pf-fh:hover, .etk-pf-fh:focus-visible { background: color-mix(in srgb, currentColor 5%, transparent); }
+.etk-pf-open > .etk-pf-fh { border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent); }
+.etk-pf-caret { flex: none; width: 1em; font-size: .8em; opacity: .45; text-align: center; line-height: 1; }
+.etk-pf-bk { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 22px; border-radius: 6px; cursor: pointer; min-width: 0; outline: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.etk-pf-bk:hover, .etk-pf-bk:focus-visible { background: color-mix(in srgb, currentColor 6%, transparent); }
+.etk-pf-fold .etk-pf-bk { padding: 6px 10px 6px 32px; border-radius: 0; }
+/* 지금 프리셋: 옅은 강조색 면과 강조색 글자(2026-12-09 사용자 '지금선택된 프리셋과 폴더 색이 똑같아서 헷갈려', 시안 2번) */
+.etk-pf-bk.etk-pf-cur { background: color-mix(in srgb, var(--pf-accent) 10%, transparent); }
+.etk-pf-bk.etk-pf-cur .etk-pf-name { color: var(--pf-accent); font-weight: 600; }
+/* 강조색이 글자색과 같은 테마(Classic Page - Dark 등)에서도 알아보게 이름 뒤(별 앞)에 체크. 연결 프로필 줄은 체크가 따로 있어 뺌 */
+.etk-pf-bk.etk-pf-cur:not(.etk-cp-row)::after { content: '\f00c'; font: var(--fa-font-solid); font-size: .8em; line-height: 1; color: var(--pf-accent); flex: none; order: 1; }
+.etk-pf-bk > .etk-pf-star, .etk-pf-bk > .etk-pf-notebtn { order: 2; }
+.etk-pf-old { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 40px; font-size: .82em; opacity: .55; cursor: pointer; outline: none; }
+.etk-pf-old i { font-size: .8em; line-height: 1; }
+.etk-pf-old:hover, .etk-pf-old:focus-visible { opacity: .85; }
+.etk-pf-fold .etk-pf-fold { margin: 4px 6px 4px 20px; }
+/* 두 단: 폴더가 두 칸씩 나란히. 펼쳐도 제 칸 안에서 아래로 펼쳐지고(이름은 한 줄에 하나), 옆 칸은 그대로 */
+.etk-pf-tree.etk-pf-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; align-items: start; align-content: start; }
+
+/* 끌기 */
+.etk-pf-ghost { position: fixed !important; z-index: 5000; pointer-events: none; opacity: .92; border: 1px solid var(--SmartThemeQuoteColor) !important;
+    background: var(--SmartThemeBlurTintColor) !important; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+.etk-pf-dragging { opacity: .35; }
+/* 2026-12-09 '연결 프로필 옮길 때 굵은 띠'(화면.md 굵은 띠 금지): 놓일 자리를 띠 · 굵은 점선 대신 옅은 바탕으로. 위 · 아래는 줄의 그 절반만 칠함 */
+.etk-pf-into { background-image: linear-gradient(color-mix(in srgb, var(--SmartThemeQuoteColor) 16%, transparent), color-mix(in srgb, var(--SmartThemeQuoteColor) 16%, transparent)) !important; border-radius: 6px; }
+.etk-pf-before { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--SmartThemeQuoteColor) 18%, transparent) 50%, transparent 50%) !important; }
+.etk-pf-after { background-image: linear-gradient(to top, color-mix(in srgb, var(--SmartThemeQuoteColor) 18%, transparent) 50%, transparent 50%) !important; }
+
+/* ── 자세히 보기 창 ── */
+.etk-pf-win { position: fixed; z-index: 3900; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; border-radius: 14px; box-shadow: 0 14px 40px rgb(0 0 0 / .3); }
+.etk-pf-win.etk-pf-moving { user-select: none; }
+.etk-pf-top { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--pf-line); cursor: move; touch-action: none; }
+.etk-pf-grip { opacity: .3; font-size: .85em; line-height: 1; }
+.etk-pf-handle { display: none; }
+.etk-pf-ttl { font-weight: 700; white-space: nowrap; margin-right: 2px; }
+.etk-pf-topsearch { flex: 1; min-width: 0; display: flex; margin-left: 4px; }
+.etk-pf-narrowbar { display: none; }
+.etk-pf-main { flex: 1; min-height: 0; display: flex; }
+.etk-pf-side { flex: 0 0 clamp(200px, 28%, 260px); min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 6px; border-right: 1px solid var(--pf-line); box-sizing: border-box; }
+.etk-pf-srow { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px 0 calc(8px + var(--d, 0) * 18px); border-radius: 8px; cursor: pointer; outline: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.etk-pf-srow:hover, .etk-pf-srow:focus-visible { background: color-mix(in srgb, currentColor 6%, transparent); }
+.etk-pf-srow.etk-pf-on { background: var(--pf-soft); }
+.etk-pf-srow.etk-pf-on .etk-pf-name { color: var(--pf-accent); font-weight: 600; }
+.etk-pf-srow[data-drag] .etk-pf-name { font-weight: 600; }
+.etk-pf-lead { flex: none; width: 12px; text-align: center; font-size: .82em; line-height: 1; color: var(--pf-muted); }
+.etk-pf-favmark { flex: none; color: var(--pf-fav); width: 1.15em; font-size: .9em; line-height: 1; text-align: center; transform: translateY(.08em); }   /* 폴더 아이콘과 같은 칸. 별은 위가 무거워 떠 보여서 조금 내림(2026-12-09 사용자 '즐겨찾기별이 살짝 더 떠있는듯') */
+.etk-pf-add .etk-pf-name { color: var(--pf-muted); font-weight: 400; }
+.etk-pf-cap { font-size: .8em; color: var(--pf-muted); padding: 10px 8px 4px; }
+.etk-pf-sep { height: 1px; background: var(--pf-line); margin: 4px 8px; }
+.etk-pf-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.etk-pf-fhead { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--pf-line); max-height: 55%; overflow-y: auto; }
+.etk-pf-ft { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.etk-pf-ft b { font-size: 1.05em; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etk-pf-fmemo { font-size: .87em; color: var(--pf-muted); line-height: 1.5; overflow-wrap: anywhere; }
+.etk-pf-fmemo a, .etk-pf-memoview a { color: var(--pf-accent); text-decoration: none; }
+.etk-pf-fmemo a:hover, .etk-pf-memoview a:hover { text-decoration: underline; }
+.etk-pf-plist { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px; }
+.etk-pf-prow { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: 8px; cursor: pointer; outline: none; box-sizing: border-box;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.etk-pf-prow:hover, .etk-pf-prow:focus-visible { background: color-mix(in srgb, currentColor 6%, transparent); }
+.etk-pf-prow.etk-pf-cur { background: var(--pf-soft); }
+.etk-pf-prow.etk-pf-cur .etk-pf-n { color: var(--pf-accent); font-weight: 600; }
+.etk-pf-prow.etk-pf-static { cursor: default; }
+.etk-pf-asknote { font-size: .85em; color: var(--pf-danger); white-space: nowrap; }
+.etk-pf-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.etk-pf-n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.etk-pf-d { font-size: .8em; color: var(--pf-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 1px; }
+.etk-pf-more { flex: none; font-size: .78em; color: var(--pf-muted); line-height: 1; }
+.etk-pf-ck { flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--pf-muted); display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.etk-pf-ck.etk-pf-on { background: var(--pf-accent); border-color: var(--pf-accent); color: #fff; font-size: .65em; }
+.etk-pf-ck i { line-height: 1; }
+.etk-pf-plist .etk-pf-old { padding: 6px 8px 6px 40px; }
+.etk-pf-plist .etk-pf-cap { padding: 10px 8px 2px; }
+/* 펼친 칸: 테두리는 자리를 차지하지 않는 안쪽 그림자로, 줄 글자 굵기와 바탕도 그대로(열 때 테두리, 여백, 굵기가 한꺼번에 바뀌어 줄이 두둑 밀렸음, 2026-12-09 사용자). 테두리와 바탕은 0.2초 동안 나타나고 사라짐 */
+.etk-pf-openrow { border-radius: 10px; box-shadow: inset 0 0 0 1px var(--pf-line); background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 2%, transparent); animation: etkPfRing .2s ease; transition: box-shadow .2s ease, background-color .2s ease; }
+.etk-pf-openrow.etk-pf-closing { box-shadow: inset 0 0 0 1px transparent; background-color: transparent; }
+@keyframes etkPfRing { from { box-shadow: inset 0 0 0 1px transparent; background-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .etk-pf-openrow { animation: none; transition: none; } }
+.etk-pf-obody { display: flex; flex-direction: column; gap: 10px; padding: 4px 12px 12px 36px; }
+.etk-pf-kv { display: flex; align-items: center; gap: 10px; font-size: .9em; min-width: 0; }
+.etk-pf-kv.etk-pf-top-align { align-items: flex-start; }
+.etk-pf-kv.etk-pf-top-align .etk-pf-k { padding-top: 8px; }
+.etk-pf-k { flex: none; width: 56px; color: var(--pf-muted); }
+.etk-pf-inp { flex: 1; min-width: 0; height: 30px; margin: 0 !important; box-sizing: border-box; }
+.etk-pf-ta { flex: 1; min-width: 0; margin: 0 !important; resize: vertical; min-height: 56px; line-height: 1.5; box-sizing: border-box; }
+.etk-pf-memoview { flex: 1; min-width: 0; font-size: .92em; line-height: 1.5; overflow-wrap: anywhere; white-space: normal; }
+.etk-pf-pick { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; min-width: 180px; max-width: 100%;
+    border-radius: 8px; border: 1px solid var(--pf-line); cursor: pointer; font-size: .95em; }
+.etk-pf-pick > i:not(.etk-pf-dot) { margin-left: auto; font-size: .7em; opacity: .5; line-height: 1; }
+.etk-pf-pick:hover { background: var(--pf-soft); }
+.etk-pf-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.etk-pf-favbtn[aria-pressed="true"] { color: inherit; border-color: color-mix(in srgb, var(--pf-fav) 60%, transparent); }
+.etk-pf-favbtn[aria-pressed="true"] i { color: var(--pf-fav); }
+.etk-pf-ask { flex: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; font-size: .9em; background: color-mix(in srgb, var(--pf-danger) 9%, transparent); }
+.etk-pf-ask > i { color: var(--pf-danger); }
+.etk-pf-ask > span:not(.etk-pf-grow) { flex: 1000 1 200px; word-break: keep-all; }   /* 글이 버튼 앞까지 차게(빈 칸과 똑같이 늘면 글이 가운데서 끊겼음, 2026-12-09 사용자 폴더 지우기 줄바꿈). 버튼이 아랫줄로 가면 빈 칸이 버튼을 오른쪽으로 민다 */
+.etk-pf-swatches { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.etk-pf-swatch { all: unset; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--pf-line); background: var(--pf-color); cursor: pointer; }
+.etk-pf-swatch:first-child { background: repeating-linear-gradient(45deg, transparent 0 3px, rgb(255 255 255 / .6) 3px 4.5px), var(--pf-color); }   /* 자동 색: 그 폴더의 자동 색 위에 빗금 */
+.etk-pf-swatch.etk-pf-on { outline: 2px solid var(--pf-accent); outline-offset: 2px; }
+.etk-pf-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--pf-line); font-size: .92em; }
+.etk-pf-bar b { font-weight: 600; white-space: nowrap; }
+.etk-pf-rename { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--pf-line); max-height: 45%; overflow-y: auto; }
+.etk-pf-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: .9em; }
+.etk-pf-rules label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.etk-pf-find { flex: 1 1 280px; display: flex; align-items: center; gap: 8px; }
+.etk-pf-find i { opacity: .5; font-size: .8em; }
+.etk-pf-preview { max-height: 160px; overflow-y: auto; border: 1px solid var(--pf-line); border-radius: 8px; padding: 6px 10px; font-size: .88em; }
+.etk-pf-pv { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 3px 0; overflow-wrap: anywhere; }
+.etk-pf-pv i { opacity: .45; font-size: .8em; }
+.etk-pf-pv.etk-pf-bad { color: var(--pf-danger); }
+.etk-pf-pv small { flex-basis: 100%; }
+.etk-pf-rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; }
+.etk-pf-menu { position: absolute; z-index: 10; display: flex; flex-direction: column; padding: 4px; background: inherit; border: 1px solid var(--pf-line); border-radius: 10px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / .18); max-height: 60%; overflow-y: auto; box-sizing: border-box; }
+.etk-pf-mitem { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; cursor: pointer; white-space: pre; font-size: .92em; }
+.etk-pf-mitem:hover, .etk-pf-mitem:focus-visible { background: var(--pf-soft); }
+.etk-pf-mitem > i { width: 14px; text-align: center; opacity: .6; line-height: 1; }
+.etk-pf-mitem > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* 휴대폰(breeze 창과 같은 너비 기준): 아래에서 올라오는 창, 왼쪽 폴더 목록 대신 위에 옆으로 미는 버튼 줄 */
+.etk-pf-win.etk-pf-sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto; border-radius: 16px 16px 0 0; border-bottom: 0; box-shadow: 0 -8px 30px rgb(0 0 0 / .2); }
+.etk-pf-sheet .etk-pf-top { flex-wrap: wrap; padding: 6px 12px; cursor: default; }
+.etk-pf-sheet .etk-pf-handle { display: block; position: absolute; left: 50%; top: 4px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--pf-line); }
+.etk-pf-sheet .etk-pf-top { padding-top: 14px; }
+.etk-pf-sheet :is(.etk-pf-grip, .etk-pf-topsearch, .etk-pf-rz, .etk-pf-side) { display: none; }
+.etk-pf-sheet .etk-pf-narrowbar { display: flex; flex-direction: column; gap: 8px; flex: none; padding: 8px 12px; border-bottom: 1px solid var(--pf-line); }
+.etk-pf-sheet .etk-pf-narrowsearch { display: flex; }
+.etk-pf-scopes { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.etk-pf-scopes::-webkit-scrollbar { display: none; }
+.etk-pf-pickbtn i { font-size: .75em; opacity: .6; }
+.etk-pf-fgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 10px 12px; }
+.etk-pf-fgrid .etk-pf-chip { width: 100%; height: 36px; border-radius: 8px; }
+.etk-pf-cname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etk-pf-fgrid .etk-pf-cname { flex: 1; }
+.etk-pf-picking .etk-pf-fhead { display: none; }
+.etk-pf-sheet .etk-pf-obody { padding-left: 12px; }
+.etk-pf-sheet .etk-pf-btn span { display: none; }
+.etk-pf-sheet .etk-pf-openrow .etk-pf-btn span, .etk-pf-sheet .etk-pf-ask .etk-pf-btn span, .etk-pf-sheet .etk-pf-ft .etk-pf-btn span { display: inline; }
+.etk-pf-sheet .etk-pf-fhead { padding: 10px 14px 8px; }
+/* 프리셋 목록 글자(14.25px)는 크고 연결 프로필 목록(12.3px)은 작아서 둘 다 가운데 값 13.25px 로. 처음엔 폰만 맞췄다가 PC 도
+   (2026-12-09 사용자 '모바일에서는 ... 둘다 비슷하게 중간값크기로', '여전히 프리셋이름이랑 중계이름이랑 글자크기가 달라서 이질감') */
+.etk-pf-panel:not(.etk-cp-panel) .etk-pf-tree { font-size: .93em; }
+.etk-pf-panel.etk-cp-panel .etk-cp-row { font-size: .93em; }   /* connection_list/style.css 가 뒤에 붙어 같은 무게면 져서 무게를 올림 */
+@media (max-width: 700px) {
+    .etk-pf-bk { padding-top: 8px; padding-bottom: 8px; }
+    .etk-pf-two .etk-pf-bk { padding-top: 5px; padding-bottom: 5px; }
+    .etk-pf-fold .etk-pf-bk { padding-top: 8px; padding-bottom: 8px; }
+    .etk-pf-two .etk-pf-fold .etk-pf-bk { padding-top: 5px; padding-bottom: 5px; }
+    .etk-pf-fh { padding: 9px 10px; }
+    /* 2026-12-09 사용자 '모바일에서는 이름이 길면 두줄로': 휴대폰엔 마우스 올리기가 없어 긴 이름을 두 줄까지 보임. 같은 칸을 쓰는 연결 프로필 목록은 뺌 */
+    .etk-pf-bk:not(.etk-cp-row) .etk-pf-name, .etk-pf-fh .etk-pf-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+}
+.etk-pf-scopes .etk-pf-cname { max-width: 9em; }
+
+/* 입력창 프리셋 버튼(quick.js). 전개지시 옆에 놓일 땐 크기와 색을 옆 버튼에서 받음 */
+#etk-pf-quick { display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+#etk-pf-quick.etk-pf-quick-loose { align-self: center; margin: 0 2px; }
+/* 입력창 버튼에서 연 간소화 목록: 보기 버튼 줄, 별, 메모 버튼 숨김 */
+.etk-pf-compact .etk-pf-hrow, .etk-pf-compact .etk-pf-star, .etk-pf-compact .etk-pf-notebtn { display: none; }
+/* breeze 설정 창 위에 연 폴더 창, 그 안에서 끄는 끌기 그림자도 그 위로 */
+.etk-pf-win.etk-pf-over { z-index: 2147481150; }
+body:has(> .etk-pf-over) > .etk-pf-ghost { z-index: 2147481160; }

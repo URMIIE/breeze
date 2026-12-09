@@ -108,7 +108,7 @@ function iconEditorHtml(S, key) {
     return `<h4>${esc(label)}</h4>`
         + `<label class="bw-field"><span>이름</span><input type="text" data-f="name" value="${esc(o.names[key] || '')}" placeholder="${esc(label)}"></label>`
         + `<label class="bw-field"><span>아이콘</span><input type="text" data-f="fa" value="${esc(mine.fa || '')}" placeholder="예: palette"></label>`
-        + '<div class="bw-tip">Font Awesome 아이콘 이름을 적거나 그림을 올려요.</div>'
+        + '<div class="bw-tip">Font Awesome 아이콘 이름을 적거나 그림을 올릴 수 있어요.</div>'
         + `<div class="bw-row"><button type="button" class="bw-btn" data-do="pic">그림 올리기</button>${mine.img ? '<button type="button" class="bw-btn" data-do="pic-clear">그림 빼기</button>' : ''}</div>`
         + (o.look === 'b' || o.tone !== 'c4' ? '' : `<label class="bw-field"><span>색</span><input type="color" data-f="color" value="${esc(mine.color || toHex(colorPair(o, key)[0]))}"></label>`)
         + `<label class="bw-check"><input type="checkbox" data-f="dock"${o.dock.items.includes(key) ? ' checked' : ''}> 늘 떠 있는 줄에 두기</label>`
@@ -117,7 +117,7 @@ function iconEditorHtml(S, key) {
 function folderEditorHtml(folder) {
     return '<h4>폴더</h4>'
         + `<label class="bw-field"><span>이름</span><input type="text" data-f="folder-name" value="${esc(folder.name)}"></label>`
-        + '<div class="bw-tip">아이콘을 이 폴더 위에 겹쳐 넣어요. 꺼낼 땐 폴더 안 아이콘을 폴더 밖으로 끌어요.</div>'
+        + '<div class="bw-tip">아이콘을 이 폴더 위에 겹치면 폴더 안에 들어가요. 꺼내려면 폴더 안 아이콘을 폴더 밖으로 끌어 주세요.</div>'
         + '<div class="bw-row"><button type="button" class="bw-btn" data-do="folder-remove">폴더 풀기</button><button type="button" class="bw-btn" data-do="back">닫기</button></div>';
 }
 export function paintSheet(S, H) {
@@ -381,11 +381,27 @@ export function onGridDown(S, H, e) {
     if (!app || e.target.closest('.bw-x') || !S.grid.contains(app)) return;
     swallowClick = false;
     drag = { S, H, app, key: app.dataset.key, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, top: S.grid.scrollTop, moved: false, over: null, merge: false, raf: 0 };
+    // 손가락: 바로 끌면 서랍을 굴리려던 손짓까지 순서 바꾸기가 됐다. HOLD_MS 동안 거의 안 움직이고 누르고 있어야 끌기,
+    // 그 전에 움직이면 끌기를 그만두고 브라우저가 굴림(touch-action: pan-y). 끌기가 시작되면 touchmove 를 막아 굴림을 멈춤
+    if (e.pointerType === 'touch') {
+        const d = drag;
+        d.hold = true;
+        d.holdTimer = setTimeout(() => { if (drag === d) d.hold = false; }, HOLD_MS);
+        document.addEventListener('touchmove', blockScroll, { passive: false });
+        document.addEventListener('contextmenu', blockMenu, true);
+    }
     document.addEventListener('pointermove', onDragMove);
     document.addEventListener('pointerup', onDragEnd);
     document.addEventListener('pointercancel', onDragEnd);
 }
+const HOLD_MS = 300, HOLD_SLOP = 8;
+function blockScroll(e) { if (drag && !drag.hold) e.preventDefault(); }
+function blockMenu(e) { if (drag) e.preventDefault(); }
 function onDragMove(e) {
+    if (drag.hold) {
+        if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > HOLD_SLOP) onDragEnd();
+        return;
+    }
     drag.x = e.clientX; drag.y = e.clientY;
     if (!drag.moved && Math.hypot(drag.x - drag.sx, drag.y - drag.sy) < 6) return;
     drag.moved = true;
@@ -494,8 +510,11 @@ function onDragEnd() {
     document.removeEventListener('pointermove', onDragMove);
     document.removeEventListener('pointerup', onDragEnd);
     document.removeEventListener('pointercancel', onDragEnd);
+    document.removeEventListener('touchmove', blockScroll);
+    document.removeEventListener('contextmenu', blockMenu, true);
     const d = drag;
     drag = null;
+    clearTimeout(d?.holdTimer);
     clearTimeout(d?.dwellTimer);
     clearTimeout(d?.edgeTimer);
     if (!d?.moved) return;

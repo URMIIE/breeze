@@ -19,7 +19,8 @@ function addKeptBar(mesEl) {
     const html = q && q.state === 'kept' && !q.instr && text
         ? `<div class="qrs-keptbar" data-bl-native-ext-colors><span class="qrs-keptbar-name"><i class="fa-solid fa-book"></i> ${esc(displayText(q.name) || q.label || 'QR')}</span>${inputsHtml(q.inputs)}${inputsFullHtml(q.inputs)}</div>`
         : '';
-    if (html && old && old._qrsHtml === html && old.nextElementSibling === text) {
+    const at = text ? keptAnchor(mesEl, text) : null;
+    if (html && old && old._qrsHtml === html && old.nextElementSibling === at) {
         const f = old.querySelector('.qrs-runbar-full');
         if (f) f.hidden = true;
         return;
@@ -32,15 +33,22 @@ function addKeptBar(mesEl) {
     kb.addEventListener('click', e => {
         if (e.target.closest('[data-act]')?.dataset.act === 'input') toggleInputs(kb);
     });
-    text.before(kb);
+    at.before(kb);
     placeInGrid(mesEl, kb, text);
+}
+// 2026-12-09 사용자 'qr 뭐 썼는지 보이는 건 추론 칸이 있든 없든 항상 그 위치(추론 칸이 없을 때 있던 위치)': 본문 앞에 넣으면
+// 추론 칸이 있을 때 그 아래로 밀렸음 → 추론 칸 앞(이름 바로 아래). 격자 테마는 본문 줄 번호로 자리를 잡으므로 그대로 본문 앞
+function keptAnchor(mesEl, text) {
+    if (gridRow(mesEl, text)) return text;
+    const rd = text.parentElement?.querySelector(':scope > .mes_reasoning_details');
+    return rd && (rd.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING) ? rd : text;
 }
 // 메시지를 격자로 그리고 본문 줄을 정해 둔 테마: 자리가 정해지지 않은 이 줄은 빈 칸(좁은 칸일 수 있음)에 들어가 글자가 세로로 쌓였음.
 // 본문 줄에 이 줄을 메시지 폭 그대로 놓고 본문을 한 줄 아래로 내려 본문 바로 위에 오게 함. 격자가 아닌 테마는 그대로
 // 본문 줄은 내 메시지 · 상대 메시지마다 한 번만 재서 기억(메시지마다 getComputedStyle 로 재면 QR 줄이 많은 채팅을 열 때 스타일 계산이 되풀이됨).
 // 테마 CSS · 창 너비가 바뀌면 비우고 붙어 있는 줄을 다시 놓음(resetGridRows). 0 = 격자가 아님
 const gridRowOf = new Map();
-function placeInGrid(mesEl, kb, text) {
+function gridRow(mesEl, text) {
     const side = mesEl.getAttribute('is_user') === 'true' ? 'user' : 'char';
     let row = gridRowOf.get(side);
     if (row === undefined) {
@@ -48,6 +56,10 @@ function placeInGrid(mesEl, kb, text) {
         if (!(row > 0)) row = 0;
         gridRowOf.set(side, row);
     }
+    return row;
+}
+function placeInGrid(mesEl, kb, text) {
+    const row = gridRow(mesEl, text);
     if (!row) return;
     kb.style.gridColumn = '1 / -1';
     kb.style.gridRow = String(row);

@@ -189,7 +189,7 @@ function prefillBody(a) {
 const AUTO_BODY = `<div class="note">AI 답이 써지기 시작하면 번역을 예약하고, 답이 끝나면 바로 번역해요. 답을 멈추거나 다른 스와이프로 넘기면 번역하지 않아요. 예약된 답의 번역 버튼을 누르면 그 답만 풀려요.</div>`;
 const stallCell = (name, input) => `<div><div class="lab">${name}</div>${input}</div>`;
 const stallBody = a => `<div class="btr-more-stall">${stallCell('중간에 멈추면', num('stall_idle', a.stall.stall_idle, '초'))}${stallCell('자동 다시 요청', num('stall_retries', a.stall.stall_retries, '번', 5))}${stallCell('첫 글자가 안 오면', num('stall_first', a.stall.stall_first, '초'))}</div>
-<div class="note">정한 시간 동안 글이 오지 않으면 끊어요. 중간에 멈춘 답은 정한 번수만큼 다시 요청해요. 0초로 두면 끊지 않고 기다려요.</div>`;
+<div class="note">정한 시간 동안 글이 오지 않으면 끊어요. 중간에 멈춘 답은 정한 횟수만큼 다시 요청해요. 0초로 두면 끊지 않고 기다려요.</div>`;
 const stallValue = a => `${a.stall.stall_idle}초, ${a.stall.stall_retries}번`;
 // 번역 이어 받기: breeze 서버 플러그인에 그 기능이 있을 때만 줄을 보인다(send/held.js)
 const HOLD_BODY = '<div class="note btr-more-top">받는 중에 새로고침하거나 창을 닫아도 서버가 끝까지 받고, 다시 열면 붙여요.</div>';

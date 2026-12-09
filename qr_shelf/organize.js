@@ -163,11 +163,11 @@ function offerCategoryUndo(added) {
  */
 export async function organize(force, onlyCat = null) {
     if (shelfState.organizing) { toastr.info('이미 정리 중이에요.'); return; }
-    if (isGenerating()) { toastr.info('생성이 끝난 뒤에 해주세요.'); return; }
+    if (isGenerating()) { toastr.info('생성이 끝난 뒤에 해 주세요.'); return; }
     const s = S();
     const lang = s.outputLang || 'Korean';
     const cats = categories();
-    if (!cats.length) { toastr.warning('카테고리를 하나 이상 써주세요.'); return; }
+    if (!cats.length) { toastr.warning('카테고리를 하나 이상 써 주세요.'); return; }
     shelfState.organizing = true; shelfState.stopOrganize = false;
     shelfHooks.closeDrawer();
     let failed = 0;

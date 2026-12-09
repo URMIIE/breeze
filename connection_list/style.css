@@ -1,0 +1,46 @@
+/* 연결 프로필 목록: 판과 줄 바탕은 프리셋 폴더 CSS(etk-pf-*)를 같이 쓰고, 여기엔 머리, 줄 높이, 구분선, 편집 아이콘만.
+   2026-12-09 사용자 '최대한 깔끔하게, 군더더기 다 빼', ':: 이런것좀 넣지마': 손잡이와 버튼 아이콘 없음. */
+.etk-cp-head { flex: none; display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-bottom: 1px solid var(--pf-line); }
+.etk-cp-tbtn { all: unset; box-sizing: border-box; height: 26px; padding: 0 8px; border-radius: 6px; display: inline-flex; align-items: center; font-size: .85em; color: var(--pf-muted); cursor: pointer; white-space: nowrap; }
+.etk-cp-tbtn:hover { background: var(--pf-soft); color: inherit; }
+.etk-cp-tbtn:focus-visible { outline: 2px solid var(--pf-accent); outline-offset: 1px; }
+.etk-cp-done { color: var(--pf-accent); }
+.etk-cp-panel .etk-pf-body { padding: 4px; }
+.etk-cp-panel .etk-pf-tree { gap: 0; }
+.etk-cp-panel .etk-cp-row { box-sizing: border-box; min-height: 30px; padding: 0 8px 0 10px; font-size: .92em; }
+.etk-cp-none { color: var(--pf-muted); }
+.etk-cp-check { flex: none; width: 16px; line-height: 1; text-align: center; font-size: .85em; color: var(--pf-accent); }
+.etk-cp-editrow { cursor: grab; }
+.etk-cp-editrow .etk-pf-name, .etk-cp-editrow .etk-cp-label { cursor: text; }
+.etk-cp-ico { all: unset; flex: none; cursor: pointer; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--pf-muted); }
+.etk-cp-ico i { font-size: .8em; line-height: 1; }
+.etk-cp-ico:hover, .etk-cp-ico:focus-visible { color: inherit; background: var(--pf-soft); }
+.etk-cp-del:hover, .etk-cp-del:focus-visible { color: var(--pf-danger); background: color-mix(in srgb, var(--pf-danger) 10%, transparent); }
+.etk-cp-nameinput { flex: 1; min-width: 0; height: 26px; margin: 0; font-size: .9em; }
+.etk-cp-renaming { cursor: default; }
+.etk-cp-ask { flex: none; font-size: .85em; color: var(--pf-danger); white-space: nowrap; }
+.etk-cp-row .etk-pf-btn { flex: none; height: 26px; padding: 0 10px; }
+/* 2026-12-09 사용자 '구분선 높이 차지 하는게 너무 커': 이름 없는 선은 9px, 이름 있으면 글자 높이만 */
+.etk-cp-sep { box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 10px; }
+.etk-cp-sep.etk-cp-editrow { position: relative; z-index: 1; }   /* 편집 중에도 보기와 같은 높이(2026-12-09 사용자 '편집할때 뜨는 간격이랑 실제랑 다른것'): 지우기 버튼이 줄 높이를 늘리지 않게 위아래로 겹쳐 둠 */
+.etk-cp-sep.etk-cp-editrow > .etk-cp-del { margin-block: -12px; }
+/* 이름 없는 구분선(선만)은 보기와 편집 모두 위아래를 넓혀, 편집 때 구분선 지우기와 옆 줄 휴지통이 붙지 않게(2026-12-09 사용자 '구분선 없애는거랑 휴지통이 너무 붙어있어') */
+.etk-cp-sep:not(:has(> .etk-cp-label)):not(:has(> .etk-cp-sepinput)) { padding-block: 10px; }
+.etk-cp-sep.etk-cp-editrow > .etk-cp-del i { font-size: .7em; }   /* 지우기(x)는 휴지통보다 작게 */
+.etk-cp-sep.etk-cp-editrow:has(> .etk-cp-sepinput) { padding-block: 2px; }   /* 이름 치는 동안만 칸 높이만큼 */
+.etk-cp-line { flex: 1; min-width: 12px; height: 1px; background: var(--pf-line); }
+/* 이름 있는 구분선은 이름을 가운데로: 앞에도 같은 선(2026-12-09 사용자 '구분선 이름은 중간부터 들어가게') */
+.etk-cp-sep:has(> .etk-cp-label)::before, .etk-cp-sep:has(> .etk-cp-sepinput)::before { content: ''; flex: 1; min-width: 12px; height: 1px; background: var(--pf-line); }
+.etk-cp-label { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78em; line-height: 1.2; color: var(--pf-muted); }
+.etk-cp-sepinput { flex: 0 1 60%; min-width: 0; height: 26px; margin: 0; font-size: .85em; text-align: center; }   /* 이름 치는 칸도 보기처럼 가운데(2026-12-09 사용자 '구분선 이름을 중간에 넣을거면 입력칸도 중간으로') */
+/* 입력창 버튼에서 연 목록(2026-12-09 사용자 '좀더 작게'): 줄 26, 글자 조금 작게, 폭은 가장 긴 이름에 맞춤(list.js) */
+.etk-cp-mini { min-height: 0; }
+.etk-cp-mini .etk-cp-head { padding: 2px 4px; }
+.etk-cp-mini .etk-cp-tbtn { height: 24px; font-size: .8em; }
+.etk-cp-mini .etk-pf-body { padding: 3px; }
+.etk-cp-mini .etk-cp-row { min-height: 26px; padding: 0 8px; font-size: .86em; }
+.etk-cp-mini .etk-cp-ico { width: 22px; height: 22px; }
+.etk-cp-mini .etk-cp-sep { padding: 3px 8px; }
+.etk-cp-mini .etk-cp-sep:not(:has(> .etk-cp-label)):not(:has(> .etk-cp-sepinput)) { padding-block: 9px; }
+/* 입력창 플러그 버튼(2026-12-09 사용자 '간격 개 이상하잖아'): 자리 옮김(left, top)은 list.js evenGaps 가 테마마다 재서 넣음 */
+#etk-cp-quick { position: relative; }

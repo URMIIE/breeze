@@ -17,7 +17,7 @@
     "World info": "월드인포",
     "Regex": "정규식",
     "none": "없음",
-    "${0} on, ${1} off": "켜짐 ${0} · 꺼짐 ${1}",
+    "${0} on, ${1} off": "켜짐 ${0}, 꺼짐 ${1}",
     "Pick at least one, or turn the switch off.": "하나는 골라 주세요. 아무것도 기억하지 않으려면 스위치를 끄세요.",
     "Global world info": "전역 월드인포",
     "Prompts": "프롬프트",

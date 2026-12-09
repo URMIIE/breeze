@@ -236,8 +236,16 @@ function hiddenKinds(keys) {
 }
 
 // 다른 쪽이 이름 줄에 꺼내 둔 버튼 종류(짝 버튼은 앞 버튼 이름으로): 원래 ⋯ 메뉴 안에만 있는 실리태번 버튼이 우리 표시 없이 줄에 나와 있는 것
+// 확장 버튼도: ⋯ 메뉴 칸에 breeze 것이 아닌 자리 표시(주석 노드)가 있으면 다른 쪽이 진짜 버튼을 꺼내 옮기는 중이라,
+// 그때 이름 줄에 우리 표시 없이 나와 있는 버튼은 그쪽 것으로 봄(우리가 다시 옮기거나 메뉴로 되돌리면 둘이 번갈아 옮김)
+const ROW_BUTTONS = ':scope > .mes_button:not(.etk-pinned), :scope > :not(.extraMesButtons) > .mes_button:not(.etk-pinned)';
+const otherSlot = (extra) => !!extra && [...extra.childNodes].some(n => n.nodeType === Node.COMMENT_NODE && n.data !== 'etk-pin');
 function takenKinds(row, lead) {
-    return new Set(row ? [...row.querySelectorAll(TAKEN)].map(btn => lead(keyOf(btn))) : []);
+    const out = new Set(row ? [...row.querySelectorAll(TAKEN)].map(btn => lead(keyOf(btn))) : []);
+    if (row && otherSlot(row.querySelector(':scope > .extraMesButtons'))) {
+        for (const btn of row.querySelectorAll(ROW_BUTTONS)) { const k = keyOf(btn); if (k && !ROW_OWN.includes(k)) out.add(lead(k)); }
+    }
+    return out;
 }
 
 function placeOne(mes, list, hiddenElsewhere, taken, backSel = '') {
@@ -280,7 +288,7 @@ function placeOne(mes, list, hiddenElsewhere, taken, backSel = '') {
     // ⋯ 메뉴 칸에 둔 확장 버튼이 이름 줄에 나와 있으면 ⋯ 메뉴로 되돌림(메뉴 안 차례는 applyHidden 의 order 가 맞춤).
     // 전엔 다른 확장이 줄 맨 앞에 붙인 버튼을 그쪽 선택으로 보고 두어, 채팅을 열 때에 따라 고정 버튼 앞에 끼어들었음
     // 찾을 이름은 placeAll 에서 한 번 묶어 둠(메시지마다 이름 수만큼 찾지 않고 한 번에)
-    if (backSel) for (const btn of row.querySelectorAll(backSel)) extra.append(btn);
+    if (backSel) for (const btn of row.querySelectorAll(backSel)) if (!taken.has(lead(keyOf(btn)))) extra.append(btn);
 }
 
 function placeAll(mesList = document.querySelectorAll('#chat .mes')) {

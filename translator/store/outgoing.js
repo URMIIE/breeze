@@ -33,7 +33,7 @@ const DISPLAYS = [
  */
 export const OUTGOING_FIELDS = [
     { key: 'on', old: 'send_translate', kind: 'switch', fallback: false, label: '내 글도 번역해서 보내기', hint: '보내기를 누르면 내 글을 아래 언어로 옮겨서 보내요.' },
-    { key: 'lang', old: 'send_target_language', kind: 'text', fallback: 'English', label: '옮길 언어', hint: '영어 이름으로 적어요. 예: English, Japanese' },
+    { key: 'lang', old: 'send_target_language', kind: 'text', fallback: 'English', label: '옮길 언어', hint: '영어 이름으로 적어 주세요. 예: English, Japanese' },
     { key: 'dialogueLang', old: 'send_dialogue_language', kind: 'text', fallback: '', label: '대사만 다른 언어로', hint: '따옴표 안의 대사를 옮길 언어예요. 비우면 위 언어와 같아요.' },
     { key: 'display', old: 'send_display', kind: 'pick', fallback: 'original', options: DISPLAYS, label: '내 화면에 보일 글', hint: '' },
     { key: 'refChar', old: 'send_ctx_char', kind: 'switch', fallback: true, label: '캐릭터 설정 같이 보내기', hint: '이름과 말투를 맞추는 데만 쓰여요. 같이 보낼수록 요청이 길어져요.' },

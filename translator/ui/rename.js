@@ -20,7 +20,7 @@ function buildForm(oldName, newName, count) {
         if (label) root.append(Object.assign(document.createElement('div'), { textContent: label }));
         root.append(input);
     }
-    const note = Object.assign(document.createElement('small'), { textContent: '번역문의 이름이 원문과 다르면 번역문 칸에 따로 적어요. 새 이름을 비우면 그쪽은 바꾸지 않아요.' });
+    const note = Object.assign(document.createElement('small'), { textContent: '번역문의 이름이 원문과 다르면 번역문 칸에 따로 적어 주세요. 새 이름을 비우면 그쪽은 바꾸지 않아요.' });
     const total = document.createElement('div');
     root.append(note, total);
     const names = () => {

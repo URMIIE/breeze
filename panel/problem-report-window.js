@@ -20,7 +20,7 @@ function reportStatus() {
     if (st.on) return `기록 중 ${reportTime(st.ms)}, 신호 ${st.count}개`;
     if (reportCopied === 'done') return '복사했어요. 그대로 붙여 넣어 보내 주세요';
     if (st.has) return `기록 ${reportTime(st.ms)}, 신호 ${st.count}개. 복사해서 보내 주세요`;
-    return '기록 시작을 누르고 문제를 다시 일으킨 뒤 복사해요';
+    return '기록 시작을 누르고 문제가 다시 생기게 한 뒤 복사해 주세요';
 }
 const reportBox = () => document.getElementById('breeze_report');
 function paintReport() {
@@ -90,7 +90,8 @@ export async function openReport() {
             if (e.key !== 'Enter' && e.key !== ' ') return;
             const el = e.target.closest('.bzr-btn, .menu_button');
             if (!el || e.target !== el) return;
-            e.preventDefault();
+            // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
+            e.preventDefault(); e.stopPropagation();
             el.click();
         });
         wireReportMove(box);

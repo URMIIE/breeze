@@ -2,6 +2,7 @@
 // 자꾸 뜨는 알림 숨기기.
 // 알림이 뜰 때마다 최근 것 60개까지 기억해 두었다가(메모리에만 — 새로고침하면 비워짐), 설정 창에서 ‘최근에 뜬 알림’ 목록으로 보여 준다.
 // 거기서 숨기기를 누르면 그 알림의 제목(없으면 내용 앞부분)을 차단 글귀로 적어 두고, 제목이나 내용에 그 글귀가 든 알림은 띄우지 않는다.
+// 숫자는 빼고 견준다: 걸린 시간, 개수처럼 숫자만 바뀌는 알림도 한 번 숨기면 다 숨는다.
 // 실리태번이 화면 언어로 번역해 띄우는 알림도 걸리게, 차단 글귀의 번역문도 같이 견준다.
 // 겹침 감지(알림이 뜰 때만):
 //   ① 우리가 막지 않았는데 우리 아래 겹(우리보다 먼저 알림 함수를 감싼 쪽)이 빈 묶음이나 undefined 를 돌려주면 다른 쪽이 알림을 숨김 → 쉼.
@@ -56,18 +57,23 @@ const firstLine = (v) => {
 
 // 숨길 글귀: 제목이 있으면 ‘제목 + 내용 첫 줄’ 두 조각(줄바꿈으로 이음) — 제목만 적으면 제목이 같은 다른 알림(다른 오류 내용)까지 숨었음
 const phraseOf = (title, line, message = '') => (title ? `${title}\n${String(line || '').slice(0, 60)}`.trim() : String(message).slice(0, 40));
+// 숫자만 다른 알림은 같은 알림으로 봄: 견줄 때 숫자(3, 1.25, 12:30 같은 묶음)를 # 하나로 바꿔서
+// 까닭: 2026-12-09 사용자 '같은 종류 알림은 다 숨기게, 블루레몬에이드의 로딩시간 알려주는거 숨겨도 매번 시간이 달라서 매번 떠'
+const shape = (s) => String(s ?? '').replace(/\d+(?:[.,:]\d+)*/g, '#');
+const samePhrase = (a, b) => shape(a) === shape(b);
+const addPhrase = (p) => { if (!phrases().some(x => samePhrase(x, p))) phrases().push(p); };
 function blocked(title, message) {
-    const text = `${title}\n${message}`;
+    const text = shape(`${title}\n${message}`);
     const t = api.ctx().t;
-    const has = (part) => { if (text.includes(part)) return true; try { const tr = t([part]); return !!tr && tr !== part && text.includes(tr); } catch { return false; } };
+    const has = (part) => { if (text.includes(shape(part))) return true; try { const tr = t([part]); return !!tr && tr !== part && text.includes(shape(tr)); } catch { return false; } };
     return phrases().some(p => { const parts = p.split('\n').map(x => x.trim()).filter(Boolean); return parts.length > 0 && parts.every(has); });
 }
 const shownPhrase = (p) => p.split('\n').map(x => x.trim()).filter(Boolean).map(inUiLang).join(': ');
 
 function remember(kind, title, message, line = message) {
-    const key = `${title}\n${message}`.slice(0, 120);
+    const key = shape(`${title}\n${message}`).slice(0, 120);   // 숫자만 다른 알림은 한 줄로 묶어 셈(글은 마지막에 뜬 것으로)
     const hit = recent.find(r => r.key === key);
-    if (hit) { hit.count++; hit.at = Date.now(); } else recent.unshift({ key, kind, title, message, line, count: 1, at: Date.now() });
+    if (hit) { hit.count++; hit.at = Date.now(); Object.assign(hit, { title, message, line }); } else recent.unshift({ key, kind, title, message, line, count: 1, at: Date.now() });
     recent.sort((a, b) => b.at - a.at);
     recent.length = Math.min(recent.length, KEEP);
     redraw?.();
@@ -104,7 +110,7 @@ function addHideButton($t, tt, mm, line) {
     btn.title = '이 알림 다음부터 안 띄우기';
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (!phrases().includes(phrase)) phrases().push(phrase);
+        addPhrase(phrase);
         api.save(); redraw?.();
         toastr.clear($t);
     });
@@ -144,7 +150,7 @@ export function options(box, a) {
             const span = row.querySelector('span');
             span.textContent = name + (r.count > 1 ? ` (${r.count}번)` : r.count === 0 ? ' (방금 다시 보이게 함)' : '');
             span.title = [r.title, r.message].filter(Boolean).join('\n');   // 마우스를 올리면 알림 글 전체
-            row.querySelector('.menu_button').addEventListener('click', () => { const p = phraseOf(r.title, r.line ?? r.message, r.message); if (!phrases().includes(p)) phrases().push(p); a.save(); render(); });
+            row.querySelector('.menu_button').addEventListener('click', () => { addPhrase(phraseOf(r.title, r.line ?? r.message, r.message)); a.save(); render(); });
             rec.append(row);
         }
         const onBox = box.querySelector('.etk-toast-btn-on');
@@ -160,7 +166,7 @@ export function options(box, a) {
             row.querySelector('.menu_button').addEventListener('click', () => {
                 phrases().splice(i, 1); a.save();
                 // 다시 보이게 한 알림은 위 ‘최근에 뜬 알림’에 바로 올려 둠 — 마음이 바뀌면 그 알림이 다시 뜰 때까지 기다리지 않고 바로 숨길 수 있게
-                if (!recent.some(r => phraseOf(r.title, r.line ?? r.message, r.message) === p)) { const [title, line = ''] = p.split('\n'); recent.unshift({ key: `${p}\n`, kind: 'info', title: line ? title : '', message: line || title, line: line || title, count: 0, at: Date.now() }); }
+                if (!recent.some(r => samePhrase(phraseOf(r.title, r.line ?? r.message, r.message), p))) { const [title, line = ''] = p.split('\n'); recent.unshift({ key: shape(`${p}\n`), kind: 'info', title: line ? title : '', message: line || title, line: line || title, count: 0, at: Date.now() }); }
                 render();
             });
             hid.append(row);

@@ -61,7 +61,7 @@ function onGenerate(request, response, next) {
     prune(dir);
     let job;
     try { job = newJob(dir, own); } catch (e) {
-        console.warn(`${tag} translate_hold: 일을 적을 자리를 못 만들어 원래 길로 넘김 — ${e.message}`);
+        console.warn(`${tag} translate_hold: 일을 적을 자리를 못 만들어 원래 길로 넘김: ${e.message}`);
         return next();
     }
     jobs.set(keyOf(dir, job.id), job);
@@ -112,7 +112,7 @@ function infoOf(job) {
 }
 function writeInfo(job) {
     if (job.removed) return;
-    try { fs.writeFileSync(jsonPath(job.dir, job.id), JSON.stringify(infoOf(job))); } catch (e) { console.warn(`${tag} translate_hold: 일 정보를 적지 못함 — ${e.message}`); }
+    try { fs.writeFileSync(jsonPath(job.dir, job.id), JSON.stringify(infoOf(job))); } catch (e) { console.warn(`${tag} translate_hold: 일 정보를 적지 못함: ${e.message}`); }
 }
 
 // ───────── 안쪽 요청 ─────────
@@ -193,7 +193,7 @@ function flushFile(job) {
     job.pending = [];
     const fd = job.fd, at = job.filePos;
     job.filePos += data.length;
-    job.writing = job.writing.then(() => writeAt(fd, data, at)).catch((e) => console.warn(`${tag} translate_hold: 받은 글을 적지 못함 — ${e.message}`));
+    job.writing = job.writing.then(() => writeAt(fd, data, at)).catch((e) => console.warn(`${tag} translate_hold: 받은 글을 적지 못함: ${e.message}`));
 }
 // 남은 조각을 적고, 앞 쓰기가 다 끝난 뒤 닫음. 지울 일(done)이면 남은 조각은 버림
 function closeFile(job) {
@@ -214,7 +214,7 @@ function finish(job, state, why = '') {
     writeInfo(job);
     for (const client of job.clients) client.end();
     job.clients.clear();
-    if (state === 'failed' && why) console.warn(`${tag} translate_hold: 번역 요청이 끝나지 못함 — ${why}`);
+    if (state === 'failed' && why) console.warn(`${tag} translate_hold: 번역 요청이 끝나지 못함: ${why}`);
     setTimeout(() => {
         job.chunks = null;
         if (jobs.get(keyOf(job.dir, job.id)) === job) jobs.delete(keyOf(job.dir, job.id));
@@ -363,7 +363,7 @@ function writeAllNow(job) {
         fd = fs.openSync(rawPath(job.dir, job.id), 'r+');
         let off = 0;
         while (off < data.length) off += fs.writeSync(fd, data, off, data.length - off, off);
-    } catch (e) { console.warn(`${tag} translate_hold: 받은 글을 적지 못함 — ${e.message}`); }
+    } catch (e) { console.warn(`${tag} translate_hold: 받은 글을 적지 못함: ${e.message}`); }
     if (fd !== null) { try { fs.closeSync(fd); } catch { /* 이미 닫힘 */ } }
 }
 export function exitTranslateHold() {

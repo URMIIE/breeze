@@ -745,7 +745,7 @@ function viewSheetHtml({ s, set, qr, key, meta, fav, info, curAv, cats, source, 
         </div>
       </div>
       <div class="qrs-view-body">
-      <div class="qrs-detail-desc">${esc(displayText(meta.desc) || note || '아직 설명이 없어요. 설정에서 한방 정리를 돌려보세요.')}</div>
+      <div class="qrs-detail-desc">${esc(displayText(meta.desc) || note || '아직 설명이 없어요. 설정에서 한방 정리를 돌려 보세요.')}</div>
       <div class="qrs-view-src">${sourceRow}</div>
       <div class="qrs-src-edit qrs-hidden" style="display:none">
         <label>주소 <input class="qrs-in" data-f="src" type="url" placeholder="https://" value="${esc(meta.src ?? source.src ?? '')}"></label>

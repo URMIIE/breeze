@@ -398,8 +398,9 @@ function fitRenameBox(file) {
     };
     requestAnimationFrame(look);
 }
+// 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
 function onListKey(e) {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.etk-cfl-more, .etk-cfl-rename, .etk-cfl-acts [data-act]')) { e.preventDefault(); e.target.click(); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.etk-cfl-more, .etk-cfl-rename, .etk-cfl-acts [data-act]')) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
 }
 function onSortChange(e) {
     if (!e.target.matches('.etk-cfl-sort')) return;
@@ -953,7 +954,7 @@ export function options(box, a) {
         return true;
     };
     box.onkeydown = (e) => {
-        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-days], .etk-cfl-choice') && pick(e)) e.preventDefault();
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-days], .etk-cfl-choice') && pick(e)) { e.preventDefault(); e.stopPropagation(); }
     };
     box.onclick = async (e) => {
         if (pick(e)) return;

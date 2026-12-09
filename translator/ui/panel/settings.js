@@ -77,7 +77,7 @@ function viewDemoHtml(view, size, open) {
 }
 
 /** 문단 열어두기 줄: '문단을 누르면 그 아래에'일 때만 보인다(말풍선은 겹쳐서 하나만) */
-const keepHtml = on => `<div class="keep btr-view-keep" data-keep role="button" tabindex="0" aria-pressed="${on}"><span class="chk${on ? '' : ' off'}">${on ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : ''}</span><span>문단 열어두기<small>다른 문단을 눌러도 열린 칸이 남고, 그 문단을 다시 누르면 닫혀요</small></span></div>`;
+const keepHtml = on => `<div class="keep btr-view-keep" data-keep role="button" tabindex="0" aria-pressed="${on}"><span class="chk${on ? '' : ' off'}">${on ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : ''}</span><span>문단 열어 두기<small>다른 문단을 눌러도 열린 칸이 남고, 그 문단을 다시 누르면 닫혀요</small></span></div>`;
 
 function viewHtml(view, size) {
     const seg = (attr, list, cur) => `<div class="seg h">${list.map(([value, name]) => `<span data-${attr}="${value}" role="button" tabindex="0"${value === cur ? ' class="s"' : ''}>${name}</span>`).join('')}</div>`;

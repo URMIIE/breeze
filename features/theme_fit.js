@@ -92,7 +92,7 @@ export function stop() {
 export function options(box, a) {
     if (api == null) setApi(a);
     box.innerHTML = `
-        <div class="etk-sub">지팡이 메뉴의 '테마 맞추기'를 누르거나 아래 버튼으로 시작해요. 화면에 작은 막대와 레이아웃 창이 떠요. 줄 간격, 메시지 사이 간격, 사진 크기를 고르고, 그걸로 안 되는 곳은 '화면에서 고르기'로 눌러 직접 고쳐요</div>
+        <div class="etk-sub">요술봉 메뉴의 '테마 맞추기'를 누르거나 아래 버튼으로 시작해요. 화면에 작은 막대와 레이아웃 창이 떠요. 줄 간격, 메시지 사이 간격, 사진 크기를 고르고, 그걸로 안 되는 곳은 '화면에서 고르기'를 눌러 직접 고칠 수 있어요</div>
         <div class="menu_button etk-tf-open"><i class="fa-solid fa-wand-magic-sparkles"></i> 지금 테마 맞추기</div>
         <div class="etk-tf-saved"></div>`;
     box.querySelector('.etk-tf-open').addEventListener('click', openFit);

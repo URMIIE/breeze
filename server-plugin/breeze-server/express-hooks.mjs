@@ -224,7 +224,7 @@ export function setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused, br
             const file = guardTarget(p, req.user);
             const splashOff = guardKeys.includes('splash') && ownSplashOn(req.user);
             text = file && guardedFile(file, guardKeys, splashOff);
-        } catch (e) { console.warn(`${TAG} 자리 지키기: ${p} 를 못 고침 — ${e.message}`); }
+        } catch (e) { console.warn(`${TAG} 자리 지키기: ${p} 를 못 고침: ${e.message}`); }
         if (text == null) return false;
         res.set('Cache-Control', 'no-cache');
         res.type('text/css').send(text);
@@ -239,7 +239,7 @@ export function setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused, br
         res.set('Cache-Control', 'no-cache');
         // 자리 지키기한 글은 guardedFile 이 파일 수정 시각 · 크기 · 켜진 자리로 기억해 두어 그대로면 다시 고치지 않음(파일이 없으면 빈 글을 고친 것)
         let served = null;
-        try { if (guardKeys.length) { const splashOff = guardKeys.includes('splash') && ownSplashOn(req.user); served = guardedFile(userCss, guardKeys, splashOff) ?? guardCss('', guardKeys, splashOff); } } catch (e) { console.warn(`${TAG} 자리 지키기: user.css 를 못 고침 — ${e.message}`); }
+        try { if (guardKeys.length) { const splashOff = guardKeys.includes('splash') && ownSplashOn(req.user); served = guardedFile(userCss, guardKeys, splashOff) ?? guardCss('', guardKeys, splashOff); } } catch (e) { console.warn(`${TAG} 자리 지키기: user.css 를 못 고침: ${e.message}`); }
         if (served === null) served = fs.existsSync(userCss) ? fs.readFileSync(userCss, 'utf8') : '';
         if (served.includes('breeze-splash.css')) { res.type('text/css').send(served); return true; }
         // @import 는 맨 앞 줄들에만 쓸 수 있고 뒤에 읽힌 것이 이기므로, 이미 있는 @import 줄들 바로 뒤에 넣음

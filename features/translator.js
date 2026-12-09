@@ -134,7 +134,7 @@ export function options(box, a) {
     if (!fresh) { box.innerHTML = '<small>번역을 켜지 못했어요. 새로고침해 주세요.</small>'; return; }
     const o = opts();
     box.innerHTML = `<label class="checkbox_label btr-sep"><input type="checkbox" data-k="separate"><span>확장 창에도 보이기</span></label>
-<small class="btr-sep-note">켜면 확장 창에도 ‘번역’ 줄이 생기고, 펼치면 아래와 같은 설정이 보여요.</small>
+<small class="btr-sep-note">확장 창에 ‘번역’ 줄이 생기고, 펼치면 아래와 같은 설정이 보여요.</small>
 <div class="etk-translator-box"></div>`;
     const sep = box.querySelector('[data-k="separate"]');
     sep.checked = !!o.separate;

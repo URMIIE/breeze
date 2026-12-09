@@ -50,7 +50,7 @@ const ACCENT = 'var(--SmartThemeQuoteColor, currentColor)';
 const MONO = `ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
 // 모두 가운데 정렬(쓰는 테마들의 추론 칸이 머리 줄을 가운데에 둠). 펼친 생각 글은 둥근 옅은 칸.
 const center = (D) => `
-${D} > :is(summary, .etk-summary) { display: flex !important; justify-content: center; }
+${D} > :is(summary, .etk-summary) { display: flex !important; justify-content: center; margin-right: 0 !important; }   /* 2026-12-09 '추론 아이콘이 가운데가 아닌 것 같은': 본체가 머리 줄을 오른쪽으로 30px 늘려 둬(style.css:441) 가운데가 15px 밀렸음 */
 ${D} .mes_reasoning_header_block { justify-content: center; width: auto; }`;
 const well = (D) => `
 ${D} .mes_reasoning { margin: 6px 0 0 !important; padding: 12px 16px !important; border-radius: 14px !important; background: color-mix(in srgb, currentColor 5%, transparent) !important; color: color-mix(in srgb, currentColor 70%, transparent) !important; }`;
@@ -75,7 +75,7 @@ ${D} .mes_reasoning_header_block::after { content: "+"; margin-left: 8px; font: 
 ${D}[open] .mes_reasoning_header_block::after { content: "−"; }
 ${D} .mes_reasoning { margin: 0 !important; padding: 10px 14px 12px !important; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent) !important; color: color-mix(in srgb, currentColor 72%, transparent) !important; }` },
     rule: { name: '가는 선', make: (D) => reset(D) + well(D) + `
-${D} > :is(summary, .etk-summary) { display: flex !important; justify-content: center; }
+${D} > :is(summary, .etk-summary) { display: flex !important; justify-content: center; margin-right: 0 !important; }   /* 2026-12-09 '추론 아이콘이 가운데가 아닌 것 같은': 본체가 머리 줄을 오른쪽으로 30px 늘려 둬(style.css:441) 가운데가 15px 밀렸음 */
 ${D} .mes_reasoning_header_block { width: 100%; gap: 12px; }
 ${D} .mes_reasoning_header_block::before, ${D} .mes_reasoning_header_block::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, currentColor 14%, transparent); }
 ${D} .mes_reasoning_header { flex: none; gap: 7px; padding: 6px 0 !important; color: color-mix(in srgb, currentColor 45%, transparent) !important; font-size: .68em; font-weight: 600; letter-spacing: .24em; transition: color .16s; }

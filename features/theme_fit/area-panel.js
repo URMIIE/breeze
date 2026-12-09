@@ -51,7 +51,7 @@ export function toggleArea() {
                 <div class="etk-tf-row etk-tf-av-slide"><span>세세하게</span><input type="range" min="24" max="${Math.min(800, Math.max(400, Math.round((a.avW0 ?? avNow()) * 2)))}" step="2" value="${a.av ?? avNow()}"><b>${a.av ? `${a.av}px` : '테마대로'}</b></div>
                 ${avMsg ? `<small class="etk-tf-av-msg" data-why="${avWhy}">${avMsg}</small>` : ''}`}
                 <div class="etk-tf-area-row etk-tf-area-pick"><span>하나씩 손보기</span><div class="menu_button etk-tf-area-pickbtn"><i class="fa-solid fa-crosshairs"></i> 화면에서 고르기</div>
-                    <small>위 조절로 안 되는 곳은 화면에서 직접 눌러 골라요. 고른 곳 옆에 크기, 자리, 글자, 색 조절이 떠요.</small></div>
+                    <small>위 조절로 안 되는 곳은 화면에서 직접 눌러 고를 수 있어요. 고른 곳 옆에 크기, 자리, 글자, 색 조절이 떠요.</small></div>
             </div>`;
         win.querySelector('.etk-tf-list-x').addEventListener('click', toggleArea);
         win.querySelector('.etk-tf-area-pickbtn').addEventListener('click', () => startPicking());

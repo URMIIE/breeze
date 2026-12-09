@@ -37,7 +37,7 @@ const LOOKS = {
     // 고양이: 둥근 작은 창 안을 도트 고양이가 걷고 발밑 땅이 뒤로 흘러감, 창 안 하늘(낮 구름 흐름 · 밤 달과 별 깜박임)은 로고 그림 자리에 그림.
     // 아래 줄 오른쪽 걸음 수는 1초마다 하나씩 올라감(실제 지난 초와 같게). 땅은 #load-spinner 를 빌려 씀(톱니 회전을 끄고 배경으로)
     // 창틀은 실리태번 로딩 팝업(.popup)에 입힘 — 미리보기 틀에도 같은 팝업 껍데기를 둠
-    cat: { name: '고양이 · 낮', note: '밝은 창 안을 걷는 고양이', css: `${BASE}
+    cat: { name: '고양이(낮)', note: '밝은 창 안을 걷는 고양이', css: `${BASE}
 @font-face{font-family:"breeze-mono";src:url("${ASSET}JetBrainsMono-Italic.woff2") format("woff2");font-style:italic;font-weight:500;font-display:block}
 ${ON} #preloader{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),radial-gradient(ellipse 55% 50% at 50% 50%,var(--etk-glow,rgba(255,255,255,.75)),transparent 70%),radial-gradient(circle,rgba(40,34,24,.11) 1px,transparent 1.2px) 0 0/18px 18px,#e8e5df!important;color:#24221f!important}
 ${ON} #preloader::before,${ON} #preloader::after{content:none!important}
@@ -63,7 +63,7 @@ ${ON} #loader.splash-screen::after{content:"STEPS " counter(etk-steps)!important
 @keyframes etk-cat-breathe{50%{opacity:.45}}
 @keyframes etk-cat-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){${ON} .popup:has(#loader.splash-screen),${ON} #loader.splash-screen::before,${ON} #loader.splash-screen #load-spinner,${ON} #loader.splash-screen .splash-message::before,${ON} #loader.splash-screen .splash-message::after{animation:none!important}}` },
-    cat_night: { name: '고양이 · 밤', note: '어두운 창 안을 걷는 고양이', css: `${BASE}
+    cat_night: { name: '고양이(밤)', note: '어두운 창 안을 걷는 고양이', css: `${BASE}
 @font-face{font-family:"breeze-mono";src:url("${ASSET}JetBrainsMono-Italic.woff2") format("woff2");font-style:italic;font-weight:500;font-display:block}
 ${ON} #preloader{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),radial-gradient(ellipse 55% 50% at 50% 50%,var(--etk-glow,rgba(120,128,170,.12)),transparent 70%),radial-gradient(circle,rgba(236,232,224,.08) 1px,transparent 1.2px) 0 0/18px 18px,#111216!important;color:#ece8e0!important}
 ${ON} #preloader::before,${ON} #preloader::after{content:none!important}
@@ -456,7 +456,7 @@ export function options(box, api) {
         <div class="etk-sub">내 세트</div>
         <div class="etk-flex etk-splash-setrow"><input class="text_pole etk-set-name" placeholder="세트 이름"><div class="menu_button etk-set-add" title="지금 고른 화면과 꾸미기를 이름 붙여 세트로 저장"><i class="fa-solid fa-plus"></i>지금 화면을 세트로 추가</div></div>
         </details>
-        <div class="etk-flex etk-splash-bottom"><div class="menu_button etk-splash-save" title="고른 화면과 꾸미기를 로딩 화면 파일에 씀"><i class="fa-solid fa-check"></i>로딩 화면에 적용</div><small class="etk-splash-hint">다음 새로고침부터 이 화면이 떠요</small></div>
+        <div class="etk-flex etk-splash-bottom"><div class="menu_button etk-splash-save" title="고른 화면과 꾸미기를 로딩 화면 파일에 저장해요"><i class="fa-solid fa-check"></i>로딩 화면에 적용</div><small class="etk-splash-hint">다음 새로고침부터 이 화면이 떠요</small></div>
         <small class="etk-splash-state"></small>`;
     // 모양 칸마다 그 모양을 실제 화면 크기로 그려 작게 보여 줌(고른 색 · 문구 · 그림은 빼고 모양만)
     // 화면 칸 작은 그림은 보일 때만 그림 — 세트가 많으면(100개) 미리보기 창 100개를 한꺼번에 띄워 설정 칸이 몇 초씩 멈췄음
@@ -667,7 +667,7 @@ export function options(box, api) {
         api.save();
         try {
             await saveUserFile(FILE, fileText(o));
-            if (!ownHere(o) && staticSplash) toastr.info('다른 확장의 로딩 화면이 있어서 그쪽이 떠요. 내 화면을 쓰려면 ‘세부 설정’의 ‘지금 테마에서 내가 고른 로딩 화면 쓰기’를 켜요.');
+            if (!ownHere(o) && staticSplash) toastr.info('다른 확장의 로딩 화면이 있어서 그쪽이 떠요. 내 화면을 쓰려면 ‘세부 설정’의 ‘지금 테마에서 내가 고른 로딩 화면 쓰기’를 켜 주세요.');
             else toastr.success('적용했어요. 다음 새로고침부터 이 로딩 화면이 떠요.');
         } catch (e) { toastr.error(String(e.message || e)); }
         showState();

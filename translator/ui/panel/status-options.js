@@ -208,7 +208,7 @@ function paintTop(ctx) {
         // 누르면 아래 목록에서 그 자리의 글꼴 무리가 펴지고 거기로 간다
         return el('div', { class: 'line', 'data-kind': kind, 'data-act': 'jump', 'data-group': kind, role: 'button', tabindex: '0', 'aria-label': `${SLOT_NAME[kind]} 글꼴 고르기` },
             el('div', { class: 'k', text: SLOT_NAME[kind] }),
-            el('span', { class: 'v', text: `${known ? labelOf(known) : font.name}${font.picked ? '' : ' · 기본'}` }),
+            el('span', { class: 'v', text: `${known ? labelOf(known) : font.name}${font.picked ? '' : ' (기본)'}` }),
             el('div', { class: 'fsample', style: `font-family:${familyOf(tools, kind)}`, text: sampleText(ctx) }));
     }));
     parts.top.replaceChildren(el('div', { class: 'lab', text: '지금 쓰이는 글꼴' }), el('div', { class: 'note', text: SLOT_RULE }), now);

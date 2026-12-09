@@ -4,6 +4,7 @@ import { esc } from '../lib/util.js';
 import { STORE, lastOf, dirtyLast, loadOwner, compact, scheduleStore, putMemory, memory, currentPreset } from './files.js';
 import { togglesFor, kindsOf, cardState, applyCard, regexState, worldState, connectionState, applyConnection, connectionLabel, personaState, applyPersona, refreshEntries, snapshot, switchPreset, applyToggles, applyWorld, applyEntries, applyRegex } from './kinds.js';
 import { renderChars } from './char_list.js';
+import { promptManager } from '../../../../openai.js';
 
 /** 새 상태를 기억에 얹음 (프리셋마다 따로) */
 function merged(prev, snap, extra = {}) {
@@ -160,6 +161,8 @@ async function restore(mem, label, my) {
     const kinds = kindsOf(mem);
     // 되돌리기용: 바꾸기 전 상태(이 채팅이 맞출 종류만)
     const before = { preset: currentPreset(), toggles: snapshot({ toggles: true }).toggles, world: worldState(), entries: S.lastEntries, regex: kinds.regex ? regexState() : null, connection: kinds.connection ? connectionState() : null, persona: kinds.persona ? personaState() : null, card: kinds.card ? cardState() : null };
+    const atSwitch = S.switchToggles; S.switchToggles = null;
+    const presetBefore = before.preset;
     let regexChanged;
     try {
         regexChanged = await applyKinds(mem, kinds, stale, notes);
@@ -167,9 +170,75 @@ async function restore(mem, label, my) {
         S.restoring = false;
     }
     if (regexChanged === STOPPED) return;
+    if (kinds.toggles) watchToggleClash(mem, atSwitch, before.toggles, presetBefore, stale);
     if (notes.length) notice(label, notes, { onUndo: () => undoRestore(before, kinds, chatId) });
     // 화면에 그리는 정규식이 바뀌었으면 이 채팅을 한 번 다시 그림: 기다리지 않음(다시 그리기가 채팅 바뀜을 다시 부르고, 그게 이 맞추기가 끝나길 기다려서 서로 멈춤)
     if (regexChanged && ctx().getCurrentChatId() === chatId) setTimeout(() => { if (ctx().getCurrentChatId() === chatId) ctx().reloadCurrentChat(); }, 0);
+}
+
+// 겹침 보기(알리기만): 채팅을 열 때 프롬프트 켜짐을 맞추는 다른 쪽이 있으면 둘이 같은 토글을 번갈아 바꾼다.
+// ① 맞추기 전: 채팅이 바뀐 순간(app.js 가 맨 먼저 찍음)부터 breeze 가 맞추기 직전까지 다른 쪽이 바꾼 토글을 breeze 가 되돌렸으면
+// ② 맞춘 뒤: CLASH_AFTER_MS 안에 breeze 가 맞춘 토글을 다른 쪽이 다시 바꿨으면 → S.onToggleClash(바뀐 프롬프트 이름들)
+// 프리셋이 바뀐 맞추기, 캐릭터별 순서(activeCharacter)가 바뀐 경우는 다른 목록이라 안 봄
+const CLASH_AFTER_MS = 1500;
+// 누가: 다른 쪽이 토글 값을 그냥 써 넣으면(entry.enabled = …) 호출 기록이 남지 않음 → 채팅이 바뀌는 순간(app.js 맨 먼저)부터
+// 이 확인이 끝날 때까지만 지금 프롬프트 순서 항목의 enabled 를 쓰는 길에 기록을 남김. 값은 그대로 두고, 끝나면 보통 칸으로 되돌림
+const SPY_MAX_MS = 8000;   // 맞추기가 안 불려도(쉬는 중 등) 이만큼 뒤엔 뗌
+export function spyToggles() {
+    unspyToggles();
+    if (!S.onToggleClash) return;
+    let order;
+    try { order = promptManager?.getPromptOrderForCharacter?.(promptManager.activeCharacter); } catch { return; }
+    if (!Array.isArray(order)) return;
+    const stacks = new Map(), spied = [];
+    for (const entry of order) {
+        const d = entry && Object.getOwnPropertyDescriptor(entry, 'enabled');
+        if (!d || !('value' in d) || !d.configurable) continue;
+        let v = d.value;
+        const get = () => v;
+        Object.defineProperty(entry, 'enabled', { configurable: true, enumerable: d.enumerable, get, set: (x) => { if (x !== v) { const list = stacks.get(entry.identifier) || []; if (list.length < 6) list.push(new Error().stack || ''); stacks.set(entry.identifier, list); } v = x; } });   // breeze 가 뒤에 다시 써도 앞 기록이 남게 모아 둠
+        spied.push([entry, get]);
+    }
+    const timer = setTimeout(unspyToggles, SPY_MAX_MS);
+    S.toggleSpy = { stacks, spied, timer };
+}
+export function unspyToggles() {
+    const spy = S.toggleSpy;
+    if (!spy) return;
+    S.toggleSpy = null;
+    clearTimeout(spy.timer);
+    for (const [entry, get] of spy.spied) {
+        const d = Object.getOwnPropertyDescriptor(entry, 'enabled');
+        if (!d || d.get !== get) continue;   // 그사이 다른 쪽이 자기 것을 얹었으면 그대로 둠
+        const v = entry.enabled;
+        Object.defineProperty(entry, 'enabled', { configurable: true, enumerable: d.enumerable, writable: true, value: v });
+    }
+}
+function watchToggleClash(mem, atSwitch, before, presetBefore, stale) {
+    if (!S.onToggleClash || !before) return;
+    const want = togglesFor(mem, currentPreset());
+    if (!want || nfc(currentPreset()) !== nfc(presetBefore)) return;
+    const nameOf = (id) => promptManager?.getPromptById?.(id)?.name || id;
+    const clash = new Set(), clashIds = new Set();
+    if (atSwitch?.toggles && atSwitch.char === promptManager?.activeCharacter?.id) {
+        for (const id of Object.keys(want)) {
+            if (!(id in before) || !(id in atSwitch.toggles)) continue;
+            if (before[id] !== atSwitch.toggles[id] && want[id] !== before[id]) { clash.add(nameOf(id)); clashIds.add(id); }
+        }
+    }
+    // 다 본 뒤 감시를 떼고, 부딪친 프롬프트에 남은 호출 기록을 같이 넘김(누구인지는 받는 쪽이 찾음)
+    const report = () => {
+        const stacks = S.toggleSpy?.stacks;
+        const found = stacks ? [...clashIds].flatMap(id => stacks.get(id) || []) : [];
+        unspyToggles();
+        if (clash.size) S.onToggleClash?.([...clash], found);
+    };
+    setTimeout(() => {
+        if (stale()) return report();
+        const now = snapshot({ toggles: true }).toggles || {};
+        for (const id of Object.keys(want)) if (id in now && now[id] !== want[id]) { clash.add(nameOf(id)); clashIds.add(id); }
+        report();
+    }, CLASH_AFTER_MS);
 }
 
 /** 채팅을 열며 바뀐 것을 그 전으로: 되돌린 상태를 이 채팅이 기억함 */

@@ -16,10 +16,17 @@ import { restOnce } from '../lib/rest-once.js';
 //   ② 후보가 있을 때만, 목록을 눌러 우리가 원래 함수(아래 겹)를 불렀는데 끌기(sortable)가 안 붙어 있으면 아래 겹도 끌기를 미룸 → 같은 일 → 쉼
 //   창이 닫힌 동안 다른 길로 목록이 다시 그려지는 것(③)은 누구를 보려면 닫힌 동안 내내 붙이기 함수를 거쳐야 해 비싸서 안 봄.
 //   실리태번 자체나 breeze 것은 실리 기본으로 봄
+//   ④ 감싸기 전에 renderDebounced 의 주인이 다른 확장이면 후보. 창이 닫힌 동안 처음 온 다시 그리기 한 번을 아래 겹에 넘겨 보고,
+//      목록이 RENDER_PROBE_MS 안에 안 바뀌면 아래 겹도 닫힌 동안 미룸 → 미리 계산 미루기만 쉼(끌기 미루기는 그대로, 'part').
+//      바뀌면 아래 겹은 미루지 않는 쪽이라 후보에서 뺌
 // pm: 감싼 프롬프트 관리자, drag · render: makeDraggable · renderDebounced 를 감싼 것(lib/wrap.js)
 let api = null, pm = null, drag = null, render = null, onReady = null, dirty = false, panelWatch = null;
 let under = null;
+let renderUnder = null, probing = false;
 const resting = restOnce(() => api);
+const renderResting = restOnce(() => api);
+const RENDER_PROBE_MS = 5000;   // 실리태번 미룸(1초) + 미리 계산(느린 폰 몇 초)
+const RENDER_BACK = '그쪽을 끄고 새로고침하면 breeze가 다시 맡아요.';
 const active = () => !!drag?.active();
 
 function listOf(pm) { return document.getElementById(`${pm.configuration.prefix}prompt_manager_list`); }
@@ -50,11 +57,32 @@ function onPress(e) {
 function panelOf(pm) { return document.getElementById(`${pm.configuration.prefix}prompt_manager`)?.closest('.drawer-content') || null; }
 const isClosed = (panel) => !!panel && !panel.classList.contains('openDrawer') && !panel.classList.contains('pinnedOpen');
 const lazyRenderDebounced = (original, on) => function (...args) {
-    if (!on() || resting.on) return original.apply(this, args);
+    if (!on() || resting.on || renderResting.on) return original.apply(this, args);
     const panel = panelOf(this);
-    if (isClosed(panel)) { dirty = true; watchPanel(panel); return; }
+    if (isClosed(panel)) {
+        if (renderUnder && !probing) { probeUnder(this, original, args); return; }
+        dirty = true; watchPanel(panel); return;
+    }
     return original.apply(this, args);
 };
+// ④ 아래 겹에 한 번 넘겨 보고 목록이 다시 그려지는지 봄
+function probeUnder(self, original, args) {
+    const list = listOf(self);
+    if (!list) { renderUnder = null; dirty = true; watchPanel(panelOf(self)); return; }
+    probing = true;
+    let changed = false;
+    const observer = new MutationObserver(() => { changed = true; });
+    observer.observe(list, { childList: true, subtree: true });
+    try { original.apply(self, args); } catch { changed = true; }
+    setTimeout(() => {
+        observer.disconnect();
+        probing = false;
+        if (!api || !renderUnder) return;
+        if (changed) { renderUnder = null; return; }
+        renderResting.rest('part', { saw: '창이 닫힌 동안 프롬프트 목록의 토큰 계산을 다른 확장도 미뤄서, breeze는 그 일만 쉬고 끌기 미루기는 그대로 해요', who: renderUnder, back: RENDER_BACK });
+        if (dirty) { dirty = false; try { render.original.call(pm); } catch { /* 아래 겹이 다음 신호에서 그림 */ } }
+    }, RENDER_PROBE_MS);
+}
 // 창이 열리면(class 에 openDrawer) 미뤄 둔 다시 그리기를 한 번
 function watchPanel(panel) {
     if (panelWatch?.panel === panel) return;
@@ -75,6 +103,7 @@ function patch() {
     pm = p;
     const base = Object.getPrototypeOf(p)?.makeDraggable;
     if (base && p.makeDraggable !== base) fromSource(p.makeDraggable).then(w => { if (isOther(w)) under = w; }).catch(() => {});
+    fromSource(p.renderDebounced).then(w => { if (isOther(w)) renderUnder = w; }).catch(() => {});
     const d = drag = wrapMethod(pm, 'makeDraggable', (original) => lazyMakeDraggable(original, () => d.active()));
     const r = render = wrapMethod(pm, 'renderDebounced', (original) => lazyRenderDebounced(original, () => r.active()));
     return true;
@@ -106,5 +135,6 @@ export function stop() {
     }
     api = null;
     under = null; resting.reset();
+    renderUnder = null; probing = false; renderResting.reset();
     return all;
 }

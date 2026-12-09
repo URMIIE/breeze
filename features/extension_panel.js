@@ -10,15 +10,17 @@ import { start as searchStart, stop as searchStop } from './extension_search.js'
 import { koMatch } from '../lib/ko-match.js';
 import * as updates from './extension_panel_updates.js';   // 새 버전 표시 · 업데이트(설정에서 끌 수 있음)
 import * as toggles from './extension_panel_toggle.js';   // 확장 켜고 끄기 스위치 · 쉬는 확장 보기
+import * as unlisted from './extension_panel_unlisted.js';   // 숨김 밑 '설정 칸 없는 확장' 묶음
 import { claimPlace } from '../lib/own-place.js';   // 테마 · 다른 확장 CSS 가 확장 창 배치를 바꾸는 규칙을 빼서 이 배치가 늘 이기게
 import { esc } from '../lib/util.js';
 import { fromClasses, isThirdParty } from '../lib/who.js';
+import { bare } from './extension_panel_updates.js';
 let api = null, side = null, observer = null, resizer = null, timer = 0;
 let units = [], opened = new Set(), dragging = null;
 // edit: 이름 치는 중인 태그({ id } · 새 태그는 id 없음), confirm: 지울지 묻는 중인 태그 — 창을 띄우지 않고 그 자리에서
 const ui = { query: '', power: false, powerTab: 'on', picking: false, picked: new Set(), open: false, edit: null, confirm: null, iconFor: null, lastPick: null };
 
-const NONE = '::none', HIDDEN = '::hidden', FAV = '::fav';
+const NONE = '::none', HIDDEN = '::hidden', FAV = '::fav', UNLISTED = '::unlisted';
 const panel = () => document.getElementById('rm_extensions_block');
 const block = () => document.querySelector('#rm_extensions_block .extensions_block');
 const cols = () => ['extensions_settings', 'extensions_settings2'].map(id => document.getElementById(id)).filter(Boolean);
@@ -195,6 +197,17 @@ function restBlock() {
     const item = (x) => `<span class="etk-xp-restname interactable${x.on ? ' etk-on' : ''}" role="switch" aria-checked="${x.on}" tabindex="0" data-ext="${esc(x.name)}" title="${esc(x.display)} ${x.on ? '켜기 취소' : '켜기'}"><i class="fa-solid fa-power-off"></i><span class="etk-xp-restlabel">${esc(x.display)}</span></span>`;
     return `<div class="etk-xp-rest">${shown.map(item).join('')}</div>`;
 }
+// 숨김 밑 '설정 칸 없는 확장': 켜져 있는데 확장 창에 칸이 없는 확장(extension_panel_unlisted.js 가 셈). 눌러도 열 칸이 없어 이름만,
+// 켜고 끄기 모드에선 이름 앞 전원 표시. 태그, 끌기, 즐겨찾기, 숨기기는 없음. 다 세기 전이나 하나도 없으면 묶음째 안 그림
+function unlistedSection() {
+    const all = unlisted.list();
+    if (!all?.length) return '';
+    const o = opts(), shown = all.filter(x => !ui.query || koMatch(`${x.display} ${bare(x.name)}`, ui.query));
+    if (ui.query && !shown.length) return '';
+    const open = !!ui.query || !(o.collapsed[UNLISTED] ?? false);
+    const item = (x) => { const on = toggles.isOn(x.name); return `<div class="etk-xp-unrow${on ? '' : ' etk-xp-offrow'}" data-ext="${esc(x.name)}">${ui.power ? `<i class="etk-xp-sw etk-xp-unsw fa-solid fa-power-off interactable${on ? ' etk-on' : ''}" role="switch" aria-checked="${on}" tabindex="0" title="${esc(x.display)} ${on ? '끄기' : '켜기'}"></i>` : ''}<span class="etk-wip-bname">${esc(x.display)}</span></div>`; };
+    return `<div class="etk-wip-folder" data-sec="${UNLISTED}"><div class="etk-wip-fhead" tabindex="0" title="켜져 있지만 확장 창에 설정 칸이 없는 확장"><i class="fa-solid fa-chevron-${open ? 'down' : 'right'}"></i><span>목록에 없는 확장</span>${shows('count') ? `<small>${all.length}</small>` : ''}</div>${open ? shown.map(item).join('') : ''}</div>`;
+}
 // 그린 다음 프레임에 화면에 보인 이름을 읽어 두고, 바뀐 게 있으면 그 이름순으로 한 번 더 그림
 function readShownNames() {
     let changed = false;
@@ -311,7 +324,7 @@ function render() {
     if (!side) return;
     if (side.querySelector('.etk-xp-tagname') === document.activeElement) return;   // 이름 치는 중엔 다시 그리지 않음(친 글이 사라짐)
     const o = opts(), list = sorted(), hidden = hiddenKeys();
-    for (const t of Object.keys(o.collapsed)) if (t !== NONE && t !== HIDDEN && !o.tags.includes(t)) delete o.collapsed[t];
+    for (const t of Object.keys(o.collapsed)) if (t !== NONE && t !== HIDDEN && t !== UNLISTED && !o.tags.includes(t)) delete o.collapsed[t];
     const live = list.filter(u => !hidden.has(u.key));
     // 태그 묶음은 가나다순(짐작 · 직접 만든 것 모두)
     // 즐겨찾기: 별을 누른 확장, 늘 맨 위(태그 묶음에도 그대로 있음). 비어 있으면 안 보임
@@ -322,6 +335,7 @@ function render() {
     const inFav = new Set(favs.length && shows('fav') && o.tags.length ? favs.map(u => u.key) : []);
     tree += section(NONE, o.tags.length ? '태그 없음' : '전체', live.filter(u => !tagsOf(u.key).length && !inFav.has(u.key)));
     tree += section(HIDDEN, '숨김', list.filter(u => hidden.has(u.key)));
+    tree += unlistedSection();
     // 새 태그 이름 칸은 목록 맨 위에
     if (ui.edit && !ui.edit.id) tree = '<div class="etk-xp-newrow"><i class="fa-solid fa-tag"></i><input class="text_pole etk-wip-fname etk-xp-tagname" placeholder="새 태그 이름" maxlength="30"></div>' + tree;
     // 새 버전 줄: 몇 개인지 · 모두 업데이트 · 지금 확인. 목록에 줄이 없는 확장(설정 칸이 없는 확장)은 이름을 적어 줌
@@ -398,6 +412,8 @@ function clickTopButtons(e, o) {
     if (e.target.closest('.etk-xp-reloadnow')) { location.reload(); return true; }
     const rname = e.target.closest('.etk-xp-restname');
     if (rname) { toggles.toggle(rname.dataset.ext).then(render); return true; }
+    const usw = e.target.closest('.etk-xp-unsw');
+    if (usw) { toggles.toggle(usw.closest('.etk-xp-unrow').dataset.ext).then(render); return true; }
     const sw = e.target.closest('.etk-xp-sw:not(.etk-xp-swnone)');
     if (sw) { const u = units.find(x => x.key === sw.closest('.etk-wip-book').dataset.key); if (u) toggles.toggle(toggles.nameOf(u)).then(render); return true; }
     if (e.target.closest('.etk-xp-uppick')) { updates.update(pickedOld().map(updates.extOf)); return true; }
@@ -410,7 +426,7 @@ function clickTopButtons(e, o) {
     if (e.target.closest('.etk-xp-newtag')) { ui.edit = {}; ui.confirm = null; render(); return true; }
     if (e.target.closest('.etk-xp-foldall')) {
         const close = !!side.querySelector('.etk-wip-folder .etk-wip-book');
-        for (const id of [FAV, ...o.tags, NONE, HIDDEN]) o.collapsed[id] = close;
+        for (const id of [FAV, ...o.tags, NONE, HIDDEN, UNLISTED]) o.collapsed[id] = close;
         if (close) ui.iconFor = null;
         api.save(); render(); return true;
     }
@@ -489,7 +505,8 @@ async function onClick(e) {
 }
 function onKey(e) {
     if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('.etk-wip-book, .etk-wip-fhead, .etk-wip-now, .etk-xp-tag, .etk-xp-newtag, .etk-xp-star, .etk-xp-up, .etk-xp-upall, .etk-xp-uppick, .etk-xp-check, .etk-xp-foldall, .etk-xp-pickbtn, .etk-xp-pick, .etk-xp-color, .etk-xp-sw, .etk-xp-powerbtn, .etk-xp-ptab, .etk-xp-restname, .etk-xp-reloadnow')) return;
-    e.preventDefault(); e.target.click();
+    // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
+    e.preventDefault(); e.stopPropagation(); e.target.click();
 }
 
 // 줄을 끌어 순서 바꾸기 · 다른 묶음으로 옮기기: 마우스는 조금 움직이면, 손가락은 0.35초 눌렀다가 끌면 시작(그냥 밀면 목록이 스크롤).
@@ -573,6 +590,7 @@ function startSwipePick(e, r0) {
 // 끈 줄을 놓음: over = 놓은 태그 묶음, at · after = 놓은 줄과 그 앞(false) · 뒤(true)
 function dropRows(keys, r, over, at, after) {
     const o = opts(), from = r.dataset.sec, to = over.dataset.sec;
+    if (to === UNLISTED) return;   // 설정 칸 없는 확장 묶음은 줄을 받지 않음
     if (to !== from && (to === FAV || from === FAV)) {
         // 즐겨찾기로 끌어 넣으면 별 켜기, 즐겨찾기에서 다른 묶음으로 빼면 별 끄기(태그는 그대로)
         for (const k of keys) { o.favs = o.favs.filter(x => x !== k); if (to === FAV) o.favs.push(k); }
@@ -710,6 +728,7 @@ function rebuild() {
     render();
     if (shows('update')) { updates.pair(units).then(() => { if (side) render(); }); updates.checkSoon(); }
     toggles.pair(units).then(() => { if (side) render(); });
+    unlisted.refresh(units, () => { if (side) render(); });
     const o = opts(), hid = hiddenKeys(), cur = units.find(x => x.key === o.last && !hid.has(x.key));
     const first = sorted().find(u => !hid.has(u.key));
     if (cur || first) select((cur || first).key);
@@ -796,6 +815,7 @@ export function stop() {
     claimPlace('extensions', false);
     side?.remove(); side = null;
     toggles.reset();
+    unlisted.reset();
     units = []; ui.query = ''; ui.power = false; ui.picking = false; ui.picked.clear(); ui.open = false; ui.edit = null; ui.confirm = null; ui.iconFor = null; ui.iconFor = null;
     api = null;
     return restored;

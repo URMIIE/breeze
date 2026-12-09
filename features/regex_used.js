@@ -329,7 +329,8 @@ function onChatKey(e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const chip = e.target.closest?.('.etk-rxu-chip');
     if (!chip) return;
-    e.preventDefault();
+    // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
+    e.preventDefault(); e.stopPropagation();
     showList(Number(chip.closest('.mes')?.getAttribute('mesid')), chip);
 }
 

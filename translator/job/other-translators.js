@@ -60,7 +60,7 @@ export function createOtherTranslatorGuards({ context, hash, sourceOf, redraw })
         // (public/scripts/extensions/translate/index.js:628 translateMessageEdit). 우리는 번역을 붙일 때마다 그 알림을 내므로
         // 번역이 끝나자마자 원문으로 돌아갔다(제보 2026-12-05). 그 확장의 알림 받는 함수를 한 겹 싸서, 우리 번역이 붙은 메시지는 건너뛰게 한다.
         // 남의 번역(해시 없는 display_text)과 번역 없는 메시지는 그 확장이 하던 대로 한다. 그 함수를 못 찾으면(꺼져 있거나 꼴이 바뀜) 아무것도 안 한다.
-        target('기본 번역 · 메시지 갱신', 'MESSAGE_UPDATED',
+        target('기본 번역, 메시지 갱신', 'MESSAGE_UPDATED',
             text => /shouldTranslateFunction\s*\(\s*\)/.test(text) && /translateFunction\s*\(/.test(text),
             message => owned(message)),
         // ── 다른 번역 확장 llm-translator-custom 과 같이 켜 둔 경우 ──
@@ -69,10 +69,10 @@ export function createOtherTranslatorGuards({ context, hash, sourceOf, redraw })
         // 스와이프 알림에서도 display_text 를 무조건 지워, 번역해 둔 스와이프로 돌아가도 원문으로 보였다.
         // 두 함수를 한 겹 싸서, 우리 번역이 붙어 있고 원문이 번역한 때와 같은 메시지는 건너뛰게 한다.
         // 원문을 실제로 고친 메시지(해시가 다름), 그 확장이 붙인 번역, 번역 없는 메시지는 그 확장이 하던 대로 한다.
-        target('같은 뿌리 번역 · 메시지 갱신', 'MESSAGE_UPDATED',
+        target('같은 뿌리 번역, 메시지 갱신', 'MESSAGE_UPDATED',
             text => text.includes('original_text_for_translation') && text.includes('display_text'),
             ownedAsTranslated),
-        target('같은 뿌리 번역 · 스와이프', 'MESSAGE_SWIPED',
+        target('같은 뿌리 번역, 스와이프', 'MESSAGE_SWIPED',
             text => text.includes('display_text') && text.includes('showing-original'),
             ownedAsTranslated),
     ];

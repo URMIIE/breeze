@@ -40,7 +40,7 @@ function onEarly(e) {
         if (me.reached || !seen.stack) { stops = 0; return; }
         fromStack(seen.stack).then(who => {
             if (!isOther(who) || resting.on || ++stops < 3) return;
-            resting.rest('clash', { saw: '메시지 글을 누른 것을 다른 확장이 breeze보다 먼저 받아 멈춰서 세 번 누름을 셀 수 없어요', who });
+            resting.rest('clash', { saw: '메시지 글을 누르는 것을 다른 확장이 breeze보다 먼저 가로채서 세 번 눌렀는지 셀 수 없어요', who });
         });
     }, 0);
 }

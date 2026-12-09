@@ -73,7 +73,7 @@ function queueBookTokens(names) {
                 const text = Object.values(data?.entries || {}).filter(e => !e?.disable).map(e => String(e?.content || '')).join('\n');
                 const all = loadBookTok(); all[n] = { m: summary[n]?.mtime, n: await tokensOf(text) }; changed = true;
                 const el = side?.querySelector(`.etk-wip-book[data-book="${CSS.escape(n)}"] .etk-wip-tokn`);
-                if (el) el.textContent = ` · ${kTok(all[n].n)} 토큰`;
+                if (el) el.textContent = ` (${kTok(all[n].n)} 토큰)`;
             } catch { /* 이 월드인포는 건너뜀 */ }
         }
         if (changed) { try { localStorage.setItem(BOOK_TOK_KEY, JSON.stringify(loadBookTok())); } catch { /* 이번만 */ } }
@@ -313,7 +313,7 @@ function renderSide() {
     const mb = side.querySelector('.etk-wip-more');
     if (mb) { mb.classList.toggle('etk-on', !!ui.moreOpen); mb.classList.toggle('fa-ellipsis', !ui.moreOpen); mb.classList.toggle('fa-xmark', !!ui.moreOpen); mb.title = ui.moreOpen ? '버튼 줄 닫기' : '실리태번 버튼 줄, 정렬, 다시 불러오기'; }
     side.classList.toggle('etk-open', ui.sideOpen);
-    const noServerNote = noServer ? '<div class="etk-wip-noserver"><i class="fa-solid fa-plug"></i>서버 플러그인을 넣으면 이름 아래에 <b>켜짐 41 / 99 · 1.2만 토큰</b>처럼 켜 둔 항목 수와 토큰 수가 보여요</div>' : '';
+    const noServerNote = noServer ? '<div class="etk-wip-noserver"><i class="fa-solid fa-plug"></i>서버 플러그인을 넣으면 이름 아래에 <b>켜짐 41 / 99, 1.2만 토큰</b>처럼 켜 둔 항목 수와 토큰 수가 보여요</div>' : '';
     side.querySelector('.etk-wip-tree').innerHTML = noServerNote + tree;
     if (Object.keys(summary).length) queueBookTokens(shownBooks);   // 펼친 폴더에 보이는 것만 셈
 }
@@ -330,7 +330,7 @@ function scheduleDecorate() { clearTimeout(decoTimer); decoTimer = setTimeout(de
 function groupNote(members, toks) {
     const on = members.filter(e => !e.disable);
     if (on.some(e => toks.get(String(e.uid)) == null)) return `${members.length}개`;
-    return `${members.length}개 · ${fmt(on.reduce((a, e) => a + toks.get(String(e.uid)), 0))} 토큰`;
+    return `${members.length}개, ${fmt(on.reduce((a, e) => a + toks.get(String(e.uid)), 0))} 토큰`;
 }
 // 처음 보는 항목 글의 토큰을 다 센 뒤 줄의 숫자와 묶음 합만 채움. 그 사이 다시 꾸몄으면 새 꾸미기가 같은 셈을 이어받아 채움
 let decoSeq = 0;

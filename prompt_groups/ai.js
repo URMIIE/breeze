@@ -235,9 +235,9 @@ export async function confirmAiSend(count, groupCount = 0) {
     root.innerHTML = `
         <h3>${e(tr`Before grouping with AI`)}</h3>
         <ul>
-            <li><b>${e(tr`Sent`)}</b> — ${e(tr`the names of ${count} toggles and their order.`)}${groupCount ? ` ${e(tr`Also the names of your ${groupCount} groups, each with up to 3 of its toggle names, so toggles can go into them.`)}` : ''}</li>
-            <li><b>${e(tr`Not sent`)}</b> — ${e(tr`the prompt text inside the toggles, your chat, or anything else.`)}</li>
-            <li><b>${e(tr`Sent to`)}</b> — ${e(aiTargetLabel())}. ${e(tr`Nothing goes to the extension author or any other server.`)}</li>
+            <li><b>${e(tr`Sent`)}</b>: ${e(tr`the names of ${count} toggles and their order.`)}${groupCount ? ` ${e(tr`Also the names of your ${groupCount} groups, each with up to 3 of its toggle names, so toggles can go into them.`)}` : ''}</li>
+            <li><b>${e(tr`Not sent`)}</b>: ${e(tr`the prompt text inside the toggles, your chat, or anything else.`)}</li>
+            <li><b>${e(tr`Sent to`)}</b>: ${e(aiTargetLabel())}. ${e(tr`Nothing goes to the extension author or any other server.`)}</li>
         </ul>
         <label class="checkbox_label"><input type="checkbox" class="etk-pg-ai-notice-ok"><span>${e(tr`Don't ask again`)}</span></label>`;
     const ok = await callGenericPopup(root, POPUP_TYPE.CONFIRM, '', { okButton: tr`Send`, cancelButton: tr`Cancel` });

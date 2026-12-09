@@ -6,8 +6,9 @@
 import { LOG, ctx, loadKo, settings, prepareSettings, setBarPainter, charKey, S } from './shared.js';
 import { STORE, ownerOf, loaded, dirty, lastOf, dirtyLast, gone, fileOf, readJson, writeJson, noteFile, pruneFiles, loadOwner, putMemory, savingDone, warnSaveFailed } from './files.js';
 import { removeUserFile } from '../lib/files.js';
-import { kindsOf, syncAuOption, refreshEntries } from './kinds.js';
-import { remember, onChatChanged, onPresetChanged } from './remember.js';
+import { kindsOf, syncAuOption, refreshEntries, snapshot } from './kinds.js';
+import { promptManager } from '../../../../openai.js';
+import { remember, onChatChanged, onPresetChanged, spyToggles, unspyToggles } from './remember.js';
 import { renderBar, watchPromptManager, unwatchPromptManager } from './bar.js';
 import { renderChars } from './char_list.js';
 
@@ -62,6 +63,12 @@ function bindEvents() {
     const t = ctx().event_types;
     // 실리태번은 이벤트 처리를 하나씩 기다리므로, 일부러 쉬는 이 처리가 채팅 열기 · 첫 화면을 막지 않게 따로 돌림
     on(t.CHAT_CHANGED, () => { if (!yieldToOther()) void onChatChanged().catch(err => console.warn(LOG, err)); });
+    // 겹침 보기: 채팅이 바뀌는 순간(다른 처리보다 먼저) 프롬프트 켜짐을 찍어 둠 → 맞추기 전에 다른 쪽이 바꾼 것을 가림(remember.js restore)
+    if (t.CHAT_CHANGED && typeof ctx().eventSource.makeFirst === 'function') {
+        const first = () => { try { S.switchToggles = { char: promptManager?.activeCharacter?.id, toggles: snapshot({ toggles: true }).toggles }; spyToggles(); } catch { S.switchToggles = null; } };
+        ctx().eventSource.makeFirst(t.CHAT_CHANGED, first);
+        bound.push([t.CHAT_CHANGED, first]);
+    }
     // 채팅 이름을 바꾸면 기억도 새 이름으로, 지우면 기억도 지움
     on(t.CHAT_RENAMED, async d => { await loadOwner(charKey()); const a = bare(d?.oldFileName), b = bare(d?.newFileName); if (a && b && STORE.chats[a]) { putMemory(b, STORE.chats[a], true, ownerOf[a]); putMemory(a, undefined); } });
     // 채팅을 지우면 그 기억을 빼고, 캐릭터 파일이 비면 파일도 지움
@@ -114,9 +121,10 @@ function afterAppReady() {
 }
 
 /** 켜기. 다른 쪽이 이미 올라와 있으면 아무것도 달지 않고 false. whenOther = 돌던 중 다른 쪽이 올라와 물러났을 때 부를 것 */
-export async function start(whenOther) {
+export async function start(whenOther, onToggleClash = null) {
     if (live) return true;
     if (otherRunning()) return false;
+    S.onToggleClash = onToggleClash;
     globalThis[API] = mine;
     live = true;
     onOther = whenOther;
@@ -138,6 +146,7 @@ export async function start(whenOther) {
 export function stop() {
     if (!live) return;
     live = false;
+    S.onToggleClash = null; S.switchToggles = null; unspyToggles();
     const es = ctx().eventSource;
     for (const [ev, fn] of bound) es.removeListener(ev, fn);
     bound = [];
