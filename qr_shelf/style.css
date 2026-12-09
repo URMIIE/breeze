@@ -911,7 +911,7 @@ body.salty #qsp_line {
 #qsp_line .qln-ev.qr { margin: 4px 0; }
 #qsp_line .qln-group { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 
-#qsp_line .qln-ctx { background: color-mix(in srgb, var(--qln-rail) 8%, transparent); border-radius: 8px; padding: 6px 12px; }   /* 2026-12-09 사용자 '굵은띠 같은 꾸밈 다 다른걸로'(화면.md 17~18): 왼쪽 3px 띠 대신 */
+#qsp_line .qln-ctx { border-left: 3px solid var(--qln-rail); padding: 2px 0 2px 12px; }
 #qsp_line .qln-ctx small { font-size: 11.5px; color: var(--qln-sub); margin-bottom: 2px; }
 #qsp_line .qln-ctx div { font-size: 13px; line-height: 1.6; color: var(--qln-sub); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 #qsp_line .qln-head { padding: 22px 24px 16px; }
@@ -939,7 +939,7 @@ body.salty #qsp_line {
 /* '같이' 보기의 원문 칸은 채팅에서 번역기가 그리는 원문 칸(translator/ui/message/view.css .btr-view-box)과 같은 간격 · 선 · 글 크기로 */
 /* 실리태번은 <q> 의 브라우저 기본 따옴표를 .mes 안에서만 지운다(답 글에 따옴표 글자가 이미 있음). 기록 창 글은 .mes 밖이라 따옴표가 겹쳐 보였다 */
 #qsp_line .qln-mes q::before, #qsp_line .qln-mes q::after { content: ""; }
-#qsp_line .qln-pair-o { padding: 8px 12px !important; background: color-mix(in srgb, var(--SmartThemeQuoteColor, var(--qln-rail)) 7%, transparent); border-radius: 8px; color: color-mix(in srgb, var(--SmartThemeBodyColor, var(--qln-ink)) 72%, transparent) !important; font-size: max(13px, var(--btr-orig-size, .88em)); line-height: 1.6; }
+#qsp_line .qln-pair-o { padding: 8px 0 8px 12px !important; border-left: 2px solid color-mix(in srgb, var(--SmartThemeQuoteColor, var(--qln-rail)) 55%, transparent); color: color-mix(in srgb, var(--SmartThemeBodyColor, var(--qln-ink)) 72%, transparent) !important; font-size: max(13px, var(--btr-orig-size, .88em)); line-height: 1.6; }
 #qsp_line .qln-pair-o * { color: inherit; }
 /* 칸 앞뒤 간격도 채팅과 같게(채팅에서 잰 값: 번역 문단 → 칸 14px, 칸 → 다음 문단 16px). 채팅은 문단 여백과 칸 여백이 겹쳐 정해지는데,
    기록 창은 문단마다 따로 감싼 .mes_text 라 여백이 겹치는 꼴이 달라 어긋났다 → 안쪽 끝 여백은 0, 간격은 칸과 짝 사이 여백 하나로만 */

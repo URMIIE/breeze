@@ -35,8 +35,8 @@
 .btr-edit .btr-edit-area { flex: 1; min-height: 0; padding: 12px; font-size: 14.5px; line-height: 1.75; overflow-y: auto; }
 .btr-edit .btr-edit-measure { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; font-size: 14.5px; line-height: 1.75; }
 
-/* 원문: 옅은 바탕의 흐린 글(2026-12-09 사용자 '굵은띠 같은 꾸밈 다 다른걸로'(화면.md 17~18): 왼쪽 선 대신) */
-.btr-edit .btr-edit-src { padding: 6px 12px; background: color-mix(in srgb, var(--btr-rose) 6%, transparent); border-radius: 8px; color: var(--btr-mute); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 원문: 왼쪽 선이 있는 흐린 글 */
+.btr-edit .btr-edit-src { padding: 6px 0 6px 12px; border-left: 2px solid color-mix(in srgb, var(--btr-rose) 55%, transparent); color: var(--btr-mute); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 문단 수가 달라 짝을 못 지을 때: 원문 전체를 위에(제 높이 안에서 스크롤) */
 .btr-edit .btr-edit-scroll > .btr-edit-src { flex: none; max-height: 38%; overflow-y: auto; }
 
