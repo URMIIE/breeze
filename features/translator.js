@@ -2,6 +2,7 @@
 // 설정은 breeze 설정 창의 이 기능 세부 설정에 보이고, '확장 창에도 보이기'를 켜면 확장 칸에도 '번역' 줄이 생긴다.
 // 번역기는 이벤트 · 메시지 버튼 · 슬래시 명령을 실리태번에 달아서 새로고침 없이 끌 수 없다(stop 없음 → breeze 가 '새로고침해야 꺼져요').
 // 옵션: separate(확장 창에도 보이기)
+// 자리 안 적음: fetch, open, send(여러 확장이 늘 감싸는 공용 길이라 겹쳐도 같은 일이 아님. 이 기능이 맡는 것은 주소 몇 개)
 let api = null, panel = null, home = null, fresh = null;
 let resting = null;   // 같은 뿌리의 다른 번역 확장이 먼저 올라와 있어 이쪽이 쉴 때의 알림 글(../translator/overlap.js REST_INFO)
 
@@ -22,7 +23,7 @@ async function check(stack, body) {
     // 실리태번 안에 든 확장(빠른 답장 등)이 시킨 생성은 실리태번 기본 동작이라 뺌
     if (!isThirdParty(who) || noticed) return;
     noticed = true;
-    api.rest('notice', { saw: `${who.name}도 이 답을 번역했어요(같은 답을 두 번 번역해 요청이 두 번 나가요)`, who, back: '그 확장의 번역을 끄면 새로고침 뒤에 이 알림이 없어져요.' });
+    api.rest('notice', { saw: `그쪽도 이 답을 번역했어요(같은 답이 모델에 두 번 보내져요)`, who, back: '그쪽의 번역을 끄고 새로고침하면 이 알림이 없어져요.' });
 }
 // 호출 기록에서 요청을 낸 쪽만 남김. fetch 를 감싼 확장 파일은 기록 위쪽(실리태번 파일보다 위)에 끼므로 빼고,
 // 실리태번 파일 아래의 확장 파일(실리태번 요청 함수를 부른 확장)을 본다. 실리태번 본 생성처럼 아래에 확장이 없으면 빈 글(누구도 아님)
@@ -96,6 +97,19 @@ export async function openFromWand() {
     if (!fresh) return false;
     const panels = await import('../translator/ui/panel/open.js');
     return panels.openSettings();
+}
+
+/** 번역이 켜져 돌고 있으면 그 답의 번역을 다시 시작한다(문단 재생성이 부른다). @returns {boolean} 시작했으면 true */
+/** 문단 재생성: 바꾼 글의 번역을 미리 받는다(번역기가 꺼져 있으면 null). translator/app.js translateDraft */
+export function translateDraft(message, mes, o) {
+    return fresh?.translateDraft ? fresh.translateDraft(message, mes, o) : Promise.resolve(null);
+}
+
+/** 번역기가 켜져 있나(문단 재생성이 받을 때 번역할지 정할 때) */
+export function translatorOn() { return Boolean(fresh?.translateDraft); }
+
+export function translateAgain(message) {
+    return Boolean(fresh?.translateAgain?.(message));
 }
 
 export async function start(a) {

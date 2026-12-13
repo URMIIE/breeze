@@ -2,35 +2,50 @@
 // 하는 일은 ../lib/preset-stamp-core.js 에 있고, 여기는 설정 칸과 켜고 끄기만 맡는다.
 // 알림에 보일 것은 extension_settings.presetStamp.show(따로 깔아 쓰던 같은 확장과 같은 칸 · 같은 도장 기록이라 쓰던 설정 · 기록이 그대로 이어짐).
 // 같은 일을 하는 확장이 이름 누름에 알림을 띄우면(누른 뒤 붙는 알림의 주인으로 알아봄) 두 번 뜨지 않게 쉰다.
-// 옵션: separate(확장 칸에 따로 보이기 — 켜면 확장 칸에 ‘프리셋 스탬프’ 줄, 끄면 설정은 breeze 세부 설정에만)
+// 옵션: separate(확장 칸에 따로 보이기 — 켜면 확장 칸에 ‘프리셋 스탬프’ 줄, 끄면 설정은 breeze 세부 설정에만), chip(이름 줄 '토글 +n −n', 처음엔 켜짐)
+// 채팅 표시(이름 줄 표시, 메시지 버튼, 프리셋 스탬프 패널)는 ../preset_stamp/ 에. 따로 깔아 쓰는 확장에는 없는 breeze 쪽 화면이라 속 파일에 넣지 않음
 
 import { getGeneratingModel, getGeneratingApi, main_api, saveChatDebounced } from '../../../../../script.js';
+import { promptManager } from '../../../../openai.js';
 import { extension_settings } from '../../../../extensions.js';
 import { power_user } from '../../../../power-user.js';
 import { createPresetStamp, SHOW_ROWS } from '../lib/preset-stamp-core.js';
 import { fromInsert, fromStarter, isOther } from '../lib/who.js';
+import { shareStyle, unshareStyle } from '../lib/util.js';
+import * as marks from '../preset_stamp/marks.js';
+
+const STYLE_ID = 'etk-preset-stamp-style';
+const STYLE_URL = new URL('../preset_stamp/style.css', import.meta.url).href;
 
 let api = null;
 const ctx = () => api.ctx();
 const core = createPresetStamp({
     getGeneratingModel, getGeneratingApi, mainApi: () => main_api, saveChatDebounced,
-    extensionSettings: extension_settings, powerUser: power_user,
+    extensionSettings: extension_settings, powerUser: power_user, getPromptManager: () => promptManager,
     warn: (err) => console.warn('[Breeze] 프리셋 스탬프', err),
 });
 
 // ---------------- 설정 칸 · 켜기 · 끄기 ----------------
 
 const DRAWER_ID = 'etk_preset_stamp_drawer';
+// 줄마다 알림(이름을 누르면 뜨는 것)과 패널(도장 아이콘으로 여는 것)을 따로 켬. 값은 settings().show 와 .panel
+const PARTS = [['show', '알림'], ['panel', '패널']];
 function showBoxes(box) {
-    box.insertAdjacentHTML('beforeend', `<small>AI 메시지의 캐릭터 이름을 누르면 뜨는 알림에 보일 정보</small>${SHOW_ROWS.map(([k, t]) => `<label class="checkbox_label"><input type="checkbox" data-show="${k}"><span>${t}</span></label>`).join('')}`);
-    const show = core.settings().show;
-    for (const input of box.querySelectorAll('input[data-show]')) {
-        input.checked = !!show[input.dataset.show];
+    const cells = (k, t) => PARTS.map(([part, name]) => `<input type="checkbox" data-part="${part}" data-k="${k}" aria-label="${t}, ${name}">`).join('');
+    box.insertAdjacentHTML('beforeend', `<div class="etk-sub">메시지에 보일 것</div>
+<small class="etk-ps-hint">알림은 캐릭터 이름을 누르면 뜨고, 패널은 메시지 버튼의 도장 아이콘이나 이름 줄의 ‘토글 1개 바뀜’ 을 누르면 열려요.</small>
+<div class="etk-ps-grid"><span></span>${PARTS.map(([, name]) => `<span class="etk-ps-col">${name}</span>`).join('')}
+${SHOW_ROWS.map(([k, t]) => `<span class="etk-ps-name">${t}</span>${cells(k, t)}`).join('')}</div>`);
+    const s = core.settings();
+    for (const input of box.querySelectorAll('input[data-part]')) {
+        const { part, k } = input.dataset;
+        input.checked = !!s[part][k];
         input.addEventListener('change', () => {
-            core.settings().show[input.dataset.show] = input.checked;
+            core.settings()[part][k] = input.checked;
             ctx().saveSettingsDebounced();
-            // 같은 칸이 다른 곳(확장 칸 · breeze 세부 설정)에도 떠 있으면 같이 맞춤
-            document.querySelectorAll(`input[data-show="${input.dataset.show}"]`).forEach(other => { if (other !== input && other.closest(`#${DRAWER_ID}, .etk-ps-box`)) other.checked = input.checked; });
+            // 같은 칸이 다른 곳(확장 칸, breeze 세부 설정)에도 떠 있으면 같이 맞춤
+            document.querySelectorAll(`input[data-part="${part}"][data-k="${k}"]`).forEach(other => { if (other !== input && other.closest(`#${DRAWER_ID}, .etk-ps-box`)) other.checked = input.checked; });
+            if (part === 'panel' && on) marks.repaint();
         });
     }
 }
@@ -50,6 +65,8 @@ export function start(a) {
     api = a;
     api.rest(null);
     core.attach();
+    shareStyle(STYLE_ID, STYLE_URL, 'pst');
+    marks.start(core, api);
     window.addEventListener('click', watchOther, true);   // 가장 앞 단계: 다른 쪽 누름 처리보다 먼저 지켜보기 시작
     on = true;
     placeDrawer();
@@ -66,13 +83,15 @@ function watchOther(e) {
         .then((who) => {
             if (!on || !isOther(who)) return;
             stop();
-            api.rest('same', { saw: '캐릭터 이름을 누르자 다른 확장도 답 정보 알림을 띄웠어요', who, back: '그 확장을 끄고 새로고침하면 breeze가 맡아요.' });
+            api.rest('same', { saw: '캐릭터 이름을 누르자 답 정보 알림이 하나 더 떴어요', who, back: '그쪽을 끄고 새로고침하면 breeze가 맡아요.' });
         })
         .catch(() => { })
         .finally(() => { watching = false; });
 }
 export function stop() {
     window.removeEventListener('click', watchOther, true);
+    marks.stop();
+    unshareStyle(STYLE_ID, 'pst');
     core.detach();
     on = false;
     document.getElementById(DRAWER_ID)?.remove();
@@ -81,10 +100,14 @@ export function options(box, a) {
     api = a;
     const o = a.options();
     box.innerHTML = `<label class="checkbox_label"><input type="checkbox" data-k="separate"><span>확장 창에도 보이기</span></label>
-<small>확장 창에 ‘프리셋 스탬프’ 줄이 생겨요.</small><div class="etk-sub">알림에 보일 정보</div><div class="etk-ps-box"></div>`;
+<small>확장 창에 ‘프리셋 스탬프’ 줄이 생겨요.</small>
+<label class="checkbox_label"><input type="checkbox" data-k="chip"><span>이름 줄에 토글 바뀜 표시</span></label>
+<small>이전 답보다 토글을 켜거나 끄면 이름 줄에 ‘토글 1개 바뀜’ 이 보여요. 누르면 프리셋 스탬프 패널이 열려요.</small><div class="etk-ps-box"></div>`;
     const sep = box.querySelector('[data-k="separate"]');
     sep.checked = !!o.separate;
     sep.addEventListener('change', () => { o.separate = sep.checked; a.save(); if (on) placeDrawer(); });
+    const chip = box.querySelector('[data-k="chip"]');
+    chip.checked = o.chip !== false;
+    chip.addEventListener('change', () => { o.chip = chip.checked; a.save(); if (on) marks.repaint(); });
     showBoxes(box.querySelector('.etk-ps-box'));
-    box.querySelector('.etk-ps-box > small')?.remove();   // 위 작은 제목과 같은 말
 }

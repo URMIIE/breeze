@@ -7,17 +7,18 @@ import { sourceLanguage } from '../core/lang.js';
 
 const LANG = { en: 'English', zh: 'Chinese', ja: 'Japanese' };
 
-/** 옮기는 법: 화면에 쓰이는 짧은 글이라는 것과, 지켜야 할 표시 둘({0} 자리 · ⟪n⟫ 조각 표시) */
-export const method = lang => `You are translating the on-screen text of a roleplay character card from ${LANG[lang] || 'its original language'} into Korean: status panels, phone screens, menus, buttons, labels, short notices and messages.
+/** 옮기는 법: 화면에 쓰이는 글(라벨부터 게시글까지)을 그 글의 꼴대로 옮긴다는 것과, 지켜야 할 표시 둘({0} 자리 · ⟪n⟫ 조각 표시) */
+export const method = lang => `You are translating text shown on screen in a roleplay chat from ${LANG[lang] || 'its original language'} into Korean: status panels, phone and messenger screens, forum posts and comments, notes, notices, menus, buttons and labels.
 
-Write what a Korean app or game screen would show: short and natural. A label stays a label, a sentence stays a sentence. Do not add or drop punctuation, emoji, numbers or symbols.
-Write names as the people list and glossary below give them. A name that is not listed is written in Hangul by its sound.
+Translate each passage as what it is. A label stays a short label, a sentence stays a sentence, a notice reads like a Korean notice, and a post, comment or chat message reads the way Korean users actually write online (casual endings, ㅋㅋ, slang by meaning). Keep the writer's register: do not polish casual text or stiffen it.
+Do not add or drop punctuation, emoji, numbers or symbols.
+Write names as the people list and glossary below give them. An unlisted Korean person keeps a Korean name, a Chinese name uses its Sino-Korean reading, others are written in Hangul by sound. Render 先生/小姐/Mr./さん the way Koreans address that person (name + 씨, a job title, or the name), never 'X 선생님' unless the person is a teacher or doctor.
 {0}, {1} are slots where the screen puts a value later. Keep each slot exactly as it is, placed where it reads naturally in Korean.
 Some passages are one line of the screen cut into pieces, each piece starting with a marker like ⟪1⟫. Translate the line as a whole, then give each piece its part: every marker appears exactly once, followed by that piece's Korean. Pieces may change order when Korean word order needs it. Never merge two pieces into one or leave a piece empty.`;
 
 /** 본문 요청에 같이 실어 보낼 때 붙이는 안내: 어느 번호가 화면 글자인지와 지킬 표시 */
 //   조각 표시 규칙은 따로 물을 때의 옮기는 법(위 method 의 마지막 문장)과 같게: 조각마다 한 번, 차례는 바꿔도 됨, 합치거나 비우지 않음
-export const TOGETHER_NOTE = (from, to) => `Passages ${from} to ${to} are on-screen text of the character card (buttons, headers, short labels), not story: translate each as short UI text, no braces. Keep each {0} slot exactly. A passage may be one screen line cut into pieces marked ⟪1⟫, ⟪2⟫: write every piece marker exactly once, followed by that piece's Korean; pieces may change order; never merge pieces or leave one empty.`;
+export const TOGETHER_NOTE = (from, to) => `Passages ${from} to ${to} are text shown on screen in the chat (status panels, labels, messages, posts, comments), not story narration: translate each as what it is, labels short and posts or messages in the voice a Korean user would write, no braces. Keep each {0} slot exactly. A passage may be one screen line cut into pieces marked ⟪1⟫, ⟪2⟫: write every piece marker exactly once, followed by that piece's Korean; pieces may change order; never merge pieces or leave one empty.`;
 
 /** 답의 꼴: 번호 표시만(대사 주인 표시는 본문에만 쓴다) */
 export const SHAPE = PLAIN_SHAPE;

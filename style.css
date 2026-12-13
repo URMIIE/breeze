@@ -121,13 +121,6 @@ button.etk-sel-item:hover { background: color-mix(in srgb, currentColor 10%, tra
 #etk_dialog .etk-card-desc { margin-top: 2px; font-size: .85em; opacity: .65; word-break: keep-all; }
 #etk_dialog .etk-card-desc.etk-note { margin: 12px 2px 0; }
 #etk_dialog .etk-card-tools { flex: none; display: flex; align-items: center; gap: 2px; }
-#etk_dialog .etk-tool { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px; cursor: pointer; opacity: .45; font-size: .95em; }
-#etk_dialog .etk-tool:empty:not([class*="fa-"]) { cursor: default; }
-#etk_dialog .etk-tool:hover { opacity: .85; background: var(--etk-soft); }
-#etk_dialog .etk-tool.etk-on { opacity: 1; color: var(--etk-accent); }
-#etk_dialog .etk-tool.etk-disabled { opacity: .15; cursor: default; background: none; }
-#etk_dialog .etk-run { margin-right: 6px !important; }
-#etk_dialog .etk-run[disabled] { opacity: .35; pointer-events: none; }
 #etk_dialog .menu_button { margin: 0; padding: 4px 10px; font-size: .85em; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; width: auto; }
 #etk_dialog .menu_button > i { margin: 0; font-size: .85em; }
 /* 켜고 끄기: 테마의 체크칸 그대로(테마마다 체크칸 모양이 다르므로 따로 그리지 않음) */
@@ -374,8 +367,6 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 #etk_dialog .etk-sub-io .etk-sum-io { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 #etk_dialog .etk-sub-io .etk-sum-io > i { cursor: pointer; padding: 4px; }
 #etk_dialog .etk-server-toggle { cursor: pointer; }
-#etk_dialog .etk-server-pending { opacity: .9; font-weight: 600; }
-#etk_dialog .etk-tool-blank { visibility: hidden; pointer-events: none; }
 /* 로딩 설정의 ‘세부 설정’: 펼치면 테두리 상자로 묶어 그 안의 메뉴임을 구분(들여쓰기 대신) */
 /* 닫혀 있을 때도 같은 상자 · 같은 여백 — 펼칠 때만 테두리와 여백이 생기면 제목이 옆 · 아래로 튀었음 */
 #etk_dialog .etk-splash-more { border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, currentColor) 55%, transparent); border-radius: 10px; padding: 8px 12px; background: color-mix(in srgb, currentColor 4%, transparent); }
@@ -469,14 +460,6 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 /* 설정 창의 세부 화면: 줄을 창 옆 여백 쪽으로 10px 넓혀 펼친 칸의 둥근 바탕이 숨 쉴 틈을 갖게 하고, 맨 위 켜짐 줄의 글과 체크를 아래 줄들과 같은 세로줄에 맞춤 */
 #etk_dialog .etk-detail[data-id="done_sound"] .etk-snd { margin: 0 -10px; }
 #etk_dialog .etk-detail[data-id="done_sound"] > .etk-options { margin: 0; padding: 0; border-top: 0; }
-#etk_dialog .etk-detail[data-id="done_sound"] > .etk-detail-on { flex-direction: row-reverse; justify-content: space-between; min-height: 40px; margin: 0; padding-left: 6px; }
-#etk_dialog .etk-detail[data-id="done_sound"] > .etk-detail-on > input.etk-check { position: relative; flex: none; width: 18px !important; height: 18px !important; min-width: 0 !important; min-height: 0 !important; margin: 0 6px 0 0 !important; padding: 0 !important; box-sizing: border-box; appearance: none !important; -webkit-appearance: none !important; border-radius: 50% !important; border: 1.5px solid color-mix(in srgb, currentColor 40%, transparent) !important; background: none !important; box-shadow: none !important; filter: none !important; transform: none !important; cursor: pointer; }
-#etk_dialog .etk-detail[data-id="done_sound"] > .etk-detail-on > input.etk-check::before { display: none !important; }
-#etk_dialog .etk-detail[data-id="done_sound"] > .etk-detail-on > input.etk-check:checked { background: var(--etk-accent) !important; border-color: var(--etk-accent) !important; }
-#etk_dialog .etk-detail[data-id="done_sound"] > .etk-detail-on > input.etk-check:checked::after { content: ''; position: absolute; left: 5px; top: 1.6px; width: 4px; height: 8px; border: solid #fff; border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); }
-#etk_dialog .etk-detail[data-id="done_sound"] > .etk-detail-desc { margin-bottom: 4px; padding-left: 6px; font-size: max(13px, .85em); }
-/* 이 화면이 그려지는 칸에는 불투명한 창 바탕색: 창 바탕이 반투명이면 뒤의 테마 무늬가 줄 사이로 비쳤음 */
-@supports (color: rgb(from red r g b)) { #etk_dialog :is(.etk-pane-body, .etk-main):has(> .etk-detail[data-id="done_sound"]) { background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); } }
 /* 확장 목록의 빠른 설정 칸에서는 그 칸의 회색 바탕을 빼고 이 화면의 바탕 한 겹만(바탕 위에 펼친 칸의 바탕이 또 겹쳐 보였음) */
 .etk-launcher .etk-quick-options:has(> .etk-snd) { margin-left: 0; padding: 0; background: none; border-radius: 14px; }
 
@@ -789,43 +772,22 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 테마 바탕색이 반투명이면 뒤의 채팅 글이 비쳐 겹쳐 보였음 → 같은 색을 불투명하게 */
 @supports (color: rgb(from red r g b)) { #etk_dialog .etk-window { background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); } }
 #etk_dialog .etk-window.etk-dragging { user-select: none; }
-#etk_dialog .etk-top { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--etk-line); cursor: move; touch-action: none; }
-#etk_dialog .etk-grip { opacity: .3; font-size: .85em; }
+#etk_dialog .etk-top { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 16px; cursor: move; touch-action: none; }
 #etk_dialog .etk-handle { display: none; }
-#etk_dialog .etk-search { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; border-radius: 999px; background: var(--etk-soft); cursor: text; }
+/* 찾기 칸: 바탕 없이 테두리만(즐겨찾기 줄의 회색 바탕과 같은 색이라 둘이 한 덩어리로 보였음, 2026-12-13) */
+#etk_dialog .etk-search { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeBodyColor) 18%, transparent); cursor: text; }
 #etk_dialog .etk-search i { opacity: .5; font-size: .85em; }
-#etk_dialog .etk-close, #etk_dialog .etk-back { flex: none; padding: 6px 8px; border-radius: 8px; cursor: pointer; opacity: .6; }
-#etk_dialog .etk-close:hover, #etk_dialog .etk-back:hover { opacity: 1; background: var(--etk-soft); }
-#etk_dialog .etk-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#etk_dialog .etk-close { flex: none; padding: 6px 8px; border-radius: 8px; cursor: pointer; opacity: .6; }
+#etk_dialog .etk-close:hover { opacity: 1; background: var(--etk-soft); }
 #etk_dialog .etk-top .etk-brand { margin-right: 8px; }
-#etk_dialog .etk-top-tools { flex: none; display: flex; align-items: center; gap: 4px; }
-#etk_dialog .etk-top-tools:empty { display: none; }
-#etk_dialog:not(.etk-in-detail) :is(.etk-back, .etk-title) { display: none; }
-#etk_dialog.etk-in-detail :is(.etk-brand, .etk-search) { display: none; }
-#etk_dialog .etk-main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 10px 14px; }
-/* PC 두 칸(세부 설정을 열면 창을 넓혀 왼쪽 목록 · 오른쪽 세부 설정). 칸마다 따로 굴림 */
-/* 세부 설정을 열고 닫을 때 창 폭이 부드럽게 바뀐다. 그동안 목록 줄은 폭이 그대로다(두 칸의 왼쪽 목록은 숫자로 못 박은 폭, 한 칸 목록은 다 바뀐 뒤의 창 폭까지만):
-   목록이 창을 따라 늘었다 줄면 오른쪽 체크가 미끄러지듯 흔들렸다 */
-#etk_dialog .etk-window:not(.etk-dragging) { transition: width .2s cubic-bezier(.2, .7, .2, 1), left .2s cubic-bezier(.2, .7, .2, 1); }
-#etk_dialog:not(.etk-two) .etk-main { max-width: var(--etk-final-w, none); }
-#etk_dialog.etk-two .etk-pane-detail { animation: etk-pane-in .2s ease both; }
-@keyframes etk-pane-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { #etk_dialog .etk-window:not(.etk-dragging) { transition: none; } #etk_dialog.etk-two .etk-pane-detail { animation: none; } }
-#etk_dialog.etk-two .etk-main { display: flex; overflow: hidden; padding: 0; }
-/* 왼쪽 목록도 창 폭을 따라 넓어진다(고정 폭이면 창을 넓힐 때 오른쪽 칸만 늘어났다) */
-#etk_dialog .etk-pane-list { flex: 0 0 var(--etk-split, clamp(min(436px, 50%), 42%, 600px)); min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 4px 10px 14px; border-right: 1px solid var(--etk-line); box-sizing: border-box; }
-#etk_dialog .etk-pane-detail { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-/* 두 칸 사이 손잡이: 보이는 것은 왼쪽 칸의 1px 선 그대로이고, 그 선 위에 자리를 차지하지 않는 12px 폭의 누르는 곳을 겹침. 맨 아래 6px 는 창 높이를 바꾸는 손잡이 자리라 비워 둠 */
-#etk_dialog .etk-split { flex: none; position: relative; z-index: 2; width: 12px; margin: 0 -6px 6px; cursor: col-resize; touch-action: none; }
-@media (hover: hover) { #etk_dialog .etk-split:hover { background: linear-gradient(to right, transparent 5px, var(--etk-accent) 5px, var(--etk-accent) 7px, transparent 7px); } }
-#etk_dialog .etk-pane-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--etk-line); }
-#etk_dialog .etk-pane-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#etk_dialog .etk-pane-close { flex: none; padding: 6px 8px; border-radius: 8px; cursor: pointer; opacity: .6; }
-#etk_dialog .etk-pane-close:hover { opacity: 1; background: var(--etk-soft); }
-#etk_dialog .etk-pane-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 16px 16px; }
-/* 지금 열린 줄은 옅은 바탕만: 왼쪽에 굵은 색 띠를 두면 둥근 모서리와 만나 꺾쇠처럼 보였다 */
-#etk_dialog .etk-row-current { background: var(--etk-soft); }
-#etk_dialog .etk-row-current .etk-row-more { opacity: 1; color: var(--etk-accent); }
+/* 양옆 8px 는 줄 바탕(즐겨찾기에서 왔을 때 깔리는 것)이 글보다 넓게 깔릴 자리: 안으로 띄운 만큼 밖으로 당겨 줄의 자리는 그대로 */
+#etk_dialog .etk-main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 0 36px 16px 8px; }   /* 오른쪽 36px: 스위치가 창 끝에 너무 붙어 보여 28px 더 띄움(2026-12-13 사용자 '토글이 너무 오른쪽에있잖아') */
+/* '설정'과 서버 플러그인 칸은 높이가 늘어나며 열림(2026-12-13 사용자 '설정이 좀더 부드럽게 열리면 좋겠어'). 창 자체는 움직임 없이 바로 뜸(같은 날 사용자 '그냥 뜨면 되지') */
+#etk_dialog :is(.etk-f-open, .etk-srv-open).etk-opening { interpolate-size: allow-keywords; overflow: clip; animation: etk-open .24s cubic-bezier(.2, .7, .2, 1); }
+@media (prefers-reduced-motion: reduce) { #etk_dialog :is(.etk-f-open, .etk-srv-open).etk-opening { animation: none; } }
+/* 막 연 창(.etk-new)은 폭을 움직여 넣지 않음: 폭 0 에서 제 폭까지 0.2초 동안 늘어나며 안의 글이 줄을 바꿔 가며 다시 놓였음(2026-12-13 사용자 '설정 열때 뭔가 푸다닥 열리는 느낌') */
+#etk_dialog .etk-window:not(.etk-dragging, .etk-new) { transition: width .2s cubic-bezier(.2, .7, .2, 1), left .2s cubic-bezier(.2, .7, .2, 1); }
+@media (prefers-reduced-motion: reduce) { #etk_dialog .etk-window:not(.etk-dragging) { transition: none; } }
 /* 크기 바꾸기 손잡이(PC): 왼쪽 · 오른쪽 · 아래 가장자리와 아래 두 모서리 */
 #etk_dialog .etk-rz { position: absolute; z-index: 3; touch-action: none; }
 #etk_dialog .etk-rz-w, #etk_dialog .etk-rz-e { top: 44px; bottom: 12px; width: 6px; cursor: ew-resize; }
@@ -833,41 +795,18 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #etk_dialog .etk-rz-s { left: 12px; right: 12px; bottom: 0; height: 6px; cursor: ns-resize; }
 #etk_dialog .etk-rz-sw, #etk_dialog .etk-rz-se { bottom: 0; width: 14px; height: 14px; }
 #etk_dialog .etk-rz-sw { left: 0; cursor: nesw-resize; } #etk_dialog .etk-rz-se { right: 0; cursor: nwse-resize; }
-#etk_dialog .etk-rz-se::after { content: ''; position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; border-radius: 0 0 3px 0; opacity: .3; }
-/* 창을 넓히면 목록을 두 단으로(세부 설정을 연 두 칸 · 세부 설정 화면에서는 한 단). 묶음은 단 사이에서 갈리지 않게 */
 #etk_dialog .etk-window { container-type: inline-size; }
-#etk_dialog .etk-group { break-inside: avoid; }
-@container (min-width: 700px) {
-    #etk_dialog:not(.etk-two, .etk-in-detail) .etk-list-cols { columns: 2; column-gap: 14px; }
-}
-/* 갈래 버튼(창 머리 아래): 아이콘 위 · 이름 아래, 고른 갈래만 강조색과 밑줄. 세부 설정 한 칸 화면에선 숨김 */
-#etk_dialog .etk-tabs { flex: none; display: flex; padding: 0 8px; border-bottom: 1px solid var(--etk-line); }
-#etk_dialog.etk-in-detail .etk-tabs { display: none; }
-/* 갈래 버튼: 고른 갈래는 옅은 바탕 칸(2026-12-09 밑줄을 뺌). 칸이 줄 높이를 다 채우지 않게 위아래 4px 띄우고 높이를 그만큼 줄여 줄 높이(55)는 그대로 */
-#etk_dialog .etk-tab { flex: 1; min-width: 0; height: 47px; margin: 4px 2px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 13px; line-height: 1.1; cursor: pointer; opacity: .62; white-space: nowrap; }
-#etk_dialog .etk-tab .etk-row-icon { width: auto; font-size: 15px; opacity: 1; color: inherit; }
-#etk_dialog .etk-tab:hover { opacity: .9; }
-/* 2026-12-09 사용자 '굵은띠 같은 꾸밈 다 다른걸로'(화면.md 17~18): 고른 갈래는 밑줄 대신 옅은 바탕 */
-#etk_dialog .etk-tab.etk-on { opacity: 1; color: var(--etk-accent); font-weight: 700; border-radius: 8px; background: color-mix(in srgb, var(--etk-accent) 10%, transparent); }
 /* 목록 줄: 아이콘 · 이름과 설명 한 줄 · '설정 ›' 또는 'N개 ⌄' · 체크 */
 #etk_dialog .etk-row, #etk_dialog .etk-unit { break-inside: avoid; }
 #etk_dialog .etk-row { display: flex; align-items: center; gap: 12px; min-height: 56px; box-sizing: border-box; padding: 4px 0 4px 8px; border-radius: 8px; cursor: pointer; }
 /* 줄 전체에는 마우스를 올려도 바탕을 칠하지 않는다: 지금 열린 줄의 표시와 같은 색이라 두 줄이 같이 눌린 것처럼 보였다. 누를 수 있는 '설정 ›' 만 또렷해진다 */
-@media (hover: hover) { #etk_dialog .etk-row-more:hover { opacity: 1; } }
 #etk_dialog .etk-row-icon { flex: none; width: 24px; text-align: center; font-size: 16px; opacity: .7; }
 #etk_dialog .etk-row-text { flex: 1; min-width: 0; }
 #etk_dialog .etk-row-name { font-weight: 600; word-break: keep-all; }
 /* 설명은 창이 좁으면 줄을 바꿔 끝까지 보인다(한 줄로 자르면 무슨 기능인지 읽을 수 없었다) */
 #etk_dialog .etk-row-desc { margin-top: 2px; font-size: max(13px, .85em); opacity: .62; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
-#etk_dialog .etk-row-off .etk-row-name { opacity: .6; }
-#etk_dialog .etk-row-off .etk-row-icon { opacity: .35; }
-#etk_dialog .etk-row-more { flex: none; font-size: max(13px, .85em); opacity: .6; white-space: nowrap; }
 /* '설정 ›' 만 눌러 들어가므로 누르는 넓이를 줄 높이만큼(40px 넘게) 넓힌다 */
-#etk_dialog .etk-row-more { position: relative; cursor: pointer; }
 /* 세부 설정이 있는 줄은 이름 쪽을 눌러도 아무 일이 없으므로 손가락 모양을 '설정 ›' 에만 둔다 */
-#etk_dialog .etk-row:has(> .etk-row-more > .fa-chevron-right) { cursor: default; }
-#etk_dialog .etk-row-more::before { content: ''; position: absolute; inset: -16px -8px; }
-#etk_dialog .etk-row-more i { font-size: 10px; margin-left: 4px; }
 #etk_dialog .etk-row .etk-pill { font-size: 13px; }
 /* 체크: 보이는 동그라미는 18px, 누르는 칸은 44x44. 안의 체크칸은 투명하게 칸 전체를 덮어 눌림을 받음(테마의 체크칸 규칙은 이김) */
 #etk_dialog .etk-tick { position: relative; flex: none; width: 44px; height: 44px; margin: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -882,26 +821,9 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 펼친 묶음은 아주 옅은 바탕, 지금 열린 줄은 강조색이 살짝 도는 바탕: 둘이 같은 회색이면 어느 줄이 열려 있는지 헷갈렸다 */
 #etk_dialog .etk-row.etk-opened, #etk_dialog .etk-inner { background: color-mix(in srgb, var(--SmartThemeBodyColor) 3%, transparent); }
 #etk_dialog .etk-inner { margin-bottom: 8px; }
-#etk_dialog .etk-row-current, #etk_dialog .etk-inner .etk-row-current { background: color-mix(in srgb, var(--etk-accent) 13%, transparent); }
 #etk_dialog .etk-row.etk-opened { border-radius: 8px 8px 0 0; }
 #etk_dialog .etk-inner { padding: 0 0 6px 22px; border-radius: 0 0 8px 8px; }
-#etk_dialog .etk-row.etk-row-sub { min-height: 50px; }
-#etk_dialog .etk-row.etk-row-sub .etk-row-icon { font-size: 14px; }
-#etk_dialog .etk-row.etk-row-sub .etk-row-name { font-weight: 500; }
-#etk_dialog .etk-find-group { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; padding: 0 8px; font-size: 13px; font-weight: 700; opacity: .6; }
-#etk_dialog .etk-find-group .etk-row-icon { width: auto; font-size: 13px; }
-/* 창 머리의 … 버튼과 그 자리에 뜨는 작은 목록 */
-#etk_dialog .etk-more, #etk_dialog .etk-close, #etk_dialog .etk-back, #etk_dialog .etk-pane-close { position: relative; flex: none; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; padding: 0; box-sizing: border-box; border-radius: 8px; cursor: pointer; opacity: .6; }
-#etk_dialog .etk-more:hover { opacity: 1; background: var(--etk-soft); }
-#etk_dialog.etk-in-detail .etk-more { display: none; }
-#etk_dialog .etk-more.etk-has-new::after { content: ''; position: absolute; right: 7px; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--etk-accent); }
-#etk_dialog .etk-menu { position: absolute; right: 10px; z-index: 4; width: 260px; max-width: calc(100% - 20px); box-sizing: border-box; padding: 6px; border-radius: 12px; border: 1px solid var(--etk-line); background: inherit; box-shadow: 0 8px 28px rgb(0 0 0 / .25); }
-#etk_dialog .etk-menu[hidden] { display: none; }
-#etk_dialog .etk-menu-item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 10px; border-radius: 8px; cursor: pointer; }
-#etk_dialog .etk-menu-item:hover { background: var(--etk-soft); }
-#etk_dialog .etk-menu-item > i { width: 18px; text-align: center; opacity: .6; }
-#etk_dialog .etk-menu-text { display: flex; flex-direction: column; min-width: 0; }
-#etk_dialog .etk-menu-text small { font-size: 13px; opacity: .6; }
+#etk_dialog .etk-close { position: relative; flex: none; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; padding: 0; box-sizing: border-box; border-radius: 8px; cursor: pointer; opacity: .6; }
 /* 서버 플러그인 화면: 맨 위 상태 한 줄(작은 동그라미 · 글 · 필요할 때만 테두리 버튼), 바뀐 것 상자, 하는 일 줄, 넣는 법 */
 #etk_dialog .etk-stat { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 2px 4px; }
 #etk_dialog .etk-stat-dot { flex: none; width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #fff; }
@@ -971,19 +893,169 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #etk_dialog .etk-tab-icon-tools { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; }
 #etk_dialog .etk-tab-icon-now { width: 32px; height: 32px; object-fit: contain; }
 #etk_dialog .etk-tab-icon-note { display: block; font-size: 13px; opacity: .6; }
-#etk_dialog .etk-paused-note { margin: 8px 4px 0; font-size: max(13px, .9em); font-weight: 600; }
 /* 세부 설정 화면 */
 #etk_dialog .etk-detail { padding: 8px 4px; }
-#etk_dialog .etk-detail-on { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; cursor: pointer; font-weight: 600; }
-#etk_dialog .etk-detail-on input { margin: 0; }
-#etk_dialog .etk-detail-desc { font-size: .88em; opacity: .7; margin-bottom: 10px; word-break: keep-all; }
 #etk_dialog .etk-detail .etk-options { margin: 6px 0 0; padding: 12px 0 0; border-top: 1px solid var(--etk-line); background: none; border-radius: 0; }
+/* ───── 설정 창 목록(2026-12-13 다시 짬): 즐겨찾기 줄, 자리 메뉴(넓은 창은 왼쪽 화면 그림), 자리별 줄, 그 자리 펼침.
+   색은 테마에서: 글자 = 본문 글자색, 강조 = 테마 인용색, 흐린 글 = 본문 글자색 60%. 노랑은 별과 남은 수(+N)에만 */
+#etk_dialog .etk-window { --etk-win: var(--SmartThemeBlurTintColor); --etk-dim: color-mix(in srgb, var(--SmartThemeBodyColor) 60%, transparent); --etk-pick: color-mix(in srgb, var(--etk-accent) 11%, transparent); --etk-star: #e0a008; --etk-gold: color-mix(in srgb, #d99a06 62%, var(--SmartThemeBodyColor)); }
+@supports (color: rgb(from red r g b)) { #etk_dialog .etk-window { --etk-win: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); } }
+#etk_dialog .etk-ic { display: inline-block; flex: none; width: 16px; font-size: 14px; line-height: 1; text-align: center; }
+#etk_dialog .etk-grow { flex: 1; }
+#etk_dialog .etk-cv { width: 12px; font-size: 10px; }
+/* 즐겨찾기 줄: 회색 바탕 한 줄, 앞에 노란 별. 다 들어가는 이름까지만 보이고 남은 수(+N)를 누르면 그 자리에서 펼쳐짐 */
+#etk_dialog .etk-favbox { flex: none; padding: 0 16px; }
+#etk_dialog .etk-fav { display: flex; align-items: center; min-height: 40px; box-sizing: border-box; padding-left: 12px; border-radius: 8px; background: var(--etk-soft); }
+#etk_dialog .etk-fs { margin-right: 12px; font-size: 13px; color: var(--etk-star); }
+#etk_dialog .etk-fn { display: none; }   /* 줄 이름: 기능 이름이 안 보이는 휴대폰에서만 */
+#etk_dialog .etk-fl { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; padding-right: 12px; overflow: hidden; white-space: nowrap; }
+#etk_dialog .etk-fi { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; font-size: 13px; font-weight: 500; cursor: pointer; }
+#etk_dialog .etk-fi[hidden], #etk_dialog .etk-fm[hidden] { display: none; }
+#etk_dialog .etk-fi .etk-ic { width: 14px; font-size: 12px; color: var(--etk-accent); }
+#etk_dialog .etk-fm { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; height: 40px; padding: 0 12px 0 4px; color: var(--etk-gold); cursor: pointer; }
+#etk_dialog .etk-fm .etk-ic { width: 12px; font-size: 12px; }
+#etk_dialog .etk-fc { padding: 2px 5px; border-radius: 4px; background: color-mix(in srgb, var(--etk-gold) 14%, transparent); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+#etk_dialog .etk-fc:empty { display: none; }
+#etk_dialog .etk-fav.etk-open { align-items: flex-start; padding-top: 8px; padding-bottom: 8px; }
+#etk_dialog .etk-fav.etk-open .etk-fl { flex-wrap: wrap; row-gap: 8px; white-space: normal; }
+#etk_dialog .etk-fav.etk-open .etk-fs { margin-top: 5px; }
+#etk_dialog .etk-fav.etk-open .etk-fm { height: 24px; }
+/* 휴대폰: 즐겨찾기는 이름 없이 아이콘만(2026-12-13 사용자 '기능 이름이 줄줄이 뜨는 게 별로'). 누르는 자리는 32px */
+@media (max-width: 700px) {
+    #etk_dialog .etk-fi > span { display: none; }
+    #etk_dialog .etk-fi { justify-content: center; width: 32px; height: 32px; }
+    #etk_dialog .etk-fi .etk-ic { width: 16px; font-size: 15px; }
+    #etk_dialog .etk-fl { gap: 8px; }
+    #etk_dialog .etk-fs { margin-right: 6px; }
+    #etk_dialog .etk-fn { display: block; flex: none; margin-right: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; position: relative; top: -1px; }   /* 한글이 아이콘보다 1px 낮아 보여 올림 */
+    #etk_dialog .etk-fav.etk-open .etk-fn { margin-top: 6px; }
+}
+/* 전부 잠시 꺼 둔 동안의 알림: 아이콘과 '다시 켜기'는 두 줄 글의 세로 가운데 */
+#etk_dialog .etk-pnote { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; line-height: 20px; }
+#etk_dialog .etk-pnote > .etk-ic { color: var(--etk-accent); }
+#etk_dialog .etk-pnote > span:nth-child(2) { flex: 1; min-width: 0; }
+/* 자리 메뉴(좁은 창): 아이콘 위 이름 아래. 고른 칸은 칸 전체 옅은 강조색 바탕 */
+/* 휴대폰 메뉴 줄: 한 화면에 다 넣지 않고 칸마다 넉넉한 여백, 넘치면 옆으로 스크롤(2026-12-13 사용자 '한번에 다 보이게 하려고 그러지 말라, 누를 때 배경 칸이 이상하다') */
+#etk_dialog .etk-places { flex: none; display: flex; gap: 4px; margin-top: 12px; padding: 0 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+#etk_dialog .etk-places::-webkit-scrollbar { display: none; }
+#etk_dialog .etk-favbox:empty + .etk-places { margin-top: 0; }   /* 즐겨찾기 줄이 없으면 위 줄 바로 아래 */
+#etk_dialog.etk-finding .etk-places { display: none; }
+#etk_dialog .etk-mi { flex: none; min-width: 56px; height: 52px; padding: 0 12px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 8px; color: var(--etk-dim); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+#etk_dialog .etk-mi .etk-ic { width: 20px; font-size: 14px; }
+#etk_dialog .etk-mi.etk-cur { color: var(--etk-accent); font-weight: 600; background: var(--etk-pick); }
+/* 그림(넓은 창만)과 목록 */
+#etk_dialog .etk-two { flex: 1; min-height: 0; display: flex; gap: 32px; margin-top: 8px; padding: 0 16px; }
+#etk_dialog .etk-map { display: none; flex: none; width: 296px; overflow-y: auto; padding-bottom: 16px; }
+/* 좁은 창: 목록을 줄이지 않고 통째로 오른쪽으로 옮겨 8px 옮김(왼쪽 17 → 25, 오른쪽 45 → 37. 2026-12-13 사용자 '여백을 늘리지말고 전체적으로 오른쪽으로 옮겨', '약간만') */
+@container (max-width: 699.98px) {
+    #etk_dialog .etk-main { padding: 0 28px 16px 16px; }
+    #etk_dialog .etk-main .etk-server { margin-right: -12px; }
+}
+@container (min-width: 700px) {
+    #etk_dialog .etk-places { display: none; }
+    #etk_dialog .etk-map { display: block; margin-top: -8px; }   /* 왼쪽 메뉴를 통째로 8px 위로(2026-12-13 사용자 '메뉴 전체적으로 살짝 위로') */
+    #etk_dialog .etk-two { margin-top: 16px; padding-left: 36px; }   /* 왼쪽 메뉴 칸 끝을 창 테두리에서 45px 로: 오른쪽 스위치 끝과 같은 값(2026-12-13 사용자 '왼쪽여백 더 해줘 오른쪽이랑 똑같이') */
+    #etk_dialog .etk-favbox { padding: 0 24px; }   /* 즐겨찾기 줄을 양옆 8px 씩 안쪽으로(2026-12-13 사용자 '즐겨찾기 줄 폭도 아주 살짝 줄여줘', 가로 너비) */
+    #etk_dialog .etk-mcap { padding-left: 8px; }   /* '메뉴' 글도 메뉴 칸과 같은 선 */
+}
+#etk_dialog .etk-mcap { display: flex; align-items: center; height: 40px; font-size: 12px; color: var(--etk-dim); }
+#etk_dialog .etk-scr { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 8px; background: var(--etk-soft); }
+#etk_dialog .etk-rg { padding: 8px; border-radius: 8px; border: 1px solid var(--etk-line); background: var(--etk-win); cursor: pointer; }
+#etk_dialog .etk-rg.etk-solo { margin: 8px 8px 0; }
+#etk_dialog .etk-mcap + .etk-rg.etk-solo { margin-top: 0; }   /* 그림 위의 속도 줄 */
+#etk_dialog .etk-rg.etk-solo + .etk-scr { margin-top: 8px; }
+#etk_dialog .etk-rg.etk-cur { border-color: var(--etk-accent); background: linear-gradient(var(--etk-pick), var(--etk-pick)), var(--etk-win); }
+#etk_dialog .etk-rl { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 13px; }
+#etk_dialog .etk-rl b { font-weight: 600; white-space: nowrap; }
+#etk_dialog .etk-rl > .etk-ic { color: var(--etk-dim); }
+#etk_dialog .etk-rg.etk-cur .etk-rl :is(b, .etk-ic) { color: var(--etk-accent); }
+#etk_dialog .etk-dr { margin-top: 8px; color: var(--etk-dim); }
+#etk_dialog .etk-d-top { display: flex; gap: 8px; }
+#etk_dialog :is(.etk-d-top, .etk-d-in, .etk-d-name) .etk-ic { width: 14px; font-size: 11px; }
+#etk_dialog .etk-d-mes { display: flex; flex-direction: column; gap: 8px; }
+#etk_dialog .etk-d-name { display: flex; align-items: center; gap: 8px; height: 16px; }
+#etk_dialog .etk-d-av { width: 16px; height: 16px; border-radius: 4px; background: var(--etk-line); }
+#etk_dialog .etk-d-bar { display: block; height: 6px; border-radius: 2px; background: var(--etk-line); }
+#etk_dialog .etk-d-in { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 1px solid var(--etk-line); border-radius: 8px; }
+#etk_dialog .etk-d-in .etk-wd { color: var(--etk-accent); }
+/* 자리 머리(이름, 켜 둔 수/전체 수), 묶음 제목(작은 제목, 모두 켜기) */
+#etk_dialog .etk-sec + .etk-sec { margin-top: 24px; }
+#etk_dialog .etk-sh { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+#etk_dialog .etk-sh b { font-size: 16px; font-weight: 700; color: var(--etk-accent); }
+#etk_dialog .etk-n { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 4px; background: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent); color: var(--etk-dim); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+#etk_dialog :is(.etk-sh, .etk-bh) .etk-n { background: var(--etk-pick); color: var(--etk-accent); }
+#etk_dialog :is(.etk-sh, .etk-bh) .etk-n.etk-some { background: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent); color: var(--SmartThemeBodyColor); }   /* 덜 켠 자리 */
+#etk_dialog .etk-bh { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-top: 16px; }
+#etk_dialog .etk-bh b { font-size: 13px; font-weight: 700; }
+#etk_dialog .etk-all { position: relative; flex: none; display: inline-flex; align-items: center; min-height: 32px; font-size: 12px; font-weight: 600; color: var(--etk-accent); white-space: nowrap; cursor: pointer; }
+#etk_dialog .etk-all::before { content: ''; position: absolute; inset: -6px 0 -6px -8px; }
+/* 기능 한 줄: 아이콘, 이름과 별, 설명, '설정', 스위치. 펼친 칸은 이름 아래 칸부터 오른쪽 끝까지 */
+#etk_dialog .etk-f { display: grid; grid-template-columns: 16px minmax(0, 1fr) 44px; column-gap: 12px; align-items: start; padding: 12px 0; border-radius: 8px; }
+#etk_dialog .etk-ri { height: 22px; line-height: 22px; color: var(--SmartThemeBodyColor); }
+#etk_dialog .etk-dead > .etk-ri { color: var(--etk-dim); }
+/* 꺼 둔 줄: 아이콘과 글을 통째로 옅게(2026-12-13 사용자 '켠 것과 별반 차이 안 난다'). 펼친 설정 칸과 스위치는 그대로 */
+#etk_dialog .etk-f.etk-off:not(.etk-dead) > :is(.etk-ri, .etk-rt) { opacity: .5; }   /* 서버 플러그인이 없는 줄은 아래 etk-dead 규칙 하나로만 옅게 */
+#etk_dialog .etk-rt { min-width: 0; }
+#etk_dialog .etk-rn { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+#etk_dialog .etk-rn b { min-width: 0; font-weight: 600; word-break: keep-all; overflow-wrap: anywhere; }   /* 자리가 모자라면 말줄임 대신 두 줄로(2026-12-13 사용자 '글자랑 겹치면 두줄로') */
+#etk_dialog .etk-fstar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -1px 0 -1px -4px; color: color-mix(in srgb, var(--SmartThemeBodyColor) 55%, transparent); cursor: pointer; }
+#etk_dialog .etk-fstar.etk-on { color: var(--etk-star); }
+#etk_dialog .etk-fstar { position: relative; }
+#etk_dialog .etk-fstar::before { content: ''; position: absolute; inset: -8px -6px; }   /* 누르는 자리 36x40 */
+#etk_dialog .etk-rd { margin-top: 2px; font-size: 13px; line-height: 20px; color: var(--etk-dim); word-break: keep-all; overflow-wrap: anywhere; }
+#etk_dialog .etk-rp { margin-top: 2px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--etk-dim); }
+#etk_dialog .etk-rs { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 24px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--etk-accent); cursor: pointer; }
+#etk_dialog .etk-rs::before { content: ''; position: absolute; inset: -8px -12px; }
+#etk_dialog .etk-dead :is(.etk-ri, .etk-rn, .etk-rd) { opacity: .5; }
+#etk_dialog .etk-f .etk-pill { font-size: 12px; }
+#etk_dialog .etk-f-open { grid-column: 2 / 4; min-width: 0; margin-top: 8px; padding: 0; }   /* 들여쓰지 않음: 줄의 글과 같은 선에서 시작(2026-12-13 사용자 '이거 너무 들여쓰기 되어있는데'). padding 을 통째로 적음: 같이 붙는 .etk-detail 의 위아래 8px 가 겹으로 들어가 간격이 벌어졌음 */
+#etk_dialog .etk-f-open > .etk-options { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+/* 펼친 칸의 위아래 간격을 기능마다 같게(2026-12-13 사용자 '설정과 그 아래 열리는 상세 사이 여백 간격 왜 이래'): 첫 내용과 끝 내용이 저마다 갖던 바깥 여백을 없앰.
+   맨 위가 누르는 높이 40px 를 가진 체크 줄이면 그 줄 안의 빈 높이를 덜어 6px 끌어올림. 완료 알림음은 본문이 스스로 16px 안쪽 여백을 가져 왼쪽으로 그만큼 당김 */
+#etk_dialog .etk-f-open > :first-child:not(.etk-options), #etk_dialog .etk-f-open > .etk-options:first-child > :first-child { margin-top: 0; }
+#etk_dialog .etk-f-open > :last-child:not(.etk-options), #etk_dialog .etk-f-open > .etk-options:last-child > :last-child { margin-bottom: 0; }
+#etk_dialog .etk-f-open > .etk-options:first-child > :is(label.etk-wand-check, label:has(> [data-k="separate"])):first-child { margin-top: -6px; }
+#etk_dialog .etk-f-open.etk-detail > .etk-options:has(> .etk-snd) { --etk-check-inset: 0px; }
+#etk_dialog .etk-f-open.etk-detail .etk-snd { margin: 0 0 0 -16px; }
+#etk_dialog .etk-f-note { font-size: 13px; color: var(--etk-dim); }
+/* 즐겨찾기에서 온 줄: 글 둘레에 위아래 10, 양옆 8 의 고른 여백을 둔 옅은 바탕이 잠깐 깔렸다 사라짐 */
+#etk_dialog .etk-f.etk-flash { position: relative; isolation: isolate; }
+#etk_dialog .etk-f.etk-flash::before { content: ''; position: absolute; z-index: -1; inset: 2px -8px; border-radius: 8px; background: var(--etk-pick); animation: etk-flash 1.2s ease forwards; }
+@keyframes etk-flash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #etk_dialog .etk-f.etk-flash::before { animation: none; } }
+/* 맨 아래 네 줄(서버 플러그인 · 문제 보고 · 업데이트 내역 · 전부 잠시 끄기): 제목 없이 구분줄 하나 */
+#etk_dialog .etk-sec.etk-navs { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--etk-line); }
+#etk_dialog .etk-nav { cursor: pointer; }
+#etk_dialog .etk-go { display: flex; align-items: center; justify-content: flex-end; height: 22px; color: var(--etk-dim); }
+#etk_dialog .etk-none { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 16px; }
+/* 스위치: Switch by Madflows (uiverse.io/Madflows/fresh-fireant-15), MIT License, Copyright (c) Madflows. 원본 100x50 을 0.44배로, 켜짐과 꺼짐을 바꿔 씀.
+   꺼짐은 회색, 켜짐은 테마 강조색. 보이는 건 44x22, 누르는 높이는 44 */
+#etk_dialog .etk-sw { position: relative; justify-self: end; display: inline-block; width: 44px; height: 22px; margin: 0; cursor: pointer; }
+/* 줄 안의 스위치는 이름 줄이 아니라 이름과 설명 두 줄(44px)의 가운데에(2026-12-13 사용자 '위에 있는 것처럼 보여'). '설정'과 펼친 칸은 세지 않음 */
+#etk_dialog .etk-f > .etk-sw { margin-top: 11px; }
+#etk_dialog .etk-sw::before { content: ''; position: absolute; inset: -11px 0; }
+#etk_dialog .etk-sw > input { position: absolute !important; inset: -11px 0 !important; z-index: 1; width: 100% !important; height: 44px !important; min-width: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; opacity: 0 !important; appearance: none !important; border: 0 !important; background: none !important; box-shadow: none !important; cursor: pointer; }
+#etk_dialog .etk-sw > i { --li: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, var(--etk-win)); --da: color-mix(in srgb, var(--SmartThemeBodyColor) 36%, var(--etk-win));
+    display: block; zoom: .44; position: relative; width: 100px; height: 50px; box-sizing: border-box; border-radius: 25px; border: 3px solid var(--da); background: var(--li); }
+#etk_dialog .etk-sw > i::before { content: ''; position: absolute; top: 10px; left: 10px; width: 25px; height: 25px; border-radius: 50%; box-shadow: inset 12px -4px 0 0 var(--da); background: var(--li); transition: left .15s ease; }
+#etk_dialog .etk-sw > input:checked + i { --li: color-mix(in srgb, var(--etk-accent) 14%, var(--etk-win)); --da: var(--etk-accent); background: var(--da); }
+#etk_dialog .etk-sw > input:checked + i::before { left: 60px; box-shadow: none; }
+#etk_dialog .etk-sw > input:disabled { cursor: default; }
+#etk_dialog .etk-sw > input:disabled + i { opacity: .4; }
+#etk_dialog .etk-sw > input:focus-visible + i { outline: 5px solid var(--etk-accent); outline-offset: 5px; }
+@media (prefers-reduced-motion: reduce) { #etk_dialog .etk-sw > i::before { transition: none; } }
+/* 휴대폰: 스위치 가로를 44 → 36px 로(2026-12-13 사용자 '토글이 가로로 좀 길다'). 높이와 동그라미는 그대로 */
+@media (max-width: 700px) {
+    #etk_dialog .etk-f { grid-template-columns: 16px minmax(0, 1fr) 36px; }
+    #etk_dialog .etk-sw { width: 36px; }
+    #etk_dialog .etk-sw > i { width: 82px; }
+    #etk_dialog .etk-sw > input:checked + i::before { left: 42px; }
+}
 /* 휴대폰: 아래에서 올라오는 창, 위 가운데 손잡이를 끌어 높이 조절 */
 @media (max-width: 700px) {
     #etk_dialog .etk-window { border-radius: 16px 16px 0 0; border-bottom: 0; }
     #etk_dialog .etk-top { padding-top: 18px; }
     #etk_dialog .etk-handle { display: block; position: absolute; top: 6px; left: 50%; width: 42px; height: 5px; margin-left: -21px; border-radius: 9px; background: currentColor; opacity: .25; }
-    #etk_dialog .etk-grip { display: none; }
     #etk_dialog .etk-rz { display: none; }
 }
 
@@ -1143,6 +1215,13 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 .etk-rxu-chip { margin-left: 8px; padding: 0 6px; border-radius: 4px; font-size: calc(var(--mainFontSize) * .72); line-height: 1.6; opacity: .6; cursor: pointer; background: color-mix(in srgb, currentColor 9%, transparent); white-space: nowrap; }
 .etk-wif-chip + .etk-rxu-chip { margin-left: 5px; }
 .etk-rxu-chip:hover, .etk-rxu-chip.etk-on { opacity: 1; }
+/* 이름 줄 '토글 +n −n'(프리셋 스탬프): 앞 두 칸과 같은 꼴 */
+/* 프리셋 스탬프 이름 줄 표시: 두 칸짜리 작은 도장('토글 | 1개 바뀜', preset_stamp/marks.js). 잉크는 패널과 같은 테마 인용색 */
+.etk-pst-chip { --pst-ink: var(--SmartThemeQuoteColor, currentColor); display: inline-flex; align-items: stretch; margin-left: 8px; border: 1px solid var(--pst-ink); border-radius: 4px; font-size: calc(var(--mainFontSize) * .72); line-height: 1.6; opacity: .85; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.etk-pst-chip > span { display: inline-flex; align-items: center; padding: 0 6px; }
+.etk-pst-chip > span:first-child { color: var(--pst-ink); }
+.etk-pst-chip > span + span { border-left: 1px solid var(--pst-ink); font-variant-numeric: tabular-nums; }
+.etk-pst-chip:hover, .etk-pst-chip.etk-on { opacity: 1; }
 .etk-rxu-pop .etk-rxu-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
 .etk-rxu-pop .etk-rxu-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--SmartThemeQuoteColor, #8a7fd6); }
 .etk-rxu-pop .etk-rxu-dot.etk-send { background: color-mix(in srgb, var(--SmartThemeBodyColor, #888) 38%, transparent); }
@@ -1175,7 +1254,7 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
     #WorldInfo.etk-wip #wi-holder > #world_popup { width: auto; max-width: 100%; height: auto; max-height: none; margin-top: 0; }
 }
 /* 실리태번 고르기 칸 · 열 제목 줄은 왼쪽 칸 · 한 줄 항목이 대신해서 숨김(고르기 칸 앞에 다른 도구 버튼이 끼어도 찾게 select2 칸은 안의 이름으로) */
-#WorldInfo.etk-wip #world_editor_select, #WorldInfo.etk-wip .select2-container:has([id^="select2-world_editor_select"]), #WorldInfo.etk-wip #world_popup > .flex-container:first-of-type > small, #WorldInfo.etk-wip #WIEntryHeaderTitlesPC, #WorldInfo.etk-wip .WIEntryHeaderTitleMobile, #WorldInfo.etk-wip #world_info_pagination { display: none !important; }
+#WorldInfo.etk-wip:not(.etk-wip-pickother) #world_editor_select, #WorldInfo.etk-wip:not(.etk-wip-pickother) .select2-container:has([id^="select2-world_editor_select"]), #WorldInfo.etk-wip #world_popup > .flex-container:first-of-type > small, #WorldInfo.etk-wip #WIEntryHeaderTitlesPC, #WorldInfo.etk-wip .WIEntryHeaderTitleMobile, #WorldInfo.etk-wip #world_info_pagination { display: none !important; }
 /* 넓은 창 왼쪽 목록 폭: 230px 고정이라 이름 · 줄 정보가 잘리고 오른쪽만 남았음(사용자) → 창의 40%(최소 280 · 최대 480px, 1/3 도 오른쪽이 넓다고 함) */
 .etk-wip-side { flex: none; width: clamp(280px, 40%, 480px); position: sticky; top: 0; max-height: calc(100dvh - 140px); display: flex; flex-direction: column; font-size: calc(var(--mainFontSize) * .9); }
 .etk-wip-top { display: none; }
@@ -1378,7 +1457,9 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #WorldInfo.etk-wip-narrow .etk-wip-now { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; font-weight: 600; cursor: pointer; }
     /* 휴대폰: 실리태번 위쪽 칸이 화면 절반(470px)을 차지해 목록이 한참 아래서 시작했음 → 전역 설정은 늘 보임(사용자가 원함), 버튼 줄은 ⋯ 를 눌렀을 때만, 검색칸은 늘 */
     #WorldInfo.etk-wip.etk-wip-narrow #world_popup > hr { display: none; }
-    #WorldInfo.etk-wip.etk-wip-narrow:not(.etk-wip-moreon) #world_popup > .flex-container:has(#world_create_button) { display: none !important; }
+    #WorldInfo.etk-wip.etk-wip-narrow:not(.etk-wip-moreon):not(.etk-wip-pickother) #world_popup > .flex-container:has(#world_create_button) { display: none !important; }
+    /* 다른 쪽이 고르는 칸을 맡았으면(일부 쉼) 버튼 줄을 닫아 둬도 고르는 칸만은 남김 */
+    #WorldInfo.etk-wip.etk-wip-narrow.etk-wip-pickother:not(.etk-wip-moreon) #world_popup > .flex-container:has(#world_create_button) > :not(#world_editor_select):not(.select2-container) { display: none !important; }
     #WorldInfo.etk-wip.etk-wip-narrow:not(.etk-wip-moreon) #world_popup > .flex-container:has(#world_popup_new) > :not(#world_info_search) { display: none !important; }
     #WorldInfo.etk-wip.etk-wip-narrow #world_popup > .flex-container:has(#world_popup_new) { margin: 6px 0 0; }
     #WorldInfo.etk-wip.etk-wip-narrow #world_info_search { flex: 1; min-width: 0; margin: 0 !important; height: 32px !important; min-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; line-height: 32px; }   /* 크다는 지적(사용자): 40 → 32px */
@@ -1435,7 +1516,7 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 확장 머리줄: 고른 확장 하나만 보여서 머리줄은 이름표 구실만 함. 머리줄 위아래에 큰 여백을 거는 테마에서 칸이 부담스럽게 커서 위아래만 실리태번 기본(5px)으로, 좌우는 테마 그대로 */
 #rm_extensions_block.etk-xp .etk-xp-unit .inline-drawer:not(.inline-drawer .inline-drawer) > .inline-drawer-header { margin-block: 0 !important; padding-block: 5px !important; font-size: inherit !important; }   /* 테마가 머리줄 글자를 키워도 실리태번 기본(본문 글자 크기)으로 */
 .etk-xp-side .etk-wip-top { display: none; }
-.etk-xp-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.etk-xp-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
 .etk-xp-head .etk-wip-find { flex: 1; min-width: 0; margin: 0 !important; }
 .etk-xp-head .menu_button { flex: none; }
 .etk-xp-head .etk-xp-pickbtn.etk-on { background: var(--SmartThemeQuoteColor, #7a9cc6); color: var(--SmartThemeBlurTintColor, #fff); }
@@ -1495,10 +1576,11 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 .etk-xp-up + .etk-xp-star { margin-left: 0; }
 /* 묶음 이름 오른쪽 위에 붙는 새 버전 표시(UP) */
 .etk-xp-updot { margin-left: 3px; font-size: .58em; font-weight: 700; letter-spacing: .04em; line-height: 1; vertical-align: super; color: var(--SmartThemeQuoteColor, #7a9cc6); }
-.etk-xp-upline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; padding: 2px 4px; font-size: .85em; }
+.etk-xp-upline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 4px; padding: 0 2px; font-size: .85em; }   /* 2026-12-09 사용자 '간격도 전체적으로 좀 줄여줘, 가로로 많이 차지': 6→4 */
+.etk-xp-upline .etk-xp-upall { padding: 2px 8px; }   /* 손가락 화면의 큰 태그 여백(6px 12px)이 이 줄을 넓혀 새로고침 버튼이 다음 줄로 밀렸음 */
 .etk-xp-upline .etk-xp-upcount { opacity: .55; }
 .etk-xp-upline.etk-has .etk-xp-upcount { opacity: 1; font-weight: 600; }
-.etk-xp-upline .etk-xp-check { padding: 4px 6px; opacity: .5; cursor: pointer; }
+.etk-xp-upline .etk-xp-check { padding: 4px; opacity: .5; cursor: pointer; }
 .etk-xp-upline .etk-xp-uprest { flex-basis: 100%; opacity: .6; word-break: keep-all; }
 .etk-xp-star { flex: none; margin-left: auto; padding: 4px 6px; font-size: .85em; opacity: .25; cursor: pointer; }
 .etk-xp-side .etk-wip-book:hover .etk-xp-star { opacity: .55; }
@@ -1566,9 +1648,9 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #rm_extensions_block.etk-xp-narrow .etk-xp-pick { min-width: 36px; height: 36px; }
 #rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-fhead .etk-xp-ficon { padding: 8px; }
 /* 휴대폰: 찾기 줄이 테마 입력칸 높이(44px)와 큰 버튼(36px)을 따라 한 줄이 너무 커서 32px 로 맞춤 */
-#rm_extensions_block.etk-xp-narrow .etk-xp-head { margin-bottom: 10px; gap: 5px; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-head { margin-bottom: 6px; gap: 4px; }
 #rm_extensions_block.etk-xp-narrow .etk-xp-head .etk-wip-find { height: 32px !important; min-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; line-height: 32px; box-sizing: border-box; }
-#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-xp-head .menu_button { min-height: 0; height: 32px; min-width: 32px; padding: 0 8px; margin: 0; box-sizing: border-box; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-xp-head .menu_button { min-height: 0; height: 32px; min-width: 30px; padding: 0 6px; margin: 0; box-sizing: border-box; }
 #rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-sidehead { padding: 0; }
 /* 휴대폰: 태그 제목줄의 모양 · 고치기 · 지우기 아이콘 사이가 벌어져 보여서, 누르는 높이는 두고 좌우만 붙임 */
 #rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-fhead :is(.etk-xp-ficon, .etk-wip-frename, .etk-wip-fdel) { padding: 7px 6px; }
@@ -1629,7 +1711,6 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 테마가 아이콘 글자(::before)를 vertical-align: middle 로 바꿔 두면 위 맞춤 계산과 1~2px 어긋나서, 모양 안 글자는 기준선에 둠 */
 .etk-xp-side .etk-wip-fhead .etk-xp-ticon::before { vertical-align: baseline !important; position: static !important; }
 /* 묶음 줄: 안의 기능이 일부만 켜져 있을 때 */
-#etk_dialog .etk-row-part { margin-left: 8px; opacity: .65; font-weight: 400; }
 
 .etk-translator-box { margin-top: 8px; }
 
@@ -1674,6 +1755,22 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #etk_dialog .etk-card-desc.etk-off-note { font-size: 12.5px; line-height: 1.5; word-break: keep-all; margin: 2px 4px 8px 30px; }
 /* '서버 플러그인이 하는 일' 소제목: 흐린 작은 글이라 위 상태 칸과 아래 기능 줄 사이에서 안 띄었음 */
 #etk_dialog .etk-uses > .etk-sec-label { margin: 18px 4px 8px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 14%, transparent); font-size: max(14px, .95em); font-weight: 700; opacity: 1; }
+/* 서버 플러그인 화면 배치(2026-12-13 사용자 'pc에서 서버플러그인화면 너무 보기 안 좋은데'): 넓은 창에서 내용이 창 끝까지 늘어나 이름과 상태 글이 멀리 벌어졌음.
+   내용 폭은 680px 까지, 왼쪽 정렬(줄 아래에 펼치는 칸이라 줄과 같은 왼쪽에서 시작). 테두리 칸은 바깥선 하나, 글과 아이콘은 그 안쪽 12px 선 하나에서 시작.
+   상태 글은 화살표가 없는 줄도 화살표 자리(12px)를 비워 같은 세로선에. 줄 위아래 여백은 설정 목록의 줄과 같은 12px */
+#etk_dialog .etk-srv-open { padding-bottom: 12px; }   /* '그 밖에' 맨 아래 서버 플러그인 줄 아래에 펼치는 칸 */
+#etk_dialog .etk-server { max-width: 680px; margin-right: -28px; }   /* 목록의 스위치용 오른쪽 여백 36px 를 이 화면에선 왼쪽과 같은 8px 로 */
+#etk_dialog .etk-server .etk-stat { padding: 2px 12px; }
+#etk_dialog .etk-server .etk-what { padding: 10px 12px; }
+#etk_dialog .etk-server .etk-update-auto { margin: 2px 12px 6px 8px; }   /* 체크 칸이 스스로 4px 안쪽에서 시작 */
+#etk_dialog .etk-server .etk-sec-label { margin-left: 12px; margin-right: 12px; }
+#etk_dialog .etk-server .etk-uses > .etk-sec-label { margin-left: 0; margin-right: 0; padding-left: 12px; padding-right: 12px; }   /* 위 구분선은 상자 바깥선까지 */
+#etk_dialog .etk-server .etk-card-desc.etk-off-note { margin: 0 12px 6px 38px; }
+#etk_dialog .etk-server .etk-step { padding: 10px 12px; }
+#etk_dialog .etk-server .etk-fold > summary { padding: 0 12px; }
+#etk_dialog .etk-server .etk-uses .etk-row { grid-template-columns: 24px 1fr auto 12px; min-height: 0; padding: 12px; }
+#etk_dialog .etk-server .etk-uses .etk-row.etk-use-all { padding: 11px; margin-bottom: 12px; }
+#etk_dialog .etk-server .etk-inner.etk-parts { padding: 0 36px 4px 48px; }
 /* 수정 칸 아래 취소, 확인: 높이 25 둥근 버튼(시안 '더 작게'). 칸이 보이는 동안 채팅 칸 아래 끝에 붙음(sticky, 부모 .mes_text 안에서만), 글자판에 가린 만큼 띄움(--etk-edit-lift).
    칸 위에 떠 있을 때 뒤 글이 비치지 않게 바탕을 채우고 흐림. 버튼 글은 ::after(본문 글에 안 섞이게). 누르는 자리는 보이는 버튼보다 위아래로 넓힘(휴대폰 손가락) */
 .etk-edit-bottom { position: sticky; bottom: calc(6px + var(--etk-edit-lift, 0px)); z-index: 2; display: flex; justify-content: flex-end; gap: 5px; margin-top: 6px; pointer-events: none; }
@@ -1688,9 +1785,8 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 아이콘과 글 높이: 줄 상자 가운데로 맞추면 아이콘 글리프가 글보다 1~2px 떠 보여서 글과 같은 기준선에 둔다(줄이 넘쳐 두 줄이 되면 줄 묶음은 가운데로) */
 :is(#etk_dialog .menu_button, .etk-settings .menu_button, .etk-tf-bar .menu_button, .etk-tf-card .menu_button, .etk-tf-list .menu_button, .etk-xp-side .menu_button, .etk-unskip,
  .etk-xp-tag, .etk-xp-restname, .etk-pin-legend > span,
- .etk-find-group, .etk-open-face, .etk-sbtn) { flex-wrap: wrap !important; align-items: baseline !important; align-content: center !important; }
+ .etk-open-face, .etk-sbtn) { flex-wrap: wrap !important; align-items: baseline !important; align-content: center !important; }
 :is(#etk_dialog, .etk-settings, .etk-tf-bar, .etk-tf-card, .etk-tf-list, .etk-xp-side) .menu_button:has(> i) { width: max-content !important; }
-#etk_dialog .etk-row-more i { vertical-align: .11em; }
 .etk-cfl-where summary i { position: relative; top: -2px; }
 .etk-xp-restname > span { flex: 1 1 0; min-width: 0; }
 .etk-cfl-acts > span > i { position: relative; top: -.5px; }
@@ -1727,15 +1823,21 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 이름 줄을 통째로 푸는 테마(낭만 고양이 PC 넓이): '월드인포 n' · '정규식 n' 을 이름 바로 아랫줄에 나란히(자리는 message_pins/strays.js 가 이름 칸을 재서 정함) */
 .etk-name-chips { display: inline-flex; align-items: center; gap: 5px; justify-self: start; align-self: start; width: max-content; margin-left: 8px; white-space: nowrap; }
 .etk-name-chips:empty { display: none; }
-#chat.etk-strays-narrow .etk-name-chips { min-height: var(--etk-strays-h, auto); }
+#chat.etk-strays-narrow .etk-name-chips:not(.etk-name-chips-own) { min-height: var(--etk-strays-h, auto); }
 .etk-name-chips.etk-name-chips-grid { margin-top: calc(-1 * var(--etk-row2-up, 0px)); }
-.etk-name-chips > :is(.etk-wif-chip, .etk-rxu-chip) { margin-left: 0; }
+.etk-name-chips > :is(.etk-wif-chip, .etk-rxu-chip, .etk-pst-chip) { margin-left: 0; }
 /* 날짜가 안 보이는 테마: 이름 밑 줄 왼쪽(flex 줄이면 한 줄을 다 쓰게, 글 흐름이면 블록으로 줄바꿈) */
 .etk-name-chips.etk-name-chips-below:not(:empty) { display: flex; flex: 0 0 100%; width: 100%; margin: 2px 0 0; }
 /* 보통 테마: 두 칸을 날짜 줄에 이어 테두리만 있는 작은 칸으로(바탕 없이. 앞에 점을 붙였더니 날짜와 줄이 갈리면 줄 맨 앞에 점만 남아 이상했음). 칸 바탕이 있으면 이름이 긴 테마(Fog Archive 등)에서 날짜 줄에 안 들어가
    셋째 줄 왼쪽에 따로 떨어져 답답해 보였음. 누르면 목록이 열리는 것은 그대로, 마우스를 올리면 진해짐(위 :hover) */
-.etk-name-chips:not(.etk-name-chips-grid) { gap: 6px; margin-left: 6px; align-self: baseline; }   /* 위 align-self: start 가 줄의 글자 높이 맞춤(baseline)을 깨서 날짜보다 14px 떠 있었음 */
-.etk-name-chips:not(.etk-name-chips-grid) > :is(.etk-wif-chip, .etk-rxu-chip) { padding: 0 5px; background: none; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 4px; line-height: 1.4; }
+.etk-name-chips:not(.etk-name-chips-grid, .etk-name-chips-own) { margin-left: 6px; align-self: baseline; }   /* 위 align-self: start 가 줄의 글자 높이 맞춤(baseline)을 깨서 날짜보다 14px 떠 있었음 */
+.etk-name-chips:not(.etk-name-chips-grid) { gap: 6px; }
+.etk-name-chips:not(.etk-name-chips-grid) > :is(.etk-wif-chip, .etk-rxu-chip, .etk-pst-chip) { padding: 0 5px; background: none; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 4px; line-height: 1.4; }
+.etk-name-chips:not(.etk-name-chips-grid) > .etk-pst-chip { padding: 0; border-color: var(--pst-ink); }   /* 두 칸 도장은 칸마다 여백, 테두리는 잉크색 그대로 */
+/* 제자리에서 메시지 버튼, 날짜와 겹칠 때: 이름 줄 아래 한 줄(lib/name-chips.js clearRow). 격자 테마는 내린 버튼 줄 바로 아래(구분선 위), 그 줄이 없으면 글 칸 맨 위에 두고 글을 그만큼 내림 */
+.etk-name-chips.etk-name-chips-own { display: flex; flex-wrap: wrap; width: auto; margin: 4px 0; align-self: start; }
+#chat.etk-strays-narrow .mes.etk-strays-down .etk-name-chips-btnrow { margin-top: calc(var(--etk-strays-h, 30px) - var(--etk-row2-up, 0px)); }
+#chat .mes.etk-chips-above-text > .mes_block > .mes_text { margin-top: var(--etk-chips-mt) !important; }
 /* 번호가 글자 줄 안인 테마(시네마노트 베이지): 칸과 같이 버튼 줄 가운데로 내림(lib/name-chips.js idDownOf) */
 #chat.etk-id-down .mes .mesIDDisplay { transform: translateY(var(--etk-id-down, 0px)); }
 
@@ -1758,3 +1860,91 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 .etk-ip-cell[aria-checked="true"] { color: var(--ip-accent); background: color-mix(in srgb, var(--ip-accent) 14%, transparent); border-color: var(--ip-accent); }
 .etk-ip-cell[aria-checked="true"]::after { content: '\f00c'; font: var(--fa-font-solid); font-size: 9px; position: absolute; top: 3px; right: 4px; }
 @media (prefers-reduced-motion: reduce) { .etk-ip-cell { transition: none; } .etk-ip-cell:active { transform: none; } }
+
+/* ── 문단 재생성(features/paragraph_regen.js): 메시지 아래에 펼치는 칸. 색은 실리태번 테마 변수 ── */
+#chat .mes:is([is_user="true"], [is_system="true"]) .etk_para_regen { display: none !important; }
+/* 마지막 답에만, 태번 헬퍼가 없으면 숨김(features/paragraph_regen.js) */
+#chat .mes:not(.last_mes) .etk_para_regen, body.etk-prg-off .etk_para_regen { display: none !important; }
+html.btr-line-icons .etk_para_regen::before { content: ""; display: inline-block; width: 1em; height: 1em; vertical-align: -.125em; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 0 0-14.6-4.5L4 8'/%3E%3Cpath d='M4 4v4h4'/%3E%3Cpath d='M4 13a8 8 0 0 0 14.6 4.5L20 16'/%3E%3Cpath d='M20 20v-4h-4'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 0 0-14.6-4.5L4 8'/%3E%3Cpath d='M4 4v4h4'/%3E%3Cpath d='M4 13a8 8 0 0 0 14.6 4.5L20 16'/%3E%3Cpath d='M20 20v-4h-4'/%3E%3C/svg%3E") center / contain no-repeat; }
+.etk-prg { --prg-ink: var(--SmartThemeBodyColor); --prg-paper: var(--SmartThemeBlurTintColor); --prg-rose: var(--SmartThemeQuoteColor); --prg-line: var(--SmartThemeBorderColor);
+  --prg-field: color-mix(in srgb, var(--prg-ink) 5%, var(--prg-paper)); --prg-mute: color-mix(in srgb, var(--prg-ink) 70%, var(--prg-paper)); --prg-edge: color-mix(in srgb, var(--prg-ink) 38%, var(--prg-line));
+  --prg-wash: color-mix(in srgb, var(--prg-rose) 12%, transparent); --prg-hair: color-mix(in srgb, var(--prg-line) 70%, transparent);
+  margin-top: 10px; border: 1px solid var(--prg-line); border-radius: 12px; background: var(--prg-paper); display: flex; flex-direction: column; color: var(--prg-ink); font-size: 14px; line-height: 1.45; overflow: hidden; text-align: left; cursor: default; }
+.etk-prg :is(*, *::before, *::after) { box-sizing: border-box; }
+.etk-prg button { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; box-shadow: none; appearance: none; }
+.etk-prg button:disabled { cursor: default; opacity: .45; }
+.etk-prg button:focus-visible, .etk-prg .etk-prg-row:focus-visible { outline: 2px solid var(--prg-rose); outline-offset: -2px; }
+.etk-prg-ic { width: 16px; height: 16px; display: inline-grid; place-items: center; line-height: 1; font-size: 12px; flex: none; }
+.etk-prg-head { height: 38px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 14px; flex: none; }
+.etk-prg-title { font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.etk-prg-x { width: 32px; height: 32px; display: grid !important; place-items: center; border-radius: 8px; color: var(--prg-mute) !important; }
+.etk-prg-use { display: flex; gap: 8px; padding: 2px 14px 0; }
+.etk-prg-pick { flex: 1; min-width: 0; height: 34px; border: 1px solid var(--prg-line) !important; border-radius: 8px; background: var(--prg-field) !important; display: flex !important; align-items: center; gap: 8px; padding: 0 10px !important; font-size: 13px !important; }
+.etk-prg-pick.open { border-color: var(--prg-rose) !important; }
+.etk-prg-k { color: var(--prg-mute); flex: none; }
+.etk-prg-v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etk-prg-list { margin: 6px 14px 0; border: 1px solid var(--prg-line); border-radius: 8px; background: var(--prg-field); height: 136px; overflow-y: auto; overscroll-behavior: contain; }
+.etk-prg-opt { width: 100%; min-height: 34px; display: flex !important; align-items: center; padding: 6px 10px !important; font-size: 13px !important; overflow-wrap: anywhere; }
+.etk-prg-opt.cur { background: var(--prg-wash) !important; color: var(--prg-rose) !important; font-weight: 600; }
+.etk-prg-rows { height: min(250px, 42vh); overflow-y: auto; overscroll-behavior: contain; margin-top: 10px; padding: 0 14px; }
+.etk-prg-rows.got { height: min(300px, 50vh); }
+.etk-prg-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 8px; cursor: pointer; }
+.etk-prg-row + .etk-prg-row { margin-top: 2px; }
+.etk-prg-row.on { background: var(--prg-wash); }
+.etk-prg-chk { width: 18px; height: 18px; border-radius: 5px; background: var(--prg-rose); color: var(--prg-paper); display: grid; place-items: center; font-size: 11px; line-height: 1; flex: none; margin-top: 3px; }
+.etk-prg-chk.off { background: none; border: 1.5px solid var(--prg-edge); }
+.etk-prg-t { min-width: 0; font-family: var(--mainFontFamily, inherit); line-height: 1.6; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.etk-prg-t.keep { color: var(--prg-mute); }
+.etk-prg-old { color: var(--prg-mute); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--prg-mute) 60%, transparent); font-size: 13px; line-height: 1.55; margin-bottom: 6px; }
+.etk-prg-ko { margin-top: 3px; color: var(--prg-mute); font-size: 13px; line-height: 1.55; }
+.etk-prg-miss { margin-top: 4px; font-size: 12.5px; color: var(--prg-mute); }
+.etk-prg-ask { margin: 10px 14px 0 !important; width: auto !important; height: 36px; border: 1px solid var(--prg-line) !important; border-radius: 8px !important; background: var(--prg-field) !important; color: var(--prg-ink) !important; padding: 0 12px !important; font-size: 14px !important; box-shadow: none !important; outline: none; }
+.etk-prg-ask::placeholder { color: var(--prg-mute); opacity: 1; }
+.etk-prg-ask:focus { border-color: var(--prg-rose) !important; }
+.etk-prg-foot { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px; }
+.etk-prg-note { font-size: 13px; color: var(--prg-mute); min-width: 0; font-variant-numeric: tabular-nums; }
+.etk-prg-btns { display: flex; align-items: center; gap: 8px; flex: none; }
+.etk-prg-btn { height: 32px; padding: 0 14px !important; border-radius: 8px; display: inline-flex !important; align-items: center; gap: 6px; font-size: 13px !important; font-weight: 600; border: 1px solid var(--prg-line) !important; background: var(--prg-field) !important; white-space: nowrap; }
+.etk-prg-btn.main { background: var(--prg-rose) !important; border-color: var(--prg-rose) !important; color: var(--prg-paper) !important; }
+.etk-prg-cand { display: flex; align-items: center; gap: 2px; font-size: 13px; color: var(--prg-mute); }
+.etk-prg-cand b { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--prg-ink); min-width: 30px; text-align: center; }
+.etk-prg-ar { width: 28px; height: 28px; display: grid !important; place-items: center; border-radius: 6px; }
+.etk-prg-msg { margin: 10px 14px 0; padding: 10px 12px; border-radius: 8px; background: var(--prg-wash); font-size: 13px; line-height: 1.5; }
+.etk-prg-end { height: 14px; }
+/* 떠 있는 창 */
+.etk-prg.etk-prg-win { position: fixed; z-index: 3900; margin: 0; box-shadow: 0 14px 40px rgb(0 0 0 / .3); }
+@supports (color: rgb(from red r g b)) { .etk-prg.etk-prg-win { background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); } }
+.etk-prg-win .etk-prg-head { cursor: move; touch-action: none; user-select: none; }
+.etk-prg-win .etk-prg-rows, .etk-prg-win .etk-prg-rows.got { flex: 1 1 0; height: auto; min-height: 60px; }
+.etk-prg-win .etk-prg-list + .etk-prg-rows { min-height: 0; }   /* 고르기 목록을 펼친 동안엔 목록이 먼저 자리를 씀 */
+.etk-prg-win .etk-prg-head + .etk-prg-rows { margin-top: 2px; }
+.etk-prg-win > :is(.etk-prg-use, .etk-prg-ask, .etk-prg-foot, .etk-prg-msg) { flex: none; }   /* 창이 낮으면 문단 목록과 펼친 고르기 목록만 줄어듦 */
+.etk-prg-win .etk-prg-msg + .etk-prg-end { flex: 1 1 auto; }
+/* 글을 고르면 고른 글 끝에 뜨는 버튼(features/paragraph_regen.js syncPick). 드래그 메뉴 합치기가 켜져 있으면 ⋯ 메뉴로 모임 */
+.etk-prg-selbtn { position: fixed; z-index: 2147481049; display: inline-flex; align-items: center; gap: 6px; height: 30px; margin: 0; padding: 0 12px 0 10px; border-radius: 999px; font: inherit; font-size: 13px; line-height: 1; white-space: nowrap; cursor: pointer; appearance: none; user-select: none;
+  background: var(--SmartThemeBlurTintColor); color: var(--SmartThemeBodyColor); border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent); box-shadow: 0 2px 8px rgb(0 0 0 / .25); backdrop-filter: blur(8px); }
+.etk-prg-selbtn > i { font-size: 12px; opacity: .8; }
+@media (pointer: coarse) { .etk-prg-selbtn { height: 36px; } }
+/* 세부 설정(설정 창 안, features/paragraph_regen.js options): 줄마다 왼쪽 이름과 설명, 오른쪽 고르기 줄이나 스위치. 창의 고르기 줄과 목록 꼴을 그대로 씀 */
+.etk-prg.etk-prg-opts { --prg-paper: var(--etk-win, var(--SmartThemeBlurTintColor)); margin: 0; border: 0; border-radius: 0; background: none; overflow: visible; color: inherit; font-size: inherit; }
+.etk-prg-orow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 48px; padding: 4px 0; }
+.etk-prg-oname { font-size: 13px; line-height: 18px; }
+.etk-prg-odesc { font-size: 12px; line-height: 17px; color: var(--prg-mute); }
+.etk-prg-opts .etk-prg-pick { flex: none; width: min(220px, 44vw); }
+.etk-prg-opts .etk-prg-list { margin: 0 0 6px; }
+/* 켜고 끄는 줄: 왼쪽 체크칸(설정 창의 .etk-tick 을 18px 로), 이름 줄과 같은 높이에 */
+.etk-prg-orow.etk-prg-ocheck { grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; align-items: start; min-height: 0; margin: 0; padding: 7px 0; cursor: pointer; }
+#etk_dialog .etk-prg-ocheck > .etk-tick { width: 18px; height: 18px; }
+#etk_dialog .etk-prg-ocheck > .etk-tick > input { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; min-width: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; opacity: 0 !important; appearance: none !important; cursor: pointer; }
+/* 휴대폰 폭: 고르기 줄은 설명 아래 한 줄 전체로(옆에 두면 설명이 두 줄로 꺾임) */
+@media (max-width: 700px) { .etk-prg-orow:has(> .etk-prg-pick) { grid-template-columns: minmax(0, 1fr); row-gap: 6px; padding-bottom: 8px; } .etk-prg-opts .etk-prg-pick { width: 100%; } }
+.etk-prg-rz { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; }
+.etk-prg-moving { user-select: none; }
+.etk-prg-new .etk-prg-ko { color: color-mix(in srgb, var(--prg-ink) 72%, var(--prg-paper)); }
+
+/* 프리셋 스탬프 설정 '메시지에 보일 것': 줄 이름 + 알림, 패널 체크칸 두 열(features/preset_stamp.js showBoxes). 체크칸 열은 같은 폭이라 세로줄이 맞음 */
+.etk-ps-hint { display: block; margin: 0 0 6px; line-height: 1.5; opacity: .75; }
+.etk-ps-grid { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; align-items: center; column-gap: 4px; row-gap: 2px; }
+.etk-ps-grid > .etk-ps-col { justify-self: center; font-size: .8em; opacity: .7; padding-bottom: 2px; }
+.etk-ps-grid > .etk-ps-name { min-height: 30px; display: flex; align-items: center; line-height: 1.35; overflow-wrap: anywhere; }
+.etk-ps-grid > input[type="checkbox"] { justify-self: center; margin: 0; width: 18px; height: 18px; }

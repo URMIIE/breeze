@@ -111,7 +111,7 @@ const rivalsOf = () => (rivalsAsk ??= listenersOf(ctx().eventTypes.WORLD_INFO_AC
 function checkRival(id) {
     if (resting.on) return;
     rivalInNameLine(id, rivalsOf).then((who) => {
-        if (!who || !resting.rest('same', { saw: '다른 확장도 답마다 들어간 월드인포를 이름 줄에 보여 줘요', who })) return;
+        if (!who || !resting.rest('same', { saw: '이름 줄에 답마다 들어간 월드인포가 이미 보였어요', who })) return;
         document.querySelectorAll('.etk-wif-chip').forEach(x => x.remove());
         pop.close();
     }).catch(() => {});

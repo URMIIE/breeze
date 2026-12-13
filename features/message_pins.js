@@ -307,7 +307,7 @@ function placeAll(mesList = document.querySelectorAll('#chat .mes')) {
     // 이름 줄을 격자로 푸는 테마에서 줄에 나온 버튼을 상자 하나로(message_pins/strays.js, 보통 테마에선 아무 일 없음)
     groupStrays(mesList);
     // 다른 쪽이 버튼 몇 개를 꺼내 두면 그 버튼만 맡기고 나머지 꺼내기 · 숨기기 · 순서는 그대로 함
-    if (taken) api?.rest?.('part', { saw: '원래 ⋯ 메뉴 안에만 있는 버튼 몇 개가, breeze가 꺼내지 않았는데 이름 줄에 나와 있어요', who: { kind: 'unknown' }, back: '그쪽에서 그 버튼을 메뉴로 돌려놓으면 다음에 채팅을 열 때 breeze가 맡아요.' });
+    if (taken) api?.rest?.('part', { saw: '⋯ 메뉴 안에 있던 버튼 몇 개가 이름 줄에 나와 있었어요', who: { kind: 'unknown' }, back: '그쪽에서 그 버튼을 메뉴로 돌려놓으면 다음에 채팅을 열 때 breeze가 맡아요.' });
     else if (takenByOther) { api?.rest?.(null); hiddenNoted = false; }
     takenByOther = taken;
     if (!taken) noteHiddenPins(mesList);
@@ -352,7 +352,7 @@ function noteHiddenPins(mesList) {
         if (!who && ask === hiddenAsk) nobodySig = sig;
         if (ask !== hiddenAsk || !who || !api || takenByOther || hiddenNoted) return;
         hiddenNoted = true;
-        api.rest('notice', { saw: '꺼내 둔 버튼이 다른 스타일 때문에 안 보여요(크기 0, 숨김, 투명 가운데 하나)', who, back: '그쪽에서 그 버튼을 숨기지 않게 하면 보여요. 그쪽을 끄면 이 알림이 없어져요.' });
+        api.rest('notice', { saw: 'breeze가 꺼내 둔 버튼을 그쪽이 숨기고 있었어요', who, back: '그쪽에서 그 버튼을 숨기지 않게 하면 보여요. 그쪽을 끄면 이 알림이 없어져요.' });
     }).catch(e => console.debug('[Breeze] 버튼 숨긴 쪽 찾기', e));
 }
 // 스타일시트가 생기거나 빠지거나 바뀔 때만 다시 봄(head 안, body 바로 아래의 style, link). 다른 쪽이 숨김 CSS 를 넣고 빼는 것은 메시지를 다시 그리지 않아서

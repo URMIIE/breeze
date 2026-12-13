@@ -17,6 +17,7 @@ let chip = null, menu = null, timer = 0, watcher = null, found = new Set(), acti
 // 고르기가 끝나면 원래대로 돌려놓음. 글을 고르기 전에 이미 붙어 있다가 보이기만 하는 버튼은 붙인 쪽을 볼 길이 없어 빈칸으로 남음(설정에 ‘알 수 없어요’)
 const origins = new WeakMap();
 const OWN_PART = ':translator';   // breeze 안의 번역 기능이 띄운 버튼(확장 폴더 이름이 될 수 없는 글자로)
+const OWN_REGEN = ':paragraph_regen', REGEN_ID = 'etk-prg-selbtn';   // breeze 문단 재생성이 고른 글 끝에 띄우는 버튼(features/paragraph_regen.js PICK)
 // 붙인 코드의 파일 주소 중 breeze 자신(이 감싸는 함수)을 빼고 가장 가까운 확장을 적어 둠
 // 기록은 기본 10줄에서 잘려, 붙이는 함수를 감싼 겹 · jQuery 줄이 길면 붙인 확장 줄이 안 보였음 → 길게 떠서 봄
 function tag(nodes) {
@@ -126,7 +127,7 @@ function saveSoon() {
 // 그 버튼을 띄운 쪽: 붙는 걸 본 기록 → 전에 적어 둔 것 → 번역 버튼 막대의 이름 → 모양을 입힌 스타일 파일
 function fromOf(el, was) {
     // 번역 기능의 버튼 막대는 이 기능이 붙는 것을 지켜보기 전에(번역이 먼저 시작되면) 만들어져 붙인 쪽을 못 봄 → 그 막대의 이름으로 알아봄
-    return origins.get(el) || [...el.querySelectorAll('*')].map(x => origins.get(x)).find(Boolean) || (was.from !== OWN && was.from) || (/^llmt-/.test(el.id) ? OWN_PART : '') || fromStyles(el);
+    return origins.get(el) || [...el.querySelectorAll('*')].map(x => origins.get(x)).find(Boolean) || (was.from !== OWN && was.from) || (/^llmt-/.test(el.id) ? OWN_PART : el.id === REGEN_ID ? OWN_REGEN : '') || fromStyles(el);
 }
 function learn(list) {
     let fresh = false, changed = false;
@@ -214,13 +215,13 @@ function lookOther(records) {
     const fresh = records.flatMap(r => (r.type === 'attributes' ? [r.target] : [...r.addedNodes])).find(n => n.nodeType === 1 && n !== gone && !gone.contains(n) && !n.contains(gone) && !seenShown.has(n) && !String(n.className || '').includes(OURS) && isPopup(n));
     if (!fresh) return;
     const from = origins.get(fresh) || [...fresh.querySelectorAll('*')].map(x => origins.get(x)).find(Boolean);
-    if (from === OWN_PART) return;   // breeze 번역 기능이 띄운 버튼
+    if (from === OWN_PART || fresh.id === REGEN_ID) return;   // breeze 번역 기능, 문단 재생성이 띄운 버튼
     noticed = true;
     const who = from ? extensionName(from).then(name => ({ kind: 'ext', name, folder: from })) : fromClasses(fresh);
     who.then(w => {
         // 실리태번 본체나 내장 확장 요소(폴더 없음)는 실리태번 기본 동작이라 알리지 않음
         if (isCoreOrBuiltIn(w)) { noticed = false; return; }
-        api?.rest('notice', { saw: '글을 고르는 동안 다른 확장도 떠 있는 버튼들을 모아 하나로 보여 줘요', who: w });
+        api?.rest('notice', { saw: '글을 고르자 떠 있는 버튼들이 이미 하나로 모여 있었어요', who: w });
     }).catch(() => { noticed = false; });
 }
 
@@ -404,7 +405,7 @@ function openMenu() {
             item.className = `${OURS}-item`;
             item.innerHTML = `${iconOf(b)}<span></span>`;
             item.querySelector('span').textContent = lineOf(b);
-            item.addEventListener('click', () => { hideAll(); press(b); });
+            item.addEventListener('click', () => { hideAll(); press(b); holdUntil = 0; });   // 눌러 준 버튼이 고른 글을 풀면(문단 재생성) ⋯ 가 다시 떠서 남지 않게, 붙잡아 둔 고른 글을 놓음
             menu.append(item);
         }
         // 글 없는 버튼(색 고르기 같은 동그라미)는 한 줄에 모아 원래 바탕색으로
@@ -421,7 +422,7 @@ function openMenu() {
                 dot.style.background = getComputedStyle(b).backgroundColor;
                 dot.innerHTML = iconOf(b);
                 if (labelOf(b)) dot.title = labelOf(b).split('\n')[0];
-                dot.addEventListener('click', () => { hideAll(); press(b); });
+                dot.addEventListener('click', () => { hideAll(); press(b); holdUntil = 0; });
                 row.append(dot);
             }
             menu.append(row);
@@ -637,9 +638,9 @@ export function options(box, a) {
         // 낸 확장 빈칸: 글을 고르는 동안 그 버튼이나 안의 것이 붙는 걸 못 본 경우(고르기 전부터 화면에 붙어 있던 버튼) → 다시 골라도 알 길이 없으니 그렇게 말함.
         //   아직 한 번도 적힌 적 없는 줄만 글을 고르면 찾아본다고 안내
         const noFrom = info()[sel] ? '어느 확장의 버튼인지 알 수 없어요' : '글을 한 번 고르면 어느 확장의 버튼인지 찾아봐요';
-        fromEl.textContent = meta.from === OWN_PART ? 'breeze 번역' : meta.from ? `${meta.from} 확장` : does ? noFrom : '지금 이 버튼을 띄우는 확장이 없어서(꺼졌거나 지워짐) 무슨 버튼인지 알 수 없어요. 필요 없으면 지워도 돼요';
+        fromEl.textContent = meta.from === OWN_PART ? 'breeze 번역' : meta.from === OWN_REGEN ? 'breeze 문단 재생성' : meta.from ? `${meta.from} 확장` : does ? noFrom : '지금 이 버튼을 띄우는 확장이 없어서(꺼졌거나 지워짐) 무슨 버튼인지 알 수 없어요. 필요 없으면 지워도 돼요';
         row.dataset.orphan = does ? '' : '1';
-        if (meta.from && meta.from !== OWN_PART) extensionName(meta.from).then(n => { fromEl.textContent = `${n} 확장`; });
+        if (meta.from && meta.from !== OWN_PART && meta.from !== OWN_REGEN) extensionName(meta.from).then(n => { fromEl.textContent = `${n} 확장`; });
     };
     const commit = () => { a.save(); if (active) applyKnown(); };
     // 줄이 많아도 설정 칸이 끝없이 길어지지 않게, 칸마다 줄을 스크롤되는 목록에 담음(칸 제목 다음에 처음 붙일 때 새 목록을 만듦)

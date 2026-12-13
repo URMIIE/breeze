@@ -17,8 +17,8 @@ function report() {
     const ours = [...listState.values()].some(v => v === 'ours');
     const back = /^data:/.test(otherSample?.getAttribute('src') || '') ? PLACEHOLDER_BACK : '그쪽을 끄면 다음에 목록을 열 때 breeze가 맡아요.';
     if (!others.length) api?.rest(null);
-    else if (!ours) api?.rest('same', { saw: '다른 쪽이 이미 사진을 보일 때 불러오고 있어요', who: { kind: 'unknown' }, whoLater, back });
-    else api?.rest('part', { saw: `${others.join(', ')} 사진은 다른 쪽이 이미 늦게 불러오고 있어서 그 목록만 맡겼어요(나머지 목록은 breeze가 해요)`, who: { kind: 'unknown' }, whoLater, back });
+    else if (!ours) api?.rest('same', { saw: '프로필 사진이 이미 보일 때 불러오게 되어 있었어요', who: { kind: 'unknown' }, whoLater, back });
+    else api?.rest('part', { saw: `${others.join(', ')}의 사진은 그쪽이 이미 보일 때 불러오고 있어서 그 목록만 맡겼어요`, who: { kind: 'unknown' }, whoLater, back });
 }
 // 사진 주소 대신 글자로 적은 그림(data:)을 먼저 넣어 두는 것 = 자리만 잡아 두고 나중에 진짜 사진을 붙이는 늦게 불러오기
 const placeholder = (src) => /^data:/.test(src || '');
@@ -30,8 +30,8 @@ const PLACEHOLDER_BACK = '그쪽의 프로필 사진 늦게 불러오기 기능�
 function clash(img) {
     if (clashed) return;
     clashed = true;
-    if (placeholder(img?.getAttribute('src'))) api?.rest('same', { saw: 'breeze가 잠깐 떼어 둔 사진에 다른 쪽이 자리만 잡는 빈 그림을 넣었어요(그쪽도 보일 때 사진을 불러와요)', who: fromMarks(img), back: PLACEHOLDER_BACK });
-    else api?.rest('clash', { saw: 'breeze가 잠깐 떼어 둔 사진 주소를 다른 쪽이 다시 넣었어요(둘이 같이 하면 사진이 안 떠요)', who: { kind: 'unknown' } });
+    if (placeholder(img?.getAttribute('src'))) api?.rest('same', { saw: 'breeze가 잠깐 비워 둔 사진 자리에 그쪽이 빈 그림을 넣었어요', who: fromMarks(img), back: PLACEHOLDER_BACK });
+    else api?.rest('clash', { saw: 'breeze가 잠깐 비워 둔 사진을 그쪽이 다시 채웠어요', who: { kind: 'unknown' } });
     viewer?.disconnect();
     document.querySelectorAll(`img[${HOLD}]`).forEach(restore);
 }

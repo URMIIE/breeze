@@ -20,7 +20,7 @@ async function recount(counter) {
     const value = counter.closest('.world_entry')?.querySelector('textarea[name="content"]')?.value || '';
     const prev = replaced.get(counter);
     if (prev && shown.has(counter) && prev.value === value && raw !== prev.raw) {
-        api?.rest('same', { saw: '항목 글은 그대로인데, breeze가 넣은 토큰 숫자를 다른 쪽이 다른 숫자로 바꿔 썼어요', who: { kind: 'unknown' }, back: SAME_BACK });
+        api?.rest('same', { saw: '항목 글은 그대로인데 breeze가 넣은 토큰 숫자가 다른 숫자로 바뀌었어요', who: { kind: 'unknown' }, back: SAME_BACK });
         return;   // 번갈아 바꾸지 않게 그쪽 숫자를 둠
     }
     if (!HAS_COMMENT.test(value)) { counter.removeAttribute('title'); return; }
@@ -29,7 +29,7 @@ async function recount(counter) {
     catch { return; }
     if (counter.textContent.trim() !== raw) return;   // 그 사이 실리태번이 다시 셈
     const text = String(real);
-    if (text === raw) { api?.rest('same', { saw: '토큰 숫자가 이미 주석을 뺀 숫자로 나와 있어요', who: { kind: 'unknown' }, back: SAME_BACK }); return; }
+    if (text === raw) { api?.rest('same', { saw: '토큰 숫자가 이미 주석을 뺀 숫자로 나와 있었어요', who: { kind: 'unknown' }, back: SAME_BACK }); return; }
     replaced.set(counter, { raw, value });
     shown.set(counter, text);
     counter.textContent = text;

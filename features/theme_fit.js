@@ -41,7 +41,7 @@ function lookOther() {
     styledBy(first.el, first.prop, v => !!v).then(who => {
         if (isCoreOrBuiltIn(who)) return;
         noticed = true;
-        api?.rest('notice', { saw: `${bad.map(b => b.saw).join(' / ')}. 다른 쪽 CSS가 breeze 값을 덮고 있어요`, who, back: '그쪽 규칙을 고치거나 끄고 새로고침하면 이 알림이 없어져요.' });
+        api?.rest('notice', { saw: `${bad.map(b => b.saw).join(' / ')}. 그쪽이 정한 값이 breeze 값을 덮고 있어요`, who, back: '그쪽에서 그 값을 고치거나 그쪽을 끄고 새로고침하면 이 알림이 없어져요.' });
     }).catch(() => { });
 }
 const lookSoon = () => { clearTimeout(checkTimer); checkTimer = setTimeout(lookOther, 700); };
@@ -92,7 +92,7 @@ export function stop() {
 export function options(box, a) {
     if (api == null) setApi(a);
     box.innerHTML = `
-        <div class="etk-sub">요술봉 메뉴의 '테마 맞추기'를 누르거나 아래 버튼으로 시작해요. 화면에 작은 막대와 레이아웃 창이 떠요. 줄 간격, 메시지 사이 간격, 사진 크기를 고르고, 그걸로 안 되는 곳은 '화면에서 고르기'를 눌러 직접 고칠 수 있어요</div>
+        <div class="etk-sub">요술봉 메뉴의 '테마 맞추기'를 누르거나 아래 버튼으로 시작할 수 있어요. 화면에 작은 막대와 레이아웃 창이 떠요. 줄 간격, 메시지 사이 간격, 사진 크기를 고르고, 그걸로 안 되는 곳은 '화면에서 고르기'를 눌러 직접 고칠 수 있어요</div>
         <div class="menu_button etk-tf-open"><i class="fa-solid fa-wand-magic-sparkles"></i> 지금 테마 맞추기</div>
         <div class="etk-tf-saved"></div>`;
     box.querySelector('.etk-tf-open').addEventListener('click', openFit);

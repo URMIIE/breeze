@@ -7,8 +7,9 @@ import { treeRows, presetRow, pathTo, dropped, tintNames } from './rows.js';
 import { makeDraggable } from './drag.js';
 import { watchOtherList } from '../lib/other-list.js';
 import { hookSelect, placeBelow, onceAFrame, listenWhileOpen } from '../lib/select-popup.js';
+import { floatHead } from '../lib/float-head.js';
 
-let panel = null, body = null, dragger = null, unlisten = null, offOpen = null;
+let panel = null, body = null, dragger = null, unlisten = null, offOpen = null, unfloat = null;
 let query = '';
 const olderOpen = new Set();    // 펼친 지난 버전(목록을 닫으면 다시 접힘)
 let forceOpen = new Set();      // 지금 프리셋까지 가는 폴더(이번에 연 동안만)
@@ -21,6 +22,7 @@ export function close() {
     if (!panel) return;
     dragger?.stop(); dragger = null;
     unlisten?.(); unlisten = null;
+    unfloat?.(); unfloat = null;
     panel.remove(); panel = null; body = null; anchor = null;
     olderOpen.clear();
     query = '';
@@ -93,6 +95,7 @@ function open(from = null) {
     forceOpen = pathTo(data, M.current());
     place();
     render(data);
+    unfloat = floatHead(panel.querySelector('.etk-pf-head'), body);
     // 지금 프리셋이 보이게
     const curRow = body.querySelector('.etk-pf-cur');
     if (curRow) curRow.scrollIntoView({ block: 'center' });
@@ -158,6 +161,9 @@ function onPanelKey(e) {
 /** 입력창 프리셋 버튼(quick.js): 그 버튼에서 연 목록이면 닫고, 아니면 버튼 옆에 엶 */
 export function toggleFrom(btn) { if (panel && anchor === btn) close(); else open(btn); }
 export function closeIfFrom(btn) { if (panel && anchor && anchor === btn) close(); }
+/** 떠 있는 버튼, 입력창 위 줄(lib/quick-place.js)에서 엶 */
+export function openFrom(el) { open(el); }
+export function isOpenFrom(el) { return !!panel && anchor === el; }
 /** 다른 쪽 목록 창을 한 번 알린 뒤엔 그만 봄(열 때마다 body 전체를 1.5초씩 지켜봤음) */
 export function quietOther() { onOther = null; }
 

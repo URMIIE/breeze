@@ -6,7 +6,7 @@ import { popupDrag } from '../lib/sheet_drag.js';
 import { escapeHtml } from '../../../../utils.js';
 import { tr, newId, presetData, currentOrder, remapGroups, settings, makeTree, isCustomLayout, renderRemapStats, takeSnap, writeOrder, save, appHooks } from './core.js';
 import { fitIntoGroups, findHeaders, planAutoGroups } from './auto-group.js';
-import { activeSet, aiPickersHtml, MT_ENGINES, mtReady, bindAiPickers, confirmAiSend, aiPlan } from './ai.js';
+import { activeSet, aiPickersHtml, MT_ENGINES, mtReady, bindAiPickers, confirmAiSend, aiPlan, promptPickHtml, bindPromptPick } from './ai.js';
 import { attachDraftModel } from './editor-draft.js';
 import { wireNameTranslate } from './editor-translate.js';
 import { wireGroupTree } from './editor-tree.js';
@@ -241,7 +241,7 @@ function editorShellHtml({ imp, auto, scopeId, scoped, impOptions }) {
         <div class="etk-pg-ed-summary"></div>
         ${imp ? `${imp.length > 1 ? `<select class="text_pole etk-pg-imp-from" aria-label="${e(tr`Bring from`)}">${impOptions()}</select>` : ''}
         <div class="etk-pg-imp-stats"></div>` : ''}
-        ${auto ? `<div class="etk-pg-auto-ai"><button type="button" class="menu_button etk-pg-auto-ai-run"><i class="fa-solid fa-wand-magic-sparkles"></i><span>${e(tr`Regroup with AI`)}</span></button><small class="etk-pg-auto-ai-note">${e(tr`Sends only the toggle names (not their text) once to the chosen connection.`)}</small>${aiPickersHtml()}</div>
+        ${auto ? `<div class="etk-pg-auto-ai"><button type="button" class="menu_button etk-pg-auto-ai-run"><i class="fa-solid fa-wand-magic-sparkles"></i><span>${e(tr`Regroup with AI`)}</span></button><small class="etk-pg-auto-ai-note">${e(tr`Sends only the toggle names (not their text) once to the chosen connection.`)}</small>${aiPickersHtml()}${promptPickHtml()}</div>
         <div class="etk-pg-ed-filter etk-pg-be-mode" role="radiogroup">
             <button type="button" class="etk-pg-ed-chip" data-m="free" role="radio">${e(tr`Only toggles not in a group`)}</button>
             <button type="button" class="etk-pg-ed-chip" data-m="all" role="radio">${e(tr`Regroup everything`)}</button>
@@ -329,6 +329,7 @@ function wireAutoMode(ed) {
     ed.root.querySelectorAll('.etk-pg-be-mode .etk-pg-ed-chip').forEach(c => c.addEventListener('click', () => { ed.mode = c.dataset.m; ed.draft = ed.autoDraft(); ed.sel = null; paintMode(); ed.setSummary(ed.mode === 'free' && ed.fitInto.size ? ed.intoNote() : ed.plan.length ? tr`Grouped by divider toggles and similar names. Fix names, move toggles, then create.` : tr`Couldn't find anything to group automatically in this preset. Try regrouping with AI.`); if (ed.noneLeft()) ed.setSummary(tr`Every toggle is already in a group, so there is nothing to group. Pick "Regroup everything" to start over.`); ed.renderTree(); ed.refreshTags(); ed.refilter(); }));
     paintMode();
     bindAiPickers(ed.root.querySelector('.etk-pg-auto-ai'));
+    bindPromptPick(ed.root.querySelector('.etk-pg-auto-ai'));
     const aiBtn = ed.root.querySelector('.etk-pg-auto-ai-run');
     let running = null;
     aiBtn.addEventListener('click', async () => {

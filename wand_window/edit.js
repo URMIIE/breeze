@@ -78,7 +78,7 @@ function mainHtml(S, pane = PANES[S.sheetTab](S)) {
         const on = S.sheetTab === id;
         return `<button type="button" class="bw-tab${on ? ' bw-sel' : ''}" data-tab="${id}" aria-expanded="${on}">${text}</button>`;
     }).join('');
-    const tip = '<div class="bw-tip bw-tip-center">끌어서 옮기고, 겹쳐서 폴더로 묶어요</div>';
+    const tip = '<div class="bw-tip bw-tip-center">끌어서 옮기고, 겹쳐서 폴더로 묶을 수 있어요</div>';
     return `${tip}<div class="bw-tabs">${tabs}</div><div class="bw-pane">${pane}</div>`;
 }
 /**

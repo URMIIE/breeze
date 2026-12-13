@@ -1,5 +1,7 @@
+// 자리 안 적음: emit, dispatchEvent, play(겹침을 알아채려고 거는 감시라 실리태번 동작을 바꾸지 않음)
+// 자리 안 적음: fetch(여러 확장이 늘 감싸는 공용 길이라 겹쳐도 같은 일이 아님. 이 기능이 맡는 것은 주소 몇 개)
 import { gate } from '../translator/gates.js';
-import { fromStack, extensionName as manifestName } from '../lib/who.js';
+import { fromStack, fromStarter, isThirdParty, extensionName as manifestName } from '../lib/who.js';
 import { wrapMethod } from '../lib/wrap.js';
 import { esc, urlPath } from '../lib/util.js';
 // 답 · 번역이 끝나면 소리로 알리기.
@@ -14,7 +16,7 @@ import { esc, urlPath } from '../lib/util.js';
 // 실리태번 메시지 소리는 오류엔 안 울려서 그게 켜져 있어도 울림. 요청 실패와 그 오류 알림이 같이 와도 한 번만(잠깐 사이 겹친 소리는 건너뜀).
 // 왜 울렸는지 · 안 울렸는지는 콘솔 디버그에 ‘[Breeze] 완료 소리: …’로 남긴다.
 import { saveUserFile, removeUserFile, pickFiles, extOf } from '../lib/files.js';
-import { OWN_FOLDER } from '../lib/core_caller.js';
+import { OWN_FOLDER, deepStack } from '../lib/core_caller.js';
 import { TONES, isPhone, playFile, playNotes } from './done_sound/synth.js';
 import { tonePicker } from './done_sound/tone-picker.js';
 import { scanSignals as scanExtensionSignals, isDoneName } from './done_sound/signal-scan.js';
@@ -77,7 +79,7 @@ function notify(why = '', key = 'main', every = false) {
     // 다른 확장이 같은 순간에 소리를 내는지 잠깐 보고
     setTimeout(() => {
         if (lastOtherPlay < at - 300) { api.rest(null); beep(toneOf(key), key); return; }
-        api.rest('same', { saw: '답이 끝난 순간 다른 쪽이 이미 소리를 냈어요', who: fromStack(lastOtherStack), back: '그쪽 소리가 멈추면 다음 답부터 breeze가 울려요.' });
+        api.rest('same', { saw: '답이 끝난 순간 소리가 이미 났어요', who: fromStack(lastOtherStack), back: '그쪽의 알림 소리를 끄면 다음 답부터 breeze가 울려요.' });
     }, 250);
 }
 const log = (why) => { if (why) console.debug(`[Breeze] 완료 소리: ${why}`); };
@@ -442,7 +444,8 @@ function watchGeneration(c) {
     const MAIN = new Set(['normal', 'swipe', 'regenerate', 'continue', 'impersonate']);
     const RENDER = new Set(['normal', 'swipe', 'regenerate', 'continue']);
     const main = { active: false, type: '', stopped: false, run: 0 };   // run = 몇 번째 본문 생성인지
-    const quiet = { active: false, stopped: false, waiting: false, token: 0 };
+    // byOther: 따로 깐 확장이 사용자 손길 없이 뒤에서 시작한 조용한 생성(그 확장 안의 일이라 끝 소리를 안 냄). 빠른 답장 · 슬래시 명령 · 사용자가 누른 것은 그대로 울림
+    const quiet = { active: false, stopped: false, waiting: false, token: 0, byOther: null };
     const resetMain = () => { main.active = false; main.type = ''; main.stopped = false; };
     busy = () => main.active || quiet.active || quiet.waiting;
     genBusy = () => main.active || quiet.active;
@@ -454,7 +457,11 @@ function watchGeneration(c) {
         if (dryRun) return;
         const type = String(t || 'normal');
         if (MAIN.has(type)) { main.run++; main.active = true; main.type = type; main.stopped = false; }
-        else { quiet.token++; quiet.active = true; quiet.stopped = false; }
+        else {
+            quiet.token++; quiet.active = true; quiet.stopped = false;
+            const touched = navigator.userActivation?.isActive === true;   // 방금 사용자가 누르거나 친 것(브라우저가 몇 초 동안 켜 둠)
+            quiet.byOther = touched ? null : fromStarter(deepStack()).then(w => (isThirdParty(w) ? w : null)).catch(() => null);
+        }
         keepAlive(true);
     });
     on(ev.GENERATION_STOPPED, (id) => {
@@ -497,7 +504,10 @@ function watchGeneration(c) {
             await sleep(1200);   // 스크립트가 바로 다음 생성을 이어 하는지
             if (quiet.token !== token) return log('이어서 다른 생성: 기다림 넘김');
             quiet.waiting = false;
-            if (['error', 'aborted'].includes(lastGen)) log(`조용한 생성 요청 ${lastGen}: 안 울림`);
+            const other = await quiet.byOther;
+            if (quiet.token !== token) return log('이어서 다른 생성: 기다림 넘김');
+            if (other) log(`${other.name || '다른 확장'}이 뒤에서 한 생성: 안 울림`);
+            else if (['error', 'aborted'].includes(lastGen)) log(`조용한 생성 요청 ${lastGen}: 안 울림`);
             else notify('조용한 생성 끝');
             settle();
         })();

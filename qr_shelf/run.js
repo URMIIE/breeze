@@ -1,4 +1,5 @@
 // QR 실행: 보내는 꼴 바꾸기, 실행용 연결 프로필, 실행 · 늦은 답 기다리기 · 끊긴 실행 정리, 명령 · 스와이프 감시, 답 표시
+// 자리 안 적음: executeWithOptions(겹침을 알아채려고 거는 감시라 실리태번 동작을 바꾸지 않음)
 import { esc } from '../lib/util.js';
 import { deepStack, stackUrls, OWN_ROOT } from '../lib/core_caller.js';
 import { swapIn } from '../lib/wrap.js';
@@ -8,6 +9,8 @@ import { mesElement, foldPending, cutIndices, tagSource, setHidden, applyHiddenF
 import { connectionProfiles } from './organize.js';
 import { holdGap } from './gap-hold.js';
 import { waitLine } from './wait-line.js';
+// 본체를 통째로 가져옴: setGenerationCutoff 는 예솔 실리태번(중간 메시지 스와이프)에만 있어서 이름으로 가져오면 다른 실리태번에서 파일이 안 열림
+import * as script from '../../../../../script.js';
 
 // 슬래시 명령 없는 평문 QR 은 코어가 입력칸에 넣고 보내기 버튼을 누른 뒤 기다리지 않음 → 실행이 답보다 먼저 끝나
 // 답에 어느 QR 것인지 못 적음. 평문 QR 의 원래 뜻(내 메시지로 보내고 답을 받음) 그대로, 보내기 모드 QR 과 같은 /send | /trigger 꼴로 돌림
@@ -123,6 +126,10 @@ export async function runQr(item, opts = {}) {
     shelfState.busy = true;
     // opts.asSwipeOf: 그 QR 답에서 오른쪽으로 넘겨 다시 돌림 — 결과는 그 메시지의 새 스와이프로(absorbAsSwipe)
     const swipeOf = opts.asSwipeOf ?? null;
+    // 다시 돌릴 답이 마지막 메시지가 아니면 그 번호(아니면 -1)
+    const cutAt = swipeOf && c.chat.indexOf(swipeOf) < c.chat.length - 1 ? c.chat.indexOf(swipeOf) : -1;
+    // 중간 메시지를 다시 돌리는 동안 화면이 보던 자리에 있게(QR 의 /send 와 답 받기가 채팅을 맨 아래로 내림)
+    const stopPin = cutAt >= 0 ? pinMidRerun(swipeOf) : () => {};
     shelfState.runAside = !swipeOf && (!!intoBox || (S().autoArchive && isAside(item)));
     shelfState.curRun = { run: newRunId(), item, aside: shelfState.runAside, chatId, start, ctrl: null, inputs: [], sent: [], replay: opts.replay?.length ? [...opts.replay] : null };
     // 다시 쓰는 동안 옛 답은 프롬프트에서 빼 둠(새 답이 옛 답을 보고 쓰지 않게)
@@ -141,6 +148,7 @@ export async function runQr(item, opts = {}) {
         toastr.error(`QR 실행 중 오류: ${e?.message ?? e}`);
         if (swipeHide) { swipeHide.is_system = false; if (swipeHide.extra) delete swipeHide.extra.qrsRerunHide; }
         await swipeView?.restore();
+        stopPin();
         shelfState.busy = false;
         shelfState.curRun = null;
         return;
@@ -155,9 +163,10 @@ export async function runQr(item, opts = {}) {
         // {{lastMessage}} doesn't skip hidden messages, so it would read a previous QR result still
         // waiting in the chat. Point it at the last real story message instead.
         if (/\{\{lastMessage\}\}/i.test(altered)) {
-            const real = [...c.chat].reverse().find(m => m?.extra?.qrShelf?.state !== 'pending' && m !== swipeOf);
+            // 중간 메시지를 다시 돌릴 때는 그 메시지 앞에서 찾음
+            const real = [...(cutAt >= 0 ? c.chat.slice(0, cutAt) : c.chat)].reverse().find(m => m?.extra?.qrShelf?.state !== 'pending' && m !== swipeOf);
             const last = c.chat[c.chat.length - 1];
-            if (real && last !== real) {
+            if (real && (cutAt >= 0 || last !== real)) {
                 c.variables.local.set(LAST_VAR, String(real.mes ?? ''));
                 altered = altered.replace(/\{\{lastMessage\}\}/gi, `{{getvar::${LAST_VAR}}}`);
                 usedLastVar = true;
@@ -169,18 +178,22 @@ export async function runQr(item, opts = {}) {
         // 기다리는 줄은 처음 보낼 때만(2026-12-09 사용자 '스와이프할땐 보냈어요 같은게 안뜨면', 목적이 처음 보낼 때 보냈는지 긴가민가한 것)
         const gapRelease = holdGap(), endWait = swipeOf ? () => {} : waitLine(qr.label);   // 받기가 끝나 다른 쪽 실시간 카드가 지워질 때 화면이 위로 튀지 않게(gap-hold.js), 답 칸이 생기기 전까지 기다리는 줄(wait-line.js)
         releaseGap = () => { endWait(); gapRelease(); };
+        // 중간 메시지: QR 안의 생성과 매크로가 그 메시지 앞 대화만 보게(본체에 그 기능이 있을 때만)
+        if (cutAt >= 0) script.setGenerationCutoff?.(cutAt);
         if (altered !== qr.message) await set.execute(qr, altered);
         else await qr.execute();
     } catch (e) {
         console.error(LOG, e);
         toastr.error(`QR 실행 중 오류: ${e?.message ?? e}`);
     } finally {
+        if (cutAt >= 0) script.setGenerationCutoff?.(null);
         if (restoreProfile) await switchProfileByName(restoreProfile);
         shelfState.busy = false;
         if (usedLastVar) { try { c.variables.local.del(LAST_VAR); } catch { /* ignore */ } }
     }
     // 빈칸 감시(gap-hold.js)는 답이 실제로 다 올 때까지: 백그라운드 답장이 스크립트를 먼저 놓아주면 execute 가 일찍 끝남
     let lateHold = false;
+    shelfState.tidying++;
     try {
         const thisRun = shelfState.curRun;
         shelfState.curRun = null;
@@ -213,8 +226,58 @@ export async function runQr(item, opts = {}) {
             await foldPending(run);
         }
     } finally {
+        shelfState.tidying--;
         if (!lateHold) releaseGap();
+        stopPin();
     }
+}
+
+/**
+ * 중간 메시지의 QR 답을 다시 돌리는 동안: 그 메시지의 아래 끝(넘기기 버튼 줄)을 누르기 전 화면 위치에 둠.
+ * 사람이 직접 스크롤하면(휠, 터치, 방향 키, 스크롤 막대) 바로 그만둠. 끝내기(돌려준 함수)는 답을 붙여 칸이 다시 그려진 뒤 한 번 더 맞추고 1.5초 뒤 풂.
+ */
+function pinMidRerun(target) {
+    const chatEl = document.getElementById('chat');
+    const el0 = mesElement(ctx().chat.indexOf(target));
+    if (!chatEl || !el0) return () => {};
+    const keep = el0.getBoundingClientRect().bottom;
+    let on = true;
+    shelfState.midRerun = true;
+    const fix = () => {
+        if (!on) return;
+        const el = mesElement(ctx().chat.indexOf(target));
+        if (!el) return;
+        const d = el.getBoundingClientRect().bottom - keep;
+        if (Math.abs(d) >= 1) chatEl.scrollTop += d;
+    };
+    // 매 화면마다 맞춤: 답 칸이 다시 그려지면(옮겨 그리기, 새 노드) 크기 감시가 옛 칸을 붙잡고 있어 놓침. 다시 돌리는 동안만 돎
+    let raf = 0;
+    const loop = () => { fix(); if (on) raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+    const keys = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/;
+    const release = () => {
+        if (!on) return;
+        on = false;
+        shelfState.midRerun = false;
+        cancelAnimationFrame(raf);
+        chatEl.removeEventListener('scroll', fix);
+        for (const t of ['wheel', 'touchmove']) chatEl.removeEventListener(t, release);
+        chatEl.removeEventListener('pointerdown', onBar);
+        document.removeEventListener('keydown', onKey, true);
+    };
+    const onBar = e => { if (e.target === chatEl) release(); };
+    const onKey = e => { if (keys.test(e.key) && !e.target?.closest?.('input, textarea, select, [contenteditable]')) release(); };
+    chatEl.addEventListener('scroll', fix, { passive: true });
+    for (const t of ['wheel', 'touchmove']) chatEl.addEventListener(t, release, { passive: true });
+    chatEl.addEventListener('pointerdown', onBar);
+    document.addEventListener('keydown', onKey, true);
+    let ending = false;
+    return () => {
+        if (ending || !on) return;
+        ending = true;
+        fix();
+        setTimeout(() => { fix(); release(); }, 1500);
+    };
 }
 
 /** How many scripts the background-reply extension has let go and are still running (0 when it isn't there). */
@@ -347,10 +410,13 @@ async function finishLateRun(r) {
     if (!lateRuns.delete(r)) return;
     if (ctx().getCurrentChatId() !== r.chatId) return;
     await waitIdle();
-    const run = await markRun(r.start, r.item, r.intoBox, r.run, { onlyOwn: true, inputs: r.inputs, dirty: !!r.dirty });
-    await dropSentMessages(r);
-    if (run && r.intoBox) await foldPending(run);
-    else shelfHooks.decorateChat();
+    shelfState.tidying++;
+    try {
+        const run = await markRun(r.start, r.item, r.intoBox, r.run, { onlyOwn: true, inputs: r.inputs, dirty: !!r.dirty });
+        await dropSentMessages(r);
+        if (run && r.intoBox) await foldPending(run);
+        else shelfHooks.decorateChat();
+    } finally { shelfState.tidying--; }
 }
 
 // ---- 어느 실행이 만든 답인가 ----
@@ -472,9 +538,11 @@ export function watchInputs() {
  * QR 답(채팅에 남은 마지막 메시지)의 마지막 스와이프에서 오른쪽으로 넘기면 실리태번의 새 답 대신
  * 그 QR을 같은 넣은 말로 다시 돌림. 실리태번 스와이프는 QR 지시 없이 채팅만 보고 다시 쓰기 때문.
  */
-function swipeRerunTarget() {
+// 누른 메시지(button 이 든 메시지, 없으면 마지막 메시지). 실리태번이 중간 메시지도 스와이프하면 중간의 QR 답도 다시 돌림
+function swipeRerunTarget(button = null) {
     const c = ctx();
-    const m = c.chat[c.chat.length - 1];
+    const id = button?.closest?.('.mes')?.getAttribute('mesid');
+    const m = id != null ? c.chat[Number(id)] : c.chat[c.chat.length - 1];
     const q = m?.extra?.qrShelf;
     if (!m || m.is_user || m.is_system || !q || q.instr || !['kept', 'pending'].includes(q.state)) return null;
     const n = Array.isArray(m.swipes) && m.swipes.length ? m.swipes.length : 1;
@@ -509,13 +577,13 @@ export function watchSwipes() {
     import('/scripts/extensions/quick-reply/src/QuickReplySet.js').then(m => { qrSetProto = m.QuickReplySet?.prototype ?? null; }).catch(() => {});
     // 다시 돌릴 넘기기를 누르기 시작하면 다른 쪽 실행 감시를 건다(누름을 먼저 받는 쪽도 잡게 click 보다 앞에서)
     window.addEventListener('pointerdown', e => {
-        const b = e.target instanceof Element ? e.target.closest('#chat .mes.last_mes .swipe_right, #chat .mes.last_mes [data-stqa-action="next"]') : null;
-        if (b && !shelfState.busy && !isGenerating() && swipeRerunTarget()) watchRerunsBriefly();
+        const b = e.target instanceof Element ? e.target.closest('#chat .mes .swipe_right, #chat .mes [data-stqa-action="next"]') : null;
+        if (b && !shelfState.busy && !isGenerating() && swipeRerunTarget(b)) watchRerunsBriefly();
     }, true);
     // #chat 에 건 위임 처리기는 실리태번이 document 에 건 것보다 먼저 받음(클릭 · 키보드 → 둘 다 jQuery click)
-    jQuery('#chat').on('click.qrsSwipe', '.last_mes .swipe_right', e => {
+    jQuery('#chat').on('click.qrsSwipe', '.mes .swipe_right', e => {
         if (shelfState.busy || isGenerating()) return;
-        const t = swipeRerunTarget();
+        const t = swipeRerunTarget(e.currentTarget);
         if (!t) return;
         watchRerunsBriefly();   // 키보드로 넘기면 pointerdown 이 없어 여기서 건다(이미 걸렸으면 그대로)
         e.stopPropagation();
@@ -526,9 +594,9 @@ export function watchSwipes() {
     // 다른 확장이 기본 화살표를 숨기고 그 자리에 둔 '다음 답' 단추는 화살표를 누르지 않고 스와이프를 바로 부름 → 그 단추도 여기서 먼저 받음
     // (그 확장이 document capture 로 받으므로 window capture 로 앞섬)
     window.addEventListener('click', e => {
-        const b = e.target instanceof Element ? e.target.closest('#chat .mes.last_mes [data-stqa-action="next"]') : null;
+        const b = e.target instanceof Element ? e.target.closest('#chat .mes [data-stqa-action="next"]') : null;
         if (!b || shelfState.busy || isGenerating()) return;
-        const t = swipeRerunTarget();
+        const t = swipeRerunTarget(b);
         if (!t) return;
         e.stopPropagation();
         e.stopImmediatePropagation();
@@ -553,7 +621,7 @@ const copyAttr = (from, to, name) => {
 };
 /**
  * QR 을 스와이프로 다시 돌리는 동안: 옛 답 칸을 밀어 내고 n+1/n+1 자리로 비운 뒤, 실행이 새로 만드는 메시지(내 메시지와 답)는
- * 그려지자마자 숨기고 그 답의 본문과 생각 칸을 옛 답 칸에 그대로 옮겨 그림. 데이터는 건드리지 않음(다 받은 뒤 absorbAsSwipe 가 옮김).
+ * 그려지자마자 숨기고 그 답의 본문과 추론 칸을 옛 답 칸에 그대로 옮겨 그림. 데이터는 건드리지 않음(다 받은 뒤 absorbAsSwipe 가 옮김).
  * stop(): 감시만 멈춤(숨긴 메시지는 absorbAsSwipe 가 지움). restore(): 숨긴 메시지를 보이고 옛 답 칸을 데이터대로 다시 그림.
  */
 async function startSwipeView(target, start) {
@@ -609,7 +677,7 @@ async function startSwipeView(target, start) {
             if (!tLine) { tLine = sLine.cloneNode(false); tText.after(tLine); }
             if (tLine.textContent !== sLine.textContent) tLine.textContent = sLine.textContent;
         } else if (tLine) tLine.remove();
-        // 생각 칸: 실리태번이 그 메시지에 적는 표시, 글, 머리말을 그대로
+        // 추론 칸: 실리태번이 그 메시지에 적는 표시, 글, 머리말을 그대로
         const rOn = !!src?.classList.contains('reasoning');
         if (t.classList.contains('reasoning') !== rOn) t.classList.toggle('reasoning', rOn);
         copyAttr(src, t, 'data-reasoning-state');

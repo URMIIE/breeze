@@ -1,0 +1,647 @@
+// 채팅 기록 관리 창: 지금 채팅의 메시지 목록에서 골라 숨기기, 보이기, 옮기기, 지우기(되돌리기), 새 메시지 넣기.
+// PC 는 떠 있는 창(위 줄을 끌어 옮기고 오른쪽 아래 모서리로 크기), 휴대폰은 가운데 창. 터미널 기록 창과 같은 틀.
+// 목록은 채팅과 같은 차례(위가 옛 메시지)이고 열면 맨 아래(최근)가 보인다. 화면을 어둡게 덮지 않는다.
+// 메시지 하나: 프로필 그림(귀퉁이에 고르기 표시), 이름과 번호와 시각, 답 안의 제목 줄, 본문 두 줄(더 펼치지 않음, 다 보려면 채팅에서).
+// 메시지를 누르면 고르고, 이름 줄 끝의 화살표나 #번호를 누르면 채팅의 그 메시지로 간다.
+// 고른 뒤 버튼 줄은 PC 는 위(전체, 반전 줄 자리), 휴대폰은 손가락 닿는 아래.
+// 고르기: 누르면 하나씩, Shift 를 누른 채 누르거나(PC) 길게 누르면(휴대폰) 마지막으로 고른 칸부터 그 칸까지.
+// 미리보기 글은 화면에 보이는 글(breeze 화면 글 변환: 추론 칸과 화면에서 지우는 정규식을 뺀 글)로, 목록에 보이는 칸만 그때그때 바꾼다.
+// 자료 고치기는 ./edit.js. 이 파일은 고르기와 그리기만.
+import { dragWith, fit, bucket } from '../lib/window-drag.js';
+import { holdAt } from '../lib/chat_jump_resume.js';
+import { eventGroup } from '../lib/events.js';
+import { toScreen, dropReasoning } from '../lib/screen-text.js';
+import { loadPresetRegex } from '../lib/preset-regex.js';
+import { esc, readStore, writeStore } from '../lib/util.js';
+import { getThumbnailUrl, characters, this_chid, default_avatar, system_avatar } from '../../../../../script.js';
+import { user_avatar } from '../../../../personas.js';
+import { timestampToMoment } from '../../../../utils.js';
+import { busyReason, cleanIds, removeMessages, restoreMessages, moveMessages, moveChangesNothing, insertMessage, setHidden, isNarrator } from './edit.js';
+
+const POS_KEY = 'breeze.chatHistory.window5';   // 기본 자리와 크기를 바꿀 때마다 새 이름(옛 자리를 기억해 두지 않게). 지금: 가운데, 760 x 540 까지
+const MIN = { w: 360, h: 360 };
+const LONG_PRESS_MS = 450;
+const PRESS_SLOP = 8;          // 길게 누르는 동안 이만큼 넘게 움직이면 스크롤로 봄
+const NO_ASK_KEY = 'breeze.chatHistory.deleteNoAsk';   // 삭제 확인 창에서 '다시 묻지 않기'를 골랐는지
+const UNDO_MS = 10000;         // 지운 뒤 되돌리기를 보여 주는 시간
+const PREVIEW_LEN = 240;       // 본문 두 줄
+const ROLE_NAMES = { user: '나', char: '캐릭터', narrator: '시스템' };
+
+let api = null;
+let avatarNow = null;          // 지금 캐릭터 그림(화면 글 변환의 카드 정규식): 목록을 그릴 때마다 새로
+let win = null, listEl = null, offFrame = null, events = null, seen = null;
+const picked = new Set();
+let anchor = null;             // 범위 고르기의 시작(마지막으로 하나 고른 줄)
+let mode = 'pick';             // pick | move | insert
+let insertAt = null, insertRole = 'char';
+let undo = null, undoTimer = 0;    // { removed, chatId, length }
+let working = false;
+let press = null;              // 길게 누르기 { id, x, y, timer, fired }
+let screenMemo = new WeakMap();    // 메시지 → { title, body }(목록을 다시 열 때까지)
+
+export function init(a) { api = a; loadPresetRegex(); }
+
+function savedPos() { return readStore(POS_KEY, {})?.[bucket()] || {}; }
+function remember(patch) {
+    const all = readStore(POS_KEY, {}) || {};
+    all[bucket()] = { ...(all[bucket()] || {}), ...patch };
+    writeStore(POS_KEY, all);
+}
+
+// getContext() 는 부른 때의 값을 담은 새 객체라(characterId 같은 값은 담긴 그대로 남음) 쓸 때마다 새로 받는다
+const ctx = () => api.ctx();
+const chatNow = () => ctx().chat || [];
+const chatIdNow = () => ctx().getCurrentChatId?.() ?? null;
+const touchFirst = () => matchMedia('(pointer: coarse)').matches;
+
+// ── 화면 글
+// 대괄호 묶음([CHAPTER_HEADER]…[/CHAPTER_HEADER] 같은 상태창 머리말)은 미리보기에서 건너뛴다. 메시지마다 똑같이 시작해 구분이 안 되므로
+const BLOCK = /\[([A-Za-z][\w -]{0,40})\][\s\S]*?\[\/\1\]/g;
+const HEADING = /^[ \t]*#{1,6}[ \t]+(.+)$/m;
+const sourceOf = (m) => m.extra?.display_text || m.mes || '';
+function screen(text, m) {
+    try { return String(toScreen(text, avatarNow, !!m.is_user, m.extra?.regex_preset) ?? text); } catch { return String(text); }   // 화면 글을 못 만들면 원문
+}
+/** { title: 답 안의 첫 제목 줄, body: 머리말과 제목을 뺀 본문 } */
+function piecesOf(m) {
+    if (screenMemo.has(m)) return screenMemo.get(m);
+    const raw = sourceOf(m);
+    let rest = dropReasoning(raw).replace(BLOCK, '\n');
+    let title = '';
+    const h = rest.match(HEADING);
+    if (h) { title = h[1].replace(/[*_`]/g, '').trim(); rest = rest.replace(h[0], '\n'); }
+    let body = rest.trim() ? screen(rest, m).replace(/\s+/g, ' ').trim() : '';
+    if (!body && !title) body = screen(raw, m).replace(/\s+/g, ' ').trim();    // 머리말뿐인 메시지
+    const out = { title, body };
+    screenMemo.set(m, out);
+    return out;
+}
+/** 화면 글을 만들기 전 미리보기: 머리말과 태그를 뺀 원문 앞부분 */
+const roughOf = (m) => sourceOf(m).replace(BLOCK, ' ').replace(/<[^>]*>/g, ' ').replace(/^[ \t]*#{1,6}[ \t]+/gm, '').replace(/\s+/g, ' ').trim().slice(0, PREVIEW_LEN);
+
+// 목록에 보이는 칸만 화면 글로 바꾼다(긴 채팅에서 열 때 전부 바꾸면 멈춤)
+function watchRows() {
+    seen?.disconnect();
+    seen = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+            if (!e.isIntersecting) continue;
+            seen.unobserve(e.target);
+            const m = chatNow()[Number(e.target.dataset.id)];
+            if (!m) continue;
+            const { title, body } = piecesOf(m);
+            const pv = e.target.querySelector('.etk-ch-pv'), ttl = e.target.querySelector('.etk-ch-ttl');
+            setText(pv, body.slice(0, PREVIEW_LEN));
+            setText(ttl, title);
+        }
+    }, { root: listEl, rootMargin: '200px 0px' });
+    for (const row of listEl.querySelectorAll('.etk-ch-row')) seen.observe(row);
+}
+
+/** 글자만 바꾼다. 요소를 갈아 끼우면(textContent) 화면 전체를 지켜보는 확장들이 줄마다 깨어나 스크롤할 때 버벅임 */
+function setText(el, text) {
+    if (el.firstChild.data !== text) el.firstChild.data = text;
+    if (el.hidden === !!text) el.hidden = !text;
+}
+
+// ── 그리기
+/** 실리태번이 그 메시지 칸에 그리는 프로필 그림과 같은 것(script.js updateMessageElement) */
+function avatarOf(m) {
+    if (m.force_avatar) return m.force_avatar;
+    if (m.is_user) return getThumbnailUrl('persona', user_avatar);
+    if (this_chid === undefined) return system_avatar;
+    const c = characters[this_chid];
+    return c && c.avatar !== 'none' ? getThumbnailUrl('avatar', c.avatar) : default_avatar;
+}
+/** 오늘이면 시각만, 아니면 월.일 */
+function whenOf(m) {
+    const t = timestampToMoment(m.send_date);
+    if (!t?.isValid?.()) return '';
+    return t.isSame(Date.now(), 'day') ? t.format('HH:mm') : t.format('M.D');
+}
+
+function rowHtml(m, id) {
+    const sel = picked.has(id);
+    const hid = !!m.is_system;
+    const moving = mode === 'move' && sel;
+    const who = isNarrator(m) ? '시스템' : m.name;
+    const when = whenOf(m);
+    const cls = ['etk-ch-row', m.is_user && 'etk-ch-me', sel && !moving && 'etk-ch-sel', hid && 'etk-ch-hid', moving && 'etk-ch-moving'].filter(Boolean).join(' ');
+    return `<div class="${cls}" data-id="${id}" data-act="pick">`
+        + `<button type="button" class="etk-ch-pic" data-act="pick" role="checkbox" aria-checked="${sel}" aria-label="#${id} 고르기"><img class="etk-ch-ava" src="${esc(avatarOf(m))}" alt="" loading="lazy" decoding="async"><span class="etk-ch-box"><i class="fa-solid fa-check" aria-hidden="true"></i></span></button>`
+        + '<div class="etk-ch-main">'
+        + `<div class="etk-ch-line"><span class="etk-ch-name">${esc(who)}</span><button type="button" class="etk-ch-num" data-act="jump" aria-label="#${id} 메시지로 이동" title="이 메시지로 이동">#${id}</button><span class="etk-ch-when">${when}</span><button type="button" class="etk-ch-go" data-act="jump" aria-label="이 메시지로 이동" title="이 메시지로 이동"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>`
+        + `<div class="etk-ch-ttl" hidden> </div><div class="etk-ch-pv">${esc(roughOf(m)) || ' '}</div>`
+        + '</div>'
+        + `<button type="button" class="etk-ch-eye" data-act="eye" aria-label="${hid ? '보이기' : '숨기기'}" title="${hid ? '보이기' : '숨기기'}"><i class="fa-solid fa-${hid ? 'eye-slash' : 'eye'}" aria-hidden="true"></i></button>`
+        + '</div>';
+}
+
+function slotHtml(before) {
+    if (mode === 'move' && moveChangesNothing([...picked], before)) return '';
+    const move = mode === 'move';
+    const here = mode === 'insert' && insertAt === before;
+    return `<button type="button" class="etk-ch-slot${here ? ' etk-ch-here' : ''}" data-act="slot" data-before="${before}"><i class="fa-solid fa-${move ? 'arrow-right-to-bracket' : 'plus'}" aria-hidden="true"></i>${move ? '여기로 옮기기' : here ? '여기에 넣어요' : '여기에 넣기'}</button>`;
+}
+
+// 넣기 칸은 목록 위에 붙박이(앞쪽에 넣으려고 거기까지 스크롤하지 않게). 자리는 번호를 치거나 맨 앞, 맨 끝, 목록의 '여기에 넣기'로
+function editorHtml() {
+    const seg = Object.entries(ROLE_NAMES).map(([k, v]) => `<button type="button" data-act="role" data-role="${k}" aria-pressed="${insertRole === k}">${v}</button>`).join('');
+    return `<div class="etk-ch-edit"><div class="etk-ch-edit-top"><span class="etk-ch-seg" role="group" aria-label="누구의 말">${seg}</span></div>`
+        + '<div class="etk-ch-pos"><span class="etk-ch-pos-label">자리</span>'
+        + '<button type="button" class="etk-ch-btn" data-act="pos-first">맨 앞</button>'
+        + '<label class="etk-ch-pos-num">#<input type="number" inputmode="numeric" min="0" class="etk-ch-pos-in" aria-label="이 번호 다음에 넣기"><span class="etk-ch-pos-after">다음에</span></label>'
+        + '<button type="button" class="etk-ch-btn" data-act="pos-last">맨 끝</button></div>'
+        + '<textarea class="etk-ch-ta" rows="4" placeholder="넣을 글" aria-label="넣을 글"></textarea>'
+        + '<div class="etk-ch-acts"><button type="button" class="etk-ch-btn etk-ch-primary" data-act="insert-ok"><i class="fa-solid fa-plus" aria-hidden="true"></i>넣기</button>'
+        + '<button type="button" class="etk-ch-btn etk-ch-ghost" data-act="mode-cancel">취소</button></div></div>';
+}
+/** 넣을 자리 표시만 맞춤(넣기 칸을 다시 그리지 않아 쓰던 글과 입력 중인 번호가 그대로) */
+function paintPos({ keepInput = false } = {}) {
+    const box = win?.querySelector('.etk-ch-editbox');
+    if (!box || mode !== 'insert') return;
+    const len = chatNow().length;
+    const first = insertAt <= 0, last = insertAt >= len;
+    const input = box.querySelector('.etk-ch-pos-in');
+    input.max = String(Math.max(0, len - 1));
+    input.disabled = !len;
+    if (!keepInput) input.value = first ? '' : String(insertAt - 1);
+    input.placeholder = first ? '-' : '';
+    box.querySelector('.etk-ch-pos-after').textContent = first ? '맨 앞에' : '다음에';
+    box.querySelector('[data-act="pos-first"]').setAttribute('aria-pressed', String(first));
+    box.querySelector('[data-act="pos-last"]').setAttribute('aria-pressed', String(last && !first));
+    for (const el of listEl.querySelectorAll('.etk-ch-slot')) {
+        const here = Number(el.dataset.before) === insertAt;
+        el.classList.toggle('etk-ch-here', here);
+        el.lastChild.textContent = here ? '여기에 넣어요' : '여기에 넣기';
+    }
+}
+function setInsertAt(at, opts) {
+    insertAt = Math.max(0, Math.min(chatNow().length, at));
+    paintPos(opts);
+}
+function renderEditor() {
+    const box = win.querySelector('.etk-ch-editbox');
+    const want = mode === 'insert' && !!chatIdNow();
+    if (!want) { box.hidden = true; box.innerHTML = ''; return; }
+    if (insertAt !== null && insertAt > chatNow().length) insertAt = chatNow().length;   // 넣기 칸을 연 사이 메시지가 줄었으면
+    if (box.hidden || !box.firstChild) {
+        box.innerHTML = editorHtml();
+        box.hidden = false;
+        box.querySelector('.etk-ch-pos-in').addEventListener('input', (e) => {
+            const v = parseInt(e.target.value, 10);
+            if (Number.isFinite(v)) setInsertAt(v + 1, { keepInput: true });
+        });
+        box.querySelector('.etk-ch-pos-in').addEventListener('change', () => paintPos());
+        box.querySelector('.etk-ch-ta').focus({ preventScroll: true });
+    }
+    paintPos();
+}
+
+function noticeHtml(text) { return `<div class="etk-ch-empty">${esc(text)}</div>`; }
+
+function renderList({ keepScroll = true } = {}) {
+    if (!win) return;
+    const chat = chatNow();
+    drawn = chat.slice();
+    listEl.dataset.mode = mode;
+    const c = ctx();
+    avatarNow = c.characters?.[c.characterId]?.avatar || null;
+    const top = listEl.scrollTop, atBottom = listEl.scrollHeight - top - listEl.clientHeight < 24;
+    win.querySelector('.etk-ch-count').textContent = chatIdNow() ? `${chat.length}개` : '';
+    if (!chatIdNow()) listEl.innerHTML = noticeHtml('열린 채팅이 없어요. 채팅을 열면 메시지가 여기 보여요.');
+    else if (!chat.length) listEl.innerHTML = noticeHtml('이 채팅에는 메시지가 없어요.') + (mode === 'insert' ? slotHtml(0) : '');
+    else {
+        const slots = mode === 'move' || mode === 'insert';
+        const parts = [];
+        chat.forEach((m, id) => {
+            if (slots) parts.push(slotHtml(id));
+            parts.push(rowHtml(m, id));
+        });
+        if (slots) parts.push(slotHtml(chat.length));
+        listEl.innerHTML = parts.join('');
+        watchRows();
+    }
+    if (!keepScroll || atBottom) listEl.scrollTop = listEl.scrollHeight;
+    else listEl.scrollTop = top;
+    renderEditor();
+    renderBars();
+}
+
+function actHtml(act, icon, label, extra = '') {
+    return `<button type="button" class="etk-ch-act${extra}" data-act="${act}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${label}</span></button>`;
+}
+
+function renderBars() {
+    const tools = win.querySelector('.etk-ch-tools'), hint = win.querySelector('.etk-ch-hint'), bar = win.querySelector('.etk-ch-bar');
+    const n = picked.size;
+    const wide = bucket() !== 'narrow';
+    hint.hidden = !(mode === 'pick' && n === 1);
+    hint.textContent = touchFirst() ? '끝 칸을 길게 누르면 그 사이를 다 고를 수 있어요' : 'Shift 를 누른 채 끝 칸을 누르면 그 사이를 다 고를 수 있어요';
+    let html = '';
+    if (mode === 'move') html = `<span class="etk-ch-sum">${n}개를 옮길 자리를 누르세요</span><button type="button" class="etk-ch-btn etk-ch-ghost" data-act="mode-cancel">취소</button>`;
+    else if (n) {
+        html = `<span class="etk-ch-sum">${n}개 고름</span>`
+            + actHtml('hide', 'eye-slash', '숨기기') + actHtml('show', 'eye', '보이기') + actHtml('move', 'arrows-up-down', '옮기기')
+            + actHtml('delete', 'trash-can', '삭제', ' etk-ch-danger')
+            // PC 는 바로 옆이 창 닫기 X 라 글자로(X 둘이 나란하면 잘못 누름)
+            + (wide ? '<button type="button" class="etk-ch-btn etk-ch-ghost" data-act="unpick">선택 해제</button>'
+                : '<button type="button" class="etk-ch-icon" data-act="unpick" aria-label="선택 해제" title="선택 해제"><i class="fa-solid fa-xmark"></i></button>');
+    } else if (undo) html = `<span class="etk-ch-sum">${undo.removed.length}개를 지웠어요</span><button type="button" class="etk-ch-btn etk-ch-back" data-act="undo"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i>되돌리기</button>`;
+    bar.hidden = !html;
+    bar.innerHTML = html;
+    // PC 는 버튼 줄이 위에서 전체, 반전 줄 자리를 대신함. 휴대폰은 버튼 줄이 아래라 둘 다 보임
+    tools.hidden = mode !== 'pick' || !chatIdNow() || (wide && !!html);
+}
+
+// ── 고르기
+function setPicked(id, on) { if (on) picked.add(id); else picked.delete(id); }
+function pickRange(to) {
+    const from = anchor ?? to;
+    const [a, b] = from < to ? [from, to] : [to, from];
+    for (let i = a; i <= b; i++) picked.add(i);
+}
+function clearPicked() { picked.clear(); anchor = null; }
+/** 고른 것만 바뀌었을 때: 목록을 다시 그리지 않고 줄 표시와 아래 줄만(긴 채팅에서 누를 때마다 전부 다시 그리면 버벅임) */
+function paintPicks() {
+    for (const row of listEl.querySelectorAll('.etk-ch-row')) {
+        const on = picked.has(Number(row.dataset.id));
+        row.classList.toggle('etk-ch-sel', on);
+        row.querySelector('.etk-ch-pic').setAttribute('aria-checked', String(on));
+    }
+    renderBars();
+}
+
+function togglePick(id, range) {
+    if (range && anchor !== null) pickRange(id);
+    else { setPicked(id, !picked.has(id)); anchor = picked.has(id) ? id : anchor; }
+    paintPicks();
+}
+
+// ── 삭제 확인 창('다시 묻지 않기'를 고르면 다음부터 바로 지움)
+async function askDelete() {
+    if (readStore(NO_ASK_KEY, false)) return true;
+    const c = ctx();
+    const popup = new c.Popup(`<h3>메시지 ${picked.size}개를 지울까요?</h3><small>지운 직후에는 되돌리기로 살릴 수 있어요.</small>`, c.POPUP_TYPE.CONFIRM, '', {
+        okButton: '삭제', cancelButton: '취소',
+        customInputs: [{ id: 'etk-ch-no-ask', label: '다시 묻지 않기', type: 'checkbox', defaultState: false }],
+    });
+    if (await popup.show() !== c.POPUP_RESULT.AFFIRMATIVE) return false;
+    if (popup.inputResults?.get('etk-ch-no-ask')) writeStore(NO_ASK_KEY, true);
+    return true;
+}
+
+function setUndo(removed) {
+    clearTimeout(undoTimer);
+    undo = removed.length ? { removed, chatId: chatIdNow(), length: chatNow().length } : null;
+    if (undo) undoTimer = setTimeout(() => { undo = null; if (win) renderBars(); }, UNDO_MS);
+}
+/** 지운 뒤 채팅이 그대로일 때만 되돌릴 수 있다(다른 채팅으로 옮겼거나 메시지가 늘고 줄었으면 번호가 맞지 않음) */
+const undoStillFits = () => undo && undo.chatId === chatIdNow() && undo.length === chatNow().length;
+
+// ── 고치기(하나씩만, 끝나면 목록을 다시)
+async function run(job) {
+    if (working) return;
+    const why = busyReason();
+    if (why) { toastr.warning(why); return; }
+    working = true;
+    try { await job(); } catch (e) {
+        console.error('[Breeze] 채팅 기록 관리', e);
+        toastr.error('바꾸지 못했어요. 채팅을 다시 열어 확인해 주세요.');
+    } finally {
+        working = false;
+        screenMemo = new WeakMap();
+        if (win) renderList();
+    }
+}
+
+const doHide = (hide) => run(async () => { await setHidden([...picked], hide); });
+const doDelete = () => run(async () => {
+    const ids = cleanIds([...picked]);
+    clearPicked();
+    setUndo(await removeMessages(ids));
+});
+const doUndo = () => run(async () => {
+    if (!undoStillFits()) { undo = null; toastr.warning('그 뒤에 채팅이 바뀌어서 되돌릴 수 없어요.'); return; }
+    const { removed } = undo;
+    undo = null;
+    clearTimeout(undoTimer);
+    await restoreMessages(removed);
+});
+const doMove = (before) => run(async () => {
+    const ids = [...picked];
+    mode = 'pick';
+    clearPicked();
+    await moveMessages(ids, before);
+});
+const doInsert = (text) => run(async () => {
+    const at = insertAt;
+    mode = 'pick';
+    insertAt = null;
+    await insertMessage(at, insertRole, text);
+});
+
+/**
+ * 옛 메시지를 불러올 때 실리태번(refreshSwipeButtons)이 메시지마다 스와이프 고르기 버튼을 jQuery toggle 로 켜는데,
+ * 켤 때마다 화면 전체의 꼴을 다시 계산해 200개에 2초가 들었다(2026-12-13 잼). 불러오는 동안만 그 버튼은 계산 없이 켜고, 끝나면 한 번에 확인한다.
+ * 돌려준 함수를 부르면 원래대로
+ */
+function quickSwipeButtons() {
+    const $ = globalThis.jQuery, orig = $.fn.toggle, shown = [];
+    const mine = function (on) {
+        if (arguments.length !== 1 || typeof on !== 'boolean' || !this.hasClass('mes_swipe_picker')) return orig.apply(this, arguments);
+        return this.each((_, el) => { el.style.display = on ? '' : 'none'; if (on) shown.push(el); });
+    };
+    $.fn.toggle = mine;
+    return () => {
+        if ($.fn.toggle !== mine) return;
+        $.fn.toggle = orig;
+        const still = shown.filter(el => el.isConnected && getComputedStyle(el).display === 'none');   // 테마 CSS 가 감춘 것은 원래 toggle 이 하던 대로
+        if (still.length) orig.call($(still), true);
+    };
+}
+
+let loadingOld = null;          // 옛 메시지를 불러오는 중(그동안 다른 이동은 받지 않음)
+async function jumpTo(id) {
+    if (loadingOld) return;
+    const mine = {};   // 이 이동의 표시: 먼저 누른 이동의 뒷정리가 나중 이동의 '불러오는 중'을 풀지 않게
+    if (bucket() === 'narrow') close();   // 휴대폰은 칸이 채팅을 가리므로 닫고 감
+    const box = document.getElementById('chat');
+    let release = null, wait = null, slowAgain = null;
+    // 그 메시지가 채팅에 들어오는 대로 바로 간다(/chat-jump 는 다른 확장들의 뒷정리가 끝나야 스크롤을 시작해 몇 초 늦음)
+    const go = () => {
+        const el = !release && box.querySelector(`:scope > .mes[mesid="${id}"]`);
+        if (!el) return;
+        slowAgain?.();
+        if (loadingOld === mine) loadingOld = null;
+        release = holdAt(el);
+        if (wait) toastr.clear(wait);
+    };
+    const come = new MutationObserver(go);
+    go();
+    if (!release) {
+        wait = toastr.info('옛 메시지를 불러오고 있어요.', '', { timeOut: 0, extendedTimeOut: 0 });
+        come.observe(box, { childList: true });
+        loadingOld = mine;
+        await new Promise(r => setTimeout(r, 50));   // 불러오는 동안 화면이 멈추므로 알림이 먼저 그려지게
+        slowAgain = quickSwipeButtons();
+    }
+    try { await ctx().executeSlashCommandsWithOptions?.(`/chat-jump ${id}`); } finally {
+        if (loadingOld === mine) loadingOld = null;
+        come.disconnect();
+        go();
+        slowAgain?.();
+        release?.();
+        if (wait) toastr.clear(wait);
+    }
+}
+
+// ── 누르기: data-act 마다 하는 일. (누른 요소, 그 줄 번호, 신호)
+function pickAll() {
+    const every = chatNow().length && picked.size === chatNow().length;
+    clearPicked();
+    if (!every) chatNow().forEach((_, i) => picked.add(i));
+    paintPicks();
+}
+function pickInverse() {
+    const next = chatNow().map((_, i) => i).filter(i => !picked.has(i));
+    clearPicked();
+    next.forEach(i => picked.add(i));
+    paintPicks();
+}
+function chooseSlot(el) {
+    const before = Number(el.dataset.before);
+    if (mode === 'move') return doMove(before);
+    setInsertAt(before);
+}
+function chooseRole(el) {
+    insertRole = el.dataset.role;
+    for (const b of win.querySelectorAll('[data-act="role"]')) b.setAttribute('aria-pressed', String(b.dataset.role === insertRole));
+}
+function submitInsert() {
+    const ta = win.querySelector('.etk-ch-ta');
+    if (!ta?.value.trim()) { ta?.focus(); return; }
+    doInsert(ta.value);
+}
+const setMode = (next) => { mode = next; insertAt = null; renderList(); };
+
+const ACTIONS = {
+    close: () => close(),
+    all: pickAll,
+    top: () => { listEl.scrollTop = 0; },
+    bottom: () => { listEl.scrollTop = listEl.scrollHeight; },
+    invert: pickInverse,
+    new: () => { clearPicked(); setMode('insert'); setInsertAt(chatNow().length); listEl.scrollTop = listEl.scrollHeight; },   // 처음 자리는 맨 끝이라 목록도 맨 아래(넣기 칸이 생겨 목록이 줄어든 뒤)
+    pick: (el, id, e) => { if (mode === 'pick') togglePick(id, e.shiftKey); },
+    jump: (el, id) => { if (mode === 'pick') jumpTo(id); },   // 옮기거나 넣는 중엔 하던 일을 잃지 않게 가지 않음
+    eye: (el, id) => { const m = chatNow()[id]; if (m) run(() => setHidden([id], !m.is_system)); },
+    hide: () => doHide(true),
+    show: () => doHide(false),
+    move: () => setMode('move'),
+    delete: async () => { if (picked.size && await askDelete()) doDelete(); },
+    unpick: () => { clearPicked(); paintPicks(); },
+    undo: () => doUndo(),
+    'mode-cancel': () => setMode('pick'),
+    slot: chooseSlot,
+    role: chooseRole,
+    'insert-ok': submitInsert,
+    'pos-first': () => setInsertAt(0),
+    'pos-last': () => setInsertAt(chatNow().length),
+};
+
+function onClick(e) {
+    if (press?.fired) { press = null; e.preventDefault(); return; }   // 길게 눌러 범위를 고른 뒤 따라오는 click
+    const el = e.target.closest('[data-act]');
+    const act = el && ACTIONS[el.dataset.act];
+    if (!act) return;
+    const row = el.closest('.etk-ch-row');
+    act(el, row ? Number(row.dataset.id) : null, e);
+}
+
+// 휴대폰 길게 누르기: 이미 고른 줄이 있으면 그 줄부터 누른 줄까지, 없으면 누른 줄 하나
+function onPressStart(e) {
+    if (e.pointerType === 'mouse' || mode !== 'pick') return;
+    const row = e.target.closest('.etk-ch-row');
+    if (!row || e.target.closest('[data-act="eye"]')) return;
+    const id = Number(row.dataset.id);
+    press = { id, x: e.clientX, y: e.clientY, fired: false, timer: setTimeout(() => {
+        if (!press) return;
+        press.fired = true;
+        if (anchor === null) { picked.add(id); anchor = id; } else pickRange(id);
+        navigator.vibrate?.(10);
+        paintPicks();
+    }, LONG_PRESS_MS) };
+}
+// 맨 위로, 맨 아래로 버튼: 긴 목록을 스크롤하는 동안만 보이고 멈추면 사라짐. 그쪽 끝이 두 화면 안이면 그 버튼은 안 보임
+const UP_MS = 1500;
+let upTimer = 0;
+function onListScroll() {
+    if (!win || !listEl) return;   // 닫은 직후 밀려 있던 스크롤 신호(2026-12-13 8001 에서 TypeError)
+    const up = win.querySelector('.etk-ch-up'), down = win.querySelector('.etk-ch-down');
+    const { scrollTop, clientHeight, scrollHeight } = listEl;
+    up.hidden = scrollTop < clientHeight * 2;
+    down.hidden = scrollHeight - scrollTop - clientHeight < clientHeight * 2;
+    clearTimeout(upTimer);
+    upTimer = setTimeout(() => { up.hidden = down.hidden = true; }, UP_MS);
+}
+function onPressMove(e) {
+    if (press && !press.fired && Math.hypot(e.clientX - press.x, e.clientY - press.y) > PRESS_SLOP) { clearTimeout(press.timer); press = null; }
+}
+// 범위를 고르며 목록을 다시 그려, 손을 뗀 뒤 따라오는 click 이 사라진 줄로 가서 창까지 오지 않을 수 있다.
+// 그러면 '이번 click 은 삼킴' 표시가 남아 다음 누름(닫기 등)을 먹으므로, 손을 떼고 잠깐 뒤에는 표시를 지운다
+const SWALLOW_MS = 400;
+function onPressEnd() {
+    if (!press) return;
+    if (!press.fired) { clearTimeout(press.timer); press = null; return; }
+    const done = press;
+    setTimeout(() => { if (press === done) press = null; }, SWALLOW_MS);
+}
+
+/** Esc: 옮기거나 넣는 중이면 그것만 취소, 고른 것이 있으면 풀기, 아니면 창 닫기. 초점이 창 밖에 있어도 됨 */
+function onKey(e) {
+    if (e.key !== 'Escape' || e.isComposing || !win) return;
+    if (document.querySelector('dialog[open]') || e.target.closest?.('.edit_textarea, .reasoning_edit_textarea')) return;   // 삭제 확인 창과 메시지 고치기 칸의 Esc 는 그쪽 것
+    e.preventDefault();
+    e.stopPropagation();   // 실리태번이 같은 Esc 로 다른 칸까지 닫지 않게
+    if (mode !== 'pick') setMode('pick');
+    else if (picked.size) { clearPicked(); paintPicks(); }
+    else close();
+}
+
+// ── 채팅이 바뀌면 목록도(우리가 고치는 중에 나는 신호는 run 이 끝나고 한 번에 다시 그림)
+let refreshWait = 0;
+let drawn = [];                 // 목록을 마지막으로 그릴 때의 메시지들(채팅 쪽에서 앞 메시지가 지워져 번호가 당겨질 때 고른 것을 메시지로 따라가려고)
+function onChatChanged() {
+    clearPicked(); mode = 'pick'; insertAt = null; undo = null; clearTimeout(undoTimer);
+    screenMemo = new WeakMap();
+    if (win) renderList({ keepScroll: false });
+}
+function onMessagesChanged() {
+    if (working || !win) return;
+    clearTimeout(refreshWait);
+    refreshWait = setTimeout(() => {
+        if (working || !win) return;
+        // 채팅 쪽에서 메시지가 지워지거나 늘면 번호가 밀림: 고른 것과 범위 시작을 같은 메시지의 새 번호로. 없어진 메시지는 뺌
+        const chat = chatNow();
+        const follow = id => { const m = drawn[id]; const at = m ? chat.indexOf(m) : -1; return at < 0 ? null : at; };
+        const moved = [...picked].map(follow).filter(at => at !== null);
+        picked.clear();
+        for (const at of moved) picked.add(at);
+        if (anchor !== null) anchor = follow(anchor);
+        screenMemo = new WeakMap();
+        renderList();
+    }, 150);
+}
+
+// ── 창 틀(터미널 기록 창과 같은 꼴)
+function place() {
+    if (!win) return;
+    const narrow = bucket() === 'narrow';
+    const was = win.classList.contains('etk-ch-sheet');
+    win.classList.toggle('etk-ch-sheet', narrow);
+    // PC 는 전체, 반전, 새 메시지 넣기와 고른 뒤 버튼 줄을 제목 줄 안에(고를 때 줄이 새로 생겨 목록이 밀리지 않게).
+    // 휴대폰은 폭이 모자라 버튼은 제목 아래, 고른 뒤 버튼 줄은 맨 아래
+    const top = win.querySelector('.etk-ch-top'), tools = win.querySelector('.etk-ch-tools'), bar = win.querySelector('.etk-ch-bar');
+    if (narrow) { if (tools.parentElement === top) { top.after(tools); win.querySelector('.etk-ch-hint').after(bar); } }
+    else if (tools.parentElement !== top) { const x = top.querySelector('[data-act="close"]'); x.before(tools); x.before(bar); }
+    if (was !== narrow) renderBars();   // 버튼 줄 자리(PC 위, 휴대폰 아래)와 전체, 반전 줄이 달라짐
+    const s = savedPos();
+    if (narrow) {   // 휴대폰: 아래에서 올라오는 칸이 아니라 가운데 뜨는 창(2026-12-12 사용자 '따로뜨는창으로'). 옮기기와 크기 바꾸기는 없음
+        const h = Math.round(innerHeight * 0.72);
+        Object.assign(win.style, { left: '12px', top: `${Math.round((innerHeight - h) / 2)}px`, width: '', height: `${h}px` });
+        return;
+    }
+    const w = s.w || Math.min(760, innerWidth - 48), h = s.h || Math.min(540, innerHeight - 120);
+    const r = fit(s.left ?? (innerWidth - w) / 2, s.top ?? (innerHeight - h) / 2, w, h, MIN);
+    Object.assign(win.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.w}px`, height: `${r.h}px` });
+}
+
+function onPointerDown(e) {
+    if (bucket() === 'narrow' || e.button !== 0) return;
+    const rz = e.target.closest('.etk-ch-rz');
+    const top = e.target.closest('.etk-ch-top');
+    if (!rz && (!top || e.target.closest('button'))) return;
+    e.preventDefault();
+    const b = win.getBoundingClientRect();
+    win.classList.add('etk-ch-moving-win');
+    const at = (dx, dy) => (rz ? fit(b.left, b.top, b.width + dx, b.height + dy, MIN) : fit(b.left + dx, b.top + dy, b.width, b.height));
+    const put = (r) => Object.assign(win.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.w}px`, height: `${r.h}px` });
+    dragWith({ currentTarget: rz || top, clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId },
+        (dx, dy) => put(at(dx, dy)),
+        (dx, dy) => { win?.classList.remove('etk-ch-moving-win'); const r = at(dx, dy); remember({ left: r.left, top: r.top, w: r.w, h: r.h }); });
+}
+
+function frame() {
+    win.addEventListener('pointerdown', onPointerDown);
+    addEventListener('resize', place);
+    place();
+    return () => removeEventListener('resize', place);
+}
+
+const HTML = `
+<div class="etk-ch-top">
+  <span class="etk-ch-title">채팅 기록 관리</span><span class="etk-ch-count"></span>
+  <button type="button" class="etk-ch-icon" data-act="close" aria-label="닫기" title="닫기"><i class="fa-solid fa-xmark"></i></button>
+</div>
+<div class="etk-ch-tools">
+  <button type="button" class="etk-ch-btn" data-act="all">전체</button>
+  <button type="button" class="etk-ch-btn" data-act="invert">반전</button>
+  <button type="button" class="etk-ch-btn etk-ch-push" data-act="new"><i class="fa-solid fa-plus" aria-hidden="true"></i>새 메시지 넣기</button>
+</div>
+<div class="etk-ch-editbox" hidden></div>
+<div class="etk-ch-list" tabindex="-1" aria-label="메시지 목록"></div>
+<button type="button" class="etk-ch-end etk-ch-up" data-act="top" aria-label="맨 위로" title="맨 위로" hidden><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+<button type="button" class="etk-ch-end etk-ch-down" data-act="bottom" aria-label="맨 아래로" title="맨 아래로" hidden><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+<div class="etk-ch-hint" hidden></div>
+<div class="etk-ch-bar" hidden></div>
+<span class="etk-ch-rz" aria-hidden="true"></span>`;
+
+export function open() {
+    if (win) { listEl?.focus({ preventScroll: true }); return; }
+    win = document.createElement('div');
+    win.id = 'etk-chat-history';
+    win.className = 'etk-ch';
+    win.setAttribute('role', 'dialog');
+    win.setAttribute('aria-label', '채팅 기록 관리');
+    win.innerHTML = HTML;
+    document.body.append(win);
+    listEl = win.querySelector('.etk-ch-list');
+    win.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKey, true);
+    listEl.addEventListener('pointerdown', onPressStart);
+    listEl.addEventListener('pointermove', onPressMove, { passive: true });
+    listEl.addEventListener('scroll', onListScroll, { passive: true });
+    listEl.addEventListener('pointerup', onPressEnd);
+    listEl.addEventListener('pointercancel', onPressEnd);
+    listEl.addEventListener('contextmenu', (e) => { if (press) e.preventDefault(); });   // 휴대폰 길게 누르기의 기본 메뉴
+    offFrame = frame();
+    events = eventGroup(ctx());
+    events.on('CHAT_CHANGED', onChatChanged);
+    for (const name of ['MESSAGE_SENT', 'MESSAGE_RECEIVED', 'MESSAGE_DELETED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_UPDATED']) events.on(name, onMessagesChanged);
+    renderList({ keepScroll: false });
+}
+
+export function close() {
+    if (!win) return;
+    document.removeEventListener('keydown', onKey, true);
+    offFrame?.();
+    offFrame = null;
+    events?.off();
+    events = null;
+    seen?.disconnect();
+    seen = null;
+    clearTimeout(refreshWait);
+    clearTimeout(upTimer);
+    if (press) clearTimeout(press.timer);
+    press = null;
+    win.remove();
+    win = listEl = null;
+    clearPicked(); mode = 'pick'; insertAt = null;
+}
+
+/** 기능을 끌 때 */
+export function stop() {
+    close();
+    undo = null;
+    clearTimeout(undoTimer);
+    screenMemo = new WeakMap();
+}

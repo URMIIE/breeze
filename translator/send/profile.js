@@ -4,7 +4,7 @@
 //   글 사이 멈춤(idle)은 받은 조각이 남아 있으니 부르는 쪽이 남은 부분만 다시 보낼 수 있다.
 //   첫 글 기다림(first)이 넘쳐도 끊기만 하고 다시 보내지 않는다: 공급자가 앞 요청을 아직 처리 중이면 두 번 청구된다(2026-11-07 사용자 결정).
 //   첫 글 시계는 기본으로 걸지 않는다(store/settings.js stallFirst 의 주석).
-//   생각 조각(reasoning)이 와도 모델이 일하는 중이라 살아 있는 것으로 본다(글만 세면 답 중간에 생각하는 모델을 끊었다).
+//   추론 조각(reasoning)이 와도 모델이 일하는 중이라 살아 있는 것으로 본다(글만 세면 답 중간에 추론하는 모델을 끊었다).
 // 다시 보내기: 오류가 나도 저절로 다시 보내지 않는다(2026-11-27 사용자 결정). 글이 오다 멈췄을 때만 job/run.js 가 남은 부분을 다시 보낸다.
 
 import { outputRoom, learnFromCut, learnCap } from './room.js';
@@ -27,7 +27,7 @@ export function stallClock({ firstMs, idleMs, onStall, timers = { set: (fn, ms) 
     };
     return {
         start() { started = last = now(); arm(firstMs, 'first'); },
-        /** 글이나 생각 조각이 왔다 */
+        /** 글이나 추론 조각이 왔다 */
         alive() {
             const t = now();
             if (first < 0) first = t - started; else gap = Math.max(gap, t - last);
@@ -86,7 +86,7 @@ function payloadFor(context, settings, profile, model) {
     if (settings.reasoning) payload.reasoning_effort = settings.reasoning;
     // custom 연결: 실리태번 서버는 reasoning_effort 를 OpenAI 의 정해진 모델 이름일 때만 나가는 본문에 옮기고 그 밖에는 버린다
     //   (src/endpoints/backends/chat-completions.js 'A few of OpenAIs reasoning models' 줄). 그래서 고른 추론 강도이 모델에 닿지 않고
-    //   모델 기본 생각으로 돌았다. 서버가 그대로 옮겨 주는 덧붙이는 본문 칸으로 싣는다(프리셋의 덧붙이는 본문이 있으면 그 뒤에 잇는다)
+    //   모델 기본 추론으로 돌았다. 서버가 그대로 옮겨 주는 덧붙이는 본문 칸으로 싣는다(프리셋의 덧붙이는 본문이 있으면 그 뒤에 잇는다)
     if (settings.reasoning && profile.api === 'custom' && !noEffort.has(model)) {
         payload.custom_include_body = withEffort(presetIncludeBody(context, profile), settings.reasoning);
     }
@@ -98,7 +98,7 @@ function payloadFor(context, settings, profile, model) {
     return payload;
 }
 
-/** 흘려 받은 답을 끝까지 읽는다. 글이 늘 때마다 onText, 글이나 생각이 늘 때마다 clock.alive. 받은 글은 got.text 에 둔다(도중에 끊겨도 받은 데까지 쓰게) */
+/** 흘려 받은 답을 끝까지 읽는다. 글이 늘 때마다 onText, 글이나 추론이 늘 때마다 clock.alive. 받은 글은 got.text 에 둔다(도중에 끊겨도 받은 데까지 쓰게) */
 async function readStream(stream, { onText, clock, got }) {
     let thought = 0;
     for await (const chunk of stream()) {

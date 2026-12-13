@@ -35,13 +35,13 @@ function otherClose(toast) {
 function checkToast(el) {
     if (resting.on || !el?.isConnected) return;
     const other = otherClose(el);
-    if (other) fromMarks(other).then(who => restSame('뜬 알림에 다른 쪽이 붙인 닫기 버튼이 이미 있어요', isOther(who) ? who : UNKNOWN));
+    if (other) fromMarks(other).then(who => restSame('뜬 알림에 그쪽이 붙인 닫기 버튼이 이미 있어요', isOther(who) ? who : UNKNOWN));
 }
 function watchOptions() {
     const o = window.toastr?.options;
     if (!o) return;
-    if (o.closeButton === true) return restSame('알림에 닫기 버튼(×)을 다는 설정이 실리태번 기본과 달리 이미 켜져 있어요(다른 쪽이 모든 알림에 × 를 켬)', UNKNOWN);
-    optWatch = fromWrite(o, 'closeButton', { ms: Infinity, onWrite: ({ value, who }) => { if (value === true && isOther(who)) restSame('다른 확장이 알림에 닫기 버튼(×)을 다는 설정을 켜서 모든 알림에 × 를 달아요', who); } });
+    if (o.closeButton === true) return restSame('알림에 닫기 버튼(×)을 다는 설정이 이미 켜져 있었어요. 실리태번 기본값은 꺼짐이라 그쪽이 켠 것으로 보여요', UNKNOWN);
+    optWatch = fromWrite(o, 'closeButton', { ms: Infinity, onWrite: ({ value, who }) => { if (value === true && isOther(who)) restSame('그쪽이 모든 알림에 닫기 버튼(×)이 달리게 설정을 켰어요', who); } });
 }
 
 const mode = () => (!api ? 'none' : api.options().mode === 'sticky' ? 'sticky' : 'all');

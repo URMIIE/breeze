@@ -200,6 +200,8 @@ export function setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused, br
     status.near_message_frames = wanted('near_message_frames') ? 'on' : 'off';
     status.light_has = wanted('light_has') ? 'on' : 'off';
     status.paint_first = wanted('paint_first') ? 'on' : 'off';
+    status.claims_early = wanted('claims_early') ? 'on' : 'off';
+    status.format_hooks = wanted('format_hooks') ? 'on' : 'off';
     for (const [f] of OWN_PLACES) status[f] = wanted(f) ? 'on' : 'off';
     const guardKeys = OWN_PLACES.filter(([f]) => status[f] === 'on').map(([, key]) => key);
     const patches = CLIENT_PATCHES.filter(p => status[p.feature] === 'on');

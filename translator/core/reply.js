@@ -24,9 +24,9 @@ function headOf(line) {
 const PARA_HEAD = /^[ \t]*¶[ \t]*\d/m;
 
 /**
- * 모델의 생각 블록은 답 머리(첫 ¶ 문단 앞)에만 온다. 문단 안의 '<think>' 는 원문에 있던 낱말을 옮긴 본문이라 둔다
+ * 모델의 추론 블록은 답 머리(첫 ¶ 문단 앞)에만 온다. 문단 안의 '<think>' 는 원문에 있던 낱말을 옮긴 본문이라 둔다
  * (전에는 답 어디서든 '<think>' 를 보면 거기서 답 끝까지 지워, 원문에 그 낱말이 든 문단이 잘려 붙었음).
- * 닫히지 않은 머리 생각: 받는 중이면 null(아직 생각 중), 다 받았으면 거기부터 지움
+ * 닫히지 않은 머리 추론: 받는 중이면 null(아직 추론 중), 다 받았으면 거기부터 지움
  */
 function dropLeadingThink(text, final) {
     let out = text;
@@ -43,7 +43,7 @@ function dropLeadingThink(text, final) {
 /** 중괄호 안 → 사람 글자 · 이름들('?' 는 모름: 빈 글로) */
 const whoOf = inner => (inner == null ? [] : inner.split(/[,，、>]/).map(s => s.trim()).filter(Boolean).map(s => (s === '?' || s === '？' ? '' : s)));
 
-/** 답 머리의 생각 블록 · 코드 울타리를 걷는다. 아직 생각 중이면 null */
+/** 답 머리의 추론 블록 · 코드 울타리를 걷는다. 아직 추론 중이면 null */
 function body(raw, final) {
     let text = dropLeadingThink(String(raw ?? '').replace(/\r\n?/g, '\n'), final);
     if (text === null) return null;

@@ -7,6 +7,7 @@
 // 칸 누름 가로채기와 자리 잡기는 프리셋 폴더 목록(preset_folders/list.js)과 같은 방식, 모양은 그 CSS(etk-pf-*)를 같이 씀.
 import { pickedIcon } from '../lib/icon-pick.js';
 import { esc } from '../lib/util.js';
+import { floatHead } from '../lib/float-head.js';
 import { makeDraggable } from '../preset_folders/drag.js';
 import { mergeOrder, keyOf, moveEntry, newSepId } from './core.js';
 import { quickButton, keepPlaced } from '../lib/quick-button.js';
@@ -28,7 +29,7 @@ export const ICONS = [
     { group: '분위기', items: [['fa-star', '별'], ['fa-heart', '하트'], ['fa-heart-pulse', '뛰는 하트'], ['fa-sun', '해'], ['fa-moon', '달'], ['fa-bolt-lightning', '번개 줄기'], ['fa-fire', '불꽃'], ['fa-droplet', '물방울'], ['fa-snowflake', '눈송이'], ['fa-snowman', '눈사람'], ['fa-seedling', '새싹'], ['fa-clover', '클로버'], ['fa-tree', '나무'], ['fa-apple-whole', '사과'], ['fa-lemon', '레몬'], ['fa-carrot', '당근'], ['fa-cheese', '치즈'], ['fa-egg', '달걀'], ['fa-pizza-slice', '피자'], ['fa-cookie', '쿠키'], ['fa-candy-cane', '사탕'], ['fa-ice-cream', '아이스크림'], ['fa-mug-hot', '찻잔'], ['fa-fish', '물고기'], ['fa-paw', '발자국'], ['fa-ghost', '유령'], ['fa-hat-wizard', '마법사 모자'], ['fa-music', '음표'], ['fa-paintbrush', '붓'], ['fa-feather', '깃털']] },
 ];   // 입력창 버튼 아이콘 후보(설정에서 고름)
 let anchor = null, unPlace = null, mountTimer = 0, offOpen = null;     // 목록을 연 곳: 입력창 옆 버튼, 없으면 연결 프로필 칸
-let api = null, panel = null, head = null, body = null, dragger = null, bound = false, unhook = null, unwatch = null;
+let api = null, panel = null, head = null, body = null, unfloat = null, dragger = null, bound = false, unhook = null, unwatch = null;
 let fitWidth = 0;      // 입력창 버튼에서 연 목록의 잰 폭(다시 그릴 때만 다시 잼: 스크롤마다 재면 레이아웃을 매번 다시 계산함)
 let ask = null;        // 지울까 묻는 프로필 id
 let editing = null;    // 이름을 고치는 구분선 id
@@ -124,6 +125,7 @@ function open(from = null) {
     document.body.append(panel);
     place();
     render();
+    unfloat = floatHead(head, body);
     body.querySelector('.etk-pf-cur')?.scrollIntoView({ block: 'center' });
     // 실리태번은 서랍 밖 mousedown, touchstart 에 서랍을 닫음 → 목록 안 누름은 위로 안 올려 보냄
     for (const type of ['mousedown', 'touchstart']) panel.addEventListener(type, stopUp, { passive: true });
@@ -133,7 +135,7 @@ function open(from = null) {
     dragger = makeDraggable(panel, { onDrop: dropped, scrollers: () => [body] });
     offOpen = listenWhileOpen({
         panel, close, place, placeSoon,
-        isInside: (t) => t === select() || t.id === QUICK_ID || t.closest?.('.etk-pf-ghost'),
+        isInside: (t) => t === select() || (anchor && anchor.contains(t)) || t.closest?.('.etk-pf-ghost'),
         canEscape: () => !editing && !renaming,
         back: () => anchor || select(),
         busy: () => dragger?.dragging,
@@ -142,6 +144,7 @@ function open(from = null) {
 export function close() {
     if (!panel) return;
     dragger?.stop(); dragger = null;
+    unfloat?.(); unfloat = null;
     panel.remove(); panel = null; head = null; body = null; anchor = null;
     ask = null; editing = null; renaming = null; edit = false;
     offOpen?.(); offOpen = null;
@@ -396,7 +399,7 @@ function evenGaps(btn, send) {
 }
 function mountQuick() {
     const bar = document.getElementById('rightSendForm');
-    if (!bound || api.options().quick === false || !bar || document.getElementById(QUICK_ID) || !select()) return;
+    if (!bound || api.options().quick === false || barHidden || !bar || document.getElementById(QUICK_ID) || !select()) return;
     bar.append(quickButton({ id: QUICK_ID, icon: pickedIcon(api.options().icon, ICONS), onPress: onQuick }));
     stickToSend();
     // 테마가 보내기 버튼 순서를 바꾸거나, 창 폭이 바뀌거나(휴대폰 돌림 등), 옆 버튼(다른 확장)이 늦게 붙어도 따라감
@@ -413,7 +416,27 @@ function unmountQuick() {
 }
 
 /** 설정에서 입력창 버튼을 켜고 끔 */
+/** 떠 있는 버튼, 입력창 위 줄(lib/quick-place.js)에서 엶 */
+export function openFrom(el) { open(el); }
+export function isOpenFrom(el) { return !!panel && anchor === el; }
+export function closeIfFrom(el) { if (panel && anchor === el) close(); }
+/** 고른 프로필이 바뀌거나 프로필 이름이 바뀌면 fn(입력창 위 줄 이름 칸). 돌려준 함수로 뗌 */
+export function onNameChange(fn) {
+    const { eventSource, eventTypes, event_types } = api.ctx();
+    const T = eventTypes || event_types;
+    const names = [T.CONNECTION_PROFILE_UPDATED, T.CONNECTION_PROFILE_DELETED, T.CONNECTION_PROFILE_LOADED].filter(Boolean);
+    const onSel = (e) => { if (e.target?.id === SELECT_ID) fn(); };
+    for (const n of names) eventSource.on(n, fn);
+    window.addEventListener('change', onSel, true);
+    return () => { for (const n of names) eventSource.removeListener(n, fn); window.removeEventListener('change', onSel, true); };
+}
+/** 지금 고른 프로필 이름(입력창 위 줄) */
+export function currentName() { const sel = select(); return sel?.value ? sel.selectedOptions?.[0]?.textContent?.trim() || '' : ''; }
+export function iconNow() { return pickedIcon(api?.options().icon, ICONS); }
 export function setIcon(icon) { const b = document.getElementById(QUICK_ID); if (b) b.className = `fa-solid ${pickedIcon(icon, ICONS)} interactable`; }
+// 버튼 자리가 입력창 버튼 줄이 아니면(lib/quick-place.js) 입력창 버튼을 붙이지 않음
+let barHidden = false;
+export function showBar(on) { barHidden = !on; setQuick(on && api?.options().quick !== false); }
 export function setQuick(on) {
     if (on) return mountQuick();
     if (anchor) close();

@@ -530,7 +530,7 @@ export function openTargetSheet() {
     const canCast = !!currentAvatar();
     const sheet = openSheet(`
       <div class="qrs-detail-name">QR 대상 캐릭터</div>
-      <div class="qrs-help">QR 속 <code>{{char}}</code>를 누구로 바꿀지 골라요. <b>이 채팅에만</b> 적용돼요. 봇카드 하나에 여러 명이 들어 있는 다인봇용이에요.</div>
+      <div class="qrs-help">QR 속 <code>{{char}}</code>를 누구로 바꿀지 고를 수 있어요. <b>이 채팅에만</b> 적용돼요. 봇카드 하나에 여러 명이 들어 있는 다인봇용이에요.</div>
       <div class="qrs-target-list">
         <button class="qrs-target-item ${!cur ? 'on' : ''}" data-name="">${esc(card)} <small>봇카드 그대로</small></button>
         ${cast.map(n => `<span class="qrs-target-row"><button class="qrs-target-item ${n === cur ? 'on' : ''}" data-name="${esc(n)}">${esc(n)}</button><button class="qrs-x" data-del="${esc(n)}" title="목록에서 빼기"><i class="fa-solid fa-xmark"></i></button></span>`).join('')}

@@ -10,7 +10,10 @@ import { createTranslateFlow } from './job/translate-flow.js';
 import { createRedoLink } from './job/redo-link.js';
 import { createProgressDisplay } from './job/progress-display.js';
 import { createClear } from './job/clear.js';
-import { remembered } from './job/engine.js';
+import { remembered, offerPrior } from './job/engine.js';
+import { prepare, translateOnce, refusalFilter } from './job/run.js';
+import { priorFor } from './store/edited.js';
+import { prefillSender } from './send/prefill.js';
 import { createRedraw } from './job/redraw.js';
 import { createMessageUpdates } from './job/message-updates.js';
 import { createBooking } from './job/reply-booking.js';
@@ -109,7 +112,7 @@ function jumpTo(job) {
 // ── 진행 표시(job/progress-display.js) ──
 
 const progress = createProgressDisplay({
-    queue, bar, notice, translate: message => translate(message), openRedoPanel: message => panels.openRedo(message),
+    queue, bar, notice, translate: message => translate(message), openRedoPanel: (message, again) => panels.openRedo(message, { again }),
     batch: () => batch, batchShown: () => batchShown(), jumpTo, noteShown: updates.noteShown,
     attachReturned: () => attachReturned(), paintMessage, paintAll,
 });
@@ -186,7 +189,7 @@ function mountMessages() {
     show = mountShow({
         context, guards, scripts: scriptsFor, clean: cleanHtml,
         view: redraw.view,
-        hold: skipRulesFor,
+        hold: skipRulesFor, hash: getStringHash,
         busy: message => Boolean(queue.find(message)),
         onRedo: redo.openRedo, onErase: forgetMemory, onEdited: rememberEdit,
         onSaved: id => ui.paint(document.querySelector(`#chat > .mes[mesid="${id}"]`)),
@@ -277,7 +280,7 @@ async function start() {
     panels.usePanels({ layers, memory, status: store.status, books: store.books, batch, redo: redo.redoFor, clearAll, onView: () => { readView(); show?.refresh(); } });
     mountMessages();
     queue.listen(progress.onQueue);
-    import('./api.js').then(module => { api = module; api.start({ queue, context, layers, inBatch: () => Boolean(batch.running()), holdFor: skipRulesFor }); }, error => console.warn('[번역] 번역 끝 신호를 켜지 못했어요', error));   // 다른 기능이 듣는 번역 끝 신호(api.js). 못 켜도 번역은 돈다
+    import('./api.js').then(module => { api = module; api.start({ queue, context, layers, inBatch: () => Boolean(batch.running()), holdFor: skipRulesFor }); import('./ui/message/jump-top.js').then(m => m.startJumpTop({ context, wait: module.waitScreen }), error => console.warn('[번역] 번역 끝나면 첫 줄로를 켜지 못했어요', error)); }, error => console.warn('[번역] 번역 끝 신호를 켜지 못했어요', error));   // 다른 기능이 듣는 번역 끝 신호(api.js). 못 켜도 번역은 돈다
     import('./screen/start.js').then(module => { screen = module.startScreen({ queue, context, layers, status: store.status }); }, error => console.warn('[번역] 상태창 번역을 켜지 못했어요', error));   // 상태창 번역과 카드 한글 글꼴(screen/start.js). 못 켜도 본문 번역은 돈다
     import('./ui/rename.js').then(rename => rename.startRename({ context, hash: getStringHash, hold: skipRulesFor }), error => console.warn('[번역] 채팅 기록 이름 바꾸기를 켜지 못했어요', error));   // 채팅 글 속 이름 바꾸기(ui/rename.js). 못 켜도 번역은 돈다
     import('./screen/held.js').then(held => held.startHeld({ context, viewOf }), error => console.warn('[번역] 스크립트가 그리는 덩이 번역을 켜지 못했어요', error));   // 프리셋 스크립트가 원문에서 그리는 덩이(단평 등)를 번역 보기에서도(screen/held.js)
@@ -297,6 +300,37 @@ async function start() {
  */
 export function fillOptions(host) {
     return panels.mountInline(host);
+}
+
+/**
+ * 밖의 기능이 그 답의 번역을 다시 시작한다(문단 재생성이 고친 문단을 넣은 뒤).
+ * 번역 버튼과 같은 길이라, 원문이 바뀐 답이면 글이 그대로인 문단은 붙어 있던 번역을 쓰고 바뀐 문단만 보낸다(store/edited.js priorFor).
+ * @returns {boolean} 줄에 세웠으면 true(이미 번역하는 중이면 false)
+ */
+export function translateAgain(message) {
+    if (!message || queue.find(message)) return false;
+    translate(message);
+    return true;
+}
+
+/**
+ * 밖의 기능이 그 답을 다른 글(mes)로 바꾼 모습의 번역을 미리 받는다(문단 재생성이 받은 새 문단을 넣기 전에 보일 때).
+ * 답에 붙이지 않고 돌려준다. 번역 버튼과 같은 재료(프롬프트, 사람, 용어, 내 규칙, 번역 기억)를 쓰고,
+ * 글이 그대로인 문단은 지금 붙은 번역을 쓰고(store/edited.js priorFor) 바뀐 문단만 보낸다.
+ * @param {object} message 지금 답  @param {string} mes 바꾼 글
+ * @param {{ profileId?: string, signal?: AbortSignal }} [o] profileId: 이번에만 쓸 연결 프로필 id(빈 글이면 번역기 설정대로)
+ * @returns {Promise<{ text: string, pairs: object | null, hash: string, failed: number } | null>} 옮길 글이 없으면 null
+ */
+export async function translateDraft(message, mes, { profileId = '', signal } = {}) {
+    await layers.ready();
+    const c = context(), picked = flow.gathered();
+    const settings = profileId ? { ...picked.settings, profileId, model: '' } : picked.settings;
+    const plan = prepare({ context: c, settings, message, picked: { ...picked, settings }, memory, holdFor: skipRulesFor, mes });
+    if (!plan) return null;
+    offerPrior(plan.hold, priorFor(message, mes, plan.hold));
+    const send = refusalFilter(prefillSender(c, settings));
+    const out = await translateOnce(plan, { send, signal, notify: () => {}, stallRetries: settings.stallRetries });
+    return { text: out.text, pairs: out.pairs, hash: String(getStringHash(plan.original)), failed: out.failed.length };
 }
 
 /** 시작이 끝나면 풀리는 약속 */

@@ -3,6 +3,7 @@
 // 새 버전 확인은 서버가 확장마다 저장소에 한 번씩 물어서 느림 → 확인 결과를 브라우저에 적어 두고 창을 열 땐 적어 둔 것으로 바로 표시.
 //   · 실리태번이 스스로 물은 답(하루 한 번 알림 · '확장 프로그램 관리' 창)은 지나갈 때 받아 적음(따로 묻지 않음)
 //   · 실리태번이 안 물은 확장만 하루 한 번, 확장 창을 연 뒤에 뒤에서 물음
+// 자리 안 적음: fetch(여러 확장이 늘 감싸는 공용 길이라 겹쳐도 같은 일이 아님. 이 기능이 맡는 것은 주소 몇 개)
 import { wrapMethod } from '../lib/wrap.js';
 import { esc, readStore, writeStore } from '../lib/util.js';
 import { pluginPost } from '../lib/plugin-api.js';
@@ -51,7 +52,13 @@ async function loadExts() {
         const off = new Set(SillyTavern.getContext().extensionSettings.disabledExtensions || []);
         const list = await Promise.all(extensionNames.filter(n => n.startsWith('third-party/') && !off.has(n)).map(async (n) => {
             let display = '';
-            try { display = (await (await baseFetch(`/scripts/extensions/${n}/manifest.json`)).json()).display_name || ''; } catch { /* 이름 없이 */ }
+            try {
+                const m = await (await baseFetch(`/scripts/extensions/${n}/manifest.json`)).json();
+                display = m.display_name || '';
+                // 영어 이름: 화면 이름이 중국어 등이고 목록 줄은 다른 말로 그리는 확장(酒馆助手 → 칸 id tavern_helper, 제목 '실리태번 헬퍼')을 칸 id 로 짝짓게(2026-12-09)
+                const en = m.i18n?.en || m.i18n?.['en-us'];
+                if (display && en) { const word = (await (await baseFetch(`/scripts/extensions/${n}/${en}`)).json())?.[display]; if (typeof word === 'string') altNames.set(bare(n), word); }
+            } catch { /* 이름 없이 */ }
             return { name: bare(n), display, global: extensionTypes[n] === 'global' };
         }));
         exts = list; extsAsk = null;
@@ -62,6 +69,7 @@ async function loadExts() {
 // 목록 줄 ↔ 확장 폴더 짝짓기(실리태번이 알려 주지 않아 이름으로): 같은 이름 → 한쪽이 다른 쪽을 품음 → 칸 id 에 폴더 이름 → 앞 네 글자가 같음.
 // 후보가 둘이면 짝짓지 않음(엉뚱한 확장을 업데이트하지 않게)
 const pairs = new Map();   // 줄 key → 폴더 이름 | ''
+const altNames = new Map();   // 폴더 이름 → manifest 영어 번역 이름(loadExts 가 채움, 켜고 끄기 스위치 짝짓기도 씀)
 export async function pair(units) { matchInto(pairs, units, await loadExts()); }
 // 짝짓기 본체(켜고 끄기 스위치도 씀): list 항목 = { name: 짝으로 적을 이름, folder?: 견줄 폴더 이름(없으면 name), display }
 export function matchInto(map, units, list) {
@@ -75,6 +83,7 @@ export function matchInto(map, units, list) {
         (u, t) => only(free().filter(e => norm(e.display) === t || norm(folder(e)) === t)),
         (u, t) => { if (t.length < 2) return null; const c = free().map(e => { const d = norm(e.display); return { e, n: d && (d.includes(t) || t.includes(d)) ? Math.min(d.length, t.length) : 0 }; }).filter(x => x.n >= 2).sort((a, b) => b.n - a.n); return c.length && (c.length === 1 || c[0].n > c[1].n) ? c[0].e : null; },
         (u) => { const ids = norm(`${u.holder.id} ${u.drawer.id}`); return ids ? only(free().filter(e => short(folder(e)).length >= 5 && ids.includes(short(folder(e))))) : null; },
+        (u, t) => { const ids = norm(`${u.holder.id} ${u.drawer.id}`); return only(free().filter(e => { const a = norm(altNames.get(bare(folder(e)))); return a.length >= 5 && (a === t || ids.includes(a)); })); },
         (u, t) => (t.length < 4 ? null : only(free().filter(e => norm(e.display).startsWith(t.slice(0, 4))))),
     ];
     for (const step of steps) for (const u of left) {

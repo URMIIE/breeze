@@ -150,7 +150,7 @@ async function addPreviewFields(items, fileOf, withSource = false) {
                 const src = item.display_mes || last.mes;
                 item.preview_head = src.slice(0, PREVIEW_CUT);
                 item.preview_tail = src.length > PREVIEW_CUT ? src.slice(-PREVIEW_CUT) : src;
-                // 답이 앞 조각보다 긴 태그 덩어리(생각 글 등)로 시작하면 앞 조각이 통째로 그 덩어리라 화면에서 숨겨져 빈 줄이 됨
+                // 답이 앞 조각보다 긴 태그 덩어리(추론 글 등)로 시작하면 앞 조각이 통째로 그 덩어리라 화면에서 숨겨져 빈 줄이 됨
                 // → 그 덩어리가 닫힌 뒤부터 한 조각 더(숨길지는 화면 쪽 정규식이 정함: 본문이 태그로 감싸인 답도 있어 여기서 지우지 않음)
                 const open = /^\s*<([A-Za-z][\w-]*)[^>]*>/.exec(src);
                 if (open) {

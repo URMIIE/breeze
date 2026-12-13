@@ -5,10 +5,13 @@
 //   - 실리태번처럼 차례대로 걸어 본다: 앞 정규식이 바꾼 글에 다음 정규식을 댄다(화면용과 보낼 때용은 따로).
 //   - '메시지별 정규식 유지'가 켜져 있으면 그 답을 만든 때의 프리셋 정규식 목록으로 대 본다(그 기능이 내놓는 scriptsFor).
 //   - 받은 글 자체를 바꿔 저장하는 정규식(화면 전용도 프롬프트 전용도 아닌 것)은 저장된 글에 다시 대도 안 맞는다. 그래서 실리태번이 답을 받아 그 정규식을 거는 순간을 지켜보고
-//     (엔진의 RegexProvider.instance.get 이 내주는 정규식을 그런 정규식에 한해 지켜보는 복사본으로 바꿈), 글이 바뀐 것을 그 답에 적어 둔다(extra.breeze_rx, 스와이프 기록에도).
+//     글이 바뀐 것을 그 답에 적어 둔다(extra.breeze_rx, 스와이프 기록에도). 지켜보는 자리는 서버 플러그인이 엔진에 넣은 결과 알림(setRegexResultObserver).
+//     정규식 엔진 함수(RegexProvider.instance.get)를 감싸면, 그 함수를 우리 바깥에서 또 감싸고 돌려받은 정규식을 새로 만드는 쪽이 있을 때 지켜보는 복사본이 버려져 기록이 빠졌다.
+//     결과 알림이 없는 실리태번(서버 플러그인 없음, 그 자리가 바뀐 버전)에서만 예전처럼 get 이 내주는 정규식을 지켜보는 복사본으로 바꾼다.
 //     이 기능을 켠 뒤에 받은 답 · 수정한 답만 알 수 있다. 화면용 · 보낼 때용 정규식은 건드리지 않는다(그릴 때 느려지지 않게).
 // 계산은 화면에 그려진 답만, 그 답의 글 · 정규식 목록이 바뀌었을 때만 다시 한다. 목록의 항목을 누르면 정규식 창의 그 정규식 편집 칸을 연다.
 import { getRegexScripts, getScriptsByType, RegexProvider, runRegexScript, SCRIPT_TYPES, regex_placement, substitute_find_regex } from '../../../regex/engine.js';
+import * as regexEngine from '../../../regex/engine.js';   // 서버 플러그인이 넣는 함수는 없을 수도 있어 이름으로 가져오지 않음
 import { regexFromString } from '../../../../utils.js';
 import { loadPresetRegex, onPresetRegexLoaded, presetRegexOf, wouldBlock } from '../lib/preset-regex.js';
 import { esc, idle, nfc } from '../lib/util.js';
@@ -19,18 +22,20 @@ import { PRESET_REGEX_KEEP } from '../lib/shared-keys.js';
 import { chipPainted, chipText, useChips, rivalInNameLine } from '../lib/name-chips.js';
 import { outerOf, fromSource, isOther } from '../lib/who.js';
 import { restOnce } from '../lib/rest-once.js';
+import { claimsFor } from '../lib/claims.js';
 // 겹침 감지(둘 다일 때만 같은 일로 봄: 엔진 함수를 감싸는 것만으로는 다른 일일 수 있음):
-//   ① 정규식 엔진 RegexProvider.instance.get 에 다른 확장이 겹을 씌웠으면 후보: 우리 위는 lib/who.js outerOf(시작 뒤 첫 정규식 쓰임 때),
-//      우리 아래는 감싸기 전에 instance 에 자기 get 이 있거나 원형 함수와 다르면 그 함수의 주인(fromSource)
+//   ① 정규식 엔진 RegexProvider.instance.get 에 다른 확장이 겹을 씌웠으면 후보: 결과 알림을 받는 중이면 시작할 때와 실리태번이 다 켜진 뒤 그 함수의 주인(fromSource),
+//      get 을 감싸는 예전 방식이면 우리 위는 lib/who.js outerOf(시작 뒤 첫 정규식 쓰임 때), 우리 아래는 감싸기 전에 원형 함수와 다르면 그 함수의 주인
 //   ② 후보가 있을 때만, 답을 받은 뒤 그 답 이름 줄에 실리태번 틀에도 breeze 것도 아닌 칸이 붙어 있으면(lib/name-chips.js) 같은 일 → 쉼
 //   표에 있던 ③(저장형 정규식이 글을 바꿨는데 우리 기록이 없음 → 일부 쉼)은 못 함: 실리태번은 답 글을 정규식을 건 뒤에야 넘겨 원문을 볼 수 없음.
 //   실리태번 자체, 실리태번 안 확장, breeze 것은 실리 기본으로 봄
+// 자리 장부(lib/claims.js): 결과 알림이 없어 정규식 엔진 함수(get)를 감쌀 때만, 그 함수를 다른 쪽도 감싸면 겹침 알림(같은 일인지는 위 ①② 가 가름)
 
 const AI_OUTPUT = regex_placement.AI_OUTPUT;
 const KINDS = [[SCRIPT_TYPES.GLOBAL, '전역'], [SCRIPT_TYPES.SCOPED, '캐릭터']];
 const KEEP_MADE = PRESET_REGEX_KEEP;   // features/preset_look_keep.js synthetic 의 id
 
-let api = null, events = null, observer = null;
+let api = null, events = null, observer = null, claims = null;
 const pop = chipPopup();
 const ctx = () => api.ctx();
 
@@ -151,7 +156,7 @@ function watched() {
     return watch;
 }
 const runs = new Map(), probes = new Map();   // 찾을 식 글자 → 마지막으로 걸린 때 · 글이 바뀌었는지 / 지켜보는 복사본
-let genAt = 0, genQuiet = false, engineWrap = null;   // engineWrap: RegexProvider.instance.get 을 감싼 것(lib/wrap.js)
+let genAt = 0, genQuiet = false, engineWrap = null, observing = false;   // engineWrap: RegexProvider.instance.get 을 감싼 것(lib/wrap.js), observing: 결과 알림을 받는 중
 function probeOf(key, re) {
     let probe = probes.get(key);
     if (!probe || probe.source !== re.source || probe.flags !== re.flags) {
@@ -170,27 +175,54 @@ const addRival = (w) => { if (isOther(w) && !rivals.some(r => r.folder === w.fol
 function checkRival(id) {
     if (resting.on || !rivals.length) return;
     rivalInNameLine(id, () => rivals).then((who) => {
-        if (!who || !resting.rest('same', { saw: '다른 확장도 답마다 쓰인 정규식을 이름 줄에 보여 줘요', who })) return;
+        if (!who || !resting.rest('same', { saw: '이름 줄에 답마다 쓰인 정규식이 이미 보였어요', who })) return;
         document.querySelectorAll('.etk-rxu-chip').forEach(x => x.remove());
         pop.close();
     }).catch(() => {});
+}
+/** 저장되는 글에 정규식 하나가 돈 결과. 화면용 · 보낼 때용 그리기에서는 엔진이 부르지 않는다 */
+function onResult(script, before, after, placement) {
+    if (genQuiet || placement !== AI_OUTPUT) return;
+    let key = '';
+    try { key = keyOf(script); } catch { key = String(script?.findRegex ?? ''); }
+    runs.set(key, { at: Date.now(), changed: after !== before });
+}
+/** 서버 플러그인이 엔진에 넣은 결과 알림을 받는다. 그 자리가 이 실리태번에 없으면 false */
+function observeEngine() {
+    const set = regexEngine.setRegexResultObserver;
+    if (typeof set !== 'function') return false;
+    if (set(onResult) !== true) { set(null); return false; }
+    observing = true;
+    return true;
+}
+/** 정규식 엔진 함수를 감싼 다른 쪽(같은 일을 하는 후보)의 주인 */
+function noteEngineWrapper() {
+    const inst = RegexProvider?.instance;
+    if (inst && typeof inst.get === 'function' && inst.get !== Object.getPrototypeOf(inst)?.get) fromSource(inst.get).then(addRival).catch(() => {});
 }
 function hookEngine() {
     const inst = RegexProvider?.instance;
     if (!inst || typeof inst.get !== 'function') return;
     // 우리보다 먼저 감싼 쪽(아래 겹): 원형의 get 과 다르면 그 함수의 주인
-    const proto = Object.getPrototypeOf(inst)?.get;
-    if (inst.get !== proto) fromSource(inst.get).then(addRival).catch(() => {});
+    noteEngineWrapper();
+    if (observeEngine()) return;
+    const place = claims?.fn(inst, 'get', { saw: '그쪽도 정규식이 돌아가는 방식을 바꾸고 있어요' });
     // 끄고 다시 켜면 못 뗀 옛 층(다른 확장이 그 위에 덧씌움)은 그냥 지나가야 해서, 층마다 자기 것이 켜져 있는지 봄
     const w = engineWrap = wrapMethod(inst, 'get', (origGet) => function (str) {
         const re = origGet.call(this, str);
         try { return re && w.active() && watched().has(str) ? probeOf(str, re) : re; } catch { return re; }
     });
+    place?.hook(w);
 }
 // 실리태번이 켜진 뒤 한 번: 우리 위에 씌운 겹이 있으면 그 주인(그 겹이 우리를 처음 부를 때 기록으로 봄)
-function findOuter() { if (engineWrap?.covered()) outerOf(engineWrap, 60000).then(addRival).catch(() => {}); }
+// 결과 알림을 받는 중이면 감싸지 않으므로, 그때까지 정규식 엔진 함수를 감싼 쪽을 다시 본다
+function findOuter() {
+    if (observing) return noteEngineWrapper();
+    if (engineWrap?.covered()) outerOf(engineWrap, 60000).then(addRival).catch(() => {});
+}
 /** 우리가 씌운 그대로일 때만 벗긴다. 다른 확장이 그 위에 덧씌웠으면 그대로 두고(그냥 지나감) false */
 function unhookEngine() {
+    if (observing) { regexEngine.setRegexResultObserver?.(null); observing = false; }
     const all = engineWrap?.unwrap() ?? true;
     engineWrap = null;
     probes.clear(); runs.clear(); watch = null;
@@ -340,6 +372,7 @@ export function start(a) {
     running = true;
     releaseChips ??= useChips();
     // 다른 프리셋의 정규식 표(이름을 적는 데 쓴다)가 오면 묶음 이름이 달라질 수 있어 다시 그린다
+    claims = claimsFor(a);
     loadPresetRegex();
     if (!hooked) { hooked = true; onPresetRegexLoaded(() => { if (!running) return; presetIds = null; cache.clear(); setTimeout(paintAll, 0); }); }   // 껐다 켜도 한 번만 건다
     const ev = events = eventGroup(ctx());
@@ -379,6 +412,7 @@ export function start(a) {
 
 export function stop() {
     running = false;
+    claims?.stop(); claims = null;
     events?.off(); events = null;
     observer?.disconnect(); observer = null;
     const chat = document.getElementById('chat');

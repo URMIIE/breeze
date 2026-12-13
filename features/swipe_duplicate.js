@@ -57,9 +57,9 @@ function onClick(e) {
 }
 
 // 명령 이름 /dup(· /swipe-dup)을 다른 쪽이 먼저 쓰고 있으면 덮어쓰지 않고 명령만 쉼(버튼은 그대로). 우리 뒤에 다른 쪽이 덮어써도 같은 표시
-const PART_BACK = '그쪽을 끄고 새로고침하면 breeze 명령도 다시 써요.';
+const PART_BACK = '그쪽을 끄고 새로고침하면 breeze 명령도 다시 쓸 수 있어요.';
 function partRest(cmd) {
-    commandOwner(cmd).then(w => { if (w) api?.rest('part', { saw: `명령 /${cmd.name}이 이미 다른 쪽 것으로 등록돼 있어서, breeze는 명령만 쉬고 메시지 ⋯ 메뉴 버튼은 그대로 써요`, who: w, back: PART_BACK }); });
+    commandOwner(cmd).then(w => { if (w) api?.rest('part', { saw: `명령 /${cmd.name}은 그쪽이 먼저 만들어 두어서 breeze는 그 명령만 쉬어요. 메시지 ⋯ 메뉴의 버튼은 그대로 쓸 수 있어요`, who: w, back: PART_BACK }); });
 }
 function checkTaken(c) {
     const cmds = c.SlashCommandParser.commands || {};

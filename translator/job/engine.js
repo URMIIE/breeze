@@ -312,7 +312,7 @@ export async function run(p) {
     if (respellPieces(q, result.pieces)) result.text = joined(result.pieces);
     await remember(q, result.pieces);
     if (p.report) {
-        fillReport(p.report, result, sizes, record(p.text, result.pieces, recordName(q.people ?? []), piece => dependsOf(q, piece, reused)));
+        fillReport(p.report, result, sizes, record(p.text, result.pieces, recordName(q.people ?? []), piece => dependsOf(q, piece, reused), p.hold));
         p.report.names = [...spelled].map(([id, ko]) => ({ id, ko, names: cast.find(x => x.id === id)?.names ?? [] }));
         if (speech) p.report.speech = { lines: lastLines(p, cast, result.pieces), fresh: [...speech.fresh.values()] };
     }

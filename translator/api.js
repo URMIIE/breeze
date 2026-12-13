@@ -43,7 +43,7 @@ export function screenWork(id, promise) {
 }
 
 /** 그 답에 이어지는 일이 다 끝날 때까지(기다리는 사이 새로 적힌 것도) */
-async function waitScreen(id) {
+export async function waitScreen(id) {
     for (let job; (job = screenJobs.get(Number(id)));) await job;
 }
 

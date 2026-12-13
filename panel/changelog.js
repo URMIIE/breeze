@@ -33,7 +33,9 @@ export async function showChangelog() {
     try { log = await (await fetch(`${BASE}CHANGELOG.json`, { cache: 'no-cache' })).json(); } catch { /* 아래에서 알림 */ }
     if (!Array.isArray(log) || !log.length) return toastr.info('업데이트 내역을 읽지 못했어요.', 'breeze');
     // 판마다 items(한 목록) 또는 groups(기능별로 접는 묶음: {title, items}), headline 은 날짜 옆 한 줄 요약
-    const list = items => `<ul>${(items || []).map(t => `<li>${esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</li>`).join('')}</ul>`;   // **이름** 은 굵게(옵션 이름이 눈에 띄게)
+    // **이름** 은 굵게(옵션 이름이 눈에 띄게), [icon:bars] 는 실리태번 화면의 그 아이콘(어느 버튼인지 글보다 바로 알아보게, 이름은 Font Awesome)
+    const mark = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[icon:([a-z0-9-]+)\]/g, '<i class="fa-solid fa-$1 etk-cl-icon" aria-hidden="true"></i>');
+    const list = items => `<ul>${(items || []).map(t => `<li>${mark(t)}</li>`).join('')}</ul>`;
     // 묶음에 subs(소제목마다 {title, items})가 있으면 그 안을 소제목으로 나눠 그린다(버그 고침 묶음: 어느 기능의 버그였는지)
     const inside = g => Array.isArray(g.subs) ? g.subs.map(s => `<div class="etk-cl-sub">${esc(s.title)}</div>${list(s.items)}`).join('') : list(g.items);
     const body = v => Array.isArray(v.groups)

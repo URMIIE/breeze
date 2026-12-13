@@ -9,7 +9,7 @@
 //                             (문단을 누르면 아래에, 누르면 말풍선으로, 문단마다 늘, 대사에만 늘)
 //                             keep 문단 열어두기(when 이 tap 일 때만): 눌러서 연 칸을 여러 개 두고, 그 문단을 다시 눌러야 닫는다
 //     onEdit(hit)             '이 문단 수정'을 눌렀을 때. 그 문단을 고치는 화면을 연다
-//     onRedo?(hit)            '대사 다시 번역'을 눌렀을 때. 주면 대사 문단에서 버튼이 하나 더 뜬다
+//     onRedo?(hit)            '이 문단 재번역'을 눌렀을 때. 주면 문단마다 버튼이 하나 더 뜬다
 //                             hit = { body, el, at, pair, source, translation }
 //                             body 본문 요소, el 문단 요소, at 번역 문단 번호, pair 원문 문단 번호(없으면 -1), source, translation 그 문단의 글
 //     busy?(body)             그리면 안 될 때 true(메시지를 고치는 칸이 열려 있을 때)
@@ -42,7 +42,7 @@ const MARKS = `.${FIXED}, [data-btr-swapped]`;
 const BUSY = 'a, button, input, textarea, select, summary, [role="button"]';
 const NO_PAIR = '이 문단의 짝을 찾지 못했어요.';
 const EDIT = '<button type="button" class="btr-view-act" data-act="edit"><i class="fa-solid fa-pen-to-square"></i>이 문단 수정</button>';
-const REDO = '<button type="button" class="btr-view-act" data-act="redo"><i class="fa-solid fa-rotate"></i>대사 재번역</button>';
+const REDO = '<button type="button" class="btr-view-act" data-act="redo"><i class="fa-solid fa-rotate"></i>이 문단 재번역</button>';
 
 const marksIn = body => body.querySelectorAll(MARKS).length;
 const isFixedWhen = (view, text) => view.when === 'every' || (view.when === 'said' && isDialogue(text));
@@ -460,7 +460,8 @@ function toggleActs(v, box) {
     if (!keeps(v)) for (const [el, open] of [...v.opened]) if (open !== box) closeOne(v, el);
     const row = document.createElement('aside');
     row.className = ACTS;
-    row.innerHTML = EDIT + (v.api.onRedo && isDialogue(slot.own) ? REDO : '');
+    // 재번역 버튼은 서술에도 띄운다: 서술은 재번역 창에서 맨 위부터 찾아 내려가야 했다(사용자 2026-12-11 '서술을 고치고 싶을 때 배려가 안 되어 있어')
+    row.innerHTML = EDIT + (v.api.onRedo ? REDO : '');
     row.querySelectorAll('.btr-view-act').forEach(holdColors);
     box.dataset.on = '';
     if (box.classList.contains(BUBBLE)) box.append(row); else box.after(row);

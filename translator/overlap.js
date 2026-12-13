@@ -33,7 +33,7 @@ export function release() {
 
 /** breeze 에 알릴 글(api.rest('same', REST_INFO)). 표시만으로는 어느 확장인지 알 수 없다 */
 export const REST_INFO = Object.freeze({
-    saw: '같은 번역 확장이 먼저 켜져 있어요',
+    saw: '같은 번역 기능을 그쪽이 먼저 켜 두었어요',
     who: { kind: 'unknown' },
-    back: '그 확장을 끄고 새로고침하면 breeze가 맡아요.',
+    back: '그쪽을 끄고 새로고침하면 breeze가 맡아요.',
 });

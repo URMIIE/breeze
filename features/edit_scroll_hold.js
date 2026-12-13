@@ -63,8 +63,8 @@ function watchOthers() {
         spot: () => { const mes = !resting.on && hold && mesById(chat, hold.id); return mes ? chat.scrollTop + deltaOf(mes) : undefined; },
         aim: (value) => (typeof value === 'number' ? value : undefined),
         close: (v, spot) => Math.abs(v - spot) <= 2,
-        onSame: (who) => { resting.rest('same', { saw: '휴대폰에서 고치기를 누른 뒤 다른 확장도 그 메시지 첫머리를 같은 자리에 붙잡아요', who }); end(); },
-        onClash: (who) => { resting.rest('clash', { saw: '휴대폰에서 고치기를 누른 뒤 breeze가 메시지 첫머리를 붙잡는 동안 다른 확장이 채팅을 다른 자리로 거듭 옮겼어요', who }); end(); },
+        onSame: (who) => { resting.rest('same', { saw: '휴대폰에서 고치기를 누른 뒤 그 메시지 첫머리가 이미 같은 자리에 붙잡혀 있었어요', who }); end(); },
+        onClash: (who) => { resting.rest('clash', { saw: '휴대폰에서 고치기를 누른 뒤 채팅이 다른 자리로 거듭 옮겨졌어요', who }); end(); },
     });
 }
 

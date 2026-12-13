@@ -118,7 +118,8 @@ export function createHost({ context, layers, status, textOf: text, busy, progre
 
     const host = {
         textOf: text, busy,
-        skip: el => el.isContentEditable || el.hasAttribute?.('hidden') || el.classList?.contains(BUSY) || inHiddenData(el),
+        // 숨겨 둔 화면(잠금을 풀어야 보이는 목록 등)은 건너뛰지 않는다: 본문 번역 요청 하나에 같이 실어야 드러날 때 원문이 안 남는다(2026-12-09). 숨긴 자료 칸은 inHiddenData 가 막는다
+        skip: el => el.isContentEditable || el.classList?.contains(BUSY) || inHiddenData(el),
         recordName: () => statusFile(key()),
         /** 지금 캐릭터의 저장을 연다(설정 판과 같은 기록) */
         async open(name) {

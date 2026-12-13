@@ -18,7 +18,7 @@ const API = Symbol.for('chat-preset-memory.api');
 const STYLE_ID = 'breeze-chat-memory-style';
 /** breeze 에 알릴 글(api.rest('same', REST_INFO)): 따로 깔린 쪽이 켜져 있으면 그쪽이 맡는다. 설정 · 기억 파일 자리가 같아 값은 그대로 이어진다 */
 export const REST_INFO = Object.freeze({
-    saw: '따로 깔린 이 채팅 기억 확장이 켜져 있어 그쪽이 맡고 있어요',
+    saw: '따로 깔린 이 채팅 기억 확장이 켜져 있었어요',
     who: { kind: 'ext', name: '이 채팅 기억 (Chat Preset Memory)' },
     back: '설정과 기억은 같은 자리를 써서 그대로예요.',
 });

@@ -42,12 +42,14 @@ function paragraphs(text, hold = []) {
  * @param {{ kind: string, src: string, out?: string }[]} pieces 엔진의 조각(차례대로, 이으면 원문)
  * @param {(name: string) => string} [nameOf] 이름을 적어 둘 표기로 바꾼다(같은 사람의 원문 이름과 한글 이름을 하나로)
  * @param {(piece: object) => any} [dependsOf] 보낸 조각마다 그 조각에 걸린 것(job/engine.js: 말한 사람 · 사람 줄 · 용어 줄의 지문). 주면 pieces 넷째 칸에 적는다
+ * @param {RegExp[]} [hold] 번역에 보내지 않는 블록의 규칙. 찾는 쪽(locate)과 같은 덩이로 문단을 나누려고 준다
+ *   (없이 나누면 보호한 블록에 빈 줄 없이 붙은 문단이 블록 속 문단 수만큼 쪼개져 적혀, 원문을 고친 뒤 그 번역을 못 찾았다. 2026-12-10)
  * @returns {{ v: 1, s: string, units: [number, number, string[], [string[], string[]]?][], pieces: [string, number, number, any?][], doubt?: number[] }}
  *   units: [원문 시작, 원문 끝, 번역 문단 지문들, [말한 사람들, 듣는 사람들(지금은 늘 빔), 사용자가 바로잡았으면 1]]. 넷째 칸은 누가 말했는지 아는 문단에만 있다(모델이 모른다고 한 대사는 '').
  *   보내지 않은 덩이(태그 줄 · 보호한 블록)는 시작이 -1(자리 맞추는 닻으로만 쓴다)
  *   pieces: 보낸 조각마다 [원문 조각 지문, 첫 unit, 끝 unit, 걸린 것?] (다시 번역할 때 글이 같은 조각을 찾는다. 걸린 것은 원문을 고친 뒤 그대로 쓸지 견줄 때)
  */
-export function record(source, pieces, nameOf = name => name, dependsOf = null) {
+export function record(source, pieces, nameOf = name => name, dependsOf = null, hold = []) {
     const units = [], sent = [], doubt = [];
     let at = 0;
     for (const piece of pieces) {
@@ -56,7 +58,7 @@ export function record(source, pieces, nameOf = name => name, dependsOf = null) 
         if (piece.kind === 'gap' || !piece.src.trim()) continue;
         const done = isSent(piece) && typeof piece.out === 'string';
         if (!done) { units.push([-1, -1, [shape(piece.src)]]); continue; }
-        const first = units.length, src = paragraphs(piece.src), out = paragraphs(piece.out);
+        const first = units.length, src = paragraphs(piece.src, hold), out = paragraphs(piece.out, hold);
         // 조각 하나에 문단이 여럿이고(태그로 감싸 한 덩이로 보낸 본문) 원문과 번역의 문단 수가 같으면 문단마다 짝. 다르면 조각 통째로 한 짝
         const unit = (start, end, shapes, said) => units.push(said ? [start, end, shapes, said] : [start, end, shapes]);
         if (src.length === out.length) src.forEach((part, i) => unit(from + part.start, from + part.end, [shape(out[i].body)], saidIn(piece, part.body, nameOf, src.length === 1)));
@@ -167,6 +169,23 @@ export function told(saved, translation, hold = []) {
 }
 
 /** 사용자가 바로잡은 주인을 기록에 적는다(듣는 사람은 그대로 둔다). @returns {boolean} 적었으면 true */
+/**
+ * 짝 기록에 번역 없이 원문 그대로 적힌 덩이(시작 -1)를 그 원문 문단 src 의 짝으로 바꾼다(다시 번역 창에서 그 문단을 번역했을 때).
+ * 보낸 조각 줄도 더해, 뒤에 원문을 고쳐도 이 번역을 다시 찾게 한다. taken: 이번에 이미 바꾼 unit 번호(같은 글 문단이 둘일 때 겹치지 않게)
+ * @returns {number} 바꾼 unit 번호(못 찾으면 -1)
+ */
+export function pairUnsent(saved, src, shapes, taken = new Set()) {
+    if (!isPairRecord(saved)) return -1;
+    const key = shape(src.body);
+    const u = saved.units.findIndex((unit, i) => unit[0] < 0 && unit[2][0] === key && !taken.has(i));
+    if (u < 0) return -1;
+    saved.units[u] = [src.start, src.end, shapes];
+    const at = saved.pieces.findIndex(row => row[1] > u);
+    saved.pieces.splice(at < 0 ? saved.pieces.length : at, 0, [mark(src.body), u, u]);
+    taken.add(u);
+    return u;
+}
+
 export function setWho(saved, unit, who) {
     const row = isPairRecord(saved) ? saved.units[unit] : null;
     if (!row || !who) return false;
@@ -253,7 +272,7 @@ export function carry(saved, translation, source, hold = []) {
     const edges = [[-1, -1], ...found, [olds.length, items.length]];
     for (let e = 0; e + 1 < edges.length; e++) pairGap(olds.slice(edges[e][0] + 1, edges[e + 1][0]), items.slice(edges[e][1] + 1, edges[e + 1][1]), give);
     count.added = items.filter(item => isSent(item.piece) && typeof item.piece.out !== 'string').length;
-    const pairs = record(source, pieces);
+    const pairs = record(source, pieces, undefined, null, hold);
     // 기록의 보낸 조각 줄은 out 이 있는 조각 차례 그대로다: 바뀐 문단은 옛 원문 지문으로(다음 번역 때 다시 보내게), 걸린 것은 옛 것 그대로
     const done = items.filter(item => isSent(item.piece) && typeof item.piece.out === 'string');
     done.forEach((item, i) => {
@@ -263,4 +282,233 @@ export function carry(saved, translation, source, hold = []) {
     });
     const text = pieces.map(piece => (typeof piece.out === 'string' ? piece.out : piece.src)).join('');
     return { text, pairs, ...count };
+}
+
+// ── 한꺼번에 보기에서 번역 문단을 통째로 지웠을 때 그 원문 문단도 지우기 ──
+
+/** 두 글에 같이 든 글자 수(차례는 안 본다): 고친 문단이 옛 문단 가운데 어느 것인지 고를 때 */
+function overlap(a, b) {
+    const count = new Map();
+    for (const ch of a) count.set(ch, (count.get(ch) ?? 0) + 1);
+    let same = 0;
+    for (const ch of b) { const left = count.get(ch); if (left) { same++; count.set(ch, left - 1); } }
+    return same;
+}
+
+/**
+ * 번역문을 before 에서 after 로 고쳤을 때 통째로 사라진 번역 문단의 짝 원문 문단을 원문에서 뺀다.
+ * 글이 그대로인 문단끼리 먼저 잇고, 그 사이에서 남은 문단은 글자가 가장 많이 겹치는 옛 문단의 고친 꼴로 본다(일부만 지운 문단은 원문을 두려고).
+ * 한 원문 문단에 번역 문단이 여럿이면 그 가운데 하나라도 남으면 원문은 둔다.
+ * @returns {{ source: string, count: number } | null} 짝 기록이 없거나 원문이 번역할 때와 다르면 null(어느 원문이 짝인지 모른다)
+ */
+export function cutSource(saved, source, before, after, hold = []) {
+    const found = match(saved, source, before, hold);
+    if (!found) return null;
+    const olds = found.translation.map(part => part.body.trim()), news = paragraphs(after, hold).map(part => part.body.trim());
+    const gone = new Set(olds.map((_, i) => i));
+    const anchors = commonOrder(olds, news, (x, y) => Boolean(x) && x === y);
+    const edges = [[-1, -1], ...anchors, [olds.length, news.length]];
+    for (const [o] of anchors) gone.delete(o);
+    for (let e = 0; e + 1 < edges.length; e++) {
+        let from = edges[e][0] + 1;
+        const end = edges[e + 1][0];
+        for (let j = edges[e][1] + 1; j < edges[e + 1][1] && from < end; j++) {
+            // 남은 새 문단 수만큼은 옛 문단을 남겨 둔다: 고른 것 뒤에 남은 새 문단이 짝지을 옛 문단이 모자라지 않게
+            const room = end - (edges[e + 1][1] - j - 1);
+            let pick = from, most = -1;
+            for (let i = from; i < room; i++) { const score = overlap(olds[i], news[j]); if (score > most) { most = score; pick = i; } }
+            gone.delete(pick);
+            from = pick + 1;
+        }
+    }
+    const keep = new Set([...olds.keys()].filter(i => !gone.has(i)).map(i => found.map[i]));
+    const cut = [...new Set([...gone].map(i => found.map[i]).filter(s => s >= 0 && !keep.has(s)))].map(s => found.source[s]).sort((a, b) => b.start - a.start);
+    return { source: dropRanges(source, cut), count: cut.length, ranges: cut };
+}
+
+/**
+ * 글에서 문단 자리들(start, end)을 뺀다. 문단과 그 앞의 빈 줄을 빼고, 앞이 빈 줄이 아니면(태그 줄 바로 아래 첫 문단) 뒤의 빈 줄을 뺀다
+ * @param {string} text  @param {{ start: number, end: number }[]} ranges 겹치지 않는 문단 자리
+ */
+export function dropRanges(text, ranges) {
+    const blank = gap => /\n[\t ]*\n/.test(gap);
+    let out = text;
+    for (const { start, end } of [...ranges].sort((a, b) => b.start - a.start)) {
+        const before = out.slice(0, start).match(/\s*$/)[0], after = out.slice(end).match(/^\s*/)[0];
+        if (blank(before) || !blank(after)) out = out.slice(0, start - before.length) + out.slice(end);
+        else out = out.slice(0, start) + out.slice(end + after.length);
+    }
+    return out;
+}
+
+/**
+ * 한꺼번에 보기의 줄: 원문과 번역문을 같은 규칙으로 문단으로 나눠, 상태창 같은 블록까지 모든 문단을 차례대로 잇는다.
+ * 짝 기록이 있으면 그 짝을 먼저 잇고(원문 문단 안에 기록의 원문 자리가 든 것), 그 사이에 남은 문단은 양쪽 수가 같을 때 차례대로 잇는다.
+ * 기록이 없으면 전체 문단 수가 같을 때만 차례대로. 잇지 못한 문단은 한쪽만 있는 줄(tr 또는 src 가 null)로 그 자리에 둔다.
+ * @returns {{ tr: {start: number, end: number, body: string} | null, src: {start: number, end: number, body: string} | null }[]}
+ */
+export function wholeRows(saved, source, translation, hold = []) {
+    const srcs = paragraphs(source, hold), trs = paragraphs(translation, hold);
+    const found = match(saved, source, translation, hold);
+    const anchors = [];
+    if (found) {
+        const inside = at => srcs.findIndex(p => at >= p.start && at < p.end);
+        let last = -1;
+        found.map.forEach((s, i) => {
+            const j = s >= 0 ? inside(found.source[s].start) : -1;
+            if (j > last) { anchors.push([i, j]); last = j; }
+        });
+    }
+    const rows = [];
+    const edges = [[-1, -1], ...anchors, [trs.length, srcs.length]];
+    for (let e = 0; e + 1 < edges.length; e++) {
+        const [i0, j0] = edges[e], [i1, j1] = edges[e + 1];
+        const gapT = trs.slice(i0 + 1, i1), gapS = srcs.slice(j0 + 1, j1);
+        if (gapT.length === gapS.length) gapT.forEach((tr, k) => rows.push({ tr, src: gapS[k] }));
+        else { gapS.forEach(src => rows.push({ tr: null, src })); gapT.forEach(tr => rows.push({ tr, src: null })); }
+        if (e + 1 < edges.length - 1) rows.push({ tr: trs[i1], src: srcs[j1] });
+    }
+    // 태그만 있는 줄(<content> 같은 틀)은 줄로 내놓지 않는다: 지우면 글의 틀이 깨진다
+    const tagOnly = part => !part || /^\s*(?:<\/?[A-Za-z][\w-]*(?:\s[^<>]*)?>\s*)+$/.test(part.body);
+    return rows.filter(row => !(tagOnly(row.tr) && tagOnly(row.src)));
+}
+
+/**
+ * 한꺼번에 보기에서 고른 줄들(ats: wholeRows 의 줄 번호)을 원문과 번역문에서 같이 지운다.
+ * pairs: 지운 원문 자리에 걸친 줄만 뺀 짝 기록(나머지는 자리만 옮김). 저장하는 쪽이 이것과 새 원문 해시를 붙여 번역 옮겨 붙이기(carry)를 거치지 않는다
+ *   (carry 는 지금 번역 안 하는 블록으로 보는 칸을 원문으로 채워, 번역해 둔 상태창 블록이 원문으로 돌아갔다. 2026-12-10 8001 江敛之). 기록이 없거나 못 맞추면 null
+ * @returns {{ translation: string, source: string, count: number, pairs: object | null }} count: 뺀 원문 문단 수
+ */
+export function dropParagraphs(saved, source, translation, ats, hold = []) {
+    return editParagraphs(saved, source, translation, { drop: ats }, hold);
+}
+
+/**
+ * 한꺼번에 보기에서 고친 것을 원문과 번역문에 넣는다: 글자를 고친 줄(src, tr: 줄 번호 → 새 문단 글)은 그 자리에 바꿔 넣고, 지운 줄(drop)은 뺀다.
+ * 짝 기록은 고친 만큼 자리만 옮기고(고친 번역 문단은 그 지문도 새로), 지운 원문 자리에 걸친 줄만 뺀다. 지운 줄에 고친 글이 있으면 지운 것이 이긴다.
+ * 새 문단 글에 빈 줄이 있으면 한 줄로 줄인다(빈 줄은 문단을 나눠 짝이 틀어진다)
+ * @param {{ drop?: number[], src?: Record<number, string>, tr?: Record<number, string> }} change
+ * @returns {{ translation: string, source: string, count: number, pairs: object | null }} count: 뺀 원문 문단 수
+ */
+export function editParagraphs(saved, source, translation, { drop = [], src = {}, tr = {} }, hold = []) {
+    const rows = wholeRows(saved, source, translation, hold), gone = new Set(drop.map(Number));
+    const flat = text => String(text).replace(/\n[ \t]*\n\s*/g, '\n');
+    const edits = (side, typed) => Object.entries(typed).flatMap(([at, text]) => {
+        const part = rows[at]?.[side];
+        return part && !gone.has(Number(at)) && flat(text) !== part.body ? [{ start: part.start, end: part.end, text: flat(text) }] : [];
+    });
+    const srcEdits = edits('src', src), trEdits = edits('tr', tr);
+    const source1 = replaceAt(source, srcEdits), translation1 = replaceAt(translation, trEdits);
+    const moveS = shifter(srcEdits), moveT = shifter(trEdits);
+    const picked = [...gone].map(at => rows[at]).filter(Boolean);
+    const srcRanges = picked.map(row => row.src).filter(Boolean).map(r => ({ start: moveS(r.start), end: moveS(r.end) }));
+    const trRanges = picked.map(row => row.tr).filter(Boolean).map(r => ({ start: moveT(r.start), end: moveT(r.end) }));
+    const next = emptied(source1, dropRanges(source1, srcRanges));
+    const record = isPairRecord(saved) ? movedRecord(saved, translation, trEdits, moveS, source1, hold) : null;
+    return {
+        translation: emptied(translation1, dropRanges(translation1, trRanges)), source: next, count: srcRanges.length,
+        pairs: record ? trimRecord(record, source1, srcRanges, next) : null,
+    };
+}
+
+/** 자리(start, end)마다 글을 바꿔 넣는다(뒤에서부터라 앞 자리가 밀리지 않는다) */
+function replaceAt(text, edits) {
+    let out = text;
+    for (const { start, end, text: put } of [...edits].sort((a, b) => b.start - a.start)) out = out.slice(0, start) + put + out.slice(end);
+    return out;
+}
+
+/** 바꿔 넣은 뒤의 자리: 그 앞에서 늘거나 준 만큼 옮긴다. 바꾼 글 안의 자리는 바꾼 글의 끝을 넘지 않게 */
+function shifter(edits) {
+    return pos => {
+        let out = pos;
+        for (const { start, end, text } of edits) {
+            if (end <= pos) out += text.length - (end - start);
+            else if (start < pos) out += Math.min(pos - start, text.length) - (pos - start);
+        }
+        return out;
+    };
+}
+
+/** 짝 기록의 원문 자리를 고친 원문(source1)에 맞게 옮기고, 고친 번역 문단의 지문을 새 글의 것으로 바꾼다 */
+function movedRecord(saved, translation, trEdits, moveS, source1, hold) {
+    const units = saved.units.map(unit => (unit[0] >= 0 ? [moveS(unit[0]), moveS(unit[1]), ...structuredClone(unit.slice(2))] : structuredClone(unit)));
+    if (trEdits.length) {
+        const { parts, unitOf } = locate(saved, translation, hold), seen = new Map();
+        parts.forEach((part, p) => {
+            const u = unitOf[p];
+            if (u < 0) return;
+            const k = seen.get(u) ?? 0;
+            seen.set(u, k + 1);
+            const edit = trEdits.find(e => e.start === part.start && e.end === part.end);
+            if (edit && units[u][2][k] !== undefined) units[u][2][k] = shape(edit.text);
+        });
+    }
+    return { ...structuredClone(saved), s: mark(source1), units };
+}
+
+/**
+ * 문단을 지워 속이 빈 태그 쌍(<status>\n</status>)을 그 앞의 빈 줄과 함께 치운다. 지우기 전에도 비어 있던 것은 둔다
+ * @param {string} was 지우기 전 글  @param {string} text 지운 뒤 글
+ */
+function emptied(was, text) {
+    const EMPTY = /(\s*)<([A-Za-z][\w-]*)\b[^<>]*>\s*<\/\2\s*>/g;
+    const before = new Set([...was.matchAll(EMPTY)].map(m => m[0].trim()));
+    let out = text, prev;
+    do { prev = out; out = out.replace(EMPTY, (whole, lead) => (before.has(whole.trim()) ? whole : '')); } while (out !== prev);
+    return orphans(was, out);
+}
+
+/** 여는 태그가 지워져 짝을 잃은 닫는 태그 줄(또는 그 반대)을 치운다. 지우기 전에 짝이 맞던 이름만 본다 */
+function orphans(was, text) {
+    const TAG = /<(\/?)([A-Za-z][\w-]*)\b[^<>]*>/g;
+    const balanced = t => { const n = new Map(); for (const m of t.matchAll(TAG)) if (!/\/\s*>$/.test(m[0])) n.set(m[2], (n.get(m[2]) ?? 0) + (m[1] ? -1 : 1)); return n; };
+    const was0 = balanced(was), now = balanced(text);
+    const names = [...now].filter(([name, n]) => n !== 0 && was0.get(name) === 0).map(([name]) => name);
+    if (!names.length) return text;
+    const drop = [];
+    for (const name of names) {
+        const stack = [];
+        for (const m of text.matchAll(TAG)) {
+            if (m[2] !== name || /\/\s*>$/.test(m[0])) continue;
+            if (!m[1]) stack.push(m);
+            else if (stack.length) stack.pop();
+            else drop.push(m);
+        }
+        drop.push(...stack);
+    }
+    // 태그만 있는 줄이면 그 줄과 앞의 빈 줄까지, 아니면 태그만 뺀다(뒤에서부터)
+    let out = text;
+    for (const m of drop.sort((a, b) => b.index - a.index)) {
+        const lineStart = out.lastIndexOf('\n', m.index - 1) + 1, lineEnd = out.indexOf('\n', m.index);
+        const end = lineEnd < 0 ? out.length : lineEnd, line = out.slice(lineStart, end);
+        if (line.trim() === m[0].trim()) { const lead = out.slice(0, lineStart).match(/\s*$/)[0].length; out = out.slice(0, lineStart - lead) + out.slice(end); }
+        else out = out.slice(0, m.index) + out.slice(m.index + m[0].length);
+    }
+    return out;
+}
+
+/** 짝 기록에서 뺀 원문 문단(ranges)에 걸친 줄을 지우고 남은 줄의 원문 자리를 새 원문(next)에 맞춘다. 남은 문단을 새 원문에서 못 찾으면 null */
+function trimRecord(saved, source, ranges, next) {
+    const gone = { has: key => { const [from, to] = key.split(':').map(Number); return ranges.some(r => from < r.end && to > r.start); } };
+    const units = [], newIndex = [];
+    let cursor = 0;
+    for (const unit of saved.units) {
+        const [from, to] = unit;
+        if (from >= 0 && gone.has(`${from}:${to}`)) { newIndex.push(-1); continue; }
+        if (from < 0) { newIndex.push(units.length); units.push(structuredClone(unit)); continue; }
+        const body = source.slice(from, to), at = next.indexOf(body, cursor);
+        if (at < 0) return null;
+        newIndex.push(units.length);
+        units.push([at, at + body.length, ...structuredClone(unit.slice(2))]);
+        cursor = at + body.length;
+    }
+    const pieces = saved.pieces.flatMap(([key, first, last, ...rest]) => {
+        const kept = newIndex.slice(first, last + 1).filter(i => i >= 0);
+        return kept.length ? [[key, kept[0], kept[kept.length - 1], ...structuredClone(rest)]] : [];
+    });
+    const out = { v: 1, s: mark(next), units, pieces };
+    const doubt = (saved.doubt || []).map(u => newIndex[u]).filter(i => i >= 0);
+    if (doubt.length) out.doubt = doubt;
+    return out;
 }

@@ -1,6 +1,6 @@
 // breeze — 설정 창과 기능 불러오기. 기능 코드는 features/ 아래 파일마다 하나씩.
 import { saveUserFile } from './lib/files.js';
-import { FEATURES, GROUPS, SERVER_FEATURES } from './features.js';
+import { FEATURES, PLACES, SERVER_FEATURES } from './features.js';
 import { onThemeCss } from './lib/theme-css.js';
 // readStore · writeStore 는 이 파일의 설정 파일 읽기 · 쓰기와 이름이 같아 브라우저 저장 쪽을 readLocal · writeLocal 로 부름
 import { esc, readStore as readLocal, writeStore as writeLocal } from './lib/util.js';
@@ -88,10 +88,10 @@ function save() {
 // 기능 상태 표시: 쉬는 중(다른 쪽이 같은 일을 함) · 일부 쉼 · 물러남(부딪침) · 오류.
 // 기능은 api.rest('same' | 'part' | 'clash' | null, { saw, who, back })로 알림: saw = 무엇을 보고 알아챘는지, who = 누가({kind,name} 또는 그 Promise, lib/who.js), back = 언제 다시 맡는지
 // 서버 플러그인이 있어야 다 되는 기능은 api.rest('server', { saw, short }): saw = 세부 화면 안내, short = 목록 줄 설명 대신 쓸 글
-// 쉬지 않고 계속 하면서 겹침만 알리는 기능은 api.rest('notice', { saw, who, back })
+// api.rest('notice', …)는 이제 그 기능을 멈추고 '쉬는 중'으로 보임(stepAside). 'notice' 상태 그대로 남는 것은 서버 기능의 탭 그림뿐(lib/server-overlap.js)
 const STATE_PILL = { same: '쉬는 중', part: '일부 쉼', clash: '물러남', notice: '겹침', error: '오류' };
-const STATE_HEAD = { same: '쉬는 중: 다른 쪽이 이미 같은 일을 하고 있어요', part: '일부 쉼: 겹치는 부분만 다른 쪽에 맡겼어요', clash: '물러남: 다른 쪽과 부딪쳐서 손을 뗐어요', notice: '하는 중: breeze는 계속 하지만 다른 쪽도 같은 일을 해요', error: '오류가 나서 멈췄어요. 껐다 켜거나 새로고침해 주세요.' };
-const STATE_BACK = { same: '그쪽을 끄면 breeze가 다시 맡아요.', part: '그쪽을 끄면 새로고침 뒤에 breeze가 다시 맡아요.', clash: '그쪽을 끄고 새로고침하면 다시 해요.', notice: '그쪽을 끄고 새로고침하면 이 알림이 없어져요.' };
+const STATE_HEAD = { same: '쉬는 중: 같은 일을 이미 하는 쪽이 있어서 breeze는 쉬어요', part: '일부 쉼: 겹치는 부분만 같은 일을 하는 쪽에 맡기고 나머지는 breeze가 해요', clash: '물러남: 같은 자리를 바꾸는 쪽과 부딪쳐서 breeze가 손을 뗐어요', notice: '겹침: breeze는 계속 하지만 같은 일을 하는 쪽이 또 있어요', error: '오류가 나서 멈췄어요. 껐다 켜거나 새로고침해 주세요.' };
+const STATE_BACK = { same: '그쪽을 끄면 breeze가 다시 맡아요.', part: '그쪽을 끄면 새로고침 뒤에 breeze가 다시 맡아요.', clash: '그쪽을 끄고 새로고침하면 breeze가 다시 해요.', notice: '그쪽을 끄고 새로고침하면 이 알림이 없어져요.' };
 const featureState = new Map();   // id → 'same' | 'part' | 'clash' | 'notice' | 'error'
 const featureInfo = new Map();    // id → { saw, who, back }
 function setState(id, st, info) {
@@ -111,12 +111,30 @@ function setState(id, st, info) {
 }
 // 서버 기능(srv:*)은 켜고 끔이 서버 쪽이라 상태는 켜져 돌 때만 알려 옴 → 그대로 보임
 const shownState = (id) => (id.startsWith('srv:') || settings().enabled[id] ? featureState.get(id) : null);
+// 누가 하는지 알 때의 머리글. 이름 뒤에는 받침에 따라 바뀌지 않는 조사(도, 에)만 붙임
+const STATE_HEAD_WHO = {
+    same: (w) => `쉬는 중: ${w}도 같은 일을 해서 breeze는 쉬어요`,
+    part: (w) => `일부 쉼: 겹치는 부분만 ${w}에 맡기고 나머지는 breeze가 해요`,
+    clash: (w) => `물러남: ${w}도 같은 자리를 바꿔서 breeze가 손을 뗐어요`,
+    notice: (w) => `겹침: breeze는 계속 하지만 ${w}도 같은 일을 해요`,
+};
+// 기능이 넘긴 글 속의 '그쪽'을 상대 종류에 맞는 말로 바꿈(2026-12-13 사용자: '그쪽'은 말이 거칠게 들림). 테마만 받침이 없어 조사를 고침
+const THEM = { ext: '이 확장', theme: '이 테마', core: '실리태번' };
+const OFF_WAY = { theme: '다른 테마로 바꾸면', core: '실리태번 설정에서 그 기능을 끄면' };
+const VOWEL_JOSA = { 이: '가', 을: '를', 은: '는', 과: '와' };
+function callThem(text, w) {
+    const word = THEM[w?.kind] || '그 확장', vowel = w?.kind === 'theme';
+    // 테마와 실리태번 자체는 '끄는' 것이 아님 → 끄라는 말을 그 종류에 맞는 할 일로(2026-12-13 사용자)
+    const off = OFF_WAY[w?.kind];
+    if (off) text = String(text).replace(/그쪽을 끄(고 새로고침하면|면)/g, off);
+    return String(text).replace(/그쪽(이|을|은|과)?/g, (m, j) => word + (j ? (vowel ? VOWEL_JOSA[j] : j) : ''));
+}
 function whoText(w) {
     if (!w) return '';
     if (w.kind === 'ext') return `확장 '${w.name}'`;
     if (w.kind === 'theme') return w.name ? `지금 테마 '${w.name}'` : '지금 테마';
     if (w.kind === 'core') return '실리태번 자체';
-    return '다른 확장이나 스크립트 (이름은 알 수 없어요)';
+    return '이름을 찾지 못한 다른 확장';
 }
 function pillHtml(id) { const st = shownState(id); return st && STATE_PILL[st] ? `<span class="etk-pill etk-state-${st}">${STATE_PILL[st]}</span>` : ''; }
 function stateHtml(id) {
@@ -129,21 +147,19 @@ function stateHtml(id) {
         Promise.resolve(info.whoLater()).then(w => { if (w && w.kind !== 'unknown' && featureInfo.get(id) === info) { info.who = w; paintState(id); } }).catch(e => console.debug('[Breeze] 누가 같은 일을 하는지 찾기', e));
     }
     if (st === 'error') return `<div class="etk-card-state etk-state-error"><b>${esc(STATE_HEAD.error)}</b></div>`;
-    if (st === 'server') return `<div class="etk-card-state etk-state-server"><i class="fa-solid fa-plug"></i><span>${esc(info.saw || '')}</span><span class="menu_button etk-go-server" tabindex="0">서버 플러그인 넣는 법</span></div>`;
-    const lines = [whoText(info.who) && `누가: ${esc(whoText(info.who))}`, info.saw && `본 것: ${esc(info.saw)}`, esc(info.back || STATE_BACK[st])].filter(Boolean);
-    return `<div class="etk-card-state etk-state-${st}"><b>${esc(STATE_HEAD[st])}</b>${lines.map(l => `<div>${l}</div>`).join('')}</div>`;
+    if (st === 'server') return `<div class="etk-card-state etk-state-server"><i class="fa-solid fa-plug"></i><span>${esc(info.saw || '')}</span><span class="menu_button etk-go-server" tabindex="0">서버 플러그인 설치하는 법</span></div>`;
+    // 글 꼴: '누가' 줄에서 이름을 밝히고, 아래 줄들은 그 상대를 '그쪽'이라고 부름(2026-12-13 사용자: 누가가 이미 있는데 밑에서 '다른 확장'이라고 모르는 것처럼 쓰지 말 것)
+    // 세 줄: 머리글(누가까지) / 본 것 / 되돌리는 법. '누가' 줄을 따로 두면 네 줄이 됨(2026-12-13 사용자 '4줄이 되어서 별로야')
+    const who = whoText(info.who), head = who ? STATE_HEAD_WHO[st](who) : STATE_HEAD[st];
+    const lines = [info.saw && `본 것: ${esc(callThem(info.saw, info.who))}`, esc(callThem(info.back || STATE_BACK[st], info.who))].filter(Boolean);
+    return `<div class="etk-card-state etk-state-${st}"><b>${esc(head)}</b>${lines.map(l => `<div>${l}</div>`).join('')}</div>`;
 }
+let paintWait = 0;
 function paintState(id) {
-    const root = dialog();
-    if (!root) return;
-    // 줄은 통째로 다시 그림: 상태가 생기거나 없어지면 표시뿐 아니라 '눌러서 이유 보기'(자세히 ›)도 같이 바뀜. 묶음에 든 기능이면 묶음 줄도
-    const me = ALL.find(x => x.id === id);
-    if (me) for (const row of root.querySelectorAll(`.etk-row[data-id="${id}"]`)) row.outerHTML = dlg.rowHtml(me, row.classList.contains('etk-row-sub'));
-    if (me?.bundle) for (const row of root.querySelectorAll('.etk-row[data-bundle]')) if (row.dataset.bundle === me.bundle) row.outerHTML = dlg.bundleRowHtml(me.bundle, row.classList.contains('etk-opened'));
-    for (const box of root.querySelectorAll(`.etk-detail[data-id="${id}"]`)) {
-        box.querySelector(':scope > .etk-card-state')?.remove();
-        (box.querySelector(':scope > .etk-detail-desc') || box.querySelector(':scope > .etk-detail-on'))?.insertAdjacentHTML('afterend', stateHtml(id));
-    }
+    // 목록을 다시 그림: 상태가 생기거나 없어지면 표시뿐 아니라 '자세히'와 펼친 칸의 이유 글도 같이 바뀜(펼쳐 둔 세부 설정 칸은 그대로 끼움)
+    // 여러 기능의 상태가 한꺼번에 바뀌어도 다음 화면에 한 번만 그림
+    if (paintWait) return;
+    paintWait = requestAnimationFrame(() => { paintWait = 0; rerenderList(); });
 }
 // breeze 기능 파일에서 난 오류는 그 기능 칸에 표시(어느 기능인지는 오류가 난 파일 이름으로)
 const errorOwner = (err) => { const st = String(err?.stack || ''); const i = st.indexOf(`${BASE}features/`); return i < 0 ? undefined : st.slice(i + BASE.length).match(/^features\/(\w+)\.js/)?.[1]; };
@@ -154,8 +170,16 @@ function makeApi(id) {
     return {
         ctx,
         options() { const s = settings(); s.options[id] ??= {}; return s.options[id]; },
+        // 여러 기능이 같이 쓰는 설정(기능 id 가 아닌 이름, 예: quick_place = 프리셋 폴더와 연결 프로필 목록의 버튼 자리)
+        shared(key) { const s = settings(); s.options[key] ??= {}; return s.options[key]; },
         save,
-        rest(kind, info) { if (featureState.get(id) !== 'error') setState(id, kind || null, kind ? info : null); },
+        rest(kind, info) {
+            if (featureState.get(id) === 'error' || steppedAside.has(id)) return;
+            if (kind === 'notice') return stepAside(id, info);
+            setState(id, kind || null, kind ? info : null);
+        },
+        // 지금 알림 상태(lib/claims.js 가 더 센 알림을 약한 것으로 덮지 않게 봄)
+        stateNow() { return featureState.get(id) || null; },
         // 생성 직전 프롬프트 채팅을 손볼 처리 등록(manifest 의 generate_interceptor 가 켜진 기능 것만 차례로 부름)
         intercept(fn) { interceptors.set(id, fn); },
     };
@@ -170,11 +194,58 @@ globalThis.breezeGenerateInterceptor = async function (chat, contextSize, abort,
     }
 };
 
+// 겹치면 알아서 쉰다(2026-12-13 사용자 '겹침은 우리 모토에 맞지않잖아 겹치면 알아서 쉬어야지', '방해받는 옵션은 대체 왜 있는거야 그냥 쉬면 될걸').
+// 전에는 기능이 'notice'로 알리면 계속 돌면서 '겹침'만 보였음. 이제는 그 기능을 멈추고 '쉬는 중'으로 보임.
+// 멈추면 겹침을 살피던 것도 같이 멈춰서, 상대를 끄고 새로고침해야 다시 맡음. 스위치를 껐다 켜도 다시 살핌
+const steppedAside = new Set();
+const ASIDE_BACK = '그쪽을 끄고 새로고침하면 breeze가 다시 맡아요.';
+function stepAside(id, info) {
+    steppedAside.add(id);
+    setState(id, 'same', { ...info, back: ASIDE_BACK });
+    // 기능이 제 코드 안에서 알린 것이라, 그 호출이 끝난 뒤에 멈춤
+    setTimeout(async () => {
+        const mod = running.get(id);
+        if (!mod || !steppedAside.has(id)) return;
+        try { await mod.stop?.(); } catch (e) { console.error(`[Breeze] ${id} 쉬기 실패`, e); }
+        running.delete(id);
+        interceptors.delete(id);
+    }, 0);
+}
+
+// 떠 있는 창들은 나중에 열거나 누른 것이 위(2026-12-13 사용자 '누른순서대로 위에 열리게', '터미널기록도 설정창 위에 떠야지').
+// 전에는 창마다 정해 둔 z-index 대로라 설정 창이 요술봉 메뉴와 터미널 기록 창을 늘 덮었음.
+// 창이 body 에 붙을 때와 창 안을 누를 때 그 창을 맨 위 번호로 올림. 요술봉 메뉴는 늘 붙어 있다가 버튼으로 뜨므로 버튼을 누를 때 올림
+const WINDOWS = '#etk_dialog, #bw_win, #extensionsMenu, #etk-terminal-log, #etk-chat-history, #bcs_win, #etk-preset-stamp-window, #breeze_report, .etk-pf-win, .etk-pf-panel';
+const WAND_BUTTONS = '#extensionsMenuButton, #bw_dock', WAND_MENUS = '#bw_win, #extensionsMenu';
+const Z_BASE = 2147481100, Z_ROOM = 400;   // 알림(2147483647)과 테마 맞춤 도구(2147482000)보다는 아래
+let zTop = Z_BASE;
+const stacked = new Set();
+function raise(el) {
+    if (!el || el.style.zIndex === String(zTop) && stacked.has(el)) return;
+    if (zTop >= Z_BASE + Z_ROOM) {   // 번호가 다 차면 지금 순서 그대로 아래부터 다시 매김
+        zTop = Z_BASE;
+        for (const x of [...stacked].filter(x => x.isConnected).sort((a, b) => a.style.zIndex - b.style.zIndex)) x.style.zIndex = String(++zTop);
+        for (const x of stacked) if (!x.isConnected) stacked.delete(x);
+    }
+    stacked.add(el);
+    el.style.zIndex = String(++zTop);
+}
+document.addEventListener('pointerdown', (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+    if (t.closest(WAND_BUTTONS)) { for (const m of document.querySelectorAll(WAND_MENUS)) raise(m); return; }
+    raise(t.closest(WINDOWS));
+}, true);
+new MutationObserver((list) => {
+    for (const m of list) for (const n of m.addedNodes) if (n instanceof Element && n.matches(WINDOWS)) raise(n);
+}).observe(document.body, { childList: true });
+
 const FETCH_ORDER = ['chat_reload_guard', 'chat_file_list', 'fast_recent_chats', 'chat_list_preview'];
 
 async function startFeature(id) {
     // 불러오는 동안에도 켜는 중으로 쳐야 두 번 켜지지 않고, 그사이 끄면 불러온 뒤 시작하지 않는다
     if (running.has(id) || loading.has(id)) { if (loading.has(id)) loading.set(id, true); return; }
+    if (steppedAside.delete(id)) { featureState.delete(id); featureInfo.delete(id); }   // 쉬던 기능을 다시 켜면 새로 판단
     loading.set(id, true);
     let mod;
     try {
@@ -195,7 +266,7 @@ async function startFeature(id) {
 async function stopFeature(id) {
     if (loading.has(id)) { loading.set(id, false); return true; }
     const mod = running.get(id);
-    if (!mod) return true;
+    if (!mod) { if (steppedAside.delete(id)) { featureState.delete(id); featureInfo.delete(id); } return true; }
     if (typeof mod.stop !== 'function') return false;   // 새로고침해야 꺼짐
     let left = false;   // 실리태번 공용 함수에 끼운 것을 못 뺌(우리 뒤에 다른 확장이 또 끼움) → 새로고침해야 완전히 꺼짐
     try { left = (await mod.stop()) === false; } catch (e) { console.error(`[Breeze] ${id} 끄기 실패`, e); }
@@ -207,8 +278,8 @@ async function stopFeature(id) {
 }
 
 // ───────── 설정 창 ─────────
-// 확장 설정 목록에는 ‘설정 열기’ 한 줄만 두고, 설정은 따로 뜨는 작은 창에서 한다: 위에 갈래 버튼 다섯, 그 아래 고른 갈래의 기능만 한 줄씩.
-// 묶음 줄은 그 자리에서 펼쳐 안의 기능을 하나씩 켜고 끔. 세부 설정은 같은 창 안에서 넘어가 보고 ← 로 돌아옴(PC 는 오른쪽 칸).
+// 확장 설정 목록에는 ‘설정 열기’ 한 줄만 두고, 설정은 따로 뜨는 작은 창에서 한다: 위에 자리 메뉴(휴대폰은 한 줄, PC 는 왼쪽 화면 그림), 그 아래 고른 자리의 기능만 한 줄씩.
+// 묶음은 작은 제목 아래 늘 펼쳐 둠. 세부 설정은 줄의 '설정'을 누르면 그 자리에서 펼침(서버 플러그인만 목록을 덮는 화면, 뒤로 버튼으로 돌아옴).
 // 뒤를 가리지 않는 창(PC 는 위 줄을 끌어 옮김 · 자리 기억, 휴대폰은 아래에서 올라오고 손잡이로 높이 조절). 바깥을 눌러도 닫히지 않음(다른 일을 하다 닫히지 않게)
 const LOGO = '';
 const SERVER_TAB = '서버 플러그인';
@@ -221,16 +292,14 @@ const UI_KEY = 'breeze.ui';
 const uiSaved = readLocal(UI_KEY, {}) || {};
 const ui = {
     view: typeof uiSaved.view === 'string' ? uiSaved.view : null,
-    tab: GROUPS.some(g => g.name === uiSaved.tab) ? uiSaved.tab : GROUPS[0].name,
-    open: new Set(),   // 펼친 묶음(창을 닫았다 열면 접힘)
+    place: PLACES.some(p => p.key === uiSaved.place) ? uiSaved.place : 'speed',   // 고른 자리 메뉴
+    opt: null, favOpen: false, jump: null,   // 그 자리에서 펼친 기능, 즐겨찾기 줄 펼침, 다음에 그릴 때 보여 줄 줄(창을 닫았다 열면 처음으로)
     query: '', quickOpen: new Set(uiSaved.quickOpen || []), scroll: uiSaved.scroll || 0, pos: uiSaved.pos || null, sheet: uiSaved.sheet || null, size: uiSaved.size || null,
-    split: uiSaved.split > 0 && uiSaved.split < 1 ? uiSaved.split : null,   // 두 칸일 때 왼쪽 칸 폭(창 안쪽 폭에 대한 비율). null = 기본
 };
-const rememberUi = () => writeLocal(UI_KEY, { view: ui.view, tab: ui.tab, quickOpen: [...ui.quickOpen], scroll: ui.scroll, pos: ui.pos, sheet: ui.sheet, size: ui.size, split: ui.split });
+const rememberUi = () => writeLocal(UI_KEY, { view: ui.view, place: ui.place, quickOpen: [...ui.quickOpen], scroll: ui.scroll, pos: ui.pos, sheet: ui.sheet, size: ui.size });
 const dialog = () => document.getElementById('etk_dialog');
 // 드롭다운에 꺼내 둔 기능(자주 켜고 끄는 것)
 const quick = () => (settings().quick ??= []);
-const onCount = () => FEATURES.filter(f => settings().enabled[f.id]).length;
 
 // ── 입력창 옆 마법봉 메뉴(#extensionsMenu)에 두는 줄
 // 설정 wandMenu = 줄을 둘 것의 id 목록: 'breeze' 는 설정 창을, 기능 id 는 그 기능의 세부 설정을 엶. 칸이 없으면(옛 설정) 줄도 없음. 꺼진 기능은 줄을 두지 않음
@@ -321,9 +390,8 @@ async function openOptions(id) {
     if (!f) return;
     const d = await loadDialog().catch(dialogLoadFailed);
     if (!d) return;
-    ui.tab = f.group; ui.query = '';
-    if (f.bundle) ui.open.add(f.bundle);
-    ui.view = d.hasMore(f) ? id : null;
+    ui.place = d.placeKeyOf(id); ui.query = ''; ui.view = null; ui.jump = id;
+    ui.opt = d.hasMore(f) ? id : null;
     if (dialog()) renderDialog(); else d.openDialog();
 }
 
@@ -362,7 +430,7 @@ async function pauseServer(on) {
         const res = await pluginPost('pause', { on });
         if (!res.ok) return false;
         const d = await res.json();
-        // /pause 는 기능 상태만 돌려줌: 통째로 바꾸면 판 정보(plugin 등)가 빠져 서버 화면이 '다시 넣어야 해요'로 보임
+        // /pause 는 기능 상태만 돌려줌: 통째로 바꾸면 판 정보(plugin 등)가 빠져 서버 화면이 '다시 설치해야 해요'로 보임
         setServer(d?.features ? { ...serverData, ...d } : serverData);
         return true;
     } catch { return false; }
@@ -379,7 +447,7 @@ async function togglePause() {
         if (!keepServerOff && await pauseServer(false)) toastr.info('서버 플러그인 기능은 새로고침하면 다시 켜져요. 나머지는 바로 켜졌어요.', 'breeze');
     } else {
         const ids = FEATURES.filter(f => s.enabled[f.id]).map(f => f.id);
-        if (!ids.length) return;
+        if (!ids.length) { toastr.info('켜 둔 기능이 없어요.', 'breeze'); return rerenderList(); }   // 다시 그려 스위치를 꺼진 모습으로
         const serverOff = (await askServer(true))?.paused === true;
         s.paused = ids;
         if (serverOff) s.serverOffBeforePause = true;
@@ -417,8 +485,8 @@ async function setManyEnabled(ids, on) {
     return stopped.filter(ok => !ok).length;
 }
 // 묶음 체크: 안의 것을 전부 같은 쪽으로(서버 기능은 켜고 끌 수 있을 때만)
-async function setBundle(name, on) {
-    const members = dlg.bundleMembers(name).filter(usable);
+async function setBundle(name, on, list) {
+    const members = list.filter(usable);
     // 기능마다 setEnabled 를 기다리면 하나 바꿀 때마다 창 전체를 다시 그려서, 한꺼번에 바꾸고 끝에 한 번만 그림
     const needsReload = (await setManyEnabled(members.filter(m => !isServer(m) && isOn(m) !== on).map(m => m.id), on)) > 0;
     const srv = members.filter(m => isServer(m) && isOn(m) !== on);
@@ -434,7 +502,7 @@ function loadDialog() {
     dlgLoading ??= Promise.all([import('./panel/settings-dialog.js'), import('./panel/window-frame.js'), import('./panel/problem-report-window.js')]).then(([d, windowFrame, reportWindow]) => {
         reportWindow.connect({ dialog, settings });
         windowFrame.connect({ NARROW_W: d.NARROW_W, WIDE_W: d.WIDE_W, dialog, rememberUi, sheet: d.sheet, ui, wide: d.wide });
-        d.connect({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, onCount, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, setManyEnabled, settings, shownState, stateHtml, togglePause, ui });
+        d.connect({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, settings, shownState, stateHtml, togglePause, ui });
         dlg = d;
         return d;
     }).catch((error) => { dlgLoading = null; throw error; });   // 못 불러왔으면 다음에 열 때 다시

@@ -1,5 +1,5 @@
 import { theme } from '../lib/who.js';
-// 생각(추론) 칸 모양 — 여러 테마의 추론 칸을 참고한 모양 몇 가지 중 하나를 고르거나, 다른 사람이 준 CSS 를 붙여넣는다.
+// 추론 칸 모양 — 여러 테마의 추론 칸을 참고한 모양 몇 가지 중 하나를 고르거나, 다른 사람이 준 CSS 를 붙여넣는다.
 // 서버 플러그인이 남의 CSS 의 추론 칸 규칙을 고쳐 두었으면(breeze 모양 먼저 › 추론 칸) 늘 이 모양: html 표시를 달면 그 규칙이 빠짐(lib/own-place.js).
 // 고쳐 두지 않았으면(서버 플러그인 없음 · 그 기능 끔) 테마 규칙이 안 빠져 두 모양이 섞이므로, 예전처럼 지금 테마 CSS 에
 // 추론 상자 · 머리 줄 · 추론 글 칸 자체를 바꾸는 규칙이 있으면 쉰다(추론 글 안 인용문 · 코드 · 수정 버튼만 손본 규칙은 셈하지 않음).
@@ -48,7 +48,7 @@ ${D} .mes_reasoning :is(h1, h2, h3, h4, h5, h6) { font-size: 1em !important; fon
 
 const ACCENT = 'var(--SmartThemeQuoteColor, currentColor)';
 const MONO = `ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
-// 모두 가운데 정렬(쓰는 테마들의 추론 칸이 머리 줄을 가운데에 둠). 펼친 생각 글은 둥근 옅은 칸.
+// 모두 가운데 정렬(쓰는 테마들의 추론 칸이 머리 줄을 가운데에 둠). 펼친 추론 글은 둥근 옅은 칸.
 const center = (D) => `
 ${D} > :is(summary, .etk-summary) { display: flex !important; justify-content: center; margin-right: 0 !important; }   /* 2026-12-09 '추론 아이콘이 가운데가 아닌 것 같은': 본체가 머리 줄을 오른쪽으로 30px 늘려 둬(style.css:441) 가운데가 15px 밀렸음 */
 ${D} .mes_reasoning_header_block { justify-content: center; width: auto; }`;
@@ -91,7 +91,7 @@ function applyRest() {
     const mine = placeGuarded('reasoning') || !(lastTheme && themeStyles(lastTheme));
     document.body.classList.toggle('etk-reasoning-tidy', mine);
     claimPlace('reasoning', mine);
-    if (mine) api?.rest?.(null); else api?.rest?.('same', { saw: '테마 CSS가 추론 칸을 꾸미고 있어요', who: theme(), back: "서버 플러그인의 'breeze 모양 먼저'에서 '추론 칸'을 켜면 breeze 모양을 써요." });   // 테마가 추론 칸을 바꿔서 쉬는 중
+    if (mine) api?.rest?.(null); else api?.rest?.('same', { saw: '지금 테마가 추론 칸을 꾸미고 있었어요', who: theme(), back: "서버 플러그인의 'breeze 모양 먼저'에서 '추론 칸'을 켜면 breeze 모양을 써요." });   // 테마가 추론 칸을 바꿔서 쉬는 중
 }
 const pick = () => (STYLES[api?.options().look] ? api.options().look : 'star');
 

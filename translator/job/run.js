@@ -270,7 +270,7 @@ async function placePartial(context, guard, plan, error, hash, redraw) {
     if (error?.cancelled || isStop(error) || !partial) return error;
     if (!partial.pieces.some(piece => piece.from)) return error;
     try {
-        const out = { text: partial.text, pairs: record(plan.original, partial.pieces), failed: partial.failed };
+        const out = { text: partial.text, pairs: record(plan.original, partial.pieces, undefined, null, plan.hold), failed: partial.failed };
         error.kept = await place(context, guard, plan, out, hash, redraw);
     } catch (failure) { console.debug('[번역] 받은 데까지 붙이지 못해 오류만 알려요', failure); }
     return error;

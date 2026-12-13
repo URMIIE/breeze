@@ -143,17 +143,18 @@ export function mount() {
     // 전개지시 버튼이 늦게 붙거나 다시 그려지면 따라감(입력창 줄의 바로 밑 칸만 봄)
     watch = new MutationObserver(placeSoon);
     watch.observe(row, { childList: true });
-    M.select()?.addEventListener('change', onChange);
+    offChange?.(); offChange = M.onPresetChange(onChange);
     // 테마를 바꾸거나(움직임이 끝난 0.6초 뒤) 창 폭이 바뀌면 크기와 간격을 다시 잼(연결 프로필 버튼과 같은 도우미)
     unPlace?.(); unPlace = keepPlaced(place, { themeDelay: 600 });
 }
+let offChange = null;
 function onChange() { const b = document.getElementById(ID); if (b) b.title = titleOf(); }
 
 export function unmount() {
     watch?.disconnect(); watch = null;
     clearTimeout(recheck);
     unPlace?.(); unPlace = null;
-    M.select()?.removeEventListener('change', onChange);
+    offChange?.(); offChange = null;
     list.closeIfFrom(document.getElementById(ID));
     document.getElementById(ID)?.remove();
     document.getElementById(MIRROR_ID)?.remove(); mirrorKey = '';

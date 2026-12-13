@@ -1,4 +1,4 @@
-// 답 받는 중 표시: 답이 써지는 동안 그 메시지 아래에 ‘받는 중 · 1,234자’를 보여 줌.
+// 답 받는 중 표시: 답이 써지는 동안 그 메시지 아래에 ‘받는 중 · 1,234자’를 보여 줌. 추론 글이 있으면 ‘추론 N자’도(추론만 오는 동안은 ‘받는 중: 추론 N자’).
 // 까닭: 답에 상태창 코드(<style> · HTML)가 들어 있으면, 다 올 때까지 화면에는 반쯤 온 코드가 안 그려지거나 실리태번이 ‘CSS ERROR: …’ 한 줄만 보여 줘서
 //       답이 멈춘 것처럼 보였다(실제로는 안 보이는 코드를 받는 중).
 // 하는 일: 생성이 시작되면 0.4초마다 지금 받는 메시지의 글자 수만 읽어 메시지 글 끝(글 칸의 ::after)에 적고,
@@ -50,7 +50,7 @@ function watchOther(mes) {
         // 실리태번 내장 확장(폴더 없음)이 붙인 것은 실리태번 기본 동작이라 알리지 않음
         fromClasses(el).then(who => {
             if (isCoreOrBuiltIn(who)) return;
-            api?.rest('notice', { saw: `받는 동안 메시지 안에 다른 쪽이 숫자가 바뀌는 표시(${now.trim().slice(0, 30)})를 그리고 있어요`, who });
+            api?.rest('notice', { saw: `받는 동안 메시지 안에 그쪽이 숫자가 바뀌는 표시(${now.trim().slice(0, 30)})를 그리고 있어요`, who });
         }).catch(() => { reported = false; });
         return;
     }
@@ -65,10 +65,15 @@ function tick() {
     const got = String(c.chat?.[id]?.mes || '');
     const waiting = got === '...';
     const len = waiting ? 0 : got.length;
-    if (!text || (!len && !waiting)) { hide(); return; }
-    if (len !== lastLen) { lastLen = len; lastAt = Date.now(); }
+    // 추론 글: 실리태번이 받는 조각마다 extra.reasoning 에 저장함(reasoning.js process → updateReasoning persist). 추론을 받는 동안 본문은 '...' 이라 따로 셈
+    const rlen = String(c.chat?.[id]?.extra?.reasoning || '').length;
+    if (!text || (!len && !waiting && !rlen)) { hide(); return; }
+    // 새 글 없음 시간은 본문과 추론 어느 쪽이든 늘면 다시 셈
+    if (len + rlen !== lastLen) { lastLen = len + rlen; lastAt = Date.now(); }
     const quiet = Math.floor((Date.now() - lastAt) / 1000);
-    const label = `받는 중: ${len.toLocaleString('ko-KR')}자${quiet >= 5 ? `, ${quiet}초째 새 글 없음` : ''}`;
+    const num = x => x.toLocaleString('ko-KR');
+    const body = !len && rlen ? `추론 ${num(rlen)}자` : `${num(len)}자${rlen ? ` (추론 ${num(rlen)}자)` : ''}`;
+    const label = `받는 중: ${body}${quiet >= 5 ? `, ${quiet}초째 새 글 없음` : ''}`;
     // 글 칸 끝에 글 칸 자신의 꾸밈(::after)으로 적음 — 메시지 안에 줄을 따로 끼우면 테마가 메시지 안을 격자 · 순서로 다시 짜 놓은 곳에서 자리가 제각각이었음.
     // 실리태번이 글 칸 안을 글자마다 다시 그려도 글 칸에 붙인 속성은 남음
     if (shownOn !== text) { hide(); shownOn = text; }

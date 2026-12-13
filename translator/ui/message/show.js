@@ -20,15 +20,12 @@ import { mount as mountLive } from './live.js';
 import { createPlace } from '../../../lib/keep-place.js';
 import { applyOrigSize } from './prefs.js';
 import { onClosed } from '../../job/closed.js';
-import { match, mark, guess } from '../../store/pairs.js';
+import { match, mark, guess, cutSource, wholeRows, editParagraphs } from '../../store/pairs.js';
 import { viewOf, translationOf, attach, detach } from '../../store/message.js';
 import { shownText, screenRule } from '../../core/shown.js';
 import { toast as notice, messageBody } from '../dom.js';
 
-const SIDE_KEY = 'breeze.translator.editSide';
 const USER_INPUT = 1, AI_OUTPUT = 2;   // 실리태번 정규식의 placement 값
-const readSide = () => { try { return localStorage.getItem(SIDE_KEY) === '1'; } catch { return false; } };
-const keepSide = on => { try { localStorage.setItem(SIDE_KEY, on ? '1' : '0'); } catch { /* 기억은 없어도 된다 */ } };
 
 /** 실리태번 정규식 목록 → 화면 글자를 바꾸거나 지우는 규칙(core/shown.js). 프롬프트에만 쓰는 것, 꺼진 것, 이 글 종류에 안 걸리는 것은 뺀다 */
 function screenRules(scripts, isUser) {
@@ -111,7 +108,9 @@ export function mountShow(api) {
             message.mes = shape.source;
             if (Array.isArray(message.swipes)) message.swipes[message.swipe_id ?? 0] = shape.source;
         }
-        if (shape.erase) { await api.onErase?.(message); detach(message); } else attach(message, { text: shape.text, pairs: shape.pairs, hash: shape.hash });
+        // 한꺼번에 보기에서 문단을 지운 것은 짝 기록도 맞춰 왔다: 새 원문의 해시를 붙여 원문이 바뀐 것으로 보지 않게 한다(ui/message/edit.js dropShape)
+        const hash = shape.rehash && shape.source != null && api.hash ? String(api.hash(sourceOf(message))) : shape.hash;
+        if (shape.erase) { await api.onErase?.(message); detach(message); } else attach(message, { text: shape.text, pairs: shape.pairs, hash });
         if (!shape.erase) api.onEdited?.(message, { pairs: shape.pairs, before, after: shape.text })?.catch?.(error => console.warn('[번역] 고친 번역을 기억에 적지 못했어요', error));
         closeEdit();
         c.updateMessageBlock(id, message);
@@ -126,13 +125,6 @@ export function mountShow(api) {
         if (!(at >= 0)) return undefined;
         const found = match(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), api.hold(message));
         return found?.translation[at]?.start;
-    }
-
-    /** 번역문에서 그 자리에서 시작하는 번역 문단의 번호(offsetOf 의 반대) */
-    function atOf(message, offset) {
-        const found = match(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), api.hold(message));
-        const at = found?.translation.findIndex(part => part?.start === offset) ?? -1;
-        return at;
     }
 
     function openEdit(id, at = -1, el = null) {
@@ -156,11 +148,13 @@ export function mountShow(api) {
         const handle = mountEdit(host, {
             translation: translationOf(message), source: sourceOf(message), rules: rulesFor(id, message),
             kept: { pairs: message.extra.llmt_pairs ?? null, hash: message.extra.original_text_hash },
-            offset: offsetOf(message, at), side: readSide(), onSide: keepSide,
+            offset: offsetOf(message, at),
             onRedo: () => { closeEdit(); api.onRedo(message, []); },
-            // 매크로({{user}} 등)가 든 원문은 창에 풀린 글로 보여서, 고쳐 쓰면 매크로가 이름으로 굳는다: 그때는 읽기만
-            sourceEditable: message.mes === sourceOf(message),
-            onRedoRow: offset => { const row = atOf(message, offset); closeEdit(); api.onRedo(message, row >= 0 ? [row] : []); },
+            // 문단 줄(원문과 번역을 같이 고치고 지움). 매크로({{user}} 등)가 든 원문은 창에 풀린 글로 보여서,
+            // 고쳐 쓰면 매크로가 이름으로 굳는다: 그때는 번역문 한 칸으로 두고 원문은 건드리지 않는다
+            wholeRows: () => (message.mes === sourceOf(message) ? wholeRows(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), api.hold(message)) : null),
+            editParagraphs: change => (message.mes === sourceOf(message) ? editParagraphs(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), change, api.hold(message)) : null),
+            cutSource: text => (message.mes === sourceOf(message) ? cutSource(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), text, api.hold(message)) : null),
             onCancel: closeEdit,
             onSave: shape => save(id, guard, shape),
         });

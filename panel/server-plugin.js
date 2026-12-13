@@ -34,9 +34,8 @@ export function setServer(d) {
     serverData = d;
     const root = dialog();
     if (!root) return;
-    root.querySelector('.etk-more')?.classList.toggle('etk-has-new', serverHasNews());
-    // 줄에 보이는 서버 기능(켜짐 · 없음 · 다시 켜면)을 새 상태로
-    if (root.querySelector('.etk-row[data-id^="srv:"], .etk-row[data-bundle]')) rerenderList();
+    // 줄에 보이는 서버 기능(켜짐 · 없음 · 다시 켜면)과 맨 아래 서버 플러그인 줄의 글을 새 상태로(서버 플러그인 화면을 보는 중이면 안 그림)
+    rerenderList();
 }
 // 서버 기능 줄 하나의 상태: have = 이 서버에 그 기능이 있음, can = 켜고 끌 수 있는 판, pending = 서버를 다시 켜야 바뀜
 export function serverOf(f) {
@@ -99,7 +98,7 @@ const FOLDER_HOW = `<details class="etk-fold"><summary>다른 방법: 폴더 직
     <div class="etk-step"><i>1</i><div>breeze 확장 폴더 안의 <code>server-plugin/breeze-server</code> 폴더를 실리태번 폴더의 <code>plugins</code> 폴더 안에 복사<small>같은 이름의 폴더가 이미 있으면 덮어쓰기</small></div></div>
     <div class="etk-step"><i>2</i><div>실리태번 폴더의 <code>config.yaml</code> 을 메모장으로 열어 <code>enableServerPlugins: false</code> 를 <code>true</code> 로 바꾸고 저장<small>이미 true 면 그대로</small></div></div>
     <div class="etk-step"><i>3</i><div>실리태번 서버 껐다 켜기</div></div></details>`;
-const installHtml = () => `<div class="etk-sec-label">넣는 법</div><div class="etk-install">
+const installHtml = () => `<div class="etk-sec-label">설치하는 법</div><div class="etk-install">
     <div class="etk-step"><i>1</i><div class="etk-install-how">터미널 열기${INSTALL_HOW.map(t => `<small>${esc(t)}</small>`).join('')}</div></div>
     <div class="etk-step"><i>2</i><div>아래 한 줄을 붙여 넣고 엔터<pre class="etk-install-cmd"></pre><div class="etk-sbtn etk-install-copy interactable" tabindex="0"><i class="fa-solid fa-copy"></i>복사</div></div></div>
     <div class="etk-step"><i>3</i><div>실리태번 서버 껐다 켜기</div></div>${FOLDER_HOW}</div>`;
@@ -120,8 +119,8 @@ const pv = (v) => (typeof v === 'number' ? v : verNum(v));
 const pvText = (v) => (typeof v === 'string' && v.includes('.') ? v : '예전 버전');
 const newPlugin = (d) => !!d && (!d.plugin || pv(d.available) > Math.max(pv(d.plugin), pv(d.updated || 0)));
 // 서버 플러그인 판마다 달라진 것(… 의 N 을 보고 들어왔을 때 무엇이 새로운지 보이게: 기능 줄이 늘지 않는 판은 목록만 봐서는 알 수 없었음)
-const SERVER_NOTES = { '1.2.3': '‘전부 잠시 끄기’를 누르면 서버 플러그인 기능도 같이 쉬어요.', '1.2.4': '서버 플러그인 화면의 ‘서버 다시 켜기’ 버튼으로 실리태번 서버를 다시 켤 수 있어요.' , '1.2.5': '화면 전체를 자주 다시 계산하게 하는 CSS 규칙을 가볍게 바꿔서 버벅임이 줄었어요(CSS 규칙 가볍게 바꾸기).', '1.2.6': '캐릭터를 바꾸거나, 스와이프하거나, 수정한 뒤 새 메시지를 먼저 그려서 화면이 덜 멈춰요(메시지를 먼저 그리기).', '1.2.7': '자동 업데이트를 켜 두면, 새로고침할 때 서버 플러그인이 바뀌었으면 실리태번 서버도 같이 다시 켜요.', '1.2.8': '서버 플러그인 화면에 서버 끄기 버튼이 생겼고, 서버를 다시 켤 때 받는 중인 답과 저장이 끝나길 기다려요.', '1.2.9': '로딩 화면, 확장 창, 추론 칸이 테마나 다른 확장과 부딪히지 않고 breeze에서 고른 모양으로 보여요.', '1.2.10': '윈도우에서 실리태번 폴더 경로에 한글이나 띄어쓰기가 있어도 서버 플러그인이 켜지고, 안드로이드 앱이 띄운 서버도 서버 플러그인 화면에서 끌 수 있어요.', '1.2.11': '번역 설정의 고급 설정에서 ‘번역 이어 받기’를 켜면, 번역을 받는 중에 새로고침하거나 창을 닫아도 서버가 끝까지 받아 두었다가 다시 열 때 붙여요.', '1.2.12': '업데이트할 때 새 버전에 늘어난 파일까지 빠짐없이 받아요.', '1.2.13': '홈 화면과 채팅 목록을 열 때 채팅 파일을 다른 요청을 막지 않고 읽고, 바뀌지 않은 파일은 다시 읽지 않아요.', '1.2.14': '다른 플러그인이 같은 일을 하면 그 기능은 \'쉬는 중\'으로 보이고 그쪽에 맡겨요.', '1.2.15': '프리셋 폴더에서 프리셋 이름을 바꾸고 휴지통으로 지울 수 있어요. breeze 로딩 화면을 쓸 때 테마가 꾸민 로딩 화면이 섞여 보이던 것을 고쳤어요.' };
-const notesBetween = (from, to) => Object.entries(SERVER_NOTES).filter(([v]) => pv(v) > pv(from) && pv(v) <= pv(to)).map(([, t]) => t);
+const SERVER_NOTES = { '1.2.3': '‘전부 잠시 끄기’를 누르면 서버 플러그인 기능도 같이 쉬어요.', '1.2.4': '서버 플러그인 화면의 ‘서버 다시 켜기’ 버튼으로 실리태번 서버를 다시 켤 수 있어요.' , '1.2.5': '화면 전체를 자주 다시 계산하게 하는 CSS 규칙을 가볍게 바꿔서 버벅임이 줄었어요(CSS 규칙 가볍게 바꾸기).', '1.2.6': '캐릭터를 바꾸거나, 스와이프하거나, 수정한 뒤 새 메시지를 먼저 그려서 화면이 덜 멈춰요(메시지를 먼저 그리기).', '1.2.7': '자동 업데이트를 켜 두면, 새로고침할 때 서버 플러그인이 바뀌었으면 실리태번 서버도 같이 다시 켜요.', '1.2.8': '서버 플러그인 화면에 서버 끄기 버튼이 생겼고, 서버를 다시 켤 때 받는 중인 답과 저장이 끝나길 기다려요.', '1.2.9': '로딩 화면, 확장 창, 추론 칸이 테마나 다른 확장과 부딪히지 않고 breeze에서 고른 모양으로 보여요.', '1.2.10': '윈도우에서 실리태번 폴더 경로에 한글이나 띄어쓰기가 있어도 서버 플러그인이 켜지고, 안드로이드 앱이 띄운 서버도 서버 플러그인 화면에서 끌 수 있어요.', '1.2.11': '번역 설정의 고급 설정에서 ‘번역 이어 받기’를 켜면, 번역을 받는 중에 새로고침하거나 창을 닫아도 서버가 끝까지 받아 두었다가 다시 열 때 붙여요.', '1.2.12': '업데이트할 때 새 버전에 늘어난 파일까지 빠짐없이 받아요.', '1.2.13': '홈 화면과 채팅 목록을 열 때 채팅 파일을 다른 요청을 막지 않고 읽고, 바뀌지 않은 파일은 다시 읽지 않아요.', '1.2.14': '다른 플러그인이 같은 일을 하면 그 기능은 \'쉬는 중\'으로 보이고 그쪽에 맡겨요.', '1.2.15': '프리셋 폴더에서 프리셋 이름을 바꾸고 휴지통으로 지울 수 있어요. breeze 로딩 화면을 쓸 때 테마가 꾸민 로딩 화면이 섞여 보이던 것을 고쳤어요.', '1.2.16': ['요술봉 메뉴에 터미널 기록 창이 생겼어요. 실리태번 서버 터미널에 찍힌 글을 1만 줄까지 볼 수 있어요. 다른 기록 파일은 설정에서 더할 수 있어요.', '다른 확장이 같은 일을 하고 있을 때 뜨는 겹침 알림이 더 많은 경우를 알아채요.', '다른 확장이 메시지 모양을 저장해 두면 프리셋별 정규식이 안 맞게 보이던 것을 고쳤어요.'] };
+const notesBetween = (from, to) => Object.entries(SERVER_NOTES).filter(([v]) => pv(v) > pv(from) && pv(v) <= pv(to)).flatMap(([, t]) => t);   // 글 하나 또는 여러 줄(배열)
 const SERVER_NAMES = Object.fromEntries(SERVER_FEATURES.flatMap(f => f.server.map(k => [k, f.name])));
 // 다시 켜면 달라지는 것: 바꿔 둔 새 판의 바뀐 내용 + 켜고 끈 서버 기능(목록 줄 이름으로, 같은 줄은 한 번)
 // 다시 켰을 때 올라갈 판: 바꿔 둔 판과 받아 둔 새 판 가운데 높은 쪽(서버는 켜질 때 가장 높은 판을 올린다). 한 단계씩만 보이면 그만큼만 오르는 것처럼 읽혔다
@@ -156,13 +155,13 @@ const newestNote = () => Object.keys(SERVER_NOTES).reduce((a, b) => (pv(b) > pv(
 function nowNotesHtml(d) {
     const ver = devFolder ? newestNote() : d.plugin;
     if (!SERVER_NOTES[ver]) return '';
-    return `<details class="etk-what etk-what-now"${devFolder ? ' open' : ''}><summary><b>이번 버전에서 바뀐 것<small>${esc(pvText(ver))}</small></b><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><div>${esc(SERVER_NOTES[ver])}</div></details>`;
+    return `<details class="etk-what etk-what-now"${devFolder ? ' open' : ''}><summary><b>이번 버전에서 바뀐 것<small>${esc(pvText(ver))}</small></b><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>${Array.isArray(SERVER_NOTES[ver]) ? `<ul>${SERVER_NOTES[ver].map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : `<div>${esc(SERVER_NOTES[ver])}</div>`}</details>`;
 }
 const verStep = (from, to) => `${esc(pvText(from))} → ${esc(pvText(to))}`;
 // 맨 위 상태 한 줄(+ 그 아래 상자). 서버 다시 켜기 버튼은 다시 켜야 적용되는 게 있을 때만, 그 주소가 있는 판(1.2.4)부터
 function serverTopHtml(d) {
-    if (!d) return statHtml('no', '아직 안 넣었어요', '넣으면 실리태번과 채팅이 더 빨리 열려요') + installHtml();
-    if (!d.plugin) return statHtml('new', '한 번 다시 넣어야 해요', '지금은 업데이트 기능이 없는 예전 버전이에요. 다시 넣은 다음부터는 여기서 버튼으로 업데이트해요') + installHtml();
+    if (!d) return statHtml('no', '아직 설치 전이에요', '설치하면 실리태번과 채팅이 더 빨리 열려요') + installHtml();
+    if (!d.plugin) return statHtml('new', '한 번 다시 설치해야 해요', '지금은 업데이트 기능이 없는 예전 버전이에요. 다시 설치한 다음부터는 여기서 버튼으로 업데이트할 수 있어요') + installHtml();
     const { restart, newer } = serverNews(d);
     const off = d.canShutdown ? sbtn('etk-server-off', SHUTDOWN_TEXT.button) : '';
     if (restart) {
@@ -172,7 +171,7 @@ function serverTopHtml(d) {
             + offNoteHtml(d) + whatHtml('적용되는 것', ver, restartChanges(d)) + autoHtml(d);
     }
     if (newer) return statHtml('new', '새 버전이 있어요', verStep(d.plugin, d.available), sbtn('etk-update-now', '업데이트') + off) + offNoteHtml(d) + whatHtml('바뀐 것', verStep(d.plugin, d.available), notesBetween(d.plugin, d.available)) + autoHtml(d);
-    if (d.paused && settings().paused?.length) return statHtml('no', '잠시 꺼 뒀어요', '… 버튼의 다시 켜기로 켜요', off) + offNoteHtml(d) + autoHtml(d);
+    if (d.paused && settings().paused?.length) return statHtml('no', '잠시 꺼 뒀어요', '설정 창 맨 위의 ‘다시 켜기’로 켤 수 있어요', off) + offNoteHtml(d) + autoHtml(d);
     if (d.paused) return statHtml('no', '꺼 뒀어요', `버전 ${esc(pvText(d.plugin))}`, off) + offNoteHtml(d) + nowNotesHtml(d) + autoHtml(d);
     return statHtml('ok', '작동 중', `버전 ${esc(pvText(d.plugin))}`, off) + offNoteHtml(d) + nowNotesHtml(d) + autoHtml(d);
 }
@@ -229,20 +228,21 @@ const SERVER_USES = [
     { name: '브라우저 탭 그림', icon: 'icons', group: '꾸미기', members: ['tab_icon'] },
     // 갈래 목록에 없는 기능이라 설명은 갈래 대신 묶음 설명
     { name: 'breeze 모양 먼저', icon: 'layer-group', desc: BUNDLES['breeze 모양 먼저'].desc, members: ['own_splash', 'own_extensions', 'own_reasoning'] },
-    { name: '메시지별 정규식 유지', icon: 'thumbtack', group: '채팅', members: ['regex_hook'] },
+    { name: '메시지별 정규식 유지', icon: 'thumbtack', group: '채팅', members: ['regex_hook', 'format_hooks'] },
     { name: '프리셋 이름 바꾸기와 휴지통', icon: 'trash-can', desc: '프리셋 폴더에서 이름을 바꾸고, 지운 프리셋을 휴지통에 모아요', members: ['preset_files'] },
     { name: '로딩 화면', icon: 'hourglass-half', group: '꾸미기', members: ['loading_screen'], onlyResting: true },
+    { name: '겹침 감지 받침', icon: 'magnifying-glass', desc: '다른 확장이 breeze가 맡은 칸의 누르기나 실리태번 요청을 가로채는지 볼 수 있게 해요', members: ['claims_early'], onlyResting: true },
 ];
 const REST_NOTE = '‘휴식’으로 보이는 기능은 실리태번이 업데이트되면서 기능이 들어갈 자리가 바뀌어 멈춘 상태예요. 그 기능만 빠지고 실리태번과 나머지 기능은 그대로 돌아가요.';
 // 묶음 안에 든 서버 기능 하나하나의 이름(펼친 안쪽 줄에 보임). 여기 없는 기능은 서버가 알려 준 이름 그대로
-const SERVER_PART_NAMES = { light_has: 'CSS 규칙 가볍게 바꾸기', paint_first: '메시지를 먼저 그리기', regex_hook: '메시지별 정규식 유지', tab_icon: '브라우저 탭 그림', loading_screen: '로딩 화면', own_splash: '로딩 화면', own_extensions: '확장 창', own_reasoning: '추론 칸', preset_files: '프리셋 이름 바꾸기와 휴지통', lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 기기에서는 압축 없이 보내기',
+const SERVER_PART_NAMES = { light_has: 'CSS 규칙 가볍게 바꾸기', paint_first: '메시지를 먼저 그리기', regex_hook: '메시지별 정규식 유지', format_hooks: '저장해 둔 메시지 모양 건너뛰기', tab_icon: '브라우저 탭 그림', loading_screen: '로딩 화면', own_splash: '로딩 화면', own_extensions: '확장 창', own_reasoning: '추론 칸', preset_files: '프리셋 이름 바꾸기와 휴지통', lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 기기에서는 압축 없이 보내기',
     light_chat_open: '채팅을 열 때 캐릭터 칸 가볍게 채우기', early_message_frames: '상태창 먼저 띄우기', near_message_frames: '먼 상태창은 가까워질 때 그리기', chat_cache: '바뀌지 않은 채팅은 다시 읽지 않기' };
 const REST_WHY = '실리태번이 업데이트되면서 기능이 들어갈 자리가 바뀌어 멈춘 상태예요.';
 const ST_TEXT = { ok: '작동 중', on: '켜짐', rest: '휴식', same: '쉬는 중', off: '꺼짐' };
 // 펼쳐 둔 '하는 일' 줄(이름). 화면을 닫으면 잊음
 const usesOpen = new Set();
 // 서버가 설정과 상관없이 늘 켜는 기능(서버 index.mjs 의 ALWAYS_ON: 다른 기능이 쓰는 받침이라 꺼 두면 켤 길이 없음). 눌러도 안 바뀌므로 버튼으로 그리지 않음
-const SERVER_ALWAYS_ON = new Set(['regex_hook', 'loading_screen']);
+const SERVER_ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'claims_early', 'format_hooks']);
 // 켜 둔 값(config.json, 다음에 서버를 켤 때 쓸 값). 그 값을 안 알려 주는 옛 판이면 지금 상태
 const wantOf = (d, k) => (d.wanted ? d.wanted[k] !== false : serverOn(d.features[k]));
 const canSwitch = (d, k) => !!d.wanted && !SERVER_ALWAYS_ON.has(k);
@@ -282,7 +282,7 @@ function useRowHtml(u, d) {
     const kind = groupKind(names.map(k => partState(d, k).kind));
     if (u.onlyResting && kind !== 'rest') return '';
     const fold = names.length > 1, open = fold && usesOpen.has(u.name);
-    const row = `<div class="etk-row etk-use${kind === 'rest' ? ' etk-use-rest' : ''}${open ? ' etk-opened' : ''}" tabindex="0" data-group="${esc(u.group || '')}" data-bundle-to="${esc(u.bundle || '')}"${fold ? ` data-fold="${esc(u.name)}" aria-expanded="${open}"` : ''}>${iconHtml(u.icon)}
+    const row = `<div class="etk-row etk-use${kind === 'rest' ? ' etk-use-rest' : ''}${open ? ' etk-opened' : ''}" tabindex="0" data-group="${esc(u.group || '')}" data-bundle-to="${esc(u.bundle || '')}" data-names="${esc(names.join(','))}"${fold ? ` data-fold="${esc(u.name)}" aria-expanded="${open}"` : ''}>${iconHtml(u.icon)}
         <div class="etk-row-text"><div class="etk-row-name">${esc(u.name)}${newBadge(names.some(isNewServerName))}</div><div class="etk-row-desc">${esc(u.desc || u.group)}</div></div>${stHtml(d, kind, names)}${arrowHtml(fold ? (open ? 'up' : 'down') : '')}</div>`;
     if (!open) return row;
     return `<div class="etk-unit">${row}<div class="etk-inner etk-parts">${names.map(k => partHtml(d, k)).join('')}</div></div>`;
@@ -291,7 +291,7 @@ function useRowHtml(u, d) {
 //   '전부 잠시 끄기' 동안은 그쪽 다시 켜기가 서버도 같이 켜므로 여기서는 누를 수 없게: 둘이 같은 값을 엇갈려 바꾸지 않게
 function allSwitchHtml(d) {
     const held = !!settings().paused?.length, kind = d.paused ? 'off' : 'ok';
-    const desc = held ? '전부 잠시 끈 동안은 … 버튼에서 ‘다시 켜기’를 눌러야 켜져요'
+    const desc = held ? '전부 잠시 끈 동안은 설정 창 맨 위의 ‘다시 켜기’를 눌러야 켤 수 있어요'
         : d.paused ? '아래 기능이 모두 쉬고 있어요. 다시 켜면 켜짐으로 둔 기능이 돌아와요' : '끄면 아래 기능이 모두 쉬어요. 하나씩 켜고 끈 것은 그대로 남아요';
     const st = held ? `<span class="etk-st etk-st-${kind}">${ST_TEXT[kind]}</span>`
         : `<span class="etk-st etk-st-${kind} etk-st-btn interactable" role="button" tabindex="0" data-all="${d.paused ? 'on' : 'off'}" aria-label="${ST_TEXT[kind]}, 누르면 ${d.paused ? '켜기' : '끄기'}">${ST_TEXT[kind]}</span>`;
@@ -329,7 +329,6 @@ function seeServerRows(d) {
         return names.length === 1 || usesOpen.has(u.name) ? names : [];
     });
     markServerSeen(shown);
-    dialog()?.querySelector('.etk-more')?.classList.toggle('etk-has-new', serverHasNews());
 }
 // 상태 글 버튼을 누름: 한 기능 · 묶음은 config 의 켜짐을 바꾸고(서버를 다시 켜야 적용), '모든 서버 기능'은 서버 쉬기를 바꿈
 export async function onServerSwitch(btn) {

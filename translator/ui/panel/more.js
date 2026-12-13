@@ -158,10 +158,10 @@ ${promptRow('prompt', '입력 번역 프롬프트', s.prompt, sub === 'prompt')}
 /** 고급의 지금 값 */
 function advancedNow(es) {
     const s = readSettings(es), prefill = prefillNow(es);
-    return { auto: s.bookNewReplies, hold: s.holdOnServer, korean: s.keepKorean, paren: bilingualOn(es), prefill, stall: { stall_idle: s.stallIdle, stall_retries: s.stallRetries, stall_first: s.stallFirst } };
+    return { auto: s.bookNewReplies, top: s.topWhenDone, hold: s.holdOnServer, korean: s.keepKorean, paren: bilingualOn(es), prefill, stall: { stall_idle: s.stallIdle, stall_retries: s.stallRetries, stall_first: s.stallFirst } };
 }
 // 고급 줄 오른쪽: 켜 둔 것의 이름(하나도 안 켰으면 비운다)
-const advancedValue = a => [a.auto && '새 답 자동 번역', a.korean && '한국어 건너뛰기', a.paren && '괄호 빼기', a.prefill.on && '프리필', a.hold && holdKnown() === true && '번역 이어 받기'].filter(Boolean).join(', ');
+const advancedValue = a => [a.auto && '새 답 자동 번역', a.top && '끝나면 첫 줄로', a.korean && '한국어 건너뛰기', a.paren && '괄호 빼기', a.prefill.on && '프리필', a.hold && holdKnown() === true && '번역 이어 받기'].filter(Boolean).join(', ');
 // 켜고 끄는 줄: 줄 오른쪽의 체크칸을 누르면 바로 켜고 끈다. 줄의 나머지를 누르면 본보기가 펴진다
 function flipLine(id, icon, name, key, on, body, open) {
     const flip = `<span class="v btr-more-flip" data-ck="${key}" role="switch" tabindex="0" aria-checked="${on}" aria-label="${name}">${chk(on)}</span>`;
@@ -179,7 +179,7 @@ const parenBody = () => `<div class="ba btr-more-top"><div><small>원문</small>
 <div class="note">점선으로 표시한 괄호(같은 대사를 다른 언어로 한 번 더 적은 것)는 번역에 넣지 않아요.</div>`;
 // 프리필: 꺼져 있으면 무슨 일을 하는지 한 줄만. 켜져 있으면 본보기(글 앞 두 줄만) · 글 칸 · 저장해 둔 목록
 const PREFILL_OFF = '프리필은 보내는 글 맨 끝에 붙이는 글이에요.';
-/** 글 칸 높이: 글 줄 수만큼(3~14줄). 더 길면 칸 안에서 굴려 본다 */
+/** 글 칸 높이: 글 줄 수만큼(3~14줄). 더 길면 칸 안에서 스크롤해 본다 */
 const prefillRows = text => Math.min(14, Math.max(3, String(text ?? '').split('\n').length + 1));
 function prefillBody(a) {
     if (!a.prefill.on) return `<div class="note btr-more-top">${PREFILL_OFF}</div>`;
@@ -187,6 +187,7 @@ function prefillBody(a) {
 <div class="lab">프리필</div><textarea class="input btr-more-area btr-more-code" data-text="prefill" rows="${prefillRows(a.prefill.text)}" placeholder="&lt;translation&gt;" spellcheck="false" aria-label="프리필">${esc(a.prefill.text)}</textarea>${a.prefillNote ? `<div class="note">${a.prefillNote}</div>` : ''}${a.prefillList}`;
 }
 const AUTO_BODY = `<div class="note">AI 답이 써지기 시작하면 번역을 예약하고, 답이 끝나면 바로 번역해요. 답을 멈추거나 다른 스와이프로 넘기면 번역하지 않아요. 예약된 답의 번역 버튼을 누르면 그 답만 풀려요.</div>`;
+const TOP_BODY = '<div class="note btr-more-top">번역이 끝나면 그 답의 첫 줄이 화면 맨 위에 오게 옮겨요. 답이 화면에 다 들어오면 옮기지 않아요. 채팅 전부 번역 중이거나, 다른 곳으로 스크롤해 읽는 중이면 옮기지 않아요.</div>';
 const stallCell = (name, input) => `<div><div class="lab">${name}</div>${input}</div>`;
 const stallBody = a => `<div class="btr-more-stall">${stallCell('중간에 멈추면', num('stall_idle', a.stall.stall_idle, '초'))}${stallCell('자동 다시 요청', num('stall_retries', a.stall.stall_retries, '번', 5))}${stallCell('첫 글자가 안 오면', num('stall_first', a.stall.stall_first, '초'))}</div>
 <div class="note">정한 시간 동안 글이 오지 않으면 끊어요. 중간에 멈춘 답은 정한 횟수만큼 다시 요청해요. 0초로 두면 끊지 않고 기다려요.</div>`;
@@ -197,6 +198,7 @@ const holdLine = (a, sub) => (holdKnown() === true ? flipLine('adv:hold', 'cloud
 function advancedBody(a, open) {
     const sub = open.startsWith('adv:') ? open : '';
     return flipLine('adv:auto', 'bolt', '새 답 자동 번역', 'auto', a.auto, AUTO_BODY, sub)
+        + flipLine('adv:top', 'arrow-up', '번역 끝나면 첫 줄로', 'top', a.top, TOP_BODY, sub)
         + flipLine('adv:korean', 'spell-check', '이미 한국어인 부분은 보내지 않기', 'korean', a.korean, koreanBody(a), sub)
         + flipLine('adv:paren', 'quote-right', '이중언어 대사 괄호 빼기', 'paren', a.paren, parenBody(a), sub)
         + flipLine('adv:prefill', 'i-cursor', '프리필 사용', 'prefill', a.prefill.on, prefillBody(a), sub)
@@ -280,6 +282,7 @@ function renderMore(box, api) {
         korean: () => write('keep_korean_source', !readSettings(c().extensionSettings).keepKorean),
         paren: () => setBilingual(c(), !bilingualOn(c().extensionSettings)),
         hold: () => write('hold_on_server', !readSettings(c().extensionSettings).holdOnServer),
+        top: () => write('top_when_done', !readSettings(c().extensionSettings).topWhenDone),
         prefill: () => setPrefillOn(c(), !prefillNow(c().extensionSettings).on),
     };
     function check(key) {

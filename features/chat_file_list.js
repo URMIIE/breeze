@@ -7,9 +7,12 @@
 // ⑤ 지우기 전에 채팅을 user/files 에 따로 보관(7일), 지운 직후 알림 · 이 창 위 줄의 보관함 · 세부 설정의 보관함에서 되돌리기. 보관에 실패한 채팅은 지우지 않음.
 // 목록 자료(메시지 수 · 마지막 시각)는 실리태번이 받는 /api/chats/search 응답을 옆에서 읽기만 함(응답은 그대로).
 // 언제 시작한 채팅인지는 목록 응답에 없어서: 한 번 펼쳐 본 채팅(브라우저에 기억) · 이름에 날짜가 든 채팅만 보임.
+// 자리 안 적음: fetch(여러 확장이 늘 감싸는 공용 길이라 겹쳐도 같은 일이 아님. 이 기능이 맡는 것은 주소 몇 개)
 import { saveUserFile } from '../lib/files.js';
 import { toScreen } from '../lib/screen-text.js';
 import { fromMadeResponse, extensionHas } from '../lib/who.js';
+import { claimsFor } from '../lib/claims.js';
+// 자리 장부(lib/claims.js): 숨기거나 대신 그리는 실리태번 채팅 목록 칸(목록, 줄의 정보 · 이름 바꾸기 · 내보내기 · 지우기 버튼, 줄 글)을 다른 쪽도 가로채면 겹침 알림
 import { takePlannedRemoval, currentChat } from '../lib/planned_removal.js';
 import { wrapMethod } from '../lib/wrap.js';
 import { esc, urlPath, readStore, writeStore } from '../lib/util.js';
@@ -28,14 +31,14 @@ const keepScope = () => (opts().keepScope in KEEP_SCOPES ? opts().keepScope : 'a
 const keepsMine = () => keepScope() === 'all';
 const SPANS = 'breeze.chat-starts';
 const SORTS = { recent: '최근 대화순', oldest: '오래된 대화순', count: '메시지 많은 순', name: '이름순' };
-let api = null, orig = null, fetchHook = null, on = false, observer = null, closeWatch = null;
+let api = null, orig = null, fetchHook = null, on = false, observer = null, closeWatch = null, claims = null;
 let info = new Map();       // 파일 이름 → { count, last, size }
 // 목록 요청을 다른 코드가 맡았나: 우리 fetch 를 거치지 않고 목록이 그려졌거나(missed), 서버가 아닌 코드가 만든 답이 왔거나(made: 주소 없는 응답)
 let seenSearch = false, searchTaken = null;
 const SEARCH_BACK = '그쪽의 채팅 파일 목록 빨리 받기 기능을 끄면 다음에 창을 열 때 breeze가 다시 맡아요(그쪽 설정 이름: 管理聊天文件请求加速, 채팅 파일 관리 요청 가속).';
 const SEARCH_SAW = {
-    missed: '채팅 파일 창의 목록을 다른 확장이 먼저 대신 가져와요',
-    made: '채팅 파일 창의 목록을 다른 확장이 대신 만들어 보여 줘요',
+    missed: '채팅 파일 창의 목록을 그쪽이 breeze보다 먼저 가져와요',
+    made: '채팅 파일 창의 목록을 그쪽이 대신 만들어 보여 줘요',
 };
 let picked = new Set(), selecting = false, opened = new Set();
 // 보관함 보기: 창을 따로 띄우지 않고 이 창의 목록 자리를 보관함으로 바꿔 보여 줌(창을 닫으면 목록으로)
@@ -140,7 +143,7 @@ function decorateRow(row, s) {
     if (mes) {
         const it = info.get(file), full = it?.full;
         if (it?.cut) fillCut(row, s, file, it);
-        // 화면에 보일 글이 없는 답(태그 · 생각 글뿐)이면 빈 줄 — 원문을 보이면 태그가 그대로 나왔음
+        // 화면에 보일 글이 없는 답(태그 · 추론 글뿐)이면 빈 줄 — 원문을 보이면 태그가 그대로 나왔음
         if (typeof full === 'string') { if (mes.textContent !== full) mes.textContent = full; }
         else if (mes.textContent.startsWith('...')) mes.textContent = mes.textContent.slice(3).trimStart();   // 앞 토막 표시는 빼고 보이는 글부터
     }
@@ -216,9 +219,9 @@ const otherChecks = () => !!list()?.querySelector('.select_chat_block_wrapper in
 
 let painting = false;
 function reportRest(taken) {
-    const checks = taken && '채팅 줄에 다른 쪽이 넣은 체크칸이 이미 있어서, 여러 개 고르기만 그쪽에 맡겼어요';
+    const checks = taken && '채팅 줄에 그쪽이 넣은 체크칸이 이미 있어서 여러 개 고르기만 맡겼어요';
     const search = searchTaken && `${SEARCH_SAW[searchTaken]}. 줄마다 미리보기 글과 메시지 수는 breeze가 채우지 못해요`;
-    if (!checks && !search) { if (rows().length) api.rest(null); return; }
+    if (!checks && !search) { if (rows().length) (claims ? claims.clear() : api.rest(null)); return; }   // 장부가 띄운 겹침은 남김
     const saw = [checks, search].filter(Boolean).join(' / ');
     if (!search) { api.rest('part', { saw, who: { kind: 'unknown' }, back: OTHER_BACK }); return; }
     // 답한 쪽을 이미 찾았으면 그대로(창을 다시 그릴 때마다 다시 찾지 않게)
@@ -772,10 +775,18 @@ function watchSearch() {
             const memo = new Map();   // 이 응답 안에서 같은 (캐릭터, 내 말, 프리셋)의 정규식 목록을 한 번만 구함
             info = new Map(data.filter(x => x?.file_name).map(x => {
                 // 실리태번 미리보기는 마지막 글의 끝 400자에 '...'를 붙인 것 → 두 줄만 보이면 글 중간 토막이 됨. 서버 플러그인이 준 전체 글(번역문 먼저)이 있으면 처음부터
-                const src = x.preview_head || (x.display_mes || x.preview_source || String(x.preview_message || '').replace(/^\.\.\./, ''));
+                let src = x.preview_head || (x.display_mes || x.preview_source || String(x.preview_message || '').replace(/^\.\.\./, ''));
+                // 서버가 뒤 조각(preview_after)을 줬으면 앞 조각은 맨 앞 태그 덩어리 도중에 잘린 것: 닫는 태그가 빠져 화면용 정규식(추론 지우기 등)이 안 걸리고
+                // 추론글이 태그만 벗겨진 채 보였음(2026-12-10 권로든) → 잘린 끝에 닫는 태그를 붙이고 뒤 조각을 이어 채팅 화면과 같은 정규식이 걸리게
+                const open = x.preview_head && typeof x.preview_after === 'string' && x.preview_after ? /^\s*<([A-Za-z][\w-]*)[^>]*>/.exec(x.preview_head) : null;
+                // 서버는 추론글 안에 백틱으로 적힌 닫는 태그(`</Think>`)에서도 잘라 뒤 조각이 아직 추론글 안일 수 있음 → 뒤 조각에 진짜 닫는 태그가 있으면 붙이지 않고 그대로 이음
+                if (open) {
+                    const closed = new RegExp(`(?<!\`)</${open[1]}>(?!\`)`, 'i').test(x.preview_after);
+                    src = `${x.preview_head}\n${closed ? '' : `</${open[1]}>\n\n`}${x.preview_after}`;
+                }
                 let full = null;
                 if (typeof src === 'string' && src) { try { full = toScreen(src, s?.avatar || null, !!x.mes_is_user, x.mes_preset || '', memo); } catch { full = null; } }
-                // 답이 긴 생각 글로 시작하면 앞 조각이 통째로 숨겨져 빈 줄 → 서버가 함께 준 '그 덩어리 뒤' 조각으로. 그것도 비면(숨기는 덩어리가 연달아 길 때) 그 채팅만 마지막 글을 따로 받음
+                // 답이 긴 추론 글로 시작하면 앞 조각이 통째로 숨겨져 빈 줄 → 서버가 함께 준 '그 덩어리 뒤' 조각으로. 그것도 비면(숨기는 덩어리가 연달아 길 때) 그 채팅만 마지막 글을 따로 받음
                 if (full === '' && typeof x.preview_after === 'string' && x.preview_after) { try { full = toScreen(x.preview_after, s?.avatar || null, !!x.mes_is_user, x.mes_preset || '', memo); } catch { /* 빈 줄 */ } }
                 const cut = full === '' && !!x.preview_head && x.preview_head !== x.preview_tail;
                 return [x.file_name, { count: x.message_count ?? 0, last: x.last_mes, size: x.file_size || '', full, cut, first: x.first_date ? stampOf(x.first_date) : 0, born: bornOf(x) }];
@@ -785,11 +796,16 @@ function watchSearch() {
         return p;
     }; });
     fetchHook = hook;
+    claims?.route(['/api/chats/search', ...GUARDED], { saw: '그쪽이 채팅 목록 받기, 저장, 지우기를 breeze를 거치지 않고 따로 해요(지우기 전 보관이 되지 않을 수 있어요)' }).hook(hook);
 }
 
 export function start(a) {
     api = a; on = true;
     globalThis[Symbol.for('breeze.chatFileList')] = true;
+    claims = claimsFor(a);
+    claims.el(['#select_chat_div', '#select_chat_div .select_chat_info', '#select_chat_div .renameChatButton', '#select_chat_div .exportRawChatButton', '#select_chat_div .exportChatButton', '#select_chat_div .PastChat_cross', '#select_chat_div .select_chat_block_mes'], {
+        saw: '그쪽도 채팅 목록의 줄이나 버튼을 바꾸고 있어요',
+    });
     const l = list();
     if (!l) return;
     watchSearch();
@@ -829,6 +845,7 @@ function onShadeClick(e) {
 // 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다(false: 새로고침해야 완전히 꺼짐)
 export function stop() {
     on = false;
+    claims?.stop(); claims = null;
     delete globalThis[Symbol.for('breeze.chatFileList')];
     const restored = fetchHook ? fetchHook.unwrap() : true;
     fetchHook = null;

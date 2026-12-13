@@ -1,160 +1,99 @@
-// breeze 설정 창: 목록(갈래 · 줄 · 묶음 · 찾기), 기능 세부 설정, … 메뉴, 창 열기와 다시 그리기, 누름 · 체크 처리.
-import { koMatch } from '../lib/ko-match.js';
-import { FEATURES, GROUPS, BUNDLES } from '../features.js';
+// breeze 설정 창: 즐겨찾기 줄, 자리 메뉴(PC 는 왼쪽 화면 그림), 자리별 목록(묶음 제목 · 줄 · 그 자리 펼침 · 찾기), 맨 아래 네 줄, 창 열기와 다시 그리기, 누름 · 체크 처리.
+import { koMatchPrepared, koPrepare } from '../lib/ko-match.js';
+import { BUNDLES, PARTS, PART_PLAIN, PLACES } from '../features.js';
 import { esc } from '../lib/util.js';
 import { askServer, isOn, serverData, serverHasNews, serverNews, serverOf, setServerNames, usable, onServerSwitch, showServerStatus, tabIconHtml, toggleUse, wireTabIcon } from './server-plugin.js';
 import { openReport, reportOn } from './problem-report-window.js';
-import { applySplit, placeWindow, wireMove, wireResize, wireSheet, wireSplit } from './window-frame.js';
+import { placeWindow, wireMove, wireResize, wireSheet } from './window-frame.js';
 import { showChangelog } from './changelog.js';
 import { refreshLauncher } from './launcher.js';
 
 // index.js 가 가진 것(설정 · 기능 켜고 끄기 · 상태 표시 · 요술봉): 순환 import 를 만들지 않게 index.js 가 읽힐 때 connect 로 넘겨 받음
-let ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, onCount, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, setManyEnabled, settings, shownState, stateHtml, togglePause, ui;
-export function connect(host) { ({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, onCount, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, setManyEnabled, settings, shownState, stateHtml, togglePause, ui } = host); }
+let ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, settings, shownState, stateHtml, togglePause, ui;
+export function connect(host) { ({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, settings, shownState, stateHtml, togglePause, ui } = host); }
 
-// 세부 설정이 없는 기능도 쉬는 중 · 일부 쉼 · 물러남 · 오류면 눌러서 그 이유를 볼 수 있게(이유는 세부 설정 화면에만 나옴)
+// 세부 설정이 없는 기능도 쉬는 중 · 일부 쉼 · 물러남 · 오류면 눌러서 그 이유를 볼 수 있게(이유는 펼친 칸에만 나옴)
 const stateOf = (f) => shownState(f.id) || null;
-export const hasMore = (f) => (isServer(f) ? (!!f.hasOptions || !!stateOf(f)) && serverOf(f).have : !!(f.hasOptions || f.hasAction || stateOf(f)));
+export const hasMore = (f) => (isServer(f) ? (!!f.hasOptions || !!stateOf(f)) && serverOf(f).have : !!(f.hasOptions || stateOf(f)));
 export const sheet = () => matchMedia('(max-width: 700px)').matches;
-// PC(아래에서 올라오는 창이 아니고, 넓힐 자리가 있을 때): 세부 설정 · 서버 화면을 열면 창을 넓혀 왼쪽 목록 · 오른쪽 칸 두 칸으로
+// PC(아래에서 올라오는 창이 아니고, 넓힐 자리가 있을 때): 창을 넓게 열어 왼쪽에 화면 그림, 오른쪽에 목록
 export const NARROW_W = 460;
-export const WIDE_W = 900;
-const twoPane = () => !sheet() && innerWidth - 16 >= 760;
-export const wide = () => twoPane() && !!ui.view;
-const viewOf = (id) => ALL.find(x => x.id === id) || null;
+export const WIDE_W = 780;   // 900 이면 설명 글 끝에서 스위치까지 183~259px 비었음(2026-12-13 사용자 '기능이랑 토글이랑 너무 떨어져있어서', '기본 화면 폭 크기 자체를 줄이고')
+export const wide = () => !sheet() && innerWidth - 16 >= 760;
 
 export const newBadge = (on) => (on ? '<span class="etk-new-badge" title="새 기능">N</span>' : '');
 export const iconHtml = (name) => `<i class="fa-solid fa-${esc(name)} etk-row-icon" aria-hidden="true"></i>`;
-// 오른쪽 작은 동그라미 체크: 보이는 건 18px, 누르는 곳은 둘레 칸 전체(40px 넘게). 안의 체크칸은 투명하게 덮어 눌림을 받음
-const tickHtml = (on, label, disabled) => `<label class="etk-tick"><input type="checkbox" class="etk-check"${on ? ' checked' : ''}${disabled ? ' disabled' : ''} aria-label="${esc(label)}"><span class="etk-tick-mark" aria-hidden="true"></span></label>`;
-const moreHtml = (text, icon) => `<span class="etk-row-more">${esc(text)}<i class="fa-solid fa-chevron-${icon}"></i></span>`;
+const ic = (name, cls = '') => `<i class="fa-solid fa-${esc(name)} etk-ic${cls ? ` ${cls}` : ''}" aria-hidden="true"></i>`;
+// 이름 옆 별: 켜짐은 꽉 찬 노랑, 꺼짐은 속이 빈 테두리(굵은 글꼴만 있어 SVG 로 그림). 누르는 범위 24x24
+const starHtml = (on, name) => `<span class="etk-fstar${on ? ' etk-on' : ''}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${esc(name)} 즐겨찾기" title="즐겨찾기"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.1l-5.7 3.2 1.2-6.4-4.7-4.4 6.4-.8z" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>`;
+// 켜고 끄는 스위치: 보이는 건 44x22, 안의 체크칸은 투명하게 덮어 눌림을 받음
+const switchHtml = (on, label, disabled, cls = 'etk-check') => `<label class="etk-sw"><input type="checkbox" class="${cls}"${on ? ' checked' : ''}${disabled ? ' disabled' : ''} aria-label="${esc(label)}"><i aria-hidden="true"></i></label>`;
 
-// 목록 한 줄: 아이콘 · 이름 · 설명 한 줄 · (세부 설정이 있으면) '설정 ›' · 체크
+// ── 자리: 기능이 어느 메뉴의 어느 자리에 보이는지(features.js PLACES · PARTS)
+let partLists = null;
+function parts() {
+    if (partLists) return partLists;
+    const list = ALL.filter(f => f.group), at = new Map(list.map(f => [f.id, f])), used = new Set();
+    partLists = {};
+    for (const [k, p] of Object.entries(PARTS)) { partLists[k] = p.ids.map(id => at.get(id)).filter(Boolean); for (const f of partLists[k]) used.add(f.id); }
+    for (const f of list) if (!used.has(f.id)) partLists[f.group === '속도' ? 'speed' : 'etc'].push(f);
+    return partLists;
+}
+const partKeyOf = (id) => Object.keys(parts()).find(k => parts()[k].some(f => f.id === id));
+const placeOfPart = (k) => PLACES.find(p => p.parts.includes(k));
+export const placeKeyOf = (id) => placeOfPart(partKeyOf(id))?.key || 'etc';
+const placeName = (p) => PARTS[p.key].name;
+const placeFeatures = (p) => p.parts.flatMap(k => parts()[k]);
+// 찾기 결과 줄에 적는 자리 이름: 메뉴 이름, 그 안의 자리면 '그 밖에, 속도'
+function placeText(f) { const k = partKeyOf(f.id), p = placeOfPart(k); return p.key === k ? PARTS[k].name : `${placeName(p)}, ${PARTS[k].name}`; }
+// 켜 둔 수/전체 수. 덜 켠 자리는 etk-some(머리 숫자를 회색 바탕, 보통 글자색으로)
+//   서버 플러그인이 없어 켤 수 없는 서버 기능은 세지 않음(다 켜도 '덜 켬'으로 남지 않게)
+const missing = (f) => isServer(f) && serverOf(f).ready && !serverOf(f).have;
+const countHtml = (all) => { const fs = all.filter(f => !missing(f)), on = fs.filter(isOn).length; return `<span class="etk-n${on < fs.length ? ' etk-some' : ''}">${on}/${fs.length}</span>`; };
+
+// ── 목록 한 줄: 아이콘, 이름과 별, 설명, (세부 설정이 있으면) '설정', 스위치. '설정'을 누르면 그 자리에서 펼쳐짐
 function rowDesc(f) {
     if (!isServer(f)) return (shownState(f.id) === 'server' && featureInfo.get(f.id)?.short) || f.desc;
     const st = serverOf(f);
     if (!st.ready) return '서버 플러그인을 확인하고 있어요';
-    if (!st.have) return '서버 플러그인을 넣으면 쓸 수 있어요';
-    // 서버 기능을 모두 꺼 둔 동안은 체크가 켜져 있어도 쉼(켜 둔 값은 그대로라 다시 켜면 돌아옴)
+    if (!st.have) return f.desc;
+    // 서버 기능을 모두 꺼 둔 동안은 켜 둔 값이 그대로여도 쉼(다시 켜면 돌아옴)
     if (serverData.paused) return '서버 기능을 모두 꺼 둬서 쉬고 있어요';
     return st.pending ? `서버를 다시 켜면 ${st.on ? '켜져요' : '꺼져요'}` : f.desc;
 }
-export function rowHtml(f, sub = false) {
-    const on = isOn(f), missing = isServer(f) && serverOf(f).ready && !serverOf(f).have;
-    const cls = ['etk-row', on ? '' : 'etk-row-off', sub ? 'etk-row-sub' : '', missing ? 'etk-row-missing' : '', wide() && ui.view === f.id ? 'etk-row-current' : ''].filter(Boolean).join(' ');
-    const tail = hasMore(f) ? moreHtml(f.hasOptions || f.hasAction ? '설정' : '자세히', 'right') : '';
-    return `<div class="${cls}" data-id="${esc(f.id)}" tabindex="0">${iconHtml(f.icon)}
-        <div class="etk-row-text"><div class="etk-row-name">${esc(f.name)}${newBadge(isNewFeature(f))}</div><div class="etk-row-desc">${esc(rowDesc(f))}</div></div>
-        ${pillHtml(f.id)}${tail}${tickHtml(on, f.name, !usable(f))}</div>`;
-}
-export const bundleMembers = (name) => ALL.filter(x => x.bundle === name);
-// 묶음이 켜짐 = 켜고 끌 수 있는 안쪽 기능이 전부 켜짐
-const bundleOn = (members) => { const can = members.filter(usable); return can.length > 0 && can.every(isOn); };
-export function bundleRowHtml(name, open) {
-    const b = BUNDLES[name], members = bundleMembers(name), on = bundleOn(members), part = !on && members.some(isOn);
-    return `<div class="etk-row etk-bundle${on ? '' : ' etk-row-off'}${open ? ' etk-opened' : ''}" data-bundle="${esc(name)}" tabindex="0" aria-expanded="${open}">${iconHtml(b.icon)}
-        <div class="etk-row-text"><div class="etk-row-name">${esc(name)}${newBadge(members.some(isNewFeature))}${part ? '<small class="etk-row-part">일부만 켜짐</small>' : ''}</div><div class="etk-row-desc">${esc(b.desc)}</div></div>
-        ${members.map(m => pillHtml(m.id)).find(Boolean) || ''}${moreHtml(`${members.length}개`, open ? 'up' : 'down')}${tickHtml(on, name, !members.some(usable))}</div>`;
-}
-// 묶음 덩어리: 묶음 줄 + (펼쳤으면) 안쪽 줄. shown = 찾는 중에 맞은 안쪽 기능만 보일 때
-function bundleHtml(name, open, shown) {
-    const inner = open ? `<div class="etk-inner">${(shown || bundleMembers(name)).map(m => rowHtml(m, true)).join('')}</div>` : '';
-    return `<div class="etk-unit" data-unit="${esc(name)}">${bundleRowHtml(name, open)}${inner}</div>`;
-}
-// 한 갈래의 줄들(묶음은 첫 기능 자리에). 찾는 중이면 맞는 것만, 안쪽 기능만 맞은 묶음은 펼쳐서 그것만
-const hit = (text, q) => koMatch(text, q);
-function unitsHtml(list, q) {
-    const out = [], seen = new Set();
-    for (const f of list) {
-        if (!f.bundle) { if (!q || hit(`${f.name} ${f.desc} ${f.alias || ''}`, q)) out.push(rowHtml(f)); continue; }
-        if (seen.has(f.bundle)) continue;
-        seen.add(f.bundle);
-        const b = BUNDLES[f.bundle];
-        if (!q || hit(`${f.bundle} ${b.desc} ${b.alias || ''}`, q)) { out.push(bundleHtml(f.bundle, ui.open.has(f.bundle))); continue; }
-        const found = bundleMembers(f.bundle).filter(m => hit(`${m.name} ${m.desc} ${m.alias || ''}`, q));
-        if (found.length) out.push(bundleHtml(f.bundle, true, found));
+function openHtml(f) {
+    if (isServer(f)) {
+        const st = serverOf(f), tabOn = serverData?.features?.tab_icon === 'on';
+        const tools = f.id !== 'srv:tab_icon' ? '' : tabOn ? tabIconHtml() : '<div class="etk-empty-line">켜고 실리태번 서버를 다시 켜면 그림을 고를 수 있어요</div>';
+        return `${stateHtml(f.id)}${st.pending ? `<div class="etk-f-note">서버를 다시 켜면 ${st.on ? '켜져요' : '꺼져요'}</div>` : ''}${tools}`;
     }
-    return out.join('');
-}
-// 찾는 중이 아니면 고른 갈래만, 찾는 중이면 갈래와 상관없이 전부에서(갈래 이름을 머리로)
-function listHtml() {
-    const q = ui.query.trim();
-    if (!q) return unitsHtml(ALL.filter(f => f.group === ui.tab), '');
-    const parts = GROUPS.map((g) => {
-        const html = unitsHtml(ALL.filter(f => f.group === g.name), q);
-        return html && `<div class="etk-find-group">${iconHtml(g.icon)}${esc(g.name)}</div>${html}`;
-    }).join('');
-    return parts || '<div class="etk-empty">맞는 기능이 없어요</div>';
-}
-function tabsHtml() {
-    const q = ui.query.trim();
-    return GROUPS.map(g => `<div class="etk-tab interactable${!q && g.name === ui.tab ? ' etk-on' : ''}" role="tab" tabindex="0" data-tab="${esc(g.name)}" aria-selected="${!q && g.name === ui.tab}">
-        ${iconHtml(g.icon)}<span>${esc(g.name)}${newBadge(ALL.some(f => f.group === g.name && isNewFeature(f)))}</span></div>`).join('');
-}
-function renderList(body) {
-    const paused = settings().paused;
-    const note = paused?.length ? `<div class="etk-paused-note">breeze 기능 ${paused.length}개를 잠시 꺼 뒀어요. 서버 플러그인 기능은 새로고침해야 꺼져요.</div>` : '';
-    // 안쪽 칸: 두 단은 높이가 정해지지 않은 칸에서만 위아래로 고르게 나뉨(굴리는 칸에 바로 걸면 옆으로 단이 계속 생겼음)
-    body.innerHTML = `${note}<div class="etk-list-cols">${listHtml()}</div>`;
-    dialog().querySelector('.etk-tabs').innerHTML = tabsHtml();
-}
-// 목록이 그려진 칸(두 칸이면 왼쪽, 한 칸이면 목록 화면일 때만)
-function listBox() {
-    const root = dialog();
-    if (!root) return null;
-    return root.querySelector('.etk-pane-list') || (!ui.view ? root.querySelector('.etk-main') : null);
-}
-// 목록만 다시 그림(창 머리 · 오른쪽 칸은 그대로), 보던 자리 유지
-export function rerenderList() {
-    const box = listBox();
-    if (!box) return;
-    const top = box.scrollTop;
-    renderList(box);
-    box.scrollTop = top;
-}
-function pickTab(name) {
-    ui.tab = name; ui.query = ''; ui.scroll = 0;
-    const input = dialog()?.querySelector('.etk-search input');
-    if (input) input.value = '';
-    const box = listBox();
-    if (box) { renderList(box); box.scrollTop = 0; }
-    rememberUi();
-}
-function toggleBundle(name) {
-    if (ui.open.has(name)) ui.open.delete(name);
-    else { ui.open.add(name); for (const m of bundleMembers(name)) markSeen(m.id); }
-    rerenderList();
-}
-// 서버 화면의 줄에서: 그 기능이 있는 갈래로(묶음이면 펼쳐서)
-function jumpTo(group, bundle) {
-    ui.tab = group; ui.query = ''; ui.scroll = 0;
-    if (bundle) ui.open.add(bundle);
-    go(null);
-}
-
-function renderDetail(body, f) {
-    if (isServer(f)) return renderServerDetail(body, f);
     const on = !!settings().enabled[f.id];
-    body.innerHTML = `<div class="etk-detail" data-id="${f.id}">
-        <label class="etk-detail-on"><input type="checkbox" class="etk-check" ${on ? 'checked' : ''} aria-label="${esc(f.name)}"><span>${on ? '켜짐' : '꺼짐'}</span></label>
-        ${f.desc ? `<div class="etk-detail-desc">${esc(f.desc)}</div>` : ''}${stateHtml(f.id)}
-        ${f.hasOptions ? (on ? `<div class="etk-options" data-options="${f.id}" data-title="${esc(f.name)}"></div>` : '<div class="etk-empty-line">켜면 세부 설정을 바꿀 수 있어요</div>') : ''}
-    </div>`;
-    if (on && f.hasOptions) renderOptions(f.id);
+    return `${stateHtml(f.id)}${f.hasOptions ? (on ? `<div class="etk-options" data-options="${esc(f.id)}" data-title="${esc(f.name)}"></div>` : '<div class="etk-empty-line">켜면 세부 설정을 바꿀 수 있어요</div>') : ''}`;
 }
-// 서버 기능의 세부 설정(지금은 브라우저 탭 그림만): 켜고 끄기 + 그림 고르기 칸. 그림은 서버 쪽 기능이 켜져 돌 때만 바꿀 수 있음
-function renderServerDetail(body, f) {
-    const st = serverOf(f), on = !!st.on, running = serverData?.features?.tab_icon === 'on';
-    const tools = f.id !== 'srv:tab_icon' ? '' : running ? tabIconHtml() : '<div class="etk-empty-line">켜고 실리태번 서버를 다시 켜면 그림을 고를 수 있어요</div>';
-    body.innerHTML = `<div class="etk-detail" data-id="${esc(f.id)}">
-        <label class="etk-detail-on"><input type="checkbox" class="etk-check" ${on ? 'checked' : ''}${st.can ? '' : ' disabled'} aria-label="${esc(f.name)}"><span>${on ? '켜짐' : '꺼짐'}</span></label>
-        <div class="etk-detail-desc">${esc(f.desc)}</div>${stateHtml(f.id)}${st.pending ? `<div class="etk-detail-desc etk-server-pending">서버를 다시 켜면 ${on ? '켜져요' : '꺼져요'}</div>` : ''}${tools}
-    </div>`;
-    wireTabIcon(body);
+function rowHtml(f, place = '') {
+    const on = isOn(f), dead = missing(f), more = !dead && hasMore(f), open = more && opened.has(f.id);
+    const link = dead ? `<span class="etk-rs etk-go-server" role="button" tabindex="0">서버 플러그인을 설치하면 쓸 수 있어요${ic('chevron-right', 'etk-cv')}</span>`
+        : more ? `<span class="etk-rs etk-rs-more" role="button" tabindex="0" aria-expanded="${open}">${f.hasOptions ? '설정' : '자세히'}${ic(open ? 'chevron-up' : 'chevron-down', 'etk-cv')}</span>` : '';
+    return `<div class="etk-f${on ? '' : ' etk-off'}${dead ? ' etk-dead' : ''}" data-id="${esc(f.id)}">${ic(f.icon, 'etk-ri')}
+        <div class="etk-rt"><div class="etk-rn"><b>${esc(f.name)}</b>${newBadge(isNewFeature(f))}${starHtml(quick().includes(f.id), f.name)}${pillHtml(f.id)}</div>${place ? `<div class="etk-rp">${esc(place)}</div>` : ''}<div class="etk-rd">${esc(rowDesc(f))}</div>${link}</div>
+        ${dead ? '<span></span>' : switchHtml(on, f.name, !usable(f))}${open ? `<div class="etk-f-open etk-detail" data-id="${esc(f.id)}">${openHtml(f)}</div>` : ''}</div>`;
 }
-
-// … 버튼 목록: 전부 잠시 끄기(또는 다시 켜기) · 문제 보고 · 모두 켜기 · 서버 플러그인 · 업데이트 내역
-function serverMenuNote() {
+// 자리 하나: 머리(이름, 켜 둔 수/전체 수), 묶음 없는 줄, 그다음 묶음(그 자리에 둘 이상)마다 작은 제목과 모두 켜기 · 끄기
+function partHtml(k, head) {
+    const list = parts()[k], plain = PART_PLAIN[k] || [], n = {};
+    for (const f of list) if (f.bundle && !plain.includes(f.bundle)) n[f.bundle] = (n[f.bundle] || 0) + 1;
+    const grouped = (f) => f.bundle && n[f.bundle] > 1, isPlain = (f) => plain.includes(f.bundle);
+    const solo = [...list.filter(f => !grouped(f) && !isPlain(f)), ...list.filter(isPlain)], bundles = [...new Set(list.filter(grouped).map(f => f.bundle))];
+    const bundleHtml = (b) => {
+        const m = list.filter(f => f.bundle === b), can = m.filter(usable), allOn = can.length > 0 && can.every(isOn);
+        const all = can.length ? `<span class="etk-all" role="button" tabindex="0" data-part="${k}" data-bundle="${esc(b)}" data-on="${allOn ? '' : '1'}">${allOn ? '모두 끄기' : '모두 켜기'}</span>` : '';
+        return `<div class="etk-bh"><b>${esc(b)}</b>${newBadge(m.some(isNewFeature))}${countHtml(m)}<span class="etk-grow"></span>${all}</div>${m.map(f => rowHtml(f)).join('')}`;
+    };
+    // 메뉴 첫 머리는 그 메뉴 전체 합(PC 그림 칸 숫자와 같음), 둘째 자리부터는 그 자리 숫자
+    return `<div class="etk-sec" data-part="${k}"><div class="etk-sh"><b>${esc(PARTS[k].name)}</b>${countHtml(head || list)}</div>${solo.map(f => rowHtml(f)).join('')}${bundles.map(bundleHtml).join('')}</div>`;
+}
+// 맨 아래 네 줄(예전 … 메뉴의 것): 서버 플러그인 · 문제 보고 · 업데이트 내역 · 전부 잠시 끄기
+function serverNote() {
     if (serverData === undefined) return '';
     if (!serverData) return '설치하는 법';
     const { restart, newer } = serverNews(serverData);
@@ -163,172 +102,286 @@ function serverMenuNote() {
     if (!serverData.paused) return '작동 중';
     return settings().paused?.length ? '잠시 꺼 뒀어요' : '꺼 뒀어요';
 }
-function menuHtml() {
-    const paused = settings().paused?.length;
-    const items = [
-        paused ? { act: 'pause', icon: 'play', name: '다시 켜기' } : { act: 'pause', icon: 'pause', name: '전부 잠시 끄기', note: '문제가 breeze 때문인지 볼 때' },
-        { act: 'report', icon: 'bug', name: '문제 보고', note: reportOn() ? '기록 중이에요' : '문제를 기록해서 복사해 보낼 수 있어요' },
-        !paused && onCount() < FEATURES.length && { act: 'all-on', icon: 'check-double', name: '모두 켜기' },
-        { act: 'server', icon: 'server', name: '서버 플러그인', note: serverMenuNote(), isNew: serverHasNews() },
-        { act: 'log', icon: 'clock-rotate-left', name: '업데이트 내역' },
-    ].filter(Boolean);
-    return items.map(x => `<div class="etk-menu-item interactable" role="menuitem" tabindex="0" data-act="${x.act}"><i class="fa-solid fa-${x.icon}"></i>
-        <span class="etk-menu-text"><span>${esc(x.name)}${newBadge(x.isNew)}</span>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span></div>`).join('');
+// 맨 아래 줄들: 전부 잠시 끄기, 문제 보고, 업데이트 내역, 서버 플러그인(2026-12-13 사용자 '전부끄기가 제일 위로, 서버플러그인 제일 아래').
+//   서버 플러그인은 다른 화면으로 넘어가지 않고 줄 아래에 펼침(사용자 '다른창으로 가지말고 아래에 열리게해'). 펼친 칸은 줄의 형제: 줄 안에 두면 칸 안을 누를 때 줄이 접힘
+const SRV = 'nav:server';
+// 그 자리에서 펼쳐 둔 것들(기능 id, 서버 플러그인은 SRV). 여럿을 같이 열어 둘 수 있음(2026-12-13 사용자 '설정은 동시에 열어도 상관없게'). 메뉴를 옮기면 다 접음
+const opened = new Set();
+let fresh = null;   // 방금 펼친 것(다음에 그릴 때 한 번만 부드럽게 열림)
+function navHtml() {
+    const paused = !!settings().paused?.length, open = opened.has(SRV);
+    const row = (act, icon, name, note, isNew, cv = 'chevron-right', more = '') => `<div class="etk-f etk-nav" role="button" tabindex="0" data-act="${act}"${more}>${ic(icon, 'etk-ri')}<div class="etk-rt"><div class="etk-rn"><b>${esc(name)}</b>${newBadge(isNew)}</div>${note ? `<div class="etk-rd">${esc(note)}</div>` : ''}</div><span class="etk-go">${ic(cv, 'etk-cv')}</span></div>`;
+    return `<div class="etk-sec etk-navs">
+        <div class="etk-f etk-nav-pause">${ic('pause', 'etk-ri')}<div class="etk-rt"><div class="etk-rn"><b>전부 잠시 끄기</b></div><div class="etk-rd">문제가 breeze 때문인지 볼 때</div></div>${switchHtml(paused, '전부 잠시 끄기', false, 'etk-pause-check')}</div>
+        ${row('report', 'bug', '문제 보고', reportOn() ? '기록 중이에요' : '문제를 기록해서 복사해 보낼 수 있어요')}${row('log', 'clock-rotate-left', '업데이트 내역')}${row('server', 'server', '서버 플러그인', serverNote(), serverHasNews(), open ? 'chevron-up' : 'chevron-down', ` data-id="${SRV}" aria-expanded="${open}"`)}
+        ${open ? '<div class="etk-srv-open"><div class="etk-server">확인하고 있어요</div></div>' : ''}</div>`;
 }
-function toggleMenu() {
-    const menu = dialog()?.querySelector('.etk-menu');
-    if (!menu) return;
-    if (!menu.hidden) return closeMenu();
-    menu.innerHTML = menuHtml();
-    menu.style.top = `${dialog().querySelector('.etk-top').offsetHeight - 4}px`;
-    menu.hidden = false;
+// 찾기: 메뉴 대신 결과만, 줄마다 이름 아래 어느 자리 것인지
+// 찾을 글(기능 이름, 설명, 옛 이름, 묶음 글)은 바뀌지 않아 기능마다 한 번만 다듬어 둠
+const hay = new Map();
+function hayOf(f) {
+    if (!hay.has(f.id)) { const b = f.bundle && BUNDLES[f.bundle]; hay.set(f.id, [koPrepare(`${f.name} ${f.desc} ${f.alias || ''}`), b ? koPrepare(`${f.bundle} ${b.desc} ${b.alias || ''}`) : '']); }
+    return hay.get(f.id);
 }
-function closeMenu() {
-    const menu = dialog()?.querySelector('.etk-menu');
-    if (menu) menu.hidden = true;
+function foundHtml(query) {
+    const q = koPrepare(query);
+    const found = PLACES.flatMap(placeFeatures).filter(f => hayOf(f).some(t => t && koMatchPrepared(t, q)));
+    if (!found.length) return '<div class="etk-none"><div>맞는 기능이 없어요</div><span class="etk-all etk-clear-find" role="button" tabindex="0">찾기 지우기</span></div>';
+    return `<div class="etk-sec"><div class="etk-sh"><b>찾은 기능</b>${countHtml(found)}</div>${found.map(f => rowHtml(f, placeText(f))).join('')}</div>`;
 }
-async function menuAction(act) {
-    closeMenu();
-    if (act === 'pause') return togglePause();
-    if (act === 'report') return openReport();
-    if (act === 'all-on') { await setManyEnabled(FEATURES.filter(f => !settings().enabled[f.id]).map(f => f.id), true); return renderDialog(); }
-    if (act === 'server') return go(SERVER_TAB);
-    if (act === 'log') return showChangelog();
+function listHtml() {
+    const q = ui.query.trim();
+    if (q) return foundHtml(q);
+    const p = PLACES.find(x => x.key === ui.place) || PLACES[0];
+    return p.parts.map((k, i) => partHtml(k, i ? null : placeFeatures(p))).join('') + (p.key === 'etc' ? navHtml() : '');
 }
 
-export function renderDialog({ keepList = false } = {}) {
+// ── 목록 위: 즐겨찾기 줄, 잠시 꺼 둔 알림, 자리 메뉴(좁은 창), 화면 그림(넓은 창)
+function favHtml() {
+    const fs = quick().map(id => ALL.find(f => f.id === id && f.group)).filter(Boolean);
+    if (!fs.length) return '';   // 즐겨찾기가 없으면 줄을 두지 않음
+    return `<div class="etk-fav${ui.favOpen ? ' etk-open' : ''}">${ic('star', 'etk-fs')}<span class="etk-fn">즐겨찾기</span><div class="etk-fl">${fs.map(f => `<span class="etk-fi" role="button" tabindex="0" data-fav="${esc(f.id)}" aria-label="${esc(f.name)}">${ic(f.icon)}<span>${esc(f.name)}</span></span>`).join('')}</div>
+        <span class="etk-fm" role="button" tabindex="0" aria-expanded="${!!ui.favOpen}" aria-label="즐겨찾기 ${ui.favOpen ? '접기' : '모두 보기'}"><span class="etk-fc"></span>${ic(ui.favOpen ? 'chevron-up' : 'chevron-down')}</span></div>`;
+}
+// 즐겨찾기 줄: 끝까지 다 들어가는 항목만 남기고 숨긴 수를 +n 으로. 다 들어가면 펼침 버튼도 숨김
+function fitFav(root) {
+    const fav = root.querySelector('.etk-fav');
+    if (!fav) return;
+    const fl = fav.querySelector('.etk-fl'), fm = fav.querySelector('.etk-fm'), items = [...fl.children];
+    for (const x of items) x.hidden = false;
+    fm.hidden = false;
+    if (ui.favOpen) { fav.querySelector('.etk-fc').textContent = ''; return; }
+    const right = fl.getBoundingClientRect().right;
+    let hidden = 0;
+    for (const x of items) if (hidden || x.getBoundingClientRect().right > right + .5) { x.hidden = true; hidden++; }
+    fav.querySelector('.etk-fc').textContent = hidden ? `+${hidden}` : '';
+    fm.hidden = !hidden;
+}
+function noteHtml() {
+    const paused = settings().paused;
+    return paused?.length ? `<div class="etk-pnote">${ic('pause')}<span>breeze 기능 ${paused.length}개를 잠시 꺼 뒀어요. 서버 플러그인 기능은 새로고침해야 꺼져요.</span><span class="etk-all etk-resume" role="button" tabindex="0">다시 켜기</span></div>` : '';
+}
+const placeNew = (p) => placeFeatures(p).some(isNewFeature) || (p.key === 'etc' && serverHasNews());
+function menuHtml() {
+    const q = ui.query.trim();
+    return PLACES.map(p => `<div class="etk-mi${!q && p.key === ui.place ? ' etk-cur' : ''}" role="tab" tabindex="0" data-place="${p.key}" aria-selected="${!q && p.key === ui.place}">${ic(PARTS[p.key].icon)}<span>${esc(placeName(p))}${newBadge(placeNew(p))}</span></div>`).join('');
+}
+// PC 왼쪽: 실리태번 화면 그림. 자리마다 같은 꼴의 머리(아이콘, 이름, 숫자, 화살표)를 달아 누르는 메뉴로 읽히게
+function mapHtml() {
+    const q = ui.query.trim(), by = Object.fromEntries(PLACES.map(p => [p.key, p]));
+    const head = (k) => `<div class="etk-rl">${ic(PARTS[k].icon)}<b>${esc(PARTS[k].name)}${newBadge(placeNew(by[k]))}</b><span class="etk-grow"></span>${countHtml(placeFeatures(by[k]))}${ic('chevron-right', 'etk-cv')}</div>`;
+    const card = (k, draw, solo) => `<div class="etk-rg${!q && k === ui.place ? ' etk-cur' : ''}${solo ? ' etk-solo' : ''}" role="tab" tabindex="0" data-place="${k}" aria-selected="${!q && k === ui.place}">${head(k)}${draw}</div>`;
+    const bar = (w) => `<span class="etk-d-bar" style="width:${w}"></span>`;
+    return `<div class="etk-mcap">메뉴</div>${card('speed', '', true)}<div class="etk-scr">
+        ${card('top', `<div class="etk-dr etk-d-top">${['sliders', 'plug', 'font', 'book-atlas', 'user-gear', 'image', 'cubes', 'face-smile', 'address-card'].map(n => ic(n)).join('')}</div>`)}
+        ${card('mes', `<div class="etk-dr etk-d-mes"><div class="etk-d-name"><span class="etk-d-av"></span>${bar('56px')}<span class="etk-grow"></span>${ic('ellipsis')}</div>${bar('92%')}${bar('76%')}${bar('40%')}</div>`)}
+        ${card('in', `<div class="etk-dr etk-d-in">${ic('bars')}${ic('wand-magic-sparkles', 'etk-wd')}<span class="etk-grow"></span>${ic('paper-plane')}</div>`)}
+    </div>${card('toast', '', true)}${card('deco', '', true)}${card('etc', '', true)}`;
+}
+
+// ── 그리기
+// 목록 칸. 펼쳐 둔 세부 설정 칸은 다시 그려도 그대로 끼움(글을 쓰던 칸이 날아가지 않게)
+//   탭 그림 칸도 그대로 끼움(그릴 때마다 그림과 상태를 다시 받아 오지 않게). 빈 칸(기능을 불러오기 전에 그려진 것)은 다시 채움
+let tailPad = 0;   // 즐겨찾기에서 고른 줄을 맨 위로 올리느라 목록 끝에 띄운 높이(자리를 옮기거나 찾기 전까지 유지)
+function renderList(main) {
+    if (ui.opt) { opened.add(ui.opt); ui.opt = null; }   // 밖에서 '이 기능의 설정을 펼쳐 달라'고 남긴 것(index.js openOptions)
+    const kept = new Map([...main.querySelectorAll('.etk-options[data-options]')].map(k => [k.dataset.options, k])), keptTab = main.querySelector('.etk-tab-icon-tools'), keptSrv = main.querySelector('.etk-server'), act = document.activeElement;
+    main.innerHTML = listHtml() + (tailPad ? `<div class="etk-tail" style="height:${tailPad}px"></div>` : '');
+    for (const box of main.querySelectorAll('.etk-options[data-options]')) {
+        const old = kept.get(box.dataset.options);
+        if (old?.childElementCount) { box.replaceWith(old); if (old.contains(act)) act.focus({ preventScroll: true }); }
+        else renderOptions(box.dataset.options);
+    }
+    // 방금 펼친 칸만 부드럽게 열림(다시 그릴 때마다 움직이면 열려 있던 칸까지 들썩임)
+    const soft = fresh && (fresh === SRV ? main.querySelector('.etk-srv-open') : main.querySelector(`.etk-f[data-id="${CSS.escape(fresh)}"] .etk-f-open`));
+    fresh = null;
+    if (soft) { soft.classList.add('etk-opening'); soft.addEventListener('animationend', () => soft.classList.remove('etk-opening'), { once: true }); }
+    // 펼친 서버 플러그인 칸: 그려 둔 것이 있으면 그대로 끼우고(다시 물으면 '확인하고 있어요'가 깜빡임), 처음 펼칠 때만 서버에 물음
+    const srv = main.querySelector('.etk-server');
+    if (srv && keptSrv) { srv.replaceWith(keptSrv); if (keptSrv.contains(act)) act.focus({ preventScroll: true }); }
+    else if (srv) showServerStatus().then(() => srvTop && toServerRow(main));
+    const tab = main.querySelector('.etk-tab-icon-tools');
+    if (tab && keptTab) tab.replaceWith(keptTab);
+    else if (tab) wireTabIcon(tab.parentElement).catch(e => console.warn('[Breeze] 탭 그림 칸', e));
+}
+// 다시 그리면 눌렀던 것이 새로 만들어져 키보드 초점이 사라짐 → 같은 줄의 같은 것에 돌려줌
+const FOCUS_KINDS = ['etk-check', 'etk-pause-check', 'etk-fstar', 'etk-rs-more', 'etk-go-server', 'etk-resume', 'etk-clear-find', 'etk-all', 'etk-fm', 'etk-nav', 'etk-fi', 'etk-mi', 'etk-rg'];
+const focusKey = (el) => `${el.closest('.etk-f')?.dataset.id || ''}|${el.dataset.place || el.dataset.fav || el.dataset.bundle || el.dataset.act || ''}`;
+function focusMark(root) {
+    const a = document.activeElement;
+    if (!a || !root.contains(a) || a.closest('.etk-options')) return null;
+    const kind = FOCUS_KINDS.find(c => a.classList.contains(c));
+    return kind ? { kind, key: focusKey(a) } : null;
+}
+function focusBack(root, m) {
+    if (m && !root.contains(document.activeElement)) [...root.querySelectorAll(`.${m.kind}`)].find(x => focusKey(x) === m.key)?.focus({ preventScroll: true });
+}
+// 목록과 그 위(즐겨찾기 · 알림 · 메뉴 · 그림)를 다시 그림, 보던 자리 유지
+export function rerenderList() {
+    const root = dialog();
+    if (!root || ui.view) return;
+    const main = root.querySelector('.etk-main'), top = main.scrollTop, mark = focusMark(root);
+    renderAbove(root);
+    renderList(main);
+    main.scrollTop = top;
+    focusBack(root, mark);
+}
+function renderAbove(root) {
+    root.querySelector('.etk-favbox').innerHTML = favHtml() + noteHtml();
+    const places = root.querySelector('.etk-places');
+    places.innerHTML = menuHtml();
+    root.querySelector('.etk-map').innerHTML = mapHtml();
+    root.classList.toggle('etk-finding', !!ui.query.trim());
+    // 휴대폰 메뉴 줄은 옆으로 스크롤: 고른 칸이 가려져 있으면 보이는 데까지만 옮김(메뉴 줄이 보일 때만 잼)
+    const cur = places.offsetParent && places.querySelector('.etk-cur');
+    if (cur) { const c = cur.getBoundingClientRect(), p = places.getBoundingClientRect(); if (c.left < p.left + 16) places.scrollLeft -= p.left + 16 - c.left; else if (c.right > p.right - 16) places.scrollLeft += c.right - p.right + 16; }
+    fitFav(root);
+}
+export function renderDialog() {
     const root = dialog();
     if (!root) return;
-    takeListScroll();
-    if (ui.view && ui.view !== SERVER_TAB && !viewOf(ui.view)) ui.view = null;
-    const { f, body, list } = renderFrame(root);
-    renderBody({ f, body, list, keepList });
-    rememberUi();
-}
-// 창 틀을 지금 보기에 맞춤: 한 칸 · 두 칸, 제목, 위 줄 도구(실행 · ☆), … 버튼의 새 소식 점. 돌려줌: 고른 기능, 본문 칸, (두 칸이면) 왼쪽 목록 칸
-function renderFrame(root) {
-    const f = viewOf(ui.view), main = root.querySelector('.etk-main');
-    const two = wide();
-    root.classList.toggle('etk-in-detail', !!ui.view && !two);
-    root.classList.toggle('etk-two', two);
+    // 예전 버전이 기억해 둔 화면(기능 세부 화면, 서버 플러그인 화면)은 그 자리에서 펼친 것으로 바꿈
+    if (ui.view) {
+        const f = ui.view !== SERVER_TAB && ALL.find(x => x.id === ui.view && x.group);
+        if (f) { ui.place = placeKeyOf(f.id); ui.opt = f.id; ui.jump = f.id; }
+        else if (ui.view === SERVER_TAB) { ui.place = 'etc'; opened.add(SRV); srvTop = true; }
+        ui.view = null;
+    }
     placeWindow();
     const input = root.querySelector('.etk-search input');
     if (input.value !== ui.query) input.value = ui.query;
-    // 두 칸: 왼쪽 목록(보던 자리 그대로) · 오른쪽 세부 설정(맨 위에 이름 · 도구 · 닫기)
-    let body = main, list = null;
-    if (two) {
-        if (!main.querySelector(':scope > .etk-pane-list')) main.innerHTML = '<div class="etk-pane-list"></div><div class="etk-split"></div><div class="etk-pane-detail"><div class="etk-pane-head"><b class="etk-pane-title"></b><div class="etk-top-tools"></div><div class="etk-pane-close fa-solid fa-xmark interactable" tabindex="0" title="오른쪽 칸 닫기"></div></div><div class="etk-pane-body"></div></div>';
-        list = main.querySelector('.etk-pane-list'); body = main.querySelector('.etk-pane-body');
-        applySplit(main);
-        main.querySelector('.etk-pane-title').textContent = ui.view === SERVER_TAB ? SERVER_TAB : f?.name || '';
-    } else if (main.querySelector(':scope > .etk-pane-list')) main.innerHTML = '';
-    root.querySelector('.etk-title').textContent = ui.view === SERVER_TAB ? SERVER_TAB : f?.name || '';
-    root.querySelector('.etk-top > .etk-top-tools').innerHTML = '';
-    const tools = (two ? main : root).querySelector(two ? '.etk-pane-head .etk-top-tools' : '.etk-top > .etk-top-tools');
-    tools.innerHTML = f && !isServer(f) ? `${f.hasAction ? `<div class="menu_button etk-run"${settings().enabled[f.id] ? '' : ' disabled'} title="${settings().enabled[f.id] ? '지금 실행' : '켜면 실행할 수 있어요'}"><i class="fa-solid fa-play"></i>실행</div>` : ''}<div class="etk-tool etk-star fa-star ${quick().includes(f.id) ? 'fa-solid etk-on' : 'fa-regular'}" tabindex="0" title="확장 설정 목록의 breeze 칸에 꺼내 두기"></div>` : '';
-    root.querySelector('.etk-more').classList.toggle('etk-has-new', serverHasNews());
-    return { f, body, list };
+    const main = root.querySelector('.etk-main'), top = main.scrollTop || ui.scroll, mark = focusMark(root);
+    renderAbove(root);
+    renderList(main);
+    main.scrollTop = top;
+    focusBack(root, mark);
+    if (ui.jump) { const row = main.querySelector(`.etk-f[data-id="${CSS.escape(ui.jump)}"]`); ui.jump = null; if (row) showAtTop(main, row); }
+    rememberUi();
 }
-// 본문 칸 채우기: 목록 · 서버 플러그인 화면 · 기능 세부 설정
-function renderBody({ f, body, list, keepList }) {
-    // 두 칸에서 다른 기능만 고른 거면 왼쪽 목록은 다시 그리지 않고 고른 줄 표시만 옮김(목록을 통째로 다시 그려 바꿀 때마다 더 걸렸음)
-    if (list && keepList && list.firstElementChild) list.querySelectorAll('.etk-row').forEach(r => r.classList.toggle('etk-row-current', r.dataset.id === ui.view));
-    else if (list) { renderList(list); list.scrollTop = ui.scroll; }
-    if (!ui.view) { renderList(body); body.scrollTop = ui.scroll; }
-    else if (ui.view === SERVER_TAB) {
-        const fresh = body.cloneNode(false);
-        fresh.innerHTML = '<div class="etk-server">확인하고 있어요</div>';
-        body.replaceWith(fresh);
-        showServerStatus();
-    } else {
-        // 굴림 자리를 0 으로 쓰면 그 자리에서 화면 전체 계산을 한 번 치러서(12~19ms), 새 칸으로 바꿔 끼움(새 칸은 처음부터 맨 위)
-        const fresh = body.cloneNode(false); body.replaceWith(fresh); renderDetail(fresh, f);
-    }
+// 즐겨찾기에서 고른 줄을 목록 맨 위에 보여 주고 잠깐 바탕을 깔아 알림. 목록 끝 쪽 줄도 맨 위까지 올라오게 모자란 만큼 아래를 띄움(tailPad: 그 줄을 누르며 다시 그려도 줄이 내려앉지 않게 둠)
+function showAtTop(main, row) {
+    const need = row.getBoundingClientRect().top - main.getBoundingClientRect().top, room = main.scrollHeight - main.clientHeight - main.scrollTop;
+    main.querySelector('.etk-tail')?.remove();
+    tailPad = need > room ? Math.ceil(need - room) : 0;
+    if (tailPad) main.insertAdjacentHTML('beforeend', `<div class="etk-tail" style="height:${tailPad}px"></div>`);
+    main.scrollTop += need;
+    row.classList.add('etk-flash');
+    setTimeout(() => row.classList.remove('etk-flash'), 1200);
 }
-let listScrolled = null;
-function takeListScroll() { if (listScrolled) { if (listScrolled.isConnected) ui.scroll = listScrolled.scrollTop; listScrolled = null; } }
-function go(view) {
-    if (view) markSeen(view);
-    const body = dialog()?.querySelector('.etk-main');
-    if (!ui.view && body) ui.scroll = body.scrollTop;   // 목록에서 떠날 때 보던 자리(두 칸일 땐 왼쪽 목록을 굴릴 때마다 적어 둠)
-    const keep = wide() && !!view;   // 두 칸 그대로 오른쪽만 바뀜
-    ui.view = view;
-    renderDialog({ keepList: keep && wide() });
+// 서버 플러그인 줄을 목록 맨 위로(칸이 그려진 뒤에 잼: 그리기 전엔 아래가 모자라 못 올라감)
+let srvTop = false;
+function toServerRow(main) {
+    const row = main.querySelector(`.etk-nav[data-id="${SRV}"]`);
+    srvTop = false;
+    if (row) main.scrollTop += row.getBoundingClientRect().top - main.getBoundingClientRect().top;
+}
+// 서버 플러그인 칸을 펼침(줄을 누름), 또는 다른 자리에서 그리로 감('서버 플러그인을 설치하면 쓸 수 있어요')
+function toggleServer() {
+    srvTop = !opened.delete(SRV); if (srvTop) { opened.add(SRV); fresh = SRV; }
+    tailPad = 0;
+    rerenderList();
+}
+function openServer() {
+    ui.place = 'etc'; ui.query = ''; opened.add(SRV); srvTop = true; tailPad = 0;
+    renderDialog();
+}
+function pickPlace(key) {
+    ui.place = key; ui.query = ''; ui.scroll = 0; ui.opt = null; opened.clear(); tailPad = 0;
+    const root = dialog(), main = root.querySelector('.etk-main');
+    renderDialog();
+    main.scrollTop = 0;
+}
+// 즐겨찾기 줄의 이름, 서버 화면의 줄에서: 그 기능이 있는 자리로 가서 그 줄을 보여 줌
+function jumpToFeature(id) {
+    const place = placeKeyOf(id);
+    if (place !== ui.place) opened.clear();
+    ui.place = place; ui.query = ''; ui.jump = id; ui.favOpen = false; tailPad = 0;
+    renderDialog();
+}
+// 서버 화면의 줄: 그 서버 기능을 가진 줄이 목록에 있으면 그 줄로, 없으면 그 갈래가 있는 자리만 열고 줄은 가리키지 않음(엉뚱한 줄에 바탕이 깔렸음)
+function jumpTo(group, bundle, names) {
+    const own = ALL.find(x => x.group && x.server?.some(k => names.includes(k)));
+    if (own) return jumpToFeature(own.id);
+    const f = ALL.find(x => x.group === group && (!bundle || x.bundle === bundle));
+    if (f) { ui.place = placeKeyOf(f.id); ui.query = ''; ui.opt = null; opened.clear(); tailPad = 0; }
+    renderDialog();
 }
 
 // 펼쳐 둔 기능의 세부 설정 칸을 그린다(그 기능 파일이 options(box, api) 를 내보냄).
 function renderOptions(id) {
-    const box = dialog()?.querySelector(`[data-options="${id}"]`);
+    const box = dialog()?.querySelector(`[data-options="${CSS.escape(id)}"]`);
     if (!box) return;
     box.replaceChildren();
     const mod = running.get(id);
     if (mod?.options && settings().enabled[id]) { mod.options(box, makeApi(id)); addWandCheck(box, id); }
 }
+function toggleOpen(id) {
+    if (!opened.delete(id)) { opened.add(id); markSeen(id); fresh = id; }
+    rerenderList();
+}
 
 async function onCheck(box) {
-    const holder = box.closest('.etk-row, .etk-detail');
-    if (holder?.dataset.bundle) return setBundle(holder.dataset.bundle, box.checked);
-    const f = viewOf(holder?.dataset.id);
+    if (box.classList.contains('etk-pause-check')) return togglePause();
+    const f = ALL.find(x => x.id === box.closest('.etk-f')?.dataset.id);
     if (!f) return;
-    if (isServer(f)) { await setServerNames(serverOf(f).names, box.checked); return renderDialog(); }
+    if (isServer(f)) return setServerNames(serverOf(f).names, box.checked);   // 답이 오면 setServer 가 목록을 다시 그림
     if (!(await setEnabled(f.id, box.checked))) toastr.info(`‘${f.name}’은(는) 새로고침해야 완전히 꺼져요.`, 'breeze');
 }
-// 목록 줄을 눌렀을 때: 체크는 켜고 끄기(change 에서), 묶음은 펼치기, 세부 설정이 있으면 그 화면, 없으면 켜고 끄기.
-// 서버 플러그인이 없어 못 쓰는 줄은 어디를 눌러도 서버 플러그인 화면(넣는 법)
-function onRowClick(row, target) {
-    const f = viewOf(row.dataset.id);
-    if (row.classList.contains('etk-row-missing')) return go(SERVER_TAB);
-    if (target.closest('.etk-tick')) return;
-    if (row.dataset.bundle) return toggleBundle(row.dataset.bundle);
-    if (!f) return;
-    // 세부 설정은 '설정 ›' 을 눌렀을 때만 연다: 줄 아무 데나 눌러도 넘어가면 이름을 읽다가 잘못 들어가게 된다. 줄의 나머지는 눌러도 그대로
-    // 두 칸일 때 이미 오른쪽에 열린 기능의 '설정 ›' 을 다시 누르면 오른쪽을 닫음
-    if (hasMore(f)) { if (target.closest('.etk-row-more')) go(wide() && ui.view === f.id ? null : f.id); return; }
-    const box = row.querySelector('.etk-check');
-    if (!box.disabled) box.click();
-}
 function onStar(star) {
-    const f = FEATURES.find(x => x.id === ui.view);
-    if (!f) return;
-    const list = quick(), at = list.indexOf(f.id), pinned = at < 0;
-    pinned ? list.push(f.id) : list.splice(at, 1);
-    star.classList.toggle('fa-solid', pinned); star.classList.toggle('fa-regular', !pinned); star.classList.toggle('etk-on', pinned);
-    save(); refreshLauncher();
+    const id = star.closest('.etk-f')?.dataset.id;
+    if (!id) return;
+    const list = quick(), at = list.indexOf(id);
+    if (at < 0) list.push(id); else list.splice(at, 1);
+    save(); refreshLauncher(); rerenderList();
+}
+function navAction(act) {
+    if (act === 'server') return toggleServer();
+    if (act === 'report') return openReport();
+    if (act === 'log') return showChangelog();
+}
+function clearFind() {
+    ui.query = ''; ui.scroll = 0; tailPad = 0;
+    renderDialog();
+    dialog()?.querySelector('.etk-search input')?.focus();
 }
 async function onDialogClick(e, close) {
     const t = e.target;
-    if (!t.closest('.etk-menu, .etk-more')) closeMenu();
     if (t.closest('.etk-close')) return close();
-    if (t.closest('.etk-back, .etk-pane-close')) return go(null);
-    if (t.closest('.etk-more')) return toggleMenu();
-    if (t.closest('.etk-go-server')) return go(SERVER_TAB);
-    const item = t.closest('.etk-menu-item');
-    if (item) return menuAction(item.dataset.act);
-    const tab = t.closest('.etk-tab');
-    if (tab) return pickTab(tab.dataset.tab);
-    // 상태 글 버튼은 줄(펼치기 · 갈래로 가기)보다 먼저 받음: 같은 줄 안에 있어 줄 누르기로 새지 않게
+    if (t.closest('.etk-go-server')) return openServer();
+    if (t.closest('.etk-resume')) return togglePause();
+    if (t.closest('.etk-clear-find')) return clearFind();
+    const place = t.closest('[data-place]');
+    if (place) return pickPlace(place.dataset.place);
+    const fav = t.closest('.etk-fi');
+    if (fav) return jumpToFeature(fav.dataset.fav);
+    if (t.closest('.etk-fm')) { ui.favOpen = !ui.favOpen; return rerenderList(); }
+    // 상태 글 버튼은 줄(펼치기 · 자리로 가기)보다 먼저 받음: 같은 줄 안에 있어 줄 누르기로 새지 않게
     const stBtn = t.closest('.etk-st-btn');
     if (stBtn) return onServerSwitch(stBtn);
     const use = t.closest('.etk-use');
-    if (use) return use.dataset.fold ? toggleUse(use.dataset.fold) : jumpTo(use.dataset.group, use.dataset.bundleTo);
+    if (use) return use.dataset.fold ? toggleUse(use.dataset.fold) : jumpTo(use.dataset.group, use.dataset.bundleTo, (use.dataset.names || '').split(',').filter(Boolean));
     if (t.closest('.etk-use-plain')) return;
-    const star = t.closest('.etk-star');
+    const star = t.closest('.etk-fstar');
     if (star) return onStar(star);
-    const f = FEATURES.find(x => x.id === ui.view);
-    if (f && t.closest('.etk-run')) { if (settings().enabled[f.id]) running.get(f.id)?.open?.(); return; }
-    const row = t.closest('.etk-row');
-    if (row) onRowClick(row, t);
+    const all = t.closest('.etk-all[data-bundle]');
+    if (all) return setBundle(all.dataset.bundle, !!all.dataset.on, parts()[all.dataset.part].filter(f => f.bundle === all.dataset.bundle));
+    const nav = t.closest('.etk-nav');
+    if (nav) return navAction(nav.dataset.act);
+    const more = t.closest('.etk-rs-more');
+    if (more) return toggleOpen(more.closest('.etk-f').dataset.id);
 }
 
 export function openDialog() {
     if (dialog()) return;
-    const root = buildDialog();
+    const root = buildDialog(), win = root.querySelector('.etk-window');
+    win.classList.add('etk-new');   // 처음 자리 잡을 때는 폭이 움직이며 늘어나지 않게(style.css)
     placeWindow();
     renderDialog();
     askServer();
     wireDialog(root);
+    setTimeout(() => win.classList.remove('etk-new'), 100);
 }
-// 창의 틀(위 줄 · 갈래 · 본문 · 메뉴 · 크기 손잡이)을 만들어 붙임
+// 창의 틀(위 줄 · 즐겨찾기 · 메뉴 · 그림과 목록 · 크기 손잡이)을 만들어 붙임
 function buildDialog() {
     const root = document.createElement('div');
     root.id = 'etk_dialog';
@@ -337,40 +390,34 @@ function buildDialog() {
     <div class="etk-window" role="dialog" aria-label="breeze 설정">
         <div class="etk-top">
             <div class="etk-handle" aria-hidden="true"></div>
-            <i class="fa-solid fa-grip-vertical etk-grip" title="끌어서 옮기기" aria-hidden="true"></i>
-            <div class="etk-back fa-solid fa-arrow-left interactable" tabindex="0" title="목록으로"></div>
             <div class="etk-brand">${LOGO}<b class="etk-brand-name">breeze</b></div>
-            <b class="etk-title"></b>
-            <div class="etk-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="기능 찾기 (번역, ㅂㅇ)"></div>
-            <div class="etk-top-tools"></div>
-            <div class="etk-more fa-solid fa-ellipsis interactable" tabindex="0" title="더 보기" aria-haspopup="menu"></div>
-            <div class="etk-close fa-solid fa-xmark interactable" tabindex="0" title="닫기"></div>
+            <label class="etk-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" placeholder="기능 찾기 (번역, ㅂㅇ)" aria-label="기능 찾기"></label>
+            <div class="etk-close fa-solid fa-xmark interactable" role="button" tabindex="0" title="닫기" aria-label="닫기"></div>
         </div>
-        <div class="etk-tabs" role="tablist"></div>
-        <div class="etk-main"></div>
-        <div class="etk-menu" role="menu" hidden></div>
+        <div class="etk-favbox"></div>
+        <div class="etk-places" role="tablist"></div>
+        <div class="etk-two"><div class="etk-map" role="tablist"></div><div class="etk-main"></div></div>
         <div class="etk-rz etk-rz-w" data-rz="w"></div><div class="etk-rz etk-rz-e" data-rz="e"></div><div class="etk-rz etk-rz-s" data-rz="s"></div><div class="etk-rz etk-rz-sw" data-rz="sw"></div><div class="etk-rz etk-rz-se" data-rz="se" title="끌어서 창 크기 바꾸기"></div>
     </div>`;
     document.body.append(root);
     return root;
 }
-// 창의 신호 잇기: 굴림 자리 기억, 창 크기, 닫기 · Esc, 옮기기 · 크기 · 나눔, 찾기 칸, 누름 · 글쇠 · 체크
+// 창의 신호 잇기: 스크롤 자리 기억, 창 크기, 닫기 · Esc, 옮기기 · 크기, 찾기 칸, 누름 · 글쇠 · 체크
 function wireDialog(root) {
     const main = root.querySelector('.etk-main');
     main.addEventListener('scroll', () => { if (!ui.view) ui.scroll = main.scrollTop; }, { passive: true });
-    // 두 칸의 왼쪽 목록 굴림(굴림 신호는 위로 안 올라와서 먼저 받기로)
-    //   굴릴 때 바로 읽으면 화면 계산을 그 자리에서 치르는 때가 있어서, 굴렸다는 것만 적고 다음에 그리기 전에 읽음
-    main.addEventListener('scroll', (e) => { if (e.target.classList?.contains('etk-pane-list')) listScrolled = e.target; }, { passive: true, capture: true });
-    // 창 크기가 바뀌어 두 칸이 되거나 풀리면 그에 맞게 다시 그림
-    let wasTwo = wide();
-    const onResize = () => { if (wide() !== wasTwo) { wasTwo = wide(); renderDialog(); } else placeWindow(); };
-    const close = () => { takeListScroll(); rememberUi(); root.remove(); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize); };
-    // Esc: … 목록이 열려 있으면 그것만 닫고, 아니면 창을 닫음
+    // 창 폭이 바뀌면 즐겨찾기 줄에 들어가는 수가 달라짐
+    let fitting = 0;
+    const refit = () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(() => fitFav(root)); };
+    const watch = new ResizeObserver(refit);
+    watch.observe(root.querySelector('.etk-favbox'));
+    const onResize = () => placeWindow();
+    let finding = 0;
+    const close = () => { clearTimeout(finding); cancelAnimationFrame(fitting); if (!ui.view) ui.scroll = main.scrollTop; rememberUi(); watch.disconnect(); root.remove(); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize); };
     const onKey = (e) => {
         if (e.key !== 'Escape' || e.target.closest?.('.popup') || document.querySelector('dialog[open]')) return;
         e.stopPropagation();
-        const menu = root.querySelector('.etk-menu');
-        if (!menu.hidden) closeMenu(); else close();
+        close();
     };
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', onResize);
@@ -380,17 +427,20 @@ function wireDialog(root) {
     wireMove(root);
     wireSheet(root, close);
     wireResize(root);
-    wireSplit(root);
-    root.querySelector('.etk-search input').addEventListener('input', (e) => { ui.query = e.target.value; ui.scroll = 0; renderDialog(); });
+    // 찾기: 글자마다 통째로 다시 그리지 않게 잠깐 모아서(한글은 자모마다 신호가 옴)
+    root.querySelector('.etk-search input').addEventListener('input', (e) => {
+        ui.query = e.target.value;
+        clearTimeout(finding);
+        finding = setTimeout(() => { ui.scroll = 0; tailPad = 0; renderDialog(); main.scrollTop = 0; }, 80);
+    });
     root.addEventListener('click', (e) => onDialogClick(e, close));
     root.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const el = e.target.closest('.etk-st-btn, .etk-row, .etk-tab, .etk-menu-item, .etk-back, .etk-pane-close, .etk-close, .etk-more, .etk-star');
+        const el = e.target.closest('.etk-st-btn, .etk-use, [data-place], .etk-fi, .etk-fm, .etk-fstar, .etk-rs, .etk-all, .etk-nav, .etk-close');
         if (!el || e.target !== el) return;
         // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
         e.preventDefault(); e.stopPropagation();
-        // 줄에서 Enter: 세부 설정은 '설정 ›' 을 눌러야만 열리므로, 키보드로는 그 줄의 '설정 ›' 을 대신 누른다(없으면 줄 그대로)
-        (el.classList.contains('etk-row') ? el.querySelector('.etk-row-more') || el : el).click();
+        el.click();
     });
-    root.addEventListener('change', (e) => { if (e.target.classList.contains('etk-check')) onCheck(e.target); });
+    root.addEventListener('change', (e) => { if (e.target.matches('.etk-check, .etk-pause-check')) onCheck(e.target); });
 }

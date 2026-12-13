@@ -26,7 +26,56 @@ function earlyStylesPatch(feature, job) {
     };
 }
 
+// claims-early.js 를 첫 스크립트 맨 앞에 붙이는 조각: 자리 장부의 받침(칸에 붙는 브라우저 신호, breeze 를 거치지 않은 fetch 를 적음)
+const CLAIMS_EARLY_MARK = '/* breeze claims-early */';
+const CLAIMS_EARLY_PATCH = {
+    feature: 'claims_early',
+    url: '/lib/polyfill.js',
+    steps: [
+        {
+            apply(text) {
+                if (text.includes(CLAIMS_EARLY_MARK)) return text;
+                const code = ownFile('claims-early.js');
+                return code == null ? null : `${code}\n${text}`;
+            },
+        },
+    ],
+};
+
 export const CLIENT_PATCHES = [
+    CLAIMS_EARLY_PATCH,
+    // 메시지 꾸미기 고리(MessageFormatter)의 목록을 읽고, 메시지 하나를 그릴 때 고리를 건너뛸 자리. 실리태번은 고리 목록을 밖에서 못 보게 막아 둠.
+    // 메시지별 정규식 유지가 씀: 글만 보고 저장해 둔 모양을 내주는 고리가 다른 프리셋으로 그릴 메시지에 옛 모양을 내주면 그 메시지에서만 건너뜀
+    {
+        feature: 'format_hooks',
+        url: '/scripts/message-formatter.js',
+        steps: [
+            {
+                find: '        this.#hooks.get(stage).push({ fn, order });\n    }\n',
+                replace: `        this.#hooks.get(stage).push({ fn, order });
+    }
+
+    /** breeze: registered hooks, as [{ stage, fn, order }] (a copy) */
+    breezeHooks() {
+        return [...this.#hooks].flatMap(([stage, list]) => list.map(h => ({ stage, fn: h.fn, order: h.order })));
+    }
+`,
+            },
+            {
+                find: '        const sorted = bucket.slice().sort((a, b) => a.order - b.order);\n        for (const { fn } of sorted) {\n            try {\n',
+                replace: `        const sorted = bucket.slice().sort((a, b) => a.order - b.order);
+        const breezeSkip = globalThis[Symbol.for('breeze.formatHookSkip')];
+        for (const { fn } of sorted) {
+            try {
+                if (typeof breezeSkip === 'function' && breezeSkip(fn, stage, ctx)) continue;
+            } catch (e) {
+                console.error('[MessageFormatter] breeze hook skip failed', e);
+            }
+            try {
+`,
+            },
+        ],
+    },
     // body:has(X) 꼴 규칙은 그 규칙이 처음 따져질 때 body 에 표시가 붙어 새로고침까지 화면 전체를 자주 다시 계산하게 함.
     // 확장 스타일이 붙기 전에 돌아야 해서 페이지의 첫 스크립트 맨 앞에 붙임(코드는 light-has.js)
     // breeze 모양 먼저(추론 칸 · 확장 창 · 로딩 화면)도 같은 코드가 같은 훑기에서 함: 여러 기능이 켜져도 코드는 한 번만 넣고, 맨 앞에 켜진 일 표시만 더함
@@ -140,6 +189,20 @@ export function setRegexScriptsProvider(fn) {
     regexScriptsProvider = typeof fn === 'function' ? fn : null;
 }
 
+/** @type {((script: RegexScript, before: string, after: string, placement: number) => void)|null} */
+let regexResultObserver = null;
+const REGEX_RESULT_WIRED = false;
+
+/**
+ * Lets an extension see each script run on text that is saved (not display-only, not prompt-only).
+ * @param {typeof regexResultObserver} fn Observer, or null to remove
+ * @returns {boolean} Whether the call site was wired in this SillyTavern version
+ */
+export function setRegexResultObserver(fn) {
+    regexResultObserver = typeof fn === 'function' ? fn : null;
+    return REGEX_RESULT_WIRED;
+}
+
 `,
             },
             {
@@ -156,6 +219,24 @@ export function setRegexScriptsProvider(fn) {
     }
     allRegex.forEach((script) => {
 `,
+            },
+            // 저장되는 글에 정규식이 돈 결과를 알려 주는 자리. 정규식 엔진 함수를 감싸지 않아도 되게 해서, 그 함수를 감싸는 다른 확장과 겹치지 않음.
+            // 이 자리만 못 찾으면(다른 실리태번 버전) 이 조각만 건너뛰고 앞 조각은 그대로: 브라우저 쪽은 설정 함수가 false 를 돌려줘서 안다
+            {
+                apply(text) {
+                    const call = '                finalString = runRegexScript(script, finalString, { characterOverride });\n';
+                    const wired = 'const REGEX_RESULT_WIRED = false;';
+                    if (!text.includes(call) || !text.includes(wired)) return text;
+                    return text.replace(wired, () => 'const REGEX_RESULT_WIRED = true;').replace(call, () => `                const before = finalString;
+${call}                if (regexResultObserver && !isMarkdown && !isPrompt) {
+                    try {
+                        regexResultObserver(script, before, finalString, placement);
+                    } catch (error) {
+                        console.error('getRegexedString: regex result observer failed', error);
+                    }
+                }
+`);
+                },
             },
         ],
     },

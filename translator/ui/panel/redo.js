@@ -11,6 +11,7 @@
 //     rows: { at: number, said: boolean, who: string[] | string, text: string }[]
 //           그 답의 번역 문단. at = 문단 번호, said = 대사가 든 문단, who = 말한 사람(비었으면 누구 말인지 모름), text = 번역 글
 //     picked?: number[]            처음부터 골라 둘 문단 번호(사용자가 누른 대사)
+//     again?: object | null        실패한 다시 번역을 다시 열 때 그때 보낸 것(onGo 의 꼴). 글 전체, 상태창 줄, 부탁, 말투 적어 두기, 앞 번역 보내기를 다시 채운다
 //     names?: string[]             이 채팅에 나온 다른 사람(이 답에 나온 사람은 저절로 들어간다)
 //     tones?: { [name]: string }   사람마다 적어 둔 말투
 //     guessed?: boolean            누가 말했는지 적어 두기 전에 번역한 답이라 이름으로 짐작했으면 true
@@ -104,6 +105,7 @@ export function mount(host, api) {
         state.status = Array.isArray(state.data.status) ? state.data.status : [];
         state.statusPicked = new Set([...state.statusPicked].filter(i => i < state.status.length));
         if (first) startPick();
+        if (first && state.data.again) takeAgain(state, parts, state.data.again);
     }
     // 처음 열 때: 넘겨받은 문단을, 없으면 말한 사람이 한 명뿐일 때 그 대사를 골라 둔다. 고를 문단이 없는 답은 '글 전체'만 있다
     function startPick() {
@@ -128,6 +130,8 @@ export function mount(host, api) {
 
     load(true);
     paint();
+    // 처음 열 때 골라 둔 문단이 있으면 그 문단이 보이게 내려서 연다(전에는 무엇을 골라 열든 맨 위였다)
+    requestAnimationFrame(() => showFirstPicked(ctx));
     return {
         refresh() { load(false); paint(); },
         close() {
@@ -166,6 +170,19 @@ function buildShell(root) {
     parts.decide.append(parts.decideList, el('div', { class: 'lab', text: '목록에 없는 사람' }), newName, parts.decideGo);
     root.append(parts.main, parts.decide);
     return parts;
+}
+
+/** 실패한 다시 번역을 다시 열 때: 그때 고른 것을 다시 채운다(글 전체, 상태창 줄, 부탁, 말투 적어 두기, 앞 번역 보내기) */
+function takeAgain(state, parts, again) {
+    state.whole = Boolean(again.whole);
+    // 처음 열 때 저절로 골라 둔 것(한 사람의 대사 등)은 빼고 그때 고른 문단만
+    const known = new Set(state.rows.map(row => row.at));
+    state.picked = new Set(state.whole ? [] : (again.ats ?? []).filter(at => known.has(at)));
+    const keys = new Set(again.status ?? []);
+    state.statusPicked = new Set(state.status.map((line, i) => (keys.has(line.key) ? i : -1)).filter(i => i >= 0));
+    parts.tone.value = again.tone ?? '';
+    parts.before.checked = Boolean(again.withBefore);
+    state.keep = Boolean(again.keepTone);
 }
 
 // ---------- 그리기 ----------
@@ -242,6 +259,15 @@ function paintRows(ctx) {
     list.push(...statusAt(null));
     parts.rows.replaceChildren(...list);
     parts.rows.scrollTop = top;
+}
+
+/** 골라 둔 문단 가운데 화면 순서로 첫 줄을 목록 맨 위 조금 아래에 둔다 */
+function showFirstPicked({ state, parts }) {
+    if (state.whole || !state.picked.size || parts.rows.hidden) return;
+    const first = [...parts.rows.querySelectorAll('.rrow.on')][0];
+    if (!first) return;
+    const box = parts.rows.getBoundingClientRect(), at = first.getBoundingClientRect();
+    parts.rows.scrollTop += at.top - box.top - 8;
 }
 
 /** 문단 한 줄: 동그라미, 대사면 밑줄 친 이름(누르면 이름 고르기가 펼쳐짐) · 서술이면 '서술', 문단 글 */

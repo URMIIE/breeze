@@ -88,13 +88,38 @@ function firstName(texts, names) {
     return best;
 }
 
-/** 기록으로 짝을 찾은 문단들 */
+/**
+ * 짝이 없는 번역 문단 가운데 글이 원문 문단과 똑같은 것(번역 없이 원문 그대로 남은 문단: 원문을 고친 뒤 더한 문단 등)의 원문 자리.
+ * 짝이 있는 원문 문단은 빼고, 차례대로 앞에서부터 찾는다. @returns {Map<number, object>} 번역 문단 번호 → 원문 문단
+ */
+function untranslated(found, ctx) {
+    const paired = new Set(found.source.map(src => src.start));
+    const free = paragraphs(ctx.source, ctx.hold).filter(src => !paired.has(src.start));
+    const out = new Map();
+    let from = 0;
+    found.translation.forEach((part, at) => {
+        if (found.map[at] >= 0) return;
+        const i = free.findIndex((src, k) => k >= from && src.body.trim() === part.body.trim());
+        if (i < 0) return;
+        out.set(at, free[i]);
+        from = i + 1;
+    });
+    return out;
+}
+
+/** 기록으로 짝을 찾은 문단들. 번역 없이 원문 그대로 남은 문단도 고를 수 있게 넣는다(unit -1, 다시 번역하면 짝이 생긴다) */
 function fromRecord(saved, found, ctx) {
     const paraUnit = [];
     saved.units.forEach(([from], u) => { if (from >= 0) paraUnit.push(u); });
+    const raw = untranslated(found, ctx);
     return found.translation.map((part, at) => {
         const s = found.map[at], unit = s >= 0 ? paraUnit[s] : -1;
-        if (unit < 0) return null;
+        if (unit < 0) {
+            const src = raw.get(at);
+            if (!src) return null;
+            const sent = [withoutHeld(src.body, ctx.hold), withoutHeld(part.body, ctx.hold)];
+            return { at, unit: -1, part, src, said: countsAsSaid(sent), who: [], fixed: false, doubt: false, lead: sent[0].trim(), text: sent[1].trim() };
+        }
         const src = found.source[s], info = saved.units[unit][3];
         const sent = [withoutHeld(src.body, ctx.hold), withoutHeld(part.body, ctx.hold)];
         const fixed = Boolean(info?.[2]), names = (info?.[0] || []).filter(Boolean);

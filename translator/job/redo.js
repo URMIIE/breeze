@@ -28,7 +28,7 @@
 //   engine?                             엔진 입구(기본 job/engine.js run, 시험에서 바꿔 끼운다)
 
 import { translateOnce, retryRequests, stillThere, watched, SHIFTED_NOTE } from './run.js';
-import { setWho, reusable, mark } from '../store/pairs.js';
+import { setWho, reusable, mark, pairUnsent } from '../store/pairs.js';
 import { attach, translationOf } from '../store/message.js';
 import { keepBefore, readBefore, writePairs } from '../store/before.js';
 import { swapPictures } from '../core/picture.js';
@@ -135,6 +135,8 @@ export function openRedo(message, deps) {
         job(choice, guard) {
             return {
                 guard, redo: true,
+                // 실패해서 다시 시도할 때 판에 다시 채울 것(고른 문단, 부탁, 앞 번역 보내기 등: ui/panel/redo.js onGo 의 꼴)
+                choice,
                 holds: item => guard.holds(item),
                 run: (signal, notify) => runRedo({ deps, guard, choice, signal, notify, read, owners }),
             };
@@ -294,7 +296,16 @@ function renewUnits(pairs, rows, fresh) {
     const before = rows.filter(row => row.unit >= 0).map(row => [row.unit, clone(pairs.units[row.unit])]);
     const got = fresh?.units?.filter(([from]) => from >= 0) ?? [];
     if (got.length !== rows.length) return before;   // 새 기록의 문단 수가 다르면 지문은 두고, 짝은 앞뒤 문단 사이 개수로 찾게 둔다
+    const taken = new Set(), was = rows.some(row => row.unit < 0) ? clone(pairs.units) : null;
     rows.forEach((row, k) => {
+        // 번역 없이 원문 그대로 있던 문단: 기록의 그 덩이를 새 번역의 짝으로(되돌리기에 옛 줄을 남긴다)
+        if (row.unit < 0) {
+            const u = pairUnsent(pairs, row.src, got[k][2], taken);
+            if (u < 0) return;
+            before.push([u, was[u]]);
+            if (got[k][3]) pairs.units[u][3] = got[k][3];
+            return;
+        }
         const unit = pairs.units[row.unit];
         if (!unit) return;
         unit[2] = got[k][2];

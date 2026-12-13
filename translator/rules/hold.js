@@ -5,7 +5,7 @@
 // 엔진(core/split.js)은 규칙에 맞은 구간을 글 앞쪽부터 고르고, 같은 자리에서 시작하면 긴 것을 고른다. 그래서 차례가 결과를 바꾸는 일은
 // 같은 자리 · 같은 길이일 때뿐이지만, 그때도 사용자 규칙이 이기도록 앞에 둔다.
 //
-// 기본 규칙: 실리태번이 생각으로 다루는 글, 이야기 글이 아닌 블록의 태그 이름 목록(NOT_STORY), 그림 · 영상 · 소리, 그림 표시.
+// 기본 규칙: 실리태번이 추론으로 다루는 글, 이야기 글이 아닌 블록의 태그 이름 목록(NOT_STORY), 그림 · 영상 · 소리, 그림 표시.
 // 그 답의 화면용 정규식이 블록을 지우거나 그리면 rules/kept.js · rules/frame.js 가 먼저 가린다. 이름 목록은 정규식이 없거나
 // 답을 만든 프리셋의 정규식이 없어진 답을 위한 것이다(정규식에만 맡겼더니 그런 답에서 자료 갱신 · 계획 블록이 번역에 갔다).
 // 목록은 답 수천 개에서 이 블록들이 걸린 것을 세어 정했다(정규식이 없는 답에서도 이 목록 전의 규칙과 가리는 구간이 같다).
@@ -21,7 +21,7 @@ const either = names => names.join('|');
 
 /**
  * 화면에 보이는 이야기 글이 아닌 블록의 태그 이름과 그 꼴.
- *   thought      생각. 여는 태그 ~ 닫는 태그 통째, 그리고 여는 태그를 빼먹고 답 맨 앞부터 닫는 태그까지 쓴 꼴
+ *   thought      추론. 여는 태그 ~ 닫는 태그 통째, 그리고 여는 태그를 빼먹고 답 맨 앞부터 닫는 태그까지 쓴 꼴
  *   plan         장면 계획. 여는 태그 ~ 닫는 태그 통째
  *   data         표 · 변수를 고치는 자료 블록과 모델에게 주는 안내 블록. 여는 태그 ~ 닫는 태그 통째
  *   placeholder  화면 코드가 상태창으로 바꿔 끼우는 홀로 쓰인 자리표(<이름/>)
@@ -32,7 +32,7 @@ const NOT_STORY = {
     tableEdit: 'data', UpdateVariable: 'data', disclaimer: 'data', finish: 'data',
     StatusPlaceHolderImpl: 'placeholder',
 };
-// 본문을 싸는 흔한 태그: 답 머리의 생각은 이 태그가 열리기 전에 끝난다(이것을 넘어 닫는 태그까지 가리면 본문이 빠진다)
+// 본문을 싸는 흔한 태그: 답 머리의 추론은 이 태그가 열리기 전에 끝난다(이것을 넘어 닫는 태그까지 가리면 본문이 빠진다)
 const BODY_TAGS = ['content', 'prose'];
 const namesOf = (...kinds) => Object.keys(NOT_STORY).filter(name => kinds.includes(NOT_STORY[name]));
 // 따옴표 속 '>' 에 끊기지 않는 태그 속성들
@@ -46,12 +46,12 @@ const MEDIA_TAGS = ['img', 'pic', 'source', 'embed', 'video', 'audio', 'iframe']
 const pairedBlock = names => new RegExp(String.raw`<(${either(names)})\b${TAG_REST}>[\s\S]*?<\/\1\s*>`, 'gi');
 
 /**
- * 여는 표시 없이 닫는 표시만 있는 생각: 답 맨 앞부터 첫 닫는 표시까지. 그 앞에 여는 표시가 있으면 맞지 않는다(위의 짝 규칙이 맡는다).
- * 모델이 여는 표시를 빼먹고 생각부터 쓰는 일이 흔하다.
+ * 여는 표시 없이 닫는 표시만 있는 추론: 답 맨 앞부터 첫 닫는 표시까지. 그 앞에 여는 표시가 있으면 맞지 않는다(위의 짝 규칙이 맡는다).
+ * 모델이 여는 표시를 빼먹고 추론부터 쓰는 일이 흔하다.
  */
 const headUntil = (open, close) => new RegExp(String.raw`^(?:(?!${open})[\s\S])*?${close}`, 'i');
 
-/** 실리태번 설정의 생각 머리말 · 꼬리말(답에서 생각을 떼어 낼 때 쓰는 것). 떼어 내지 못하고 본문에 남은 생각을 가린다 */
+/** 실리태번 설정의 추론 머리말 · 꼬리말(답에서 추론을 떼어 낼 때 쓰는 것). 떼어 내지 못하고 본문에 남은 추론을 가린다 */
 function reasoningRules(context) {
     const { prefix, suffix } = context?.powerUserSettings?.reasoning ?? {};
     const open = String(prefix ?? '').trim(), close = String(suffix ?? '').trim();
@@ -135,7 +135,7 @@ function userRules(settings, context) {
 
 /**
  * @param {{ userRules?: string[], charRules?: Record<string, (string | { source: string, flags?: string })[]> }} settings store/settings.js 가 읽은 것
- * @param {object} context 실리태번 getContext()(powerUserSettings.reasoning 의 생각 머리말 · 꼬리말도 읽는다)
+ * @param {object} context 실리태번 getContext()(powerUserSettings.reasoning 의 추론 머리말 · 꼬리말도 읽는다)
  * @param {RegExp[]} [kept] 그 답의 화면용 정규식에서 나온 규칙(rules/kept.js keptRules, rules/frame.js frameRules)
  * @returns {RegExp[]} 새 정규식들(lastIndex 를 나눠 쓰지 않게 매번 새로). 차례: 사용자 규칙 → 정규식에서 나온 규칙 → 기본 규칙
  */

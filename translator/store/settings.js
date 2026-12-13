@@ -77,13 +77,15 @@ export function readSettings(extensionSettings) {
         bookNewReplies: s.book_new_replies === true,
         // 번역 이어 받기(기본 꺼짐): 번역 요청을 breeze 서버 플러그인이 끝까지 받게 한다(send/held.js). 플러그인이 없으면 켜 있어도 쓰지 않는다
         holdOnServer: s.hold_on_server === true,
-        // 첫 글을 기다리는 한도(초). 기본은 걸지 않는다(0): 생각을 흘려 주지 않는 모델은 긴 답 앞에서 오래 조용한데,
+        // 번역 끝나면 첫 줄로(기본 켜짐, ui/message/jump-top.js). 2026-12-09 사용자 '번역도 마찬가지로 다 되면 위로 올라오게, 그건 번역 설정에'
+        topWhenDone: s.top_when_done !== false,
+        // 첫 글을 기다리는 한도(초). 기본은 걸지 않는다(0): 추론을 흘려 주지 않는 모델은 긴 답 앞에서 오래 조용한데,
         //   그것과 멈춘 서버를 가를 길이 없고 얼마나 조용한지 재 둔 값도 없다. 옛 번역기의 프로필 길도 글이 온 뒤에만 시계를 걸었다.
         //   멈춘 요청은 진행 표시의 멈추기로 끊는다
         stallFirst: count(s.stall_first, 0),
         stallIdle: count(s.stall_idle, 30),
         stallRetries: Math.min(STALL_RETRIES_MAX, count(s.stall_retries, 2)),
-        // 추론 강도: 고른 적이 없으면 낮게(번역은 생각할 일이 적다. 모델에 맡기면 요청마다 생각 토큰이 0 ~ 12,000 으로 흔들리고 첫 글이 1분 넘게 늦었다, 2026-11-27 잼). '프리셋 그대로'(auto)를 고르면 싣지 않는다
+        // 추론 강도: 고른 적이 없으면 낮게(번역은 추론할 일이 적다. 모델에 맡기면 요청마다 추론 토큰이 0 ~ 12,000 으로 흔들리고 첫 글이 1분 넘게 늦었다, 2026-11-27 잼). '프리셋 그대로'(auto)를 고르면 싣지 않는다
         reasoning: (() => { const r = s.profile_reasoning || 'low'; return r === 'auto' ? '' : String(r); })(),
         userRules: strings(s.user_defined_regexes),
         charRules: s.char_protect && typeof s.char_protect === 'object' ? s.char_protect : {},

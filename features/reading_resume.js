@@ -8,6 +8,7 @@
 // 테마를 바꿀 때도 읽던 자리를 지킨다: 테마가 바뀌면 메시지 높이가 달라지는데 스크롤 값은 그대로라 다른 곳이 보였음.
 // 굴리기를 멈추면(0.3초 뒤 한 번) 화면 맨 위 문단과 그 높이를 기억해 두고(메모리에만), 테마 CSS 가 바뀌면 그 문단을 같은 높이로 돌린다.
 // 늦게 커지는 그림 · 상태창은 번역 수정 화면과 같은 방식(lib/keep-place.js)으로 몇 초 더 맞춘다. 굴리는 동안에는 재지 않는다
+// 자리 안 적음: scrollIntoView(겹침을 알아채려고 거는 감시라 실리태번 동작을 바꾸지 않음)
 import { eventGroup } from '../lib/events.js';
 import { onThemeCss } from '../lib/theme-css.js';
 import { createPlace } from '../lib/keep-place.js';
@@ -160,7 +161,7 @@ function otherPull(stack) {
         const w = await who.fromStack(stack);
         if (!who.isOther(w) || resting) return;
         resting = true;
-        api?.rest?.('same', { saw: '채팅을 열 때 다른 쪽도 읽던 자리로 스크롤을 옮겨서, 둘이 서로 당겨요', who: w, back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
+        api?.rest?.('same', { saw: '채팅을 열 때 그쪽도 스크롤을 옮겨서 breeze와 서로 당겼어요', who: w, back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
         if (job === at) finish();
     }).catch(() => {});
 }
@@ -199,7 +200,7 @@ function restore() {
             const moved = chat.scrollTop > 0 && chat.scrollHeight - chat.scrollTop - chat.clientHeight > chat.clientHeight * 1.5;   // 그림이 늦게 그려져 조금 떨어진 것은 옮긴 것으로 안 봄
             if (otherSignal >= opened - 500 || chat.style.opacity === '0' || (moved && !job.jumped)) {
                 resting = true;
-                api?.rest?.('same', { saw: otherSignal >= opened - 500 ? '다른 확장도 채팅을 열 때 읽던 자리로 옮겨 줘요' : chat.style.opacity === '0' ? '채팅을 연 직후 다른 쪽이 채팅을 가려 두었어요' : '채팅을 연 직후 다른 쪽이 먼저 스크롤을 옮겼어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
+                api?.rest?.('same', { saw: otherSignal >= opened - 500 ? '그쪽도 채팅을 열 때 읽던 자리로 옮겨 줘요' : chat.style.opacity === '0' ? '채팅을 연 직후 그쪽이 채팅을 가려 두었어요' : '채팅을 연 직후 그쪽이 먼저 스크롤을 옮겼어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
                 return finish();
             }
             api?.rest?.(null);

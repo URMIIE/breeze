@@ -2,13 +2,16 @@
 // 홈 화면은 켤 때마다 서버에 최근 채팅 목록을 물어보는데, 서버가 채팅 파일들을 훑는 동안 목록 자리가 비어 있다.
 // 지난번에 받은 목록을 브라우저에 적어 두었다가 바로 보여 주고, 그 뒤에서 진짜 목록을 받아 달라졌을 때만 홈 화면을 한 번 다시 그린다.
 // 실리태번 홈 화면이 부른 요청만 손댄다.
+// 자리 안 적음: fetch(여러 확장이 늘 감싸는 공용 길이라 겹쳐도 같은 일이 아님. 이 기능이 맡는 것은 주소 몇 개)
 import { calledByCore } from '../lib/core_caller.js';
 import { wrapMethod } from '../lib/wrap.js';
+import { claimsFor } from '../lib/claims.js';
+// 자리 장부(lib/claims.js): 맡은 요청 주소(최근 채팅 목록)를 다른 확장이 breeze 를 거치지 않게 돌려 보내는지
 import { urlPath, readStoreText, writeStoreText } from '../lib/util.js';
 
 const PATH = '/api/chats/recent';
 const STORE = 'breeze.recent-chats';
-let fetchHook = null, on = false, fresh = null, api = null, sawHome = false, firstCall = true, watchTimer = 0;
+let fetchHook = null, on = false, fresh = null, api = null, sawHome = false, firstCall = true, watchTimer = 0, claims = null;
 // 다른 쪽이 같은 일을 하는지: ① 실리태번 홈 화면이 목록을 처음 물을 때 화면에 이미 최근 채팅이 그려져 있거나
 // ② 홈 화면에 최근 채팅이 그려졌는데 그 요청이 우리를 거치지 않았으면(다른 쪽이 먼저 답함) 쉬는 중 표시
 const ROWS = '.recentChat';
@@ -30,9 +33,11 @@ async function redraw() {
 export function start(a) {
     api = a;
     on = true;
+    claims?.stop();
+    claims = claimsFor(a);
     clearTimeout(watchTimer);
     watchTimer = setTimeout(() => {
-        if (on && !sawHome && !api.ctx().getCurrentChatId?.() && document.querySelector(ROWS)) api.rest('same', REST_INFO('홈 화면에 최근 채팅이 그려졌는데, 그 목록 요청이 breeze를 거치지 않았어요(다른 쪽이 먼저 답함)'));
+        if (on && !sawHome && !api.ctx().getCurrentChatId?.() && document.querySelector(ROWS)) api.rest('same', REST_INFO('홈 화면에 최근 채팅이 그려졌는데, 그 목록을 그쪽이 먼저 받아 와서 breeze를 거치지 않았어요'));
     }, 8000);
     if (fetchHook?.active()) return;
     const hook = wrapMethod(window, 'fetch', (orig) => async function (input, init) {
@@ -44,7 +49,7 @@ export function start(a) {
         if (firstCall) {
             firstCall = false;
             if (document.querySelector(ROWS)) { api?.rest('same', REST_INFO('실리태번이 최근 채팅 목록을 받기도 전에 홈 화면에 목록이 이미 그려져 있었어요')); return orig.apply(this, arguments); }
-            api?.rest(null);
+            claims ? claims.clear() : api?.rest(null);   // 장부가 띄운 겹침은 남김
         }
         const cached = read();
         if (cached === null) {
@@ -64,11 +69,13 @@ export function start(a) {
         return reply(cached);
     });
     fetchHook = hook;
+    claims.route([PATH], { saw: '그쪽이 홈 화면의 최근 채팅 목록을 직접 받아 와서 breeze를 거치지 않아요' }).hook(hook);
 }
 
 // 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다(false: 새로고침해야 완전히 꺼짐)
 export function stop() {
     on = false;
+    claims?.stop(); claims = null;
     const restored = fetchHook ? fetchHook.unwrap() : true;
     fetchHook = null;
     return restored;

@@ -35,7 +35,7 @@ function watchEditorInsert() {
     const off = () => { over(); };
     api.ctx().eventSource.once?.(api.ctx().eventTypes.MESSAGE_DELETED, off);
     fromInsert(n => n.id === 'curEditTextarea' || !!n.querySelector?.('#curEditTextarea'), () => ended, 0, outerCaller)   // ended 가 이미 저장 끝(늦어도 COMMIT_WAIT)까지 기다림. 전에는 여기에 COMMIT_WAIT 를 또 줘서 저장 뒤 10초 더 지켜봤음
-        .then(who => { if (live) restSame('삭제 모드에서 지우기를 누른 뒤 저장이 끝나기 전에 다른 확장이 고치는 칸을 열었어요', who); })
+        .then(who => { if (live) restSame('삭제 모드에서 지우기를 누른 뒤 저장이 끝나기 전에 그쪽이 고치는 칸을 열었어요', who); })
         .catch(() => {});
     setTimeout(off, COMMIT_WAIT);
 }
@@ -136,7 +136,7 @@ function onPress(e) {
 function onClick(e) {
     const t = e.target instanceof Element ? e.target : null;
     if (t && !e.isTrusted && !ownDone && !resting.on && Date.now() - sendAt < 1500 && t.closest('#chat .mes_edit_done')) {
-        fromScripted(e).then(who => restSame('고치는 칸을 연 채 보내기를 누르자 다른 확장이 칸의 확인을 먼저 눌러 고친 글을 넣었어요', who)).catch(() => {});
+        fromScripted(e).then(who => restSame('고치는 칸을 연 채 보내기를 누르자 그쪽이 칸의 확인을 먼저 눌러 고친 글을 넣었어요', who)).catch(() => {});
     }
     if (!t || replaying || resting.on || jqueryDefaultClick()) return;
     if (t.closest('#dialogue_del_mes_ok')) return onDeleteOk();

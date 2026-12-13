@@ -10,6 +10,8 @@
 import { promptManager } from '../../../../openai.js';
 import { wrapMethod } from '../lib/wrap.js';
 import { fromSource, isOther } from '../lib/who.js';
+import { claimsFor } from '../lib/claims.js';
+// 자리 장부(lib/claims.js): 프롬프트 관리자의 makeDraggable, renderDebounced 를 다른 쪽도 감싸면 겹침 알림(같은 일인지는 아래 감지가 가름)
 import { restOnce } from '../lib/rest-once.js';
 // 겹침 감지:
 //   ① 감싸기 전에 makeDraggable 이 이미 원형(PromptManager 의 것)과 다르면 우리 아래에 감싼 쪽이 있음 → 그 함수 글의 주인(lib/who.js fromSource)이 다른 확장이면 후보
@@ -21,7 +23,7 @@ import { restOnce } from '../lib/rest-once.js';
 //      바뀌면 아래 겹은 미루지 않는 쪽이라 후보에서 뺌
 // pm: 감싼 프롬프트 관리자, drag · render: makeDraggable · renderDebounced 를 감싼 것(lib/wrap.js)
 let api = null, pm = null, drag = null, render = null, onReady = null, dirty = false, panelWatch = null;
-let under = null;
+let under = null, claims = null;
 let renderUnder = null, probing = false;
 const resting = restOnce(() => api);
 const renderResting = restOnce(() => api);
@@ -48,7 +50,7 @@ function onPress(e) {
     delete list.dataset.etkLazySort;
     try { drag.original.call(pm); } catch (err) { console.warn('[Breeze] 프롬프트 목록 끌기 붙이기', err); }
     if (under && !window.jQuery?.(list).sortable('instance')) {
-        resting.rest('same', { saw: '프롬프트 목록을 끌어 옮기는 기능을 다른 확장도 나중에 붙여요', who: under });
+        resting.rest('same', { saw: '프롬프트 목록을 눌렀는데 끌어 옮기기가 준비되지 않았어요', who: under });
         if (dirty) { dirty = false; try { render.original.call(pm); } catch { /* 다음 신호에서 그림 */ } }
     }
 }
@@ -79,7 +81,7 @@ function probeUnder(self, original, args) {
         probing = false;
         if (!api || !renderUnder) return;
         if (changed) { renderUnder = null; return; }
-        renderResting.rest('part', { saw: '창이 닫힌 동안 프롬프트 목록의 토큰 계산을 다른 확장도 미뤄서, breeze는 그 일만 쉬고 끌기 미루기는 그대로 해요', who: renderUnder, back: RENDER_BACK });
+        renderResting.rest('part', { saw: '창이 닫힌 동안 프롬프트 목록 토큰 계산이 이미 미뤄져 있었어요', who: renderUnder, back: RENDER_BACK });
         if (dirty) { dirty = false; try { render.original.call(pm); } catch { /* 아래 겹이 다음 신호에서 그림 */ } }
     }, RENDER_PROBE_MS);
 }
@@ -104,13 +106,17 @@ function patch() {
     const base = Object.getPrototypeOf(p)?.makeDraggable;
     if (base && p.makeDraggable !== base) fromSource(p.makeDraggable).then(w => { if (isOther(w)) under = w; }).catch(() => {});
     fromSource(p.renderDebounced).then(w => { if (isOther(w)) renderUnder = w; }).catch(() => {});
+    const dragPlace = claims?.fn(pm, 'makeDraggable', { saw: '그쪽도 프롬프트 목록의 끌어 옮기기를 바꾸고 있어요' });
+    const renderPlace = claims?.fn(pm, 'renderDebounced', { saw: '그쪽도 프롬프트 목록을 그리는 방식을 바꾸고 있어요' });
     const d = drag = wrapMethod(pm, 'makeDraggable', (original) => lazyMakeDraggable(original, () => d.active()));
     const r = render = wrapMethod(pm, 'renderDebounced', (original) => lazyRenderDebounced(original, () => r.active()));
+    dragPlace?.hook(d); renderPlace?.hook(r);
     return true;
 }
 
 export function start(a) {
     api = a;
+    claims = claimsFor(a);
     for (const t of ['mousedown', 'touchstart']) document.addEventListener(t, onPress, { capture: true, passive: true });
     // 프롬프트 관리자는 앱 준비 때 만들어짐 → 아직이면 그때
     if (!patch()) {
@@ -121,6 +127,7 @@ export function start(a) {
 }
 
 export function stop() {
+    claims?.stop(); claims = null;
     for (const t of ['mousedown', 'touchstart']) document.removeEventListener(t, onPress, { capture: true });
     if (onReady) { api?.ctx().eventSource.removeListener?.(api.ctx().eventTypes.APP_READY, onReady); onReady = null; }
     let all = true;

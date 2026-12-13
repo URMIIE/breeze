@@ -73,6 +73,16 @@ export function choose(name) {
     if (!opt || opt.selected) return;
     $(sel).val(opt.value).trigger('change');
 }
+/** 프리셋이 바뀌면 fn. 떼는 함수를 돌려줌.
+ *  프리셋 칸의 change 는 jQuery(choose 의 trigger)로 오면 addEventListener 듣기가 불리지 않아(2026-12-11 8001 확인)
+ *  실리태번이 프리셋을 바꾼 뒤 보내는 OAI_PRESET_CHANGED_AFTER 를 들음 */
+export function onPresetChange(fn) {
+    const { eventSource, eventTypes } = ctx();
+    const type = eventTypes?.OAI_PRESET_CHANGED_AFTER;
+    if (!type) return () => {};
+    eventSource.on(type, fn);
+    return () => eventSource.removeListener(type, fn);
+}
 
 // ───────── 보기 ─────────
 const has = (list, x) => list.includes(x);

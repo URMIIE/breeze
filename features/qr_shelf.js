@@ -8,9 +8,9 @@ let api = null, shelf = null, resting = null;
 // 같은 뿌리의 책장 확장은 올라오면서 manifest 의 generate_interceptor 함수를 전역에 둔다
 const OTHER_SHELVES = ['qrShelfInterceptor', 'qrShelfPlusInterceptor'];
 const REST_INFO = Object.freeze({
-    saw: '따로 깔린 QR 책장 확장이 먼저 켜져 있어요',
+    saw: '따로 깔린 QR 책장 확장이 켜져 있었어요',
     who: { kind: 'unknown' },
-    back: '그 확장을 끄고 새로고침하면 breeze가 맡아요.',
+    back: '그쪽을 끄고 새로고침하면 breeze가 맡아요.',
 });
 const otherShelf = () => OTHER_SHELVES.some(k => typeof globalThis[k] === 'function');
 
@@ -51,12 +51,12 @@ async function lookAround() {
     if (bar) {
         const cs = getComputedStyle(bar);
         // breeze 책장이 숨긴 것(qrs-hide-qrbar)은 hiddenBy 가 breeze 시트를 건너뛰어 '모름'이 되어 빠짐
-        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) found.push(['실리태번 QR 줄을 다른 쪽 CSS가 숨겨요', who.hiddenBy(bar), true]);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) found.push(['실리태번 QR 줄을 그쪽이 숨겨요', who.hiddenBy(bar), true]);
         const home = bar.parentElement;
         if (home && home.id !== 'send_form' && !bar.classList.contains('qr--popout')) found.push(['실리태번 QR 줄이 원래 자리(입력창 위)에서 다른 데로 옮겨졌어요', who.fromMarks(home), false]);
     }
-    if (otherListButton) found.push(['QR 줄의 다른 쪽 버튼을 누르면 QR 목록 창이 따로 떠요', fromMarksEither(who, otherListWindow, otherListButton), false]);
-    if (otherRerun) found.push(['QR 답을 넘겨 다시 받을 때 다른 확장도 그 QR을 한 번 더 돌려요', who.fromStack(otherRerun), false]);
+    if (otherListButton) found.push(['QR 줄의 그쪽 버튼을 누르면 QR 목록 창이 따로 떠요', fromMarksEither(who, otherListWindow, otherListButton), false]);
+    if (otherRerun) found.push(['QR 답을 넘겨 다시 받을 때 그쪽도 그 QR을 한 번 더 실행해요', who.fromStack(otherRerun), false]);
     // 이름까지 찾은 것만 알림(숨김은 확장이나 테마 CSS 일 때만: 실리태번 자체 설정으로 숨긴 것은 빼려고)
     const named = [];
     for (const [saw, ask, needName] of found) {
@@ -69,7 +69,7 @@ async function lookAround() {
     noticeKey = key;
     if (!named.length) { api.rest(null); return; }
     const first = named.find(([, w]) => w.kind === 'ext' || w.kind === 'theme')?.[1] || named[0][1];
-    api.rest('notice', { saw: [...new Set(named.map(([saw]) => saw))].join(' / '), who: first, back: '책장은 그대로 돌아요. 그쪽을 끄고 새로고침하면 이 알림이 없어져요.' });
+    api.rest('notice', { saw: [...new Set(named.map(([saw]) => saw))].join(' / '), who: first, back: '책장은 그대로 쓸 수 있어요. 그쪽을 끄고 새로고침하면 이 알림이 없어져요.' });
 }
 
 export function start(a) {

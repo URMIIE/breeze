@@ -51,7 +51,7 @@ function colorCss(id) {
     return '';
 }
 const iconOf = (id) => { const o = opts(); return isIcon(o.icons[id]) ? o.icons[id] : ''; };
-const PH = ['확장 찾기 (ㅈㄱㅅ, 정규...)', '찾기 (ㅈㄱㅅ, 정규...)', 'ㅈㄱㅅ, 정규...'];   // 긴 것부터, 칸에 들어가는 첫 글
+const PH = ['확장 찾기', '찾기'];   // 긴 것부터, 칸에 들어가는 첫 글
 let fitter = null, fitCanvas = null, classWatch = null;
 const narrow = () => panel()?.classList.contains('etk-xp-narrow');
 
@@ -355,7 +355,7 @@ function render() {
     foot.innerHTML = ui.picking
         ? `<span class="etk-wip-count">${n}개 선택</span><span class="etk-wip-gap"></span>${shows('update') && pickedOld().length ? `<div class="menu_button etk-xp-uppick" tabindex="0"><i class="fa-solid fa-circle-arrow-up"></i> 고른 ${pickedOld().length}개 업데이트</div>` : ''}<div class="menu_button etk-wip-pick">끝내기</div>`
             + `<div class="etk-xp-tags">${o.tags.map(t => { const all = n && [...ui.picked].every(k => tagsOf(k).includes(t)); return `<span class="etk-xp-tag interactable${all ? ' etk-on' : ''}${n ? '' : ' disabled'}" tabindex="0" data-tag="${esc(t)}">${esc(t)}</span>`; }).join('')}<span class="etk-xp-tag etk-xp-newtag interactable" tabindex="0"><i class="fa-solid fa-plus"></i> 새 태그</span>${n ? `<span class="etk-xp-tag etk-xp-hide interactable" tabindex="0">${[...ui.picked].every(k => hidden.has(k)) ? '<i class="fa-solid fa-eye"></i> 다시 보이기' : '<i class="fa-solid fa-eye-slash"></i> 숨기기'}</span>` : ''}</div>`
-        : !shows('hint') ? '' : `<small class="etk-wip-draghint">${matchMedia('(pointer: coarse)').matches ? '길게 눌러 끌면' : '끌어서'} 순서를 바꾸거나 다른 태그로 옮겨요</small>`;   // 손가락은 길게 눌러야 끌기가 시작됨(그냥 밀면 목록이 굴러감)
+        : !shows('hint') ? '' : `<small class="etk-wip-draghint">${matchMedia('(pointer: coarse)').matches ? '길게 눌러 끌면' : '끌어서'} 순서를 바꾸거나 다른 태그로 옮길 수 있어요</small>`;   // 손가락은 길게 눌러야 끌기가 시작됨(그냥 밀면 목록이 굴러감)
     side.querySelector('.etk-xp-pickbtn').classList.toggle('etk-on', ui.picking);
     // 모두 접기 · 펴기: 하나라도 펼쳐져 있으면 접기, 다 접혀 있으면 펴기
     const anyOpen = !!side.querySelector('.etk-wip-folder .etk-wip-book'), fb = side.querySelector('.etk-xp-foldall');
@@ -708,8 +708,8 @@ async function lookOther() {
     if (rested.other) return;
     const columns = cols();
     const tries = [];   // [무엇을 봤는지, 주인을 물을 요소]
-    for (const h of firstHolders) if (h.isConnected && !columns.some(c => c.contains(h)) && h.parentElement) { tries.push(['확장 창의 확장 칸을 다른 쪽이 원래 자리 밖으로 옮겼어요', h.parentElement]); break; }
-    for (const c of [...(block()?.children || [])].filter(x => x.classList.length && !x.matches(SKIP)).slice(0, 8)) tries.push(['확장 창 안에 실리태번에도 breeze에도 없는 다른 목록이 끼어 있어요', c]);
+    for (const h of firstHolders) if (h.isConnected && !columns.some(c => c.contains(h)) && h.parentElement) { tries.push(['확장 창의 확장 칸을 그쪽이 원래 자리 밖으로 옮겼어요', h.parentElement]); break; }
+    for (const c of [...(block()?.children || [])].filter(x => x.classList.length && !x.matches(SKIP)).slice(0, 8)) tries.push(['확장 창 안에 그쪽이 넣은 칸이 끼어 있어요', c]);
     // 실리태번 요소는 주인이 안 찾아지므로(클래스가 실리태번 CSS 에만 있음) 확장 폴더가 찾아진 것만 알림
     for (const [saw, el] of tries) {
         const who = await fromClasses(el).catch(() => null);

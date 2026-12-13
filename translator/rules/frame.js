@@ -310,10 +310,15 @@ function collectFrames(script, text, thinks, whole, pieces) {
     const made = finderOf(script.findRegex);
     if (!made) return false;
     let data = false;
-    made.find.lastIndex = 0;
-    for (const hit of text.matchAll(made.find)) {
-        if (!hit[0]) continue;
+    const { find } = made;
+    find.lastIndex = 0;
+    for (let hit = find.exec(text); hit; hit = find.exec(text)) {
+        if (!hit[0]) { find.lastIndex += 1; continue; }
         const from = hit.index, to = from + hit[0].length;
+        // 추론글 안에서 시작한 것(추론글이 꼬리표 이름을 말하는 줄 등)은 건너뛰고 그 추론글 뒤부터 다시 찾는다:
+        // 거기서부터 본문 끝 꼬리표까지 한 덩이로 맞아 틀을 하나도 못 가렸고, 본문의 [小冰块] 가 번역돼 정규식이 깨졌다(2026-12-12 권로든)
+        const inside = thinks.find(([a, b]) => from >= a && from < b);
+        if (inside) { find.lastIndex = inside[1]; continue; }
         if (!thinks.some(([a, b]) => from < b && to > a)) {
             const spans = jsonSpans(hit[0]).filter(span => hasForeignString(span.value));
             const open = spans.length ? spans.map(span => [span.start, span.end]) : whole ? [] : openRanges(script, hit);

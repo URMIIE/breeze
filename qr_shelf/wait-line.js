@@ -69,7 +69,7 @@ export function waitLine(name) {
     events = eventGroup(ctx());
     events.on('GENERATION_STARTED', (_type, _opts, dryRun) => { if (!dryRun) show(); });
     events.on('GENERATION_ENDED', hide);
-    events.on('STREAM_TOKEN_RECEIVED', hide);   // 받는 글(생각 글 포함)이 흐르기 시작함
+    events.on('STREAM_TOKEN_RECEIVED', hide);   // 받는 글(추론 글 포함)이 흐르기 시작함
     events.on('MESSAGE_RECEIVED', hide);
     events.on('GENERATION_STOPPED', hide);
     events.on('CHAT_CHANGED', hide);

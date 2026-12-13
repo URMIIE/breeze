@@ -9,6 +9,7 @@ import { readSettings, connectionMark } from '../store/settings.js';
 import { viewOf } from '../store/message.js';
 import { spacedSender } from '../rules/spacer.js';
 import { prefillSender } from '../send/prefill.js';
+import { createPlace } from '../../lib/keep-place.js';
 
 /**
  * @param {object} deps
@@ -25,6 +26,7 @@ import { prefillSender } from '../send/prefill.js';
  */
 export function createRedoLink(deps) {
     const { context, layers, queue, guards, notice } = deps;
+    let place = null;   // 읽던 자리 지키기(lib/keep-place.js). 처음 저장할 때 만든다
 
     /** 이번 말투를 그 사람의 말투로 적어 둔다(그 사람이 저장된 쓰는 곳에, 없으면 이 캐릭터의 채팅 전체에) */
     function saveTone(name, tone) {
@@ -38,9 +40,15 @@ export function createRedoLink(deps) {
     async function redoFor(message) {
         await layers.ready();
         const c = context(), settings = deps.gathered().settings;
+        // 받은 번역으로 그 답을 통째로 다시 그리면 높이가 바뀌어 읽던 자리를 놓쳤다(사용자 2026-12-12 '재번역 받을 땐 읽던 자리로, 맨 위 말고'):
+        // 그리기 전에 화면 맨 위 문단을 적어 두고 그린 뒤 그 문단으로 돌린다(늦게 커지는 상태창 틀도 잠깐 따라 맞춘다)
         const save = async target => {
+            const chat = document.getElementById('chat');
+            place ??= chat ? createPlace(chat) : null;
+            const from = place?.capture();
             deps.redrawMessage(c.chat.indexOf(target), target);
             deps.paintAll();
+            if (from) place.restore(from);
             await c.saveChat();
         };
         const redo = redoOf(message, {

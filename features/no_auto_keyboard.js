@@ -39,7 +39,7 @@ function onFocusOut(e) {
     if (resting.on || blurring || !narrow()) return;
     const el = e.target;
     if (!(el instanceof HTMLElement) || !autoTarget(el) || byKey || (lastPressed && el.contains(lastPressed))) return;
-    fromScripted(e).then(who => resting.restIfOther('same', { saw: '다른 확장도 휴대폰에서 입력칸에 커서가 먼저 잡히면 바로 풀어 줘요', who })).catch(() => {});
+    fromScripted(e).then(who => resting.restIfOther('same', { saw: '휴대폰에서 입력칸에 잡힌 커서가 바로 풀렸어요', who })).catch(() => {});
 }
 
 function checkBlocked() {
@@ -47,7 +47,7 @@ function checkBlocked() {
     const box = document.getElementById('send_textarea');
     if (!box || !(box.getAttribute('inputmode') === 'none' || box.hasAttribute('readonly'))) return;
     const focus = HTMLElement.prototype.focus;
-    resting.rest('same', { saw: '다른 쪽이 이미 아래 입력칸에서 키보드가 먼저 뜨지 않게 막고 있어요', who: { kind: 'unknown', name: '' }, whoLater: () => fromSource(focus).then(w => (isOther(w) ? w : { kind: 'unknown', name: '' })) });
+    resting.rest('same', { saw: '아래 입력칸에서 키보드가 먼저 뜨는 것이 이미 막혀 있었어요', who: { kind: 'unknown', name: '' }, whoLater: () => fromSource(focus).then(w => (isOther(w) ? w : { kind: 'unknown', name: '' })) });
 }
 
 function onFocusIn(e) {

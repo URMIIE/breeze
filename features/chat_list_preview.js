@@ -1,13 +1,16 @@
 // 채팅 목록 · 홈 화면 최근 채팅의 ‘마지막 말’ 미리보기를 화면에 보이는 글처럼.
-// 서버는 마지막 메시지 원문(mes)을 그대로 주므로 맨 앞 생각 글 · 화면에선 정규식이 지우는 태그 · 번역 전 원문이 보인다.
-// 응답을 받아 생각 칸을 빼고 → 화면 표시용 정규식(전역 · 그 답의 프리셋 · 그 캐릭터 카드, 허용된 것, 켜진 것만)을 돌리고 → 보이는 글자만 남긴다.
+// 서버는 마지막 메시지 원문(mes)을 그대로 주므로 맨 앞 추론 글 · 화면에선 정규식이 지우는 태그 · 번역 전 원문이 보인다.
+// 응답을 받아 추론 칸을 빼고 → 화면 표시용 정규식(전역 · 그 답의 프리셋 · 그 캐릭터 카드, 허용된 것, 켜진 것만)을 돌리고 → 보이는 글자만 남긴다.
 // 짝 서버 플러그인이 있으면 서버가 보이는 번역문(display_mes) · 내 말 여부 · 그 답의 프리셋을 같이 주고, 없으면 원문으로 같은 일을 한다.
 // 실리태번 자신이 부른 요청만 바꾼다(다른 확장이 채팅 목록을 읽는 건 그대로). 다른 확장이 같은 변환을 쓰려면 Symbol.for('breeze.toScreen').
+// 자리 안 적음: fetch(여러 확장이 늘 감싸는 공용 길이라 겹쳐도 같은 일이 아님. 이 기능이 맡는 것은 주소 몇 개)
 
 import { loadPresetRegex } from '../lib/preset-regex.js';
 import { toScreen } from '../lib/screen-text.js';
 import { calledByCore } from '../lib/core_caller.js';
 import { wrapMethod } from '../lib/wrap.js';
+import { claimsFor } from '../lib/claims.js';
+// 자리 장부(lib/claims.js): 맡은 요청 주소(채팅 목록들)를 다른 확장이 breeze 를 거치지 않게 돌려 보내는지
 import { urlPath, jsonBodyOf } from '../lib/util.js';
 
 const PATHS = ['/api/characters/chats', '/api/chats/recent', '/api/chats/search'];
@@ -26,13 +29,15 @@ function lookLater() {
         const cells = [...document.querySelectorAll(PREVIEW_CELLS)].map(el => flat(el.textContent)).filter(Boolean);
         if (cells.length < 2 || !produced.size) return;
         const ours = cells.filter(t => produced.has(t) || [...produced].some(p => p.endsWith(t.replace(/^\.\.\./, '')))).length;
-        if (ours) { api?.rest(null); return; }
-        api?.rest('same', { saw: 'breeze가 다듬은 미리보기 글을 화면에 그린 뒤, 다른 쪽이 또 고쳐 썼어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 목록을 열 때부터 breeze 글이 보여요.' });
+        if (ours) { claims ? claims.clear() : api?.rest(null); return; }   // 장부가 띄운 겹침은 남김
+        api?.rest('same', { saw: 'breeze가 넣은 채팅 목록의 마지막 말 미리보기를 그쪽이 다시 바꿨어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 목록을 열 때부터 breeze 글이 보여요.' });
     }, 1500);
 }
-let api = null;
+let api = null, claims = null;
 export function start(a) {
     api = a;
+    claims?.stop();
+    claims = claimsFor(a);
     loadPresetRegex();
     globalThis[Symbol.for('breeze.toScreen')] = toScreen;
     on = true;
@@ -75,11 +80,13 @@ export function start(a) {
         }
     });
     fetchHook = hook;
+    claims.route(PATHS, { saw: '그쪽이 채팅 목록을 직접 받아 와서 breeze를 거치지 않아요' }).hook(hook);
 }
 
 // 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다(false: 새로고침해야 완전히 꺼짐)
 export function stop() {
     on = false;
+    claims?.stop(); claims = null;
     delete globalThis[Symbol.for('breeze.toScreen')];
     const restored = fetchHook ? fetchHook.unwrap() : true;
     fetchHook = null;

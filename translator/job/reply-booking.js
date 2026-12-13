@@ -51,7 +51,19 @@ export function createBooking({ context, queue, translate, paint, notice }) {
         if (writing(now, message)) return;
         const stopped = !!context().streamingProcessor?.isStopped;
         unbook();
-        if (!stopped) translate(message);
+        if (!stopped) translateOnce(message);
+    }
+
+    /**
+     * 예약 · 자동 번역. 답을 받은 직후 다른 확장이 원문을 고쳐(편집 신호 없이, 예: 답에 든 숨은 표시를 지움) 번역이 '글이 바뀜'으로
+     * 그만뒀으면 고친 글로 한 번만 다시 한다. 그대로 두면 그 답은 자동 번역이 빠진 채 남았다. 사용자 편집(edited)은 다시 하지 않는다
+     */
+    function translateOnce(message, again = true) {
+        Promise.resolve(translate(message)).then((out) => {
+            if (!again || out?.error?.reason !== 'text') return;
+            if (!(context().chat || []).includes(message) || !autoTarget(message)) return;
+            translateOnce(message, false);
+        }).catch(() => { /* 번역 쪽이 알린다 */ });
     }
 
     /** 답이 끝나면 번역하도록 예약한다. quiet: 새 답 자동 번역이 건 예약(답마다 알림이 뜨지 않게) */
@@ -91,7 +103,7 @@ export function createBooking({ context, queue, translate, paint, notice }) {
     /** 스트리밍이 아닌 새 답은 받기 신호 뒤에 스와이프 번호가 붙는다(script.js saveReply): 번호가 붙은 뒤 번역해야 '다른 스와이프'로 잘못 보지 않는다 */
     function translatePlaced(message, tries = 20) {
         if (message.swipe_id === undefined && tries > 0) { setTimeout(() => translatePlaced(message, tries - 1), 100); return; }
-        if (autoTarget(message)) translate(message);
+        if (autoTarget(message)) translateOnce(message);
     }
 
     return {

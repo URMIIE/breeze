@@ -24,7 +24,7 @@ const restSame = (saw, who) => resting.restIfOther('same', { saw, who });
 function checkHidden(el) {
     setTimeout(() => {
         if (resting.on || !el?.isConnected || getComputedStyle(el).display !== 'none' || el.style.display === 'none') return;
-        styledBy(el, 'display', v => v === 'none').then(who => restSame('뜬 알림을 다른 쪽 CSS가 바로 숨겨요(다른 쪽도 알림을 걸러요)', who)).catch(() => {});
+        styledBy(el, 'display', v => v === 'none').then(who => restSame('뜬 알림을 그쪽이 바로 숨겨요. 그쪽도 알림을 거르고 있어요', who)).catch(() => {});
     }, 400);
 }
 
@@ -90,7 +90,7 @@ export function start(a) {
             if (blocked(tt, mm)) return $();
             remember(kind, tt, mm, firstLine(message));
             const $t = orig.apply(this, arguments);
-            if (!$t || !$t[0]) fromSource(orig).then(who => restSame('breeze가 막지 않은 알림을 다른 쪽이 먼저 걸러서 띄우지 않았어요', who)).catch(() => {});
+            if (!$t || !$t[0]) fromSource(orig).then(who => restSame('breeze가 막지 않은 알림을 그쪽이 먼저 걸러서 띄우지 않았어요', who)).catch(() => {});
             else checkHidden($t[0]);
             addHideButton($t, tt, mm, firstLine(message));
             return $t;

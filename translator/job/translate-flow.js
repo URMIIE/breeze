@@ -4,7 +4,7 @@ import { translateMessage, prepare, rowOf } from './run.js';
 import { stopError } from './queue.js';
 import { forget, offerPrior, rememberEdited } from './engine.js';
 import { gatherNow } from './sources.js';
-import { chatName, pinChat, createReturn, keepAnswer, keptAnswer, forgetKept } from './away.js';
+import { chatName, pinChat, createReturn, keepAnswer, keptAnswer, forgetKept, awayLog } from './away.js';
 import { createResume } from './resume.js';
 import { holdKnown, holdLeaving } from '../send/held.js';
 import { picturesOnly } from '../core/picture.js';
@@ -69,6 +69,7 @@ export function createTranslateFlow(deps) {
     const noteAwayFor = pin => (guard, plan, out) => {
         const row = rowOf(guard, plan);
         later.add(pin.home, row);
+        awayLog(`적어 둠 #${row.index}(${out ? '받은 번역 같이' : '붙인 뒤 채팅이 바뀜'})`);
         if (out) keepAnswer(memory, row, out).catch(error => console.warn('[번역] 받은 번역을 적어 두지 못했어요', error));
     };
 
@@ -89,6 +90,10 @@ export function createTranslateFlow(deps) {
                 context: context(), guard, signal, notify, hash, layers, memory, extrasFor: deps.screen()?.extrasFor,
                 holdFor: skipRulesWithPrior(message, guard), spacersFor, pinned: pin, keep: noteAwayFor(pin),
                 writing: target => deps.writing(context().chat?.indexOf(target) ?? -1, target), onNames: saveNames, onSpeech: saveSpeech, redraw: deps.drawPlaced, held,
+            }).catch(error => {
+                // 다른 채팅에 가 있는 동안 끝나지 못한 번역은 '열면 붙일 답'으로 적히지 않는다: 왜 끝났는지 남긴다
+                if (guard.away?.()) awayLog(`못 적음 #${guard.note().index}: ${error?.reason || error?.stall || ''} ${String(error?.message ?? error).slice(0, 60)}`);
+                throw error;
             }),
         };
         return queue.add(job, message);

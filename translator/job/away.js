@@ -24,6 +24,11 @@ import { attach, viewOf } from '../store/message.js';
 import { fingerprint } from '../store/memory.js';
 import { replaceBanned } from '../core/banned.js';
 
+/** 다른 채팅에 가 있는 동안의 번역이 어떻게 됐나(적어 둠, 못 적음, 붙임, 뺌, 미룸)와 그 까닭. 콘솔 디버그에만, 글 내용 없이 번호와 까닭만 */
+export const awayLog = why => console.debug(`[번역] 붙이기: ${why}`);
+const drop = (row, why) => { awayLog(`뺌 #${row.index}: ${why}`); return 'drop'; };
+const wait = (row, why) => { awayLog(`미룸 #${row.index}: ${why}`); return 'wait'; };
+
 /**
  * 적어 두는 채팅 열쇠: 그룹 · (그룹이 아니면) 캐릭터 파일 · 채팅 id. 새로고침 뒤에도 같은 채팅을 가리키게 캐릭터는 번호가 아니라 파일 이름으로 적는다
  * (번호는 캐릭터를 더하거나 지우면 바뀐다: 번호로 적는 열린 채팅 열쇠는 job/guard.js chatKey).
@@ -117,26 +122,31 @@ export function createReturn(deps) {
     /** @returns {Promise<'attached' | 'wait' | 'drop'>} wait = 아직 받는 중이라 목록에 둔다 */
     async function one(chat, row) {
         const message = findRow(deps.context().chat, row);
-        if (!message || fingerprint(message.mes) !== row.hash || (message.swipe_id ?? null) !== row.swipe) return 'drop';
-        if (deps.busy(message)) return 'wait';
-        if (viewOf(message) !== 'none') return 'drop';
+        if (!message) return drop(row, '그 답을 못 찾음(자리와 보낸 날짜)');
+        if (fingerprint(message.mes) !== row.hash) return drop(row, '원문이 바뀜');
+        if ((message.swipe_id ?? null) !== row.swipe) return drop(row, `스와이프가 바뀜(${row.swipe} → ${message.swipe_id ?? null})`);
+        if (deps.busy(message)) return wait(row, '그 답을 지금 번역하는 중');
+        if (viewOf(message) !== 'none') return drop(row, `이미 번역이 붙어 있음(${viewOf(message)})`);
         const plan = deps.planFor(message);
         const out = plan ? (await deps.kept?.(row)) ?? await fromMemory({ ...plan, memory: { ...plan.memory, mark: row.mark } }) : null;
         // 기억을 읽는 사이 채팅이 바뀌었거나 그 답에 다른 일이 생겼으면 이번에는 두고 다음에 본다
         const id = chatName(deps.context()) === chat ? (deps.context().chat || []).indexOf(message) : -1;
-        if (out && (id < 0 || viewOf(message) !== 'none' || deps.busy(message))) return 'wait';
-        if (!out) return 'drop';
+        if (out && (id < 0 || viewOf(message) !== 'none' || deps.busy(message))) return wait(row, '읽는 사이 채팅이나 답이 바뀜');
+        if (!out) return drop(row, plan ? '받은 번역이 저장소에 없고 문단 기억도 모자람' : '번역 재료를 못 만듦');
         attach(message, { text: replaceBanned(out.text), pairs: out.pairs, hash: String(deps.hash(plan.original)) });
         deps.onAttached?.(id, message);
+        awayLog(`붙임 #${id}`);
         return 'attached';
     }
 
     async function pass() {
         const chat = chatName(deps.context()), attached = [], gone = [];
-        if (!deps.later.list(chat).length) return 0;
+        const waiting = deps.later.list(chat).length;
+        if (!waiting) return 0;
+        awayLog(`이 채팅에 적어 둔 답 ${waiting}개 붙이기 시작`);
         await deps.ready();
         for (const row of deps.later.list(chat)) {
-            if (chatName(deps.context()) !== chat) break;
+            if (chatName(deps.context()) !== chat) { awayLog('붙이는 중 채팅이 바뀌어 남은 것은 다음에'); break; }
             const end = await one(chat, row);
             if (end === 'attached') attached.push(row);
             if (end === 'drop') gone.push(row);
@@ -156,7 +166,7 @@ export function createReturn(deps) {
             let count = 0;
             do { again = false; count += await pass(); } while (again);
             return count;
-        })().catch(error => { console.warn('[번역] 다른 채팅에 있는 동안 받은 번역을 붙이지 못했어요', error); return 0; }).finally(() => { running = null; });
+        })().catch(error => { awayLog(`오류: ${String(error?.message ?? error).slice(0, 80)}`); console.warn('[번역] 다른 채팅에 있는 동안 받은 번역을 붙이지 못했어요', error); return 0; }).finally(() => { running = null; });
         return running;
     };
 }

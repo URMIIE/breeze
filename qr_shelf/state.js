@@ -4,8 +4,10 @@
 export const shelfState = {
     qrApi: null,
     busy: false,               // a shelf-run QR is executing
+    midRerun: false,           // 중간 메시지의 QR 답을 넘겨서 다시 돌리는 중(features/reply_jump_start.js 가 손대지 않게)
     curRun: null,              // { run, item, aside, chatId } — 답이 들어오는 순간 바로 QR 이름을 적음 (2026-11-05)
     runAside: false,           // the running QR's output is a side activity (gets hidden/archived)
+    tidying: 0,                // QR 실행 뒤 뒷정리(보낸 말 자르기, 기록으로 치우기)가 도는 수. 그동안 다른 치우기는 기다림
     folding: false,            // a fold to the QR line is running (two end signals must not fold the same answers twice)
     runInstructions: [],       // send-mode instruction messages posted during the current run
     organizing: false,

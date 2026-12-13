@@ -10,7 +10,7 @@ let api = null, app = null, wanted = false, recheck = 0;
 let resting = false, reached = false;
 
 const REST_INFO = Object.freeze({
-    saw: '따로 깔린 프롬프트 토글 그룹 확장이 켜져 있어 그쪽이 맡고 있어요',
+    saw: '따로 깔린 프롬프트 토글 그룹 확장이 켜져 있었어요',
     who: { kind: 'ext', name: '프롬프트 토글 그룹' },
     back: '그룹과 설정은 같은 자리를 써서 그대로예요.',
 });
@@ -43,10 +43,10 @@ function listSwapped() {
     const toggle = box?.querySelector('.prompt-manager-toggle-action');
     return toggle && !toggle.closest(LIST) ? toggle : null;
 }
-const SWAPPED = '프롬프트 목록을 다른 코드가 자기 목록으로 갈아 끼워서, breeze 그룹을 붙일 수 없어요';
+const SWAPPED = '프롬프트 목록을 그쪽이 자기 목록으로 갈아 끼워서, breeze 그룹을 붙일 수 없어요';
 // 목록 칸은 그대로 두고 그 안에서 프롬프트 줄을 자기 그룹 칸으로 감싼 경우: 줄과 목록 칸 사이에 breeze 것(etk-)이 아닌 칸이 끼어 있음
 // (실리태번 자체는 줄을 목록 칸 바로 아래에 둔다) 둘이 같이 그리면 그룹 안에 그룹이 겹쳐 보인다
-const WRAPPED = '프롬프트 목록 안의 줄을 다른 코드가 자기 그룹 칸으로 감싸서, breeze 그룹과 겹쳐 보여요';
+const WRAPPED = '프롬프트 목록 안의 줄을 그쪽이 자기 그룹 칸에 넣어서, breeze 그룹과 겹쳐 보여요';
 const ours = (el) => [...el.classList].some(c => c.startsWith('etk-'));
 function listWrapped() {
     const list = document.querySelector(LIST);
@@ -63,7 +63,7 @@ function listWrapped() {
 }
 // 목록 칸 안에 프롬프트 줄이 아닌 남의 줄(머리 줄 등)을 끼워 넣은 경우: 실리태번이 두는 줄은 프롬프트 줄(data-pm-identifier) · 머리 줄 · 구분 줄뿐.
 // 줄은 그대로 두고 그룹 머리 줄만 끼우는 꼴(접으면 줄에 클래스를 달아 숨김)이라 감싼 칸이 없어 위 검사에 안 걸림. 둘이 같이 그리면 머리 줄이 두 겹
-const HEADED = '프롬프트 목록 사이에 다른 코드가 자기 그룹 머리 줄을 끼워 넣어서, breeze 그룹과 겹쳐 보여요';
+const HEADED = '프롬프트 목록 사이에 그쪽이 자기 그룹 머리 줄을 끼워 넣어서, breeze 그룹과 겹쳐 보여요';
 const ST_ROW = /(^|_)prompt_manager_(list_head|list_separator)$/;
 function listHeaded() {
     const list = document.querySelector(LIST);
@@ -117,7 +117,7 @@ function onWindowClick(e) {
     const stop = catchStop(e);
     reached = false;
     setTimeout(() => {
-        if (!reached && stop.stack) backOff('프롬프트 토글을 눌렀는데, 다른 코드가 그것을 breeze보다 먼저 가로챘어요(택1 그룹이 다른 토글을 끄지 못해요)', fromStack(stop.stack));
+        if (!reached && stop.stack) backOff('프롬프트 토글을 누르는 것을 그쪽이 breeze보다 먼저 받아 가요(택1 그룹이 다른 토글을 끄지 못해요)', fromStack(stop.stack));
     }, 0);
 }
 // breeze 그룹의 토글 처리 바로 뒤에 다는 표시: 여기까지 오면 그 처리도 불린 것

@@ -72,7 +72,7 @@ export const PROP_TEXT = (p) => Object.entries(p).filter(([k]) => k !== 'fit').m
 
 // ── 고른 칸 이름 · 셀렉터
 export const SKIP = new Set(['HTML', 'BODY']);
-// 메시지마다 붙었다 떨어지는 표시(생각 있음 · 마지막 메시지 등)가 셀렉터에 들어가면 그 표시 없는 메시지엔 안 걸렸음
+// 메시지마다 붙었다 떨어지는 표시(추론 있음 · 마지막 메시지 등)가 셀렉터에 들어가면 그 표시 없는 메시지엔 안 걸렸음
 export const STATE = /^(open|closed|opened|active|selected|hover|focus|focused|visible|hidden|show|shown|interactable|etk-|ui-|fa-|flex|wide|margin|padding|justify|align)|^(reasoning|last_mes|lastInContext|editing|expanded|collapsed)$/i;
 // 고유 이름(id)이 있는 칸은 그 칸 하나만. '같은 모양 칸 모두'를 고르면(mode.group) 이름을 빼고 모양(태그 · 클래스)으로 잡아 메뉴 줄 전체 같은 곳에 걸림
 export function selectorFor(el, noId) {

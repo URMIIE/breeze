@@ -10,7 +10,7 @@ import { POPUP_TYPE, callGenericPopup } from '../../../../popup.js';
 import { escapeHtml, download, getFileText } from '../../../../utils.js';
 import { getPresetManager } from '../../../../preset-manager.js';
 import { tr, readBoxGroups, LIST_ID, currentOrder, ROW_SEL, presetKey, save, CONTAINER_ID, settings, presetData, makeTree, isCustomLayout, writeOrder, LOG, takeSnap, groupColor, splitName, hasEmo, rememberFolds, newId, nfcName, presetIndex, fileGroups, presetKeys, COLORS, ungroupNote, ungroupFrom, syncToPreset, loadKo, pruneSettings, setPersist, appHooks } from './core.js';
-import { promptSets, activeSet, BUILTIN_SETS, AI_GROUP_RULES, TRANS_RULES, aiPickersHtml, bindAiPickers } from './ai.js';
+import { promptSets, activeSet, BUILTIN_SETS, setText, saveSetText, notifyPromptSets, PS_EVENT, aiPickersHtml, bindAiPickers } from './ai.js';
 import { openGroupEditor } from './editor.js';
 import { watchBox, dropOwnRecords } from './box-watch.js';
 
@@ -1837,12 +1837,11 @@ function bindPromptSets(root) {
             + BUILTIN_SETS.map(x => `<button type="button" class="etk-pg-ed-chip" role="radio" data-set="${e(x.id)}" aria-checked="${cur?.id === x.id}">${e(tr([x.name]))}</button>`).join('')
             + sets.map(x => `<button type="button" class="etk-pg-ed-chip" role="radio" data-set="${e(x.id)}" aria-checked="${cur?.id === x.id}">${e(x.name || tr`(no name)`)}</button>`).join('')
             + `<button type="button" class="etk-pg-ps-add" title="${e(tr`Save the instructions below as a new set`)}"><i class="fa-solid fa-plus"></i> ${e(tr`New instructions`)}</button>`;
-        const fixed = !cur || !!cur.builtin;   // 기본 · 기본으로 들어 있는 묶음은 읽기만(‘새 지시문’으로 복사해 고침)
+        const fixed = !cur || !!cur.builtin;   // 기본으로 들어 있는 묶음은 이름 바꾸기와 지우기만 막음(글은 고칠 수 있음)
         box.classList.toggle('etk-pg-ps-default', fixed);
-        nameIn.value = fixed ? '' : (cur.name || '');
-        ga.value = cur ? (cur.group || AI_GROUP_RULES) : AI_GROUP_RULES;
-        tr2.value = cur ? (cur.trans || TRANS_RULES) : TRANS_RULES;
-        ga.readOnly = tr2.readOnly = fixed;
+        if (document.activeElement !== nameIn) nameIn.value = fixed ? '' : (cur.name || '');
+        if (document.activeElement !== ga) ga.value = setText(cur, 'group');
+        if (document.activeElement !== tr2) tr2.value = setText(cur, 'trans');
         nameIn.closest('.etk-pg-ps-namerow').hidden = fixed;
     };
     pills.addEventListener('click', ev => {
@@ -1850,21 +1849,22 @@ function bindPromptSets(root) {
         if (!b) return;
         if (b.classList.contains('etk-pg-ps-add')) {
             const sets = promptSets();
-            const x = { id: newId(), name: tr`Instructions ${sets.length + 1}`, group: ga.value.trim() || AI_GROUP_RULES, trans: tr2.value.trim() || TRANS_RULES, ...(activeSet()?.subEmoji ? { subEmoji: true } : {}) };
+            const x = { id: newId(), name: tr`Instructions ${sets.length + 1}`, group: ga.value.trim() || setText(null, 'group'), trans: tr2.value.trim() || setText(null, 'trans'), ...(activeSet()?.subEmoji ? { subEmoji: true } : {}) };
             sets.push(x);
             settings().promptSet = x.id;
         } else settings().promptSet = b.dataset.set || '';
         saveSettingsDebounced();
-        paint();
+        ga.blur(); tr2.blur();
+        notifyPromptSets();
         if (b.classList.contains('etk-pg-ps-add')) nameIn.select();
     });
-    nameIn.addEventListener('input', () => { const cur = activeSet(); if (!cur || cur.builtin) return; cur.name = nameIn.value; saveSettingsDebounced(); pills.querySelector(`[data-set="${CSS.escape(cur.id)}"]`).textContent = cur.name || tr`(no name)`; });
-    ga.addEventListener('input', () => { const cur = activeSet(); if (cur && !cur.builtin) { cur.group = ga.value; saveSettingsDebounced(); } });
-    tr2.addEventListener('input', () => { const cur = activeSet(); if (cur && !cur.builtin) { cur.trans = tr2.value; saveSettingsDebounced(); } });
+    nameIn.addEventListener('input', () => { const cur = activeSet(); if (!cur || cur.builtin) return; cur.name = nameIn.value; saveSettingsDebounced(); notifyPromptSets(); });
+    ga.addEventListener('input', () => saveSetText(activeSet(), 'group', ga.value));
+    tr2.addEventListener('input', () => saveSetText(activeSet(), 'trans', tr2.value));
     box.querySelectorAll('[data-etk-pg-reset]').forEach(b => b.addEventListener('click', () => {
-        const cur = activeSet(); if (!cur || cur.builtin) return;
-        if (b.dataset.etkPgReset === 'etk_pg_aiGroupRules') { cur.group = AI_GROUP_RULES; ga.value = AI_GROUP_RULES; } else { cur.trans = TRANS_RULES; tr2.value = TRANS_RULES; }
-        saveSettingsDebounced();
+        const ta = b.dataset.etkPgReset === 'etk_pg_aiGroupRules' ? ga : tr2;
+        ta.blur();
+        saveSetText(activeSet(), ta === ga ? 'group' : 'trans', null);
     }));
     del.addEventListener('click', async () => {
         const cur = activeSet(); if (!cur || cur.builtin) return;
@@ -1872,8 +1872,10 @@ function bindPromptSets(root) {
         settings().promptSets = promptSets().filter(x => x !== cur);
         settings().promptSet = BUILTIN_SETS[0].id;
         saveSettingsDebounced();
-        paint();
+        notifyPromptSets();
     });
+    const onChange = () => { if (!box.isConnected) return void document.removeEventListener(PS_EVENT, onChange); paint(); };
+    document.addEventListener(PS_EVENT, onChange);
     paint();
 }
 

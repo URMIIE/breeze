@@ -23,11 +23,44 @@ import { LOOKS_KEY } from './preset_look_keep/looks.js';
 import { provider, setFormattingId, watchJump, resetFocus, displayScriptsFor, ON_KEY, SETS_KEY, setCache, messageForList, drawWith } from './preset_look_keep/scripts.js';
 import { notePreset, presetAt, record, markSwipeStart } from './preset_look_keep/record.js';
 import { pairLooks, pairAfterClick, resetPairSig } from './preset_look_keep/pair-looks.js';
+import { listReachesScreen } from './preset_look_keep/self-check.js';
+import { findServingHooks, skipWhereListDiffers, redrawDiffering } from './preset_look_keep/hook-skip.js';
 
 let already = false, started = false;
 // 다른 곳에서 같은 기능이 먼저 돌고 있으면(같은 이름표 Symbol.for('preset-regex-keep')) 그쪽에 맡김. 번역 확장이 이 이름표로 scriptsFor 를 찾아 씀
 // 프리셋 정규식 목록이 바뀌면 그 목록으로 만든 기억을 모두 버린다
 function clearPresetCaches() { resetSignIndex(); resetMetaIndex(); renderCache.clear(); looseCache.clear(); resetGuesses(); }
+
+// 켤 때 스스로 시험(preset_look_keep/self-check.js). 그리기에 끼어드는 다른 확장은 APP_READY 신호를 받을 때 자리를 잡는 일이 많다.
+// 실리태번은 그 신호를 받는 쪽을 하나씩 기다리며 부르고, 다 부른 뒤에야 '지난 신호'로 적는다(eventSource.autoFireLastArgs).
+// 그 사이에 보면 breeze 보다 늦게 불러온 확장은 아직 고리를 안 달았다(맨 끝에 등록해도 그 뒤에 등록한 쪽이 더 뒤) → 적힌 뒤에 한 번 본다
+const appReadyPassed = () => eventSource.autoFireLastArgs?.has?.(event_types.APP_READY) === true;
+function afterAppReady(fn, tries = 0) {
+    if (appReadyPassed() || tries >= 120) return fn();   // 적는 곳이 없는 실리태번이면 30초 뒤에
+    setTimeout(() => afterAppReady(fn, tries + 1), 250);
+}
+// 걸리면(preset_look_keep/hook-skip.js): 내주는 쪽을 찾아, 다른 프리셋으로 그릴 메시지에서만 그 쪽 고리를 건너뛰고 그런 메시지를 다시 그린다.
+//   고리 목록을 읽을 자리가 없는 옛 서버 플러그인이거나 내주는 쪽을 못 찾으면 예전처럼 알리기만 한다.
+async function selfCheck(api) {
+    const c = api.ctx();
+    if (listReachesScreen(c) !== false) return;
+    const found = await findServingHooks(c).catch((e) => { console.warn('[Breeze] 메시지 모양 내주는 쪽 찾기', e); return null; });
+    if (!found) {
+        api.rest('notice', {
+            saw: '그쪽이 저장해 둔 메시지 모양을 대신 보여 줘서, 옛 메시지가 지금 프리셋 모양으로 보일 수 있어요',
+            who: { kind: 'unknown' },
+            back: found === undefined ? '서버 플러그인을 업데이트하면 breeze가 그런 메시지만 다시 그려요. 그쪽의 메시지 모양 저장 기능을 꺼도 돼요.' : '그쪽의 메시지 모양 저장 기능을 끄거나, 그쪽을 끄고 새로고침하면 이 알림이 없어져요.',
+        });
+        return;
+    }
+    skipWhereListDiffers(found.fns);
+    const n = redrawDiffering(c);
+    api.rest('notice', {
+        saw: `그쪽이 글만 보고 저장해 둔 메시지 모양을 대신 보여 줘요. 다른 프리셋으로 그릴 메시지만 breeze가 다시 그려요${n ? `(지금 화면 ${n}개)` : ''}`,
+        who: found.who,
+        back: '그대로 두어도 돼요. 나머지 메시지는 그쪽의 빠른 그리기를 그대로 써요.',
+    });
+}
 
 export function start(api) {
     setFeatureOptions(() => api.options());
@@ -36,10 +69,10 @@ export function start(api) {
     loadPresetRegex();
     onPresetRegexLoaded(clearPresetCaches);
     already = !!globalThis[Symbol.for(PRESET_REGEX_KEEP)];
-    if (already) api.rest('same', { saw: '같은 일을 하는 다른 확장이 먼저 돌고 있어요', who: { kind: 'unknown' }, back: '그쪽을 끄고 새로고침하면 breeze가 맡아요.' });
+    if (already) api.rest('same', { saw: '같은 일을 그쪽이 먼저 하고 있었어요', who: { kind: 'unknown' }, back: '그쪽을 끄고 새로고침하면 breeze가 맡아요.' });
     if (!already && typeof engine.setRegexScriptsProvider !== 'function') {
         // 본체 정규식에 끼어들 자리는 서버 플러그인이 넣어 줌: 없으면 답마다 프리셋을 적어 두기만 하고 다시 그리지는 못함
-        api.rest('server', { saw: '서버 플러그인을 넣어야 예전 답을 그때 프리셋 모양으로 다시 그려요. 지금은 답마다 어느 프리셋이었는지 적어 두기만 해요.', short: '서버 플러그인을 넣으면 예전 답을 다시 그려요' });
+        api.rest('server', { saw: '서버 플러그인이 없었어요', short: '서버 플러그인을 설치하면 예전 답을 다시 그려요' });
     }
     if (!already) {
         if (typeof engine.setRegexScriptsProvider === 'function') {
@@ -52,6 +85,7 @@ export function start(api) {
                 setFormattingId(null);
                 return mes;
             }, { stage: formatting_stage.AFTER_REGEX, order: hook_order.EARLIEST });
+            afterAppReady(() => selfCheck(api).catch((e) => console.warn('[Breeze] 메시지별 정규식 유지 스스로 시험', e)));
         }
         eventSource.on(event_types.MESSAGE_RECEIVED, record);
         eventSource.on(event_types.MESSAGE_SENT, (id) => record(id));

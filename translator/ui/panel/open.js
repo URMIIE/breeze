@@ -32,7 +32,7 @@ const context = () => SillyTavern.getContext();
 const RECT_KEY = 'breeze.translator.settingsRect', SMALL_RECT_KEY = 'breeze.translator.panelRect';
 const STYLES = ['common', 'frame', 'inline', 'prompts', 'settings', 'more', 'terms', 'person', 'status', 'batch', 'redo', 'open'];   // common 이 먼저: 화면별 파일이 그 위에 제 배치를 얹는다
 const SCREEN_FILES = ['settings', 'more', 'terms', 'fill', 'person', 'status'];   // 불릴 때 registerScreen 을 부르는 화면 파일
-const PC_SIZE = { w: 812, h: 723 };   // 시안의 PC 창(왼쪽 칸 286)
+const PC_SIZE = { w: 800, h: 640 };   // PC 창 기본 크기(왼쪽 칸 286). 812x723 에서 줄임(2026-12-13 사용자). 두 칸은 폭 600 이상(frame.js SPLIT_MIN). 옮기거나 늘린 적이 있으면 저장된 크기가 먼저라, 기본값은 제목 줄을 두 번 눌러야 보임
 const PHONE_HEIGHT_KEY = 'breeze.translator.settingsPhoneHeight';   // 번역 설정 판을 휴대폰에서 끌어 정한 높이(px)
 const PHONE_LOW = 150;   // 내용이 짧은 판(다시 번역, 채팅 전부 번역)을 휴대폰에서 낮게 띄울 때의 위 끝(px)
 
@@ -367,7 +367,7 @@ function statusPlaces(at, status, rows, { proseIn, ownText, alignTo }) {
     });
 }
 
-async function redoPage(message, picked) {
+async function redoPage(message, picked, again = null) {
     // 다시 번역 화면은 다른 파일 묶음이라 열 때 부른다(그 파일이 깨져 있어도 번역기는 뜬다)
     const [redo, { mount: mountRedo }] = await Promise.all([api.redo(message), import('./redo.js')]);
     // 이 답의 상태창에서 번역이 없는 글: 문단 아래에 같이 보여 주고 고르면 그 글만 묻는다(상태창 번역이 꺼져 있으면 없다)
@@ -384,7 +384,7 @@ async function redoPage(message, picked) {
             view.box.replaceChildren(top, host);
             view.box.classList.add('btr-open-redo');
             const handle = mountRedo(host, {
-                data: () => { const d = redo.data(), rows = (d.rows ?? []).filter(row => !unseen(row.text)); places ??= statusPlaces(at, status, rows, paragraphTools); return { ...d, rows, picked: picked.length ? picked : d.picked ?? [], status: status.map((line, i) => ({ key: line.text, text: line.shown, before: places[i] })) }; }, setHead: view.setHead,
+                data: () => { const d = redo.data(), rows = (d.rows ?? []).filter(row => !unseen(row.text)); places ??= statusPlaces(at, status, rows, paragraphTools); return { ...d, rows, again, picked: again ? again.ats ?? [] : picked.length ? picked : d.picked ?? [], status: status.map((line, i) => ({ key: line.text, text: line.shown, before: places[i] })) }; }, setHead: view.setHead,
                 // 한 사람의 여러 이름을 한 버튼으로 모으려고 첫 화면 '나온 사람들'과 같은 사람 목록을 준다
                 people: () => peopleOf(context(), layers.view()),
                 onWho: async (ats, who) => { await redo.onWho(ats, who); handle.refresh(); },
@@ -406,10 +406,11 @@ const openBatch = () => show(() => batchPage(close), { phoneTop: PHONE_LOW });
 
 /**
  * 다시 번역 판. picked = 처음부터 골라 둘 문단 번호(사용자가 누른 대사).
- * @param {object} message 번역이 붙은 메시지  @param {{ picked?: number[], onClosed?: () => void }} [o]
+ * again = 실패한 다시 번역에서 보낼 때 고른 것(ui/panel/redo.js onGo 의 꼴): 판에 다시 채운다.
+ * @param {object} message 번역이 붙은 메시지  @param {{ picked?: number[], again?: object | null, onClosed?: () => void }} [o]
  */
-export async function openRedo(message, { picked = [], onClosed: closed = null } = {}) {
-    if (await show(() => redoPage(message, picked), { phoneTop: PHONE_LOW })) onClosed = closed;
+export async function openRedo(message, { picked = [], again = null, onClosed: closed = null } = {}) {
+    if (await show(() => redoPage(message, picked, again), { phoneTop: PHONE_LOW })) onClosed = closed;
 }
 
 export const isOpen = () => Boolean(floating.frame);

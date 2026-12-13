@@ -346,20 +346,20 @@ function scanExisting() {
     if (!hit) return;
     let inner = hit;
     for (let c = [...inner.children].find(has); c; c = [...inner.children].find(has)) inner = c;
-    fromMarks(inner).then(who => notice('요술봉 메뉴 줄들을 담은 다른 창이 이미 화면에 있어요(같이 켜면 메뉴가 두 번 꾸며져요)', who)).catch(() => { });
+    fromMarks(inner).then(who => notice('요술봉 메뉴 줄들을 담은 그쪽의 창이 이미 화면에 있어요(같이 켜면 메뉴가 두 번 꾸며져요)', who)).catch(() => { });
 }
 function onWandDown(e) {
     if (wandNoticed || !e.target.closest?.('#extensionsMenuButton')) return;
     const names = readMenu().map(i => i.label).filter(Boolean);
     if (names.length < 3) return;
     const match = (n) => { const t = n.textContent || ''; return names.filter(l => t.includes(l)).length > 2; };
-    fromInsert(match, async () => { }, 500).then(who => notice('요술봉 버튼을 누르자 다른 확장이 요술봉 메뉴 줄들을 담은 창을 화면에 붙였어요', who)).catch(() => { });
+    fromInsert(match, async () => { }, 500).then(who => notice('요술봉 버튼을 누르자 그쪽이 요술봉 메뉴 줄들을 담은 창을 띄웠어요', who)).catch(() => { });
 }
 function onWandPre(e) {
     if (wandNoticed || !e.target.closest?.('#extensionsMenuButton')) return;
     wandReached = false;
     const seen = catchStop(e);
-    setTimeout(() => { if (!wandReached && seen.stack) fromStack(seen.stack).then(who => notice('요술봉 버튼을 누르는 것을 다른 확장이 breeze보다 먼저 가로챘어요', who)).catch(() => { }); }, 0);
+    setTimeout(() => { if (!wandReached && seen.stack) fromStack(seen.stack).then(who => notice('요술봉 버튼을 누르는 것을 그쪽이 breeze보다 먼저 받아 갔어요', who)).catch(() => { }); }, 0);
 }
 
 // ── 누르기 ──

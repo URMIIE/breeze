@@ -1,0 +1,159 @@
+/* 채팅 기록 관리 창(.etk-ch). 색은 실리태번 테마 변수만 쓴다.
+   --ch-line 테두리, --ch-soft 옅은 바탕 면(내 메시지 칸), --ch-sel 고른 칸, --ch-dim 흐린 글자, --ch-red 삭제, --ch-tint 비치지 않는 창 바탕 */
+.etk-ch { --ch-fg: var(--SmartThemeBodyColor); --ch-accent: var(--SmartThemeQuoteColor);
+    --ch-line: color-mix(in srgb, var(--ch-fg) 12%, transparent); --ch-soft: color-mix(in srgb, var(--ch-fg) 6%, transparent);
+    --ch-sel: color-mix(in srgb, var(--ch-accent) 13%, transparent); --ch-dim: color-mix(in srgb, var(--ch-fg) 58%, transparent);
+    --ch-box: color-mix(in srgb, var(--ch-fg) 32%, transparent); --ch-red: #c94a4a; --ch-tint: var(--SmartThemeBlurTintColor);
+    position: fixed; z-index: 3900; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
+    background: var(--SmartThemeBlurTintColor); color: var(--ch-fg); border: 1px solid color-mix(in srgb, var(--ch-fg) 20%, transparent); border-radius: 18px;
+    box-shadow: 0 1px 3px rgb(0 0 0 / .24), 0 5px 16px rgb(0 0 0 / .18);   /* 짧고 진하게: 넓게 퍼지면 종이가 떠 있는 것처럼 보임(시안 13의 1) */
+    font-family: var(--mainFontFamily, sans-serif); font-size: 14px; line-height: 1.45; }
+@supports (color: rgb(from red r g b)) { .etk-ch { --ch-tint: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); background: var(--ch-tint); } }
+.etk-ch.etk-ch-moving-win { user-select: none; }
+/* 실리태번 버튼 꼴을 지움. :where 로 약하게 걸어 아래 버튼마다 준 글자색(삭제 빨강 등)이 이기게 */
+:where(.etk-ch) button { font: inherit; color: inherit; margin: 0; }
+.etk-ch [hidden] { display: none !important; }
+.etk-ch i { line-height: 1; }
+
+/* 위 줄 */
+.etk-ch-top { position: relative; display: flex; align-items: center; gap: 8px; flex: none; height: 60px; padding: 0 12px 0 22px; box-sizing: border-box; cursor: move; }
+.etk-ch-title { font-weight: 700; font-size: 17px; letter-spacing: -.3px; white-space: nowrap; }
+.etk-ch-count { margin-right: auto; color: var(--ch-dim); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.etk-ch-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ch-dim); cursor: pointer; }
+.etk-ch-icon i { width: 16px; height: 16px; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
+.etk-ch-icon:hover { background: var(--ch-soft); color: var(--ch-fg); }
+
+/* 버튼 */
+.etk-ch-tools { display: flex; align-items: center; gap: 4px; flex: none; height: 40px; padding: 0 10px; box-sizing: border-box; }
+.etk-ch-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ch-soft); font-size: 13px; white-space: nowrap; cursor: pointer; }
+.etk-ch-btn i { width: 14px; height: 14px; font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.etk-ch-btn:hover { background: color-mix(in srgb, var(--ch-fg) 10%, transparent); }
+.etk-ch-push { margin-left: auto; }
+/* 전체, 반전은 면 없는 글 버튼, 새 메시지 넣기만 옅은 테마색 면 */
+.etk-ch-tools .etk-ch-btn { background: transparent; font-weight: 500; }
+.etk-ch-tools .etk-ch-btn:hover { background: var(--ch-soft); }
+.etk-ch-tools .etk-ch-push { background: var(--ch-sel); color: var(--ch-accent); font-weight: 600; }
+.etk-ch-tools .etk-ch-push:hover { background: color-mix(in srgb, var(--ch-accent) 20%, transparent); }
+/* PC: 제목 줄 안에 들어간 버튼들 */
+.etk-ch-top .etk-ch-tools, .etk-ch:not(.etk-ch-sheet) .etk-ch-top .etk-ch-tools { order: 0; height: auto; padding: 0; border: 0; gap: 6px; }   /* 창 세로 순서(order)를 제목 줄 안에선 쓰지 않음: 닫기 버튼이 끝에 오게 */
+.etk-ch-top .etk-ch-push { margin-left: 0; }
+.etk-ch-ghost { background: transparent; color: var(--ch-dim); }
+.etk-ch-primary { background: var(--ch-accent); color: var(--SmartThemeBlurTintColor); }
+.etk-ch-primary:hover { background: color-mix(in srgb, var(--ch-accent) 88%, var(--ch-fg)); }
+@supports (color: rgb(from red r g b)) { .etk-ch .etk-ch-primary { color: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); } }
+.etk-ch-back { color: var(--ch-accent); }
+
+/* 목록(시안 12에서 화살표를 뺀 것): 프로필 그림(귀퉁이에 고르기) | 이름과 번호와 시각, 제목, 본문 두 줄 | 눈. 가름선 없이 여백으로만 나눔 */
+.etk-ch-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin-bottom: 14px; padding: 4px 12px 18px 24px; box-sizing: border-box; outline: none;
+    mask-image: linear-gradient(#000 calc(100% - 18px), transparent);   /* 창 맨 아래에 여백을 두고, 글이 그 선에서 뚝 잘리지 않게 끝만 흐림 */
+    overscroll-behavior: contain; }
+.etk-ch-row { display: flex; align-items: flex-start; gap: 14px; margin: 0 0 2px; padding: 11px 12px; box-sizing: border-box; border-radius: 14px; background: transparent; cursor: pointer;
+    content-visibility: auto; contain-intrinsic-size: auto 88px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.etk-ch-row.etk-ch-sel { background: var(--ch-sel); }
+.etk-ch-pic { position: relative; flex: none; width: 40px; height: 40px; margin: 2px 0 0; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.etk-ch-ava { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--ch-soft); }
+/* 고르기 표시: 평소엔 얼굴을 덜 가리게 작게, 고르면 커짐 */
+.etk-ch-box { position: absolute; right: -2px; bottom: -2px; display: flex; align-items: center; justify-content: center; width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid var(--ch-box); border-radius: 50%; background: var(--ch-tint); box-shadow: 0 0 0 2px var(--ch-tint); }
+.etk-ch-box i { font-size: 10px; display: none; }
+.etk-ch-pic[aria-checked="true"] .etk-ch-box { right: -4px; bottom: -4px; width: 20px; height: 20px; background: var(--ch-accent); border-color: var(--ch-accent); color: var(--ch-tint); }
+.etk-ch-pic[aria-checked="true"] i { display: block; }
+.etk-ch-sel .etk-ch-box { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ch-accent) 13%, var(--ch-tint)); }
+.etk-ch-main { flex: 1; min-width: 0; }
+.etk-ch-line { display: flex; align-items: center; gap: 8px; height: 20px; min-width: 0; }
+.etk-ch-name { flex: 0 1 auto; min-width: 0; font-weight: 700; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.etk-ch-me .etk-ch-name { color: var(--ch-accent); }
+:where(.etk-ch) .etk-ch-num, .etk-ch-when { flex: none; color: var(--ch-dim); font-size: 11.5px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.etk-ch-num { position: relative; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.etk-ch-num::after { content: ''; position: absolute; inset: -8px -4px; }   /* 누름 영역만 넓힘 */
+.etk-ch-ttl { margin-top: 3px; font-size: 13px; font-weight: 600; color: var(--ch-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.etk-ch-pv { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 2px 0 0; color: color-mix(in srgb, var(--ch-fg) 82%, transparent); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.etk-ch-eye { display: flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; margin: -2px 0 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ch-dim); cursor: pointer; }
+.etk-ch-eye i { width: 16px; height: 16px; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
+/* 이 메시지로 이동: 눈 바로 왼쪽. 옮기거나 넣는 중엔 가지 않으므로 감춤 */
+.etk-ch-go { position: relative; top: 2px; display: flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; margin: 0 -10px 0 auto; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ch-fg); opacity: .5; cursor: pointer; }
+.etk-ch-go i { width: 16px; height: 16px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+.etk-ch-list:not([data-mode="pick"]) .etk-ch-go { display: none; }
+/* 눈: 마우스가 있으면 올린 메시지만, 손가락이면 흐리게 늘 */
+.etk-ch-eye { opacity: .3; }
+@media (hover: hover) {
+    .etk-ch:not(.etk-ch-sheet) .etk-ch-eye { opacity: 0; }
+    .etk-ch-row:not(.etk-ch-sel):hover { background: color-mix(in srgb, var(--ch-fg) 4%, transparent); }
+    .etk-ch:not(.etk-ch-sheet) .etk-ch-row:hover .etk-ch-eye { opacity: .6; }
+    .etk-ch .etk-ch-row .etk-ch-eye:hover { opacity: 1; background: var(--ch-soft); color: var(--ch-fg); }
+    .etk-ch:not(.etk-ch-sheet) .etk-ch-go { opacity: 0; }
+    .etk-ch:not(.etk-ch-sheet) .etk-ch-row:hover .etk-ch-go { opacity: .7; }
+    .etk-ch .etk-ch-row .etk-ch-line .etk-ch-go:hover { opacity: 1; background: var(--ch-soft); }
+    .etk-ch-num:hover { color: var(--ch-fg); text-decoration: underline; }
+}
+.etk-ch .etk-ch-row :is(.etk-ch-eye, .etk-ch-go):focus-visible { opacity: 1; }
+/* 숨긴 것과 옮길 것: 흐리게만(딱지 없이) */
+:is(.etk-ch-hid, .etk-ch-moving) :is(.etk-ch-ava, .etk-ch-name, .etk-ch-num, .etk-ch-when, .etk-ch-ttl, .etk-ch-pv) { opacity: .45; }
+.etk-ch:is(.etk-ch, .etk-ch-sheet) .etk-ch-row.etk-ch-hid .etk-ch-eye { color: var(--ch-fg); opacity: .75; }
+.etk-ch-empty { padding: 28px 20px; text-align: center; color: var(--ch-dim); font-size: 13.5px; }
+
+/* 옮길 자리와 넣을 자리 */
+.etk-ch-slot { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 12px); height: 30px; margin: 2px 6px; padding: 0; border: 0; border-radius: 999px;
+    background: var(--ch-sel); color: var(--ch-accent); font-size: 12.5px; cursor: pointer; }
+.etk-ch-slot i { width: 14px; height: 14px; font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.etk-ch-acts { display: flex; align-items: center; gap: 8px; height: 32px; margin-top: 8px; }
+.etk-ch-edit-top { display: flex; align-items: center; gap: 8px; height: 32px; }
+/* 넣기 칸은 목록 위에 붙박이 */
+.etk-ch-editbox { flex: none; padding: 4px 12px 8px; }
+.etk-ch-edit { padding: 12px; border-radius: 14px; background: var(--ch-soft); }
+.etk-ch-pos .etk-ch-btn { background: var(--SmartThemeBlurTintColor); background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); }
+.etk-ch-pos { display: flex; align-items: center; gap: 8px; height: 32px; margin-top: 8px; }
+.etk-ch-pos-label { color: var(--ch-dim); font-size: 12.5px; white-space: nowrap; }
+.etk-ch-pos .etk-ch-btn[aria-pressed="true"] { background: var(--ch-sel); color: var(--ch-accent); font-weight: 700; }
+.etk-ch-pos-num { display: inline-flex; align-items: center; gap: 4px; height: 32px; margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.etk-ch-pos-in { width: 64px; height: 32px; margin: 0; padding: 0 8px; box-sizing: border-box; border: 1px solid var(--ch-line); border-radius: 10px;
+    background: var(--SmartThemeBlurTintColor); background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); color: var(--ch-fg); font: inherit; font-size: 13px; text-align: center; outline: none; }
+.etk-ch-pos-in:focus { border-color: var(--ch-dim); }
+.etk-ch-slot.etk-ch-here { background: var(--ch-accent); color: var(--SmartThemeBlurTintColor); font-weight: 700; }
+@supports (color: rgb(from red r g b)) { .etk-ch .etk-ch-slot.etk-ch-here { color: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); } }
+.etk-ch-seg { display: inline-flex; align-items: center; height: 32px; padding: 2px; box-sizing: border-box; border-radius: 10px; background: var(--SmartThemeBlurTintColor); background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); }
+.etk-ch-seg button { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ch-dim); font-size: 13px; cursor: pointer; }
+.etk-ch-seg button[aria-pressed="true"] { background: var(--ch-soft); color: var(--ch-fg); font-weight: 700; }
+.etk-ch-ta { display: block; width: 100%; height: 88px; margin: 8px 0 0; padding: 8px 10px; box-sizing: border-box; resize: none; border: 1px solid var(--ch-line); border-radius: 10px;
+    background: var(--SmartThemeBlurTintColor); background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); color: var(--ch-fg); font: inherit; font-size: 13.5px; outline: none; }
+.etk-ch-ta:focus { border-color: var(--ch-dim); }
+
+/* 맨 위로, 맨 아래로(스크롤하는 동안만). 하나만 보여도 자리는 그대로라 잘못 누르지 않음 */
+.etk-ch-end { position: absolute; right: 20px; bottom: 28px; z-index: 2; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--ch-line); border-radius: 50%; background: var(--ch-tint); color: var(--ch-fg); box-shadow: 0 4px 14px rgb(0 0 0 / .18); cursor: pointer; }
+.etk-ch-end.etk-ch-up { bottom: 72px; }
+.etk-ch-end i { width: 16px; height: 16px; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
+.etk-ch-sheet:has(.etk-ch-bar:not([hidden])) .etk-ch-end { bottom: 74px; }
+.etk-ch-sheet:has(.etk-ch-bar:not([hidden])) .etk-ch-up { bottom: 118px; }
+
+/* 아래 줄 */
+.etk-ch-hint { display: flex; align-items: center; justify-content: center; flex: none; height: 28px; color: var(--ch-dim); font-size: 12px; }
+.etk-ch-bar { display: flex; align-items: center; gap: 4px; flex: none; height: 60px; padding: 0 8px 0 18px; box-sizing: border-box; box-shadow: 0 -6px 18px rgb(0 0 0 / .06); }
+.etk-ch-sum { margin-right: auto; font-size: 13px; font-weight: 700; color: var(--ch-accent); white-space: nowrap; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.etk-ch-act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; flex: none; min-width: 52px; height: 48px; padding: 0 4px; border: 0; border-radius: 8px;
+    background: transparent; font-size: 11.5px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.etk-ch-act i { width: 16px; height: 16px; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
+.etk-ch-act:hover { background: var(--ch-soft); }
+.etk-ch-danger { color: var(--ch-red); }
+
+/* PC: 고른 뒤 버튼 줄은 위(전체, 반전 줄 자리). 아이콘과 글을 한 줄로 */
+.etk-ch:not(.etk-ch-sheet) .etk-ch-top { order: 0; }   /* 버튼들이 들어와 한 줄. 아래 선은 긋지 않음(2026-12-12 사용자 '머리줄에 선좀 넣지마') */
+/* PC: 고른 뒤 버튼 줄은 제목 줄 안에서 제목 자리를 대신함(메일함처럼). 줄이 새로 생기지 않음 */
+.etk-ch:not(.etk-ch-sheet) .etk-ch-top .etk-ch-bar { order: 0; flex: 1; min-width: 0; height: auto; gap: 2px; padding: 0; box-shadow: none; }
+.etk-ch:not(.etk-ch-sheet) .etk-ch-top:has(.etk-ch-bar:not([hidden])) :is(.etk-ch-title, .etk-ch-count) { display: none; }
+/* PC: 범위 고르기 안내는 목록 위에 떠 있는 작은 알림(줄을 밀지 않게) */
+.etk-ch:not(.etk-ch-sheet) .etk-ch-hint { position: absolute; left: 50%; bottom: 14px; z-index: 2; transform: translateX(-50%); height: 30px; padding: 0 14px; border: 1px solid var(--ch-line); border-radius: 999px;
+    background: var(--SmartThemeBlurTintColor); background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); box-shadow: 0 6px 18px rgb(0 0 0 / .18); white-space: nowrap; pointer-events: none; }
+.etk-ch:not(.etk-ch-sheet) .etk-ch-editbox { order: 4; }
+.etk-ch:not(.etk-ch-sheet) .etk-ch-list { order: 5; }
+.etk-ch:not(.etk-ch-sheet) .etk-ch-act { flex-direction: row; gap: 6px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 500; }
+.etk-ch:not(.etk-ch-sheet) .etk-ch-sum { font-size: 15px; }
+
+.etk-ch-rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; }
+
+/* 휴대폰: 가운데 뜨는 창(자리와 높이는 place) */
+.etk-ch.etk-ch-sheet { right: 12px; width: auto; }
+.etk-ch-sheet .etk-ch-list { padding: 4px 8px 18px 16px; }   /* 왼쪽만 더 안쪽: 오른쪽은 아이콘 자리 때문에 이미 더 비어 보임. 제목과 버튼 줄은 그대로(사용자) */
+.etk-ch-sheet .etk-ch-list:has(~ .etk-ch-bar:not([hidden])) { margin-bottom: 0; }
+.etk-ch-sheet .etk-ch-row { gap: 12px; padding: 10px; }
+.etk-ch-sheet .etk-ch-pic { width: 36px; height: 36px; }
+.etk-ch-sheet .etk-ch-top { height: 54px; padding: 0 10px 0 18px; cursor: default; }
+.etk-ch-sheet .etk-ch-rz { display: none; }

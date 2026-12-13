@@ -26,7 +26,7 @@ function pairFor(content, scripts, others = [], declined = new Set()) {
     for (const s of scripts) { if (!isLook(s)) continue; const rs = ranged(s); if (rs.length) looks.push([s, rs]); }
     if (!looks.length) return null;
     const lookRanges = looks.flatMap(([, rs]) => rs);
-    // 그 자리를 이미 맡은 켜진 정규식(프리셋 · 전역 · 카드 — 지우는 것 포함)이 있으면 그대로: 일부러 숨겨 둔 블록(생각 등)을 꾸밈으로 바꾸지 않게
+    // 그 자리를 이미 맡은 켜진 정규식(프리셋 · 전역 · 카드 — 지우는 것 포함)이 있으면 그대로: 일부러 숨겨 둔 블록(추론 등)을 꾸밈으로 바꾸지 않게
     for (const s of [...scripts, ...others]) { if (!s || s.disabled) continue; const rs = ranged(s); if (rs.length && covers(rs, lookRanges)) return null; }
     const hits = looks.map(([s]) => s).filter(s => s.disabled && !declined.has(s.id));
     if (!hits.length) return null;

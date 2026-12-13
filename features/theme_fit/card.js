@@ -142,7 +142,7 @@ function drawCardHtml(card, el, { t, r, cs, img, own, wide, space, clipped, floa
         </details>
         <div class="etk-tf-row"><span>크기</span>${wide ? '' : `<span class="etk-tf-auto interactable ${own.width === 'auto' ? 'etk-on' : ''}" data-auto="width" title="폭을 안의 내용에 맞춰요(다시 누르면 원래대로)">폭 내용에 맞추기</span>`}<span class="etk-tf-auto interactable ${own.height === 'auto' ? 'etk-on' : ''}" data-auto="height" title="높이를 안의 내용에 맞춰요(다시 누르면 원래대로)">높이 내용에 맞추기</span>${own.height == null && parseFloat(cs.minHeight) > 0 ? `<small class="etk-tf-minh" title="이 부분은 이 높이보다 작아지지 않게 정해져 있어요. 위아래 공간을 줄이면 같이 낮아져요">최소 ${Math.round(parseFloat(own.minH ?? cs.minHeight))}px</small>` : ''}</div>
 
-        <div class="etk-tf-sec">자리 <small>위쪽 손잡이(<i class="fa-solid fa-up-down-left-right"></i>)를 끌어 옮겨요. 나란히 놓인 것들 사이에선 순서가 바뀌어요</small></div>
+        <div class="etk-tf-sec">자리 <small>위쪽 손잡이(<i class="fa-solid fa-up-down-left-right"></i>)를 끌어 옮길 수 있어요. 나란히 놓인 것들 사이에선 순서가 바뀌어요</small></div>
         ${room >= 2 || ptOwn.place ? `<div class="etk-tf-row"><div class="etk-tf-seg" data-k="place"><span class="interactable ${ptOwn.place === 'center' ? 'etk-on' : ''}" data-v="center" title="감싸는 부분 안에서 가운데로(다시 누르면 원래대로)"><i class="fa-solid fa-align-center"></i> 가운데 놓기</span></div></div>` : ''}
         <label class="etk-tf-check" title="켜면 손잡이로 끌 때 다른 것들 사이에 끼우지 않고, 다른 것 위로 겹쳐 자유롭게 옮겨요(모든 부분 공통)"><input type="checkbox" data-o="freeMove" ${opts().freeMove ? 'checked' : ''}> 겹쳐 놓기</label>
         ${floating ? `<label class="etk-tf-check" title="테마가 다른 것 위에 띄워 둔 부분이에요. 켜면 다른 것들 사이로 들어가서, 위에 뭐가 끼어들어도 밀려나 겹치지 않아요"><input type="checkbox" data-flag="unfloat" ${own.unfloat ? 'checked' : ''}> 겹치지 않게 놓기</label>` : ''}
@@ -309,7 +309,7 @@ function attachCard(card, el, { r, own, wide, list, path, ptOwn, space, whatText
     // 채팅 폭 · 패널 폭(실리태번 값)은 그 칸을 골랐을 때 크기 칸 위에
     if (wide) {
         const box = card.querySelector('.etk-tf-wide'), s = SLIDERS[wide], v = valOf(wide), g = shareOf(wide), others = (g?.themes || []).filter(n => n !== themeName()).length;
-        box.innerHTML = `<div class="etk-tf-row"><span>${s.label}</span><label class="etk-tf-n ${v ? 'etk-set' : ''}"><input type="number" step="${s.step}" value="${v || s.now(el)}"><small>${s.unit}</small>${v ? '<i class="etk-tf-nx" title="테마대로">×</i>' : ''}</label></div><div class="menu_button etk-tf-scope" title="같은 값을 함께 쓸 다른 테마를 골라요. 기본은 지금 테마에만 적용돼요"><i class="fa-solid fa-layer-group"></i> ${others ? `테마 ${others + 1}개가 함께 씀` : '지금 테마만 (같이 쓸 테마 고르기)'}</div>`;
+        box.innerHTML = `<div class="etk-tf-row"><span>${s.label}</span><label class="etk-tf-n ${v ? 'etk-set' : ''}"><input type="number" step="${s.step}" value="${v || s.now(el)}"><small>${s.unit}</small>${v ? '<i class="etk-tf-nx" title="테마대로">×</i>' : ''}</label></div><div class="menu_button etk-tf-scope" title="같은 값을 함께 쓸 다른 테마를 고를 수 있어요. 기본은 지금 테마에만 적용돼요"><i class="fa-solid fa-layer-group"></i> ${others ? `테마 ${others + 1}개가 함께 씀` : '지금 테마만 (같이 쓸 테마 고르기)'}</div>`;
         const input = box.querySelector('input');
         input.addEventListener('focus', remember);
         input.addEventListener('input', () => { const n = Number(input.value); if (Number.isFinite(n) && n > 0) { setScreen(wide, n); commit(); paintBar(); } });

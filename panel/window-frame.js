@@ -1,4 +1,4 @@
-// 설정 창 틀: PC 에서 끌어 옮기기 · 크기 바꾸기 · 두 칸 나눔, 휴대폰에서 아래 창 높이, 창 자리 맞추기.
+// 설정 창 틀: PC 에서 끌어 옮기기 · 크기 바꾸기, 휴대폰에서 아래 창 높이, 창 자리 맞추기.
 import { sheetDrag } from '../lib/sheet_drag.js';
 
 // index.js 가 가진 것(설정 · 창 · 목록): 순환 import 를 만들지 않게 index.js 가 읽힐 때 connect 로 넘겨 받음
@@ -9,7 +9,7 @@ export function connect(host) { ({ NARROW_W, WIDE_W, dialog, rememberUi, sheet, 
 export function wireMove(root) {
     const win = root.querySelector('.etk-window');
     root.querySelector('.etk-top').addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 || sheet() || e.target.closest('input, .interactable, .menu_button, .etk-tool')) return;
+        if (e.button !== 0 || sheet() || e.target.closest('.etk-search, .interactable, .menu_button')) return;
         e.preventDefault();
         const top = e.currentTarget, x0 = e.clientX, y0 = e.clientY, l0 = win.offsetLeft, t0 = win.offsetTop;
         top.setPointerCapture(e.pointerId);
@@ -29,7 +29,7 @@ export function wireSheet(root, close) {
     const win = root.querySelector('.etk-window');
     sheetDrag(win, {
         zone: '.etk-top',
-        skip: '.etk-tool',
+        skip: '.etk-search',
         close,
         active: sheet,
         height: {
@@ -41,37 +41,7 @@ export function wireSheet(root, close) {
         },
     });
 }
-// 두 칸의 폭 나누기: 끌어 정한 비율이 있으면 그 비율로(없으면 style.css 의 기본). 비율로 두어 창 크기를 바꿔도 그대로 따라가고,
-//   왼쪽 260px, 오른쪽 300px 아래로는 줄지 않게 CSS 가 막음
-const SPLIT_MIN_LEFT = 260, SPLIT_MIN_RIGHT = 300;
-export function applySplit(main) {
-    if (ui.split) main.style.setProperty('--etk-split', `clamp(${SPLIT_MIN_LEFT}px, ${(ui.split * 100).toFixed(2)}%, calc(100% - ${SPLIT_MIN_RIGHT}px))`);
-    // 끌어 정한 폭이 없으면 왼쪽 목록은 창이 좁을 때의 폭 그대로: 세부 설정을 열 때 목록이 좁아지며 글이 다시 접히면 창이 넓어지는 것과 겹쳐 덜컥거려 보였다
-    else { const { nw, w } = winWidths(); main.style.setProperty('--etk-split', `${Math.max(SPLIT_MIN_LEFT, Math.min(nw, w - SPLIT_MIN_RIGHT))}px`); }   // 폭을 숫자로 못 박는다: 창 폭에 대한 식이면 창이 넓어지는 동안 목록이 같이 늘었다 줄며 오른쪽 체크가 흔들렸다
-}
-// 가운데 선을 끌어 두 칸 폭 조절, 두 번 누르면 기본으로. 두 칸은 다시 그릴 때마다 새로 만들어져서 창에 한 번만 걸어 둠
-export function wireSplit(root) {
-    const win = root.querySelector('.etk-window'), main = root.querySelector('.etk-main');
-    main.addEventListener('pointerdown', (e) => {
-        const bar = e.target.closest?.('.etk-split');
-        if (!bar || e.button !== 0) return;
-        e.preventDefault();
-        bar.setPointerCapture(e.pointerId);
-        win.classList.add('etk-dragging');   // 끄는 동안 글이 선택되지 않게
-        const move = (ev) => {
-            const r = main.getBoundingClientRect();
-            const left = Math.max(SPLIT_MIN_LEFT, Math.min(ev.clientX - r.left, r.width - SPLIT_MIN_RIGHT));
-            ui.split = Math.min(.99, Math.max(.01, left / r.width));
-            applySplit(main);
-        };
-        const up = () => { bar.removeEventListener('pointermove', move); win.classList.remove('etk-dragging'); rememberUi(); };
-        bar.addEventListener('pointermove', move);
-        bar.addEventListener('pointerup', up, { once: true });
-        bar.addEventListener('pointercancel', up, { once: true });
-    });
-    main.addEventListener('dblclick', (e) => { if (!e.target.closest?.('.etk-split')) return; ui.split = null; applySplit(main); rememberUi(); });
-}
-// 크기 바꾸기(PC): 왼쪽 · 오른쪽 · 아래 가장자리와 아래 두 모서리를 끌어서. 넓히면 목록이 두 단, 크기는 기억
+// 크기 바꾸기(PC): 왼쪽 · 오른쪽 · 아래 가장자리와 아래 두 모서리를 끌어서. 크기는 기억
 export function wireResize(root) {
     const win = root.querySelector('.etk-window');
     for (const rz of root.querySelectorAll('.etk-rz')) rz.addEventListener('pointerdown', (e) => {
@@ -96,7 +66,7 @@ export function wireResize(root) {
         rz.addEventListener('pointercancel', up, { once: true });
     });
 }
-// 창 폭: 목록만 있을 땐 nw(가장자리를 끌어 바꾼 폭 size.w), 세부 설정을 열어 두 칸일 땐 w(size.ww). 화면보다 크면 화면에 맞춤
+// 창 폭: 좁은 화면이면 nw(가장자리를 끌어 바꾼 폭 size.w), 넓힐 자리가 있으면 w(size.ww, 왼쪽에 화면 그림이 들어감). 화면보다 크면 화면에 맞춤
 const MIN_W = 300, MIN_WW = 620, MIN_H = 320;
 function winWidths() {
     const W = innerWidth, fit = (v, min) => Math.max(Math.min(min, W - 16), Math.min(v, W - 16));
@@ -120,15 +90,12 @@ export function placeWindow(keep) {
         const h = Math.round(Math.min(H * SHEET_MAX, Math.max(Math.min(SHEET_MIN, H * 0.5), (ui.sheet || 0.62) * H)));
         if (keep) ui.sheet = h / H;
         Object.assign(win.style, { left: '0px', top: `${H - h}px`, width: `${W}px`, height: `${h}px` });
-        win.style.removeProperty('--etk-final-w');
         return;
     }
-    // 자리는 좁은 창 기준(ui.pos)으로 기억하고, 두 칸으로 넓힐 땐 창이 화면 오른쪽 반에 있으면 왼쪽으로 · 왼쪽 반이면 오른쪽으로 넓힘
+    // 자리는 좁은 창 기준(ui.pos)으로 기억하고, 넓게 열 땐 창이 화면 오른쪽 반에 있으면 왼쪽으로 · 왼쪽 반이면 오른쪽으로 넓힘
     const { nw, w } = winWidths(), h = Math.max(Math.min(MIN_H, H - 16), Math.min(ui.size?.h ?? 600, H - 16));
     const nx = Math.max(8, Math.min(ui.pos?.x ?? W - nw - 24, W - nw - 8)), y = Math.max(8, Math.min(ui.pos?.y ?? 64, H - h - 8));
     const x = Math.max(8, Math.min(w > nw && nx + nw / 2 > W / 2 ? nx + nw - w : nx, W - w - 8));
     if (keep && ui.pos) ui.pos = { x: nx, y };
     Object.assign(win.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
-    // 창 폭이 부드럽게 바뀌는 동안 한 칸 목록이 넓은 창을 따라 늘었다 줄지 않게, 다 바뀐 뒤의 폭을 알려 둔다
-    win.style.setProperty('--etk-final-w', `${w}px`);
 }

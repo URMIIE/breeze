@@ -3,15 +3,16 @@
 // 이름 바꾸기와 휴지통은 서버 플러그인(preset-files.mjs)이 한다.
 // 따로 깔린 프롬 정리함(ST-Prompt-Box)이 켜져 있으면 같은 칸을 둘이 다루므로 이쪽이 쉰다. 그 확장의 자료는 처음 켤 때 한 번 가져온다.
 // 옵션: view, two, fold, noIcon(폴더 아이콘 쓰지 않기), noColor(폴더 색 쓰지 않기) 와 폴더 자료(model.js 맨 위 주석)
-import { iconPicker } from '../lib/icon-pick.js';
+import { iconPicker, pickedIcon } from '../lib/icon-pick.js';
+import * as qp from '../lib/quick-place.js';
 import { appReady, shareStyle, unshareStyle } from '../lib/util.js';
 const LOG = '[Breeze] 프리셋 폴더';
 const BUTTON_ID = 'etk-pf-button';
 const STYLE_ID = 'etk-pf-style';
-let api = null, M = null, list = null, detail = null, quick = null, wanted = false;
+let api = null, M = null, list = null, detail = null, quick = null, wanted = false, barOn = true;
 
 const REST_INFO = Object.freeze({
-    saw: '따로 깔린 프롬 정리함 확장이 켜져 있어 그쪽이 프리셋 칸을 맡고 있어요',
+    saw: '따로 깔린 프롬 정리함 확장이 켜져 있었어요',
     who: { kind: 'ext', name: '프롬 정리함' },
     back: '프롬 정리함을 끄고 새로고침하면 breeze가 폴더와 메모를 가져와 이어서 맡아요.',
 });
@@ -56,18 +57,26 @@ export async function start(a) {
         if (noted || !api) return;
         noted = true;
         list?.quietOther?.();
-        api.rest('notice', { saw: '프리셋 칸을 누르면 breeze 목록과 함께 다른 쪽 프리셋 목록 창도 떠요', who: { kind: 'unknown' }, whoLater: () => import('../lib/who.js').then(w => w.fromMarks(el)), back: '그쪽 프리셋 목록 기능을 끄면 없어져요.' });
+        api.rest('notice', { saw: '프리셋 칸을 누르자 그쪽의 프리셋 목록 창도 같이 떴어요', who: { kind: 'unknown' }, whoLater: () => import('../lib/who.js').then(w => w.fromMarks(el)), back: '그쪽의 프리셋 목록 기능을 끄면 이 알림이 없어져요.' });
     };
     list.start({ detail: (o) => detail.open(o), other });
     addButton();
     quick = await import('../preset_folders/quick.js');
     quick.setIcon(api.options().icon);
-    if (wanted && api.options().quick !== false) quick.mount();
+    if (!wanted) return;
+    // 버튼 자리(입력창 버튼 줄, 떠 있는 버튼, 입력창 위 줄)는 연결 프로필 목록과 따로 고름(lib/quick-place.js)
+    qp.register('preset', {
+        label: '프리셋', icon: () => pickedIcon(api.options().icon, quick.ICONS), name: () => M.current(),
+        openFrom: list.openFrom, closeIfFrom: list.closeIfFrom, isOpenFrom: list.isOpenFrom,
+        onChange: (fn) => M.onPresetChange(fn),
+        showBar: (on) => { barOn = on; if (on && api.options().quick !== false) quick.mount(); else quick.unmount(); },
+    }, api);
     console.debug(LOG, '켬');
 }
 
 export function stop() {
     wanted = false;
+    qp.unregister('preset');
     quick?.unmount();
     list?.stop();
     detail?.close();
@@ -101,10 +110,12 @@ export function options(box, a) {
     // 입력창 버튼 넣기빼기(2026-12-09 사용자 '프리셋폴더도 입력창에 넣기빼기 옵션'), 기본 켜짐
     const qk = box.querySelector('.etk-pf-opt-quick');
     qk.checked = o.quick !== false;
-    qk.addEventListener('change', () => { o.quick = qk.checked; api.save(); if (!quick || !wanted) return; if (qk.checked) quick.mount(); else quick.unmount(); });
+    qk.addEventListener('change', () => { o.quick = qk.checked; api.save(); if (!quick || !wanted) return; if (qk.checked && barOn) quick.mount(); else quick.unmount(); });
+    // 버튼 자리(연결 프로필 목록 설정 창과 같은 칸). 입력창 버튼 줄일 때만 '버튼 두기' 칸이 보임
+    qk.closest('label').before(qp.placeOptions(document.createDocumentFragment(), api, 'preset', (v) => { qk.closest('label').hidden = v !== 'bar'; }));
     // 버튼 아이콘 고르기(2026-12-09 사용자 '버튼 아이콘'). 자세히 보기 버튼 줄 앞에 넣음
     import('../preset_folders/quick.js').then(({ ICONS }) => {
-        const row = iconPicker(box, { label: '버튼 아이콘', groups: ICONS, value: o.icon, buttonId: 'etk-pf-quick', slot: '.dm-compact--button', onPick: (v) => { o.icon = v; api.save(); quick?.setIcon(v); } });
+        const row = iconPicker(box, { label: '버튼 아이콘', groups: ICONS, value: o.icon, buttonId: 'etk-pf-quick', slot: '.dm-compact--button', onPick: (v) => { o.icon = v; api.save(); quick?.setIcon(v); qp.refresh(); } });
         qk.closest('label').after(row);
     });
     box.querySelector('.etk-pf-opt-open').addEventListener('click', () => {

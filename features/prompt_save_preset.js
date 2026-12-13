@@ -4,6 +4,7 @@
 // 파일에서 저장한 프롬프트 한 개만 바꿔 넣고 나머지는 파일에 있던 그대로 쓴다.
 // 새로 만든 프롬프트는 파일 순서에 없으면 목록에서 사라지므로, 그때만 순서 끝에(앞 프롬프트가 파일에 있으면 그 뒤에) 한 줄 더한다.
 // 바꿔 넣기는 서버 플러그인이 파일에서 한다(프리셋 파일 전체가 오가지 않게). 그 주소가 없는 옛 서버면 파일을 받아 여기서 바꿔 넣고 저장한다.
+// 자리 안 적음: fetch(겹침을 알아채려고 거는 감시라 실리태번 동작을 바꾸지 않음)
 import { oai_settings, openai_settings, openai_setting_names } from '../../../../openai.js';
 import { wrapMethod } from '../lib/wrap.js';
 import { deepStack, stackUrls, OWN_ROOT } from '../lib/core_caller.js';
@@ -96,7 +97,7 @@ function watchSave(name) {
                 const bottom = urls[urls.length - 1] || '';
                 if (!/\/scripts\/extensions\/third-party\//.test(bottom) || bottom.startsWith(OWN_ROOT)) return under.apply(this, arguments);
                 outerCaller(stack).then(who => {
-                    if (isThirdParty(who)) api?.rest('notice', { saw: `프롬프트 저장 버튼을 누른 직후 다른 쪽이 프리셋 '${name}' 파일 저장 요청을 보냈어요`, who });
+                    if (isThirdParty(who)) api?.rest('notice', { saw: `프롬프트 저장 버튼을 누른 직후 그쪽이 프리셋 '${name}' 파일을 저장했어요`, who });
                 }).catch(() => { });
             }
         } catch { /* 감시가 실패해도 요청은 그대로 */ }

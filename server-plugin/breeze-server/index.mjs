@@ -26,11 +26,11 @@ const route = (handler) => (req, res, next) => {
 };
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 따로 매김. 서버 플러그인이 바뀐 배포에서만 올림.
 // 화면과 자동 업데이트가 이 값으로 새 판을 견주고, versionOf 가 이 줄을 글자 꼴로 읽으므로 꼴(const PLUGIN_VERSION = '…';)을 바꾸지 않음
-const PLUGIN_VERSION = '1.2.15';
+const PLUGIN_VERSION = '1.2.16';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
 // 이 줄은 새 판의 applyUpdate 가 글자 꼴로 읽어 복사할 파일을 정함(filesOf). 꼴(한 줄, 작은따옴표 파일 이름)을 바꾸지 않음
-const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'package.json'];
+const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'package.json'];
 let updatedTo = 0;
 // 디스크에 있는 플러그인 파일 내용의 지문. /status 가 보내고, 화면은 새 버전으로 저절로 다시 켤 때 같은 까닭으로 두 번 켜지 않게 이 값을 열쇠로 쓴다.
 // /status 는 자주 불려서 파일마다 수정 시각 · 크기가 그대로면 지난번 지문을 다시 씀
@@ -177,7 +177,7 @@ const optionalModule = (file) => import(`./${file}`).catch((e) => { console.warn
 const chatPreview = await optionalModule('chat-preview.mjs');
 const expressHooks = await optionalModule('express-hooks.mjs');
 const serverControl = await optionalModule('server-control.mjs');
-const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold', 'preset_files'];
+const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold', 'preset_files', 'claims_early', 'format_hooks'];
 /** 기능 → 'on' | 'off' | 'mismatch: 까닭' | 'same: 까닭'(다른 쪽이 같은 일을 이미 해서 쉼, 까닭은 화면에 그대로 보이는 글) */
 const status = {};
 // 잠시 끔: breeze 설정 창의 '전부 잠시 끄기'가 켜고 끔. 켜져 있으면 가로챈 요청을 전부 원래 처리기로 넘기고 파일도 원본 그대로 보냄
@@ -185,10 +185,13 @@ const status = {};
 let paused = readConfig().paused === true;
 const undo = [];   // 서버를 끌 때 되돌릴 일
 let translateHold = null;   // 번역 이어 받기(translate-hold.mjs). 못 불러왔으면 null
+let terminalLog = null;     // 터미널 기록 창(terminal-log.mjs). 못 불러왔으면 null
 
 // 다른 기능이 쓰는 받침(연결 지점 · 로딩 화면 파일 읽기)은 설정과 상관없이 늘 켬: 화면에 줄이 없어 꺼 둔 채로 남으면 켤 길이 없음
 // translate_hold 는 번역기 설정 창의 '번역 이어 받기'가 켜고 끈다(표시 칸을 실은 요청만 맡으므로 서버 쪽은 늘 켜 둠)
-const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold']);
+// claims_early 는 자리 장부(겹침 감지)가 쓰는 받침이라 늘 켬
+// format_hooks 는 메시지별 정규식 유지가 쓰는 받침이라 늘 켬
+const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold', 'claims_early', 'format_hooks']);
 // cfg: 이미 읽은 config.json(여러 기능을 한 번에 볼 때 파일을 한 번만 읽게)
 const wanted = (name, cfg = readConfig()) => ALWAYS_ON.has(name) || (cfg.features || {})[name] !== false;
 const wantedAll = (cfg = readConfig()) => Object.fromEntries(FEATURES.map(f => [f, wanted(f, cfg)]));
@@ -450,6 +453,8 @@ export async function init(router) {
     try { await (await import('./preset-prompt.mjs')).presetPromptRoutes(router, { load, root: ROOT, route }); } catch (e) { console.warn(`${TAG} 프리셋 프롬프트 하나만 저장 준비 실패: ${e.message}`); }
     // 프리셋 이름 바꾸기와 휴지통: 서버 플러그인 화면에서 끄면 그 주소들이 거절한다(요청마다 config 를 보므로 서버를 다시 켜지 않아도 바로)
     try { (await import('./preset-files.mjs')).presetFilesRoutes(router, { root: ROOT, route, holdWhile, isPaused: () => paused, isOff: () => !wanted('preset_files') }); status.preset_files = 'on'; } catch (e) { rest('preset_files', e.message); }
+    // 터미널 기록 창: 서버 창 줄 모으기와 기록 파일 읽기. 따로 둔 파일이라 빠진 설치여도 나머지는 돎
+    try { terminalLog = await import('./terminal-log.mjs'); terminalLog.startCapture(); terminalLog.terminalLogRoutes(router, { route, isPaused: () => paused }); } catch (e) { console.warn(`${TAG} 터미널 기록 준비 실패: ${e.message}`); }
     // 번역 이어 받기: 따로 둔 파일이라 빠진 설치여도 나머지는 돎. 끼울 자리를 못 찾으면 이 기능만 쉼
     try {
         translateHold = await import('./translate-hold.mjs');
@@ -557,6 +562,7 @@ export async function init(router) {
 }
 
 export async function exit() {
+    try { terminalLog?.stopCapture(); } catch (e) { console.warn(`${TAG} 터미널 기록 정리 실패: ${e.message}`); }
     try { translateHold?.exitTranslateHold(); } catch (e) { console.warn(`${TAG} 번역 이어 받기 정리 실패: ${e.message}`); }
     for (const fn of undo.reverse()) { try { fn(); } catch { /* 끄는 중 */ } }
 }

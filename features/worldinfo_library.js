@@ -7,6 +7,7 @@
 // 묶음 · 거르기가 쪽을 넘어 보이도록 이 기능이 켜진 동안 한 쪽에 항목을 전부(쪽 크기를 1000으로, 끄면 원래 값). 항목이 많아도 '보이는 월드인포 항목만 그리기'가 화면 밖은 안 그림.
 // 폴더 · 묶음은 breeze 설정에만 적고 월드인포 파일은 바꾸지 않음. 항목을 바꾸는 일은 실리태번 함수(loadWorldInfo · saveWorldInfo · moveWorldInfoEntry ·
 // deleteWorldInfoEntry)로 해서 다른 정리 도구와 같은 파일을 봄. 연결 바꾸기 · 중복 · 백업 같은 정리는 다른 도구에 맡기고 넣지 않음.
+// 자리 안 적음: setItem(겹침을 알아채려고 거는 감시라 실리태번 동작을 바꾸지 않음)
 import { world_names, selected_world_info, world_info, loadWorldInfo, saveWorldInfo, reloadEditor, moveWorldInfoEntry, deleteWorldInfoEntry, METADATA_KEY } from '../../../../world-info.js';
 import { accountStorage } from '../../../../util/AccountStorage.js';
 import { start as lightStart, stop as lightStop } from './light_worldinfo.js';   // 한 쪽에 항목을 전부 넣으므로 화면 밖 항목을 안 그리는 받침이 꼭 필요(그 기능을 따로 꺼 두어도 여기서 켬)
@@ -18,11 +19,15 @@ import { WI_FIRED_KEY } from '../lib/shared-keys.js';
 import { wrapMethod } from '../lib/wrap.js';
 import { deepStack } from '../lib/core_caller.js';
 import { fromMarks, fromStack, isOther } from '../lib/who.js';
+import { claimsFor } from '../lib/claims.js';
 import { BACK_AFTER_RELOAD } from '../lib/rest-once.js';
 // 겹침 감지(월드인포 창을 열 때 한 번 + 꾸민 뒤 한 번):
 //   ① 창을 열 때 #wi-holder 바로 아래에 이 기능을 켤 때 없던, breeze 것도 아닌 칸이 생겨 있으면 다른 쪽도 창을 다시 짬 → 쉼(이 기능을 걷어냄).
 //      누가는 그 칸의 표시(lib/who.js fromMarks), 다른 확장일 때만
 //   ② 열 때 쪽 크기가 우리가 넣은 1000 이 아니고 마지막으로 쓴 쪽이 다른 확장이면(accountStorage.setItem 을 그 열쇠에 한해 거쳐 봄, 쓰기 드묾) → 일부 쉼(쪽 크기는 그쪽 값)
+//   ④ 자리 장부(lib/claims.js): 숨기는 고르는 칸(#world_editor_select)을 다른 쪽이 가로채면(누르기를 막는 CSS, 누르기 신호) 그쪽이 자기 고르기 창을 띄움
+//      → 일부 쉼(고르는 칸 숨기기만 그만둬 그쪽 창이 뜨게, 폴더 칸과 한 줄 목록은 그대로). 창을 열 때도 다시 봄
+//      접거나 숨기는 다른 칸(항목 줄, 머리 줄, 페이지 넘기기, 버튼 줄)을 다른 쪽이 가로채면 겹침 알림(breeze 는 계속 함)
 //   ③ 꾸민 뒤 다음 화면에서 항목 보이는 순서(style.order)가 우리가 넣은 값과 다르면 → 물러남(순서 바꾸기만 그만둠). 인라인 style 은 기록이 없어 누가는 모름
 //   실리태번 자체(쪽 크기 고르기 등), 실리태번 안 확장, breeze 는 실리 기본으로 봄
 
@@ -30,7 +35,7 @@ import { BACK_AFTER_RELOAD } from '../lib/rest-once.js';
 const FAV = '::fav';
 const PER_PAGE_KEY = 'WI_PerPage', PREV_KEY = 'breeze_WI_PerPage_before';
 let api = null, offs = [], events = null, listObserver = null, side = null, bar = null, decorating = false, decoTimer = 0;
-let holderKids = null, pageWriter = null, pageHook = null, selfPaging = false, noOrder = false, partPage = false, restedSame = false;
+let holderKids = null, pageWriter = null, pageHook = null, selfPaging = false, noOrder = false, partPage = false, restedSame = false, claims = null;
 let worldTimer = 0, sideTimer = 0;   // 월드인포 · 설정 신호를 잠잠해진 뒤 한 번만 받는 타이머(끌 때 지움)
 // 좁은 창의 '월드인포 고르기' 칸을 펼친 채 닫아도 다시 열면(새로고침 포함) 늘 접혀 있었음 → 이 기기에 펼침 상태를 적어 둠
 const SIDE_KEY = 'breeze.wiSideOpen';
@@ -303,7 +308,7 @@ function renderSide() {
     if (!foot) { foot = document.createElement('div'); foot.className = 'etk-wip-sidefoot'; side.querySelector('.etk-wip-sidebody').append(foot); }
     foot.innerHTML = ui.pickBooks
         ? `<span class="etk-wip-count">${ui.pickedBooks.size}개 선택</span><span class="etk-wip-gap"></span><div class="menu_button etk-wip-tofolder${ui.pickedBooks.size ? '' : ' disabled'}">옮길 폴더 고르기</div><div class="menu_button etk-wip-pickbooks">끝내기</div>`
-        : `${view === 'mine' && o.folders.length ? '<small class="etk-wip-draghint">월드인포를 끌어서 폴더에 넣어요</small>' : ''}`;
+        : `${view === 'mine' && o.folders.length ? '<small class="etk-wip-draghint">월드인포를 끌어서 폴더에 넣을 수 있어요</small>' : ''}`;
     foot.hidden = !foot.innerHTML;   // 새 폴더 버튼은 보기 줄 옆 작은 버튼으로(아래 한 줄을 통째로 차지했음)
     side.querySelector('.etk-wip-now span').textContent = cur || '월드인포 고르기';
     const wi = document.getElementById('WorldInfo');
@@ -515,7 +520,7 @@ function checkOrder(rows) {
         if (noOrder || !api || gen !== orderGen) return;
         if (!want.some(([r, o]) => r.isConnected && r.style.order !== '' && r.style.order !== o)) return;
         noOrder = true;
-        api.rest('clash', { saw: '월드인포 항목의 보이는 순서를 breeze가 묶음대로 정한 뒤 다른 쪽이 다시 바꿔요. 묶음대로 순서 바꾸기만 그만뒀어요', who: { kind: 'unknown', name: '' } });
+        claims?.tell('clash', { saw: 'breeze가 묶음대로 정한 월드인포 항목 순서를 그쪽이 다시 바꿨어요', who: { kind: 'unknown', name: '' } });
     }));
 }
 // ②: 쪽 크기 열쇠를 쓰는 쪽(breeze 자신이 쓰는 것은 뺌)
@@ -526,23 +531,26 @@ function watchPageWrites() {
     });
     return () => { pageHook?.unwrap(); pageHook = null; };
 }
-// 창을 열 때 한 번: ① 남의 칸, ② 쪽 크기
+// 창을 열 때 한 번: ① 남의 칸, ② 쪽 크기, ④ 고르는 칸
 function checkOnOpen() {
     setTimeout(() => {
         if (!api || restedSame) return;
         if (!partPage && accountStorage.getItem(PER_PAGE_KEY) !== '1000' && isOther(pageWriter)) {
             partPage = true;
-            api.rest('part', { saw: '월드인포 한 쪽 항목 수를 breeze가 1000으로 둔 뒤 다른 확장이 바꿨어요. 쪽 크기는 그쪽 값을 그대로 둬요', who: pageWriter });
+            claims?.tell('part', { saw: 'breeze가 1000으로 둔 월드인포 한 페이지 항목 수를 그쪽이 다른 값으로 바꿨어요', who: pageWriter });
         }
+        claims?.recheck();
+        // 늦게 끝난 확인이 그사이 끄거나 다시 켠 기능에 붙지 않게: 확인을 시작한 켜짐(start 마다 새로 만드는 holderKids)에서만 반영
+        const run = holderKids;
         const holder = document.getElementById('wi-holder');
         const fresh = holderKids && [...(holder?.children || [])].find(el => !holderKids.has(el) && !/(^|\s)etk-/.test(String(el.className)) && el.getClientRects().length > 0);
         if (!fresh) return;
         fromMarks(fresh).then(who => {
-            if (!isOther(who) || restedSame || !api) return;
+            if (!isOther(who) || restedSame || !api || !run || holderKids !== run) return;
             const a = api;
             restedSame = true;
             stop();
-            a.rest('same', { saw: '월드인포 창 안에 다른 확장이 자기 칸을 넣어 창을 다시 짜요. breeze 창 정리는 걷어 뒀어요', who, back: BACK_AFTER_RELOAD });
+            a.rest('same', { saw: '월드인포 창 안에 그쪽의 칸이 들어와 창 모양이 바뀌었어요', who, back: BACK_AFTER_RELOAD });
         }).catch(() => {});
     }, 300);
 }
@@ -742,6 +750,15 @@ export function start(a) {
     if (!popupEl || !l) return;
     document.getElementById('WorldInfo')?.classList.add('etk-wip');
     restedSame = false; noOrder = false; partPage = false;
+    claims = claimsFor(a);
+    claims.el(['#world_editor_select', '.select2-container:has([id^="select2-world_editor_select"])'], {
+        give: 'part',
+        saw: '그쪽이 월드인포 고르는 칸을 누르면 자기 창이 뜨게 바꿔 두어서, 고르는 칸을 숨기지 않고 그대로 두었어요',
+        onTaken: () => document.getElementById('WorldInfo')?.classList.add('etk-wip-pickother'),
+    });
+    claims.el(['#WIEntryHeaderTitlesPC', '.WIEntryHeaderTitleMobile', '#world_info_pagination', '#world_popup > .flex-container:has(#world_create_button)', '#world_popup_entries_list .world_entry', '#world_popup_entries_list .world_entry_edit', '#world_popup_entries_list .WIEnteryHeaderControls', '#world_popup_entries_list .world_entry .menu_button', '#world_popup_entries_list .world_entry .inline-drawer'], {
+        saw: '그쪽도 breeze가 접거나 숨기는 월드인포 창 칸(항목 줄, 머리 줄, 페이지 넘기기, 버튼 줄)을 바꾸고 있어요',
+    });
     holderKids = new Set(document.getElementById('wi-holder')?.children || []);
     offs.push(watchPageWrites());
     offs.push(setupWidthWatch());
@@ -919,6 +936,7 @@ function setupSignals() {
 }
 
 export function stop() {
+    claims?.stop(); claims = null;
     offs.forEach(f => f()); offs = [];
     clearTimeout(typing); clearTimeout(decoTimer);
     // 아래 되돌리기는 켜다 말았어도(월드인포 창을 못 찾음) 늘 함
@@ -932,7 +950,7 @@ export function stop() {
         l.parentElement?.querySelector(':scope > .etk-wip-actfoot')?.remove();
         l.querySelectorAll('.world_entry').forEach(x => { x.style.order = ''; x.classList.remove('etk-wip-hide', 'etk-wip-picked'); });
     }
-    document.getElementById('WorldInfo')?.classList.remove('etk-wip', 'etk-wip-sheet', 'etk-wip-moreon', 'etk-wip-narrow', 'etk-wip-boxhead', 'etk-wip-boxpop');
+    document.getElementById('WorldInfo')?.classList.remove('etk-wip', 'etk-wip-sheet', 'etk-wip-moreon', 'etk-wip-narrow', 'etk-wip-boxhead', 'etk-wip-boxpop', 'etk-wip-pickother');
     const prev = accountStorage.getItem(PREV_KEY);
     if (prev !== null) { if (prev === '') accountStorage.removeItem(PER_PAGE_KEY); else accountStorage.setItem(PER_PAGE_KEY, prev); accountStorage.removeItem(PREV_KEY); }
     holderKids = null; pageWriter = null;

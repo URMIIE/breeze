@@ -45,7 +45,7 @@ function onPress(e) {
     const me = press = { reached: false, kids: new Set(document.body.children), stops: stopsDuring(ev => ev.type === 'click' && !!ev.target?.closest?.('#unimportantYes'), 800) };
     setTimeout(() => {
         if (press !== me || me.reached || !me.stops.stack) return;
-        fromStack(me.stops.stack).then(who => rest('clash', '맨 위 캐릭터 버튼을 누르는 것을 다른 확장이 breeze보다 먼저 가로채요', who));
+        fromStack(me.stops.stack).then(who => rest('clash', '맨 위 캐릭터 버튼을 누르는 것을 그쪽이 breeze보다 먼저 받아 가요', who));
     }, 800);
 }
 // 우리 창을 연 뒤: 그 누름에서 body 에 새로 붙은, 보이는 남의 창
@@ -53,7 +53,7 @@ function checkOtherWindow(me) {
     setTimeout(() => {
         if (resting.on || !me) return;
         const fresh = [...document.body.children].find(el => !me.kids.has(el) && el !== S.win && !/^(bcs|etk)-/.test(el.id || '') && !/(^|\s)(bcs|etk)-/.test(String(el.className)) && el.id !== 'toast-container' && el.getClientRects().length > 0 && el.offsetWidth > 120 && el.offsetHeight > 120);
-        if (fresh) fromMarks(fresh).then(who => rest('same', '맨 위 캐릭터 버튼을 누르자 breeze 창과 함께 다른 확장의 떠 있는 창도 열렸어요', who));
+        if (fresh) fromMarks(fresh).then(who => rest('same', '맨 위 캐릭터 버튼을 누르자 breeze 창과 함께 그쪽의 떠 있는 창도 열렸어요', who));
     }, 400);
 }
 const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -190,7 +190,7 @@ function onCharacterButton(e) {
     if (press) press.reached = true;
     // ③ 우리가 막은 직후 스크립트가 버튼을 다시 누름(우리 '목록 창 열기' 버튼은 뺌)
     if (!e.isTrusted) {
-        if (!resting.on && !backClicking && Date.now() - blockedAt < 1000) fromScripted(e).then(who => rest('clash', 'breeze가 서랍 대신 창을 연 직후 다른 확장이 캐릭터 버튼을 다시 눌러 서랍을 열어요', who)).catch(() => {});
+        if (!resting.on && !backClicking && Date.now() - blockedAt < 1000) fromScripted(e).then(who => rest('clash', 'breeze가 서랍 대신 창을 연 직후 그쪽이 캐릭터 버튼을 다시 눌러 서랍을 열어요', who)).catch(() => {});
         return;
     }
     if (resting.on) return;

@@ -73,7 +73,7 @@ async function thSync(restart = new Set()) {
                 if (!back.length) { flips = 0; return; }
                 if (++flips >= 2) {
                     fought = true;
-                    api?.rest('clash', { saw: `breeze가 켜고 끈 태번 헬퍼 스크립트(${back.map(x => x.name).join(', ')})를 다른 쪽이 곧바로 되돌렸어요`, who: { kind: 'unknown' }, back: '그쪽을 끄고 새로고침하면 다시 해요.' });
+                    api?.rest('clash', { saw: `breeze가 켜고 끈 태번 헬퍼 스크립트(${back.map(x => x.name).join(', ')})를 그쪽이 곧바로 되돌렸어요`, who: { kind: 'unknown' }, back: '그쪽을 끄고 새로고침하면 다시 해요.' });
                     return;
                 }
                 thSync();
@@ -270,7 +270,7 @@ async function editRule(rule) {
             <select class="text_pole" data-k="theme"></select>
             <div class="etk-series-row"><input type="checkbox" data-k="series" id="etk-ts-series"><label for="etk-ts-series">같은 시리즈 테마 전부에서: 이름에</label><input class="text_pole etk-inline" data-k="seriesWord"><label for="etk-ts-series">이(가) 들어간 테마</label></div>
         </div>
-        <div class="etk-ts-step etk-ts-th"><b>2. 켤 태번 헬퍼 스크립트</b><small>태번 헬퍼 전역 스크립트 중 이 테마에서만 켤 것을 골라요. 테마를 벗어나면 꺼져요.</small><div class="etk-ts-thlist"></div></div>
+        <div class="etk-ts-step etk-ts-th"><b>2. 켤 태번 헬퍼 스크립트</b><small>태번 헬퍼 전역 스크립트 중 이 테마에서만 켤 것을 고를 수 있어요. 테마를 벗어나면 꺼져요.</small><div class="etk-ts-thlist"></div></div>
         <div class="etk-ts-step"><b><span class="etk-ts-num">2</span>. 또는 테마 제작자가 준 파일을 직접</b>
             <div class="etk-flex"><div class="menu_button" data-pick="js"><i class="fa-solid fa-file-code"></i>JS 파일 고르기</div><small data-info="js"></small></div>
             <div class="etk-flex etk-ts-css"><div class="menu_button" data-pick="css"><i class="fa-solid fa-file-lines"></i>CSS 파일 고르기</div><small data-info="css"></small></div>

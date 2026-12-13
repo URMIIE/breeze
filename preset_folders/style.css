@@ -12,6 +12,14 @@
 }
 /* 테마 바탕색이 반투명이면 뒤의 글이 비쳐 겹쳐 보여서 같은 색을 불투명하게(breeze 설정 창과 같은 방법) */
 @supports (color: rgb(from red r g b)) { .etk-pf-panel, .etk-pf-win { background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); } }
+/* 목록 판 머리(찾기 칸, 연결 목록의 편집 줄)는 목록 위에 반투명하게 겹쳐 띄움(2026-12-09 사용자 '좀 반투명하게, 위에 바가 있는 느낌이 드는 게 싫어'): 밑줄 없이 뒤로 지나가는 줄이 머리 아래 여백에서만 흐리게 비침. 뒤 흐림(backdrop-filter)은 판 가장자리 밖 색까지 끌어와 머리 바탕이 목록 바탕과 달라 보여서 뺌(2026-12-09 사용자 '머리줄이랑 아래랑 묘하게 바탕색이 달라').
+   목록 칸 위 여백은 lib/float-head.js 가 머리 높이만큼 늘림 */
+/* 2026-12-09 사용자 '밑에 부분만 반투명하게, 밑에라는 건 검색 바로 밑 여백': 찾기 칸과 편집 줄이 있는 곳은 판과 같은 불투명 바탕, 그 아래 여백(--etk-head-fade)은 점점 투명해짐('점점 반투명해지면서 흐려지는 느낌으로, 딱 잘리는 느낌 말고'). 편집 줄은 아래 여백이 4px 이라 번지는 자리 8px 를 만듦 */
+.etk-pf-panel > .etk-pf-head, .etk-pf-panel > .etk-cp-head { position: absolute; top: 0; left: 0; right: 0; z-index: 2; border-bottom: 0; --etk-head-solid: var(--SmartThemeBlurTintColor); --etk-head-clear: color-mix(in srgb, var(--SmartThemeBlurTintColor) 0%, transparent); background: linear-gradient(to bottom, var(--etk-head-solid) calc(100% - var(--etk-head-fade)), var(--etk-head-clear)); }
+.etk-pf-panel > .etk-pf-head { --etk-head-fade: 8px; }
+.etk-pf-panel > .etk-cp-head { --etk-head-fade: 8px; padding-bottom: 8px; }
+.etk-pf-panel.etk-cp-mini > .etk-cp-head { --etk-head-fade: 8px; padding-bottom: 8px; }
+@supports (color: rgb(from red r g b)) { .etk-pf-panel > .etk-pf-head, .etk-pf-panel > .etk-cp-head { --etk-head-solid: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); --etk-head-clear: rgb(from var(--SmartThemeBlurTintColor) r g b / 0); } }
 .etk-pf-grow { flex: 1; }
 
 /* ── 공통 부품 ── */
@@ -241,3 +249,35 @@ body.etk-pf-nocolor .etk-pf-tinted { color: inherit; }
 /* breeze 설정 창 위에 연 폴더 창, 그 안에서 끄는 끌기 그림자도 그 위로 */
 .etk-pf-win.etk-pf-over { z-index: 2147481150; }
 body:has(> .etk-pf-over) > .etk-pf-ghost { z-index: 2147481160; }
+
+/* 버튼 자리(lib/quick-place.js): 떠 있는 버튼, 목록 머리의 탭, 입력창 위 줄. 2026-12-11 시안 breeze-quick-place-mock.html */
+.etk-qp-float { position: fixed; z-index: 3890; width: 30px; height: 30px; }
+.etk-qp-float > button { all: unset; box-sizing: border-box; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; cursor: pointer; touch-action: none; user-select: none;
+    color: var(--SmartThemeBodyColor); background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); box-shadow: 0 1px 2px rgb(0 0 0 / .1); }   /* 2026-12-11 사용자 "그림자는 줄여줘 최대한" */
+@supports (color: rgb(from red r g b)) { .etk-qp-float > button { background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); } }
+.etk-qp-float > button > i { line-height: 1; pointer-events: none; }
+.etk-qp-float > button:focus-visible { outline: 2px solid var(--SmartThemeQuoteColor); outline-offset: 2px; }
+#etk-qp-strip { display: flex; justify-content: flex-end; gap: 6px; padding: 0 8px 4px; pointer-events: none; }
+.etk-qp-chip { all: unset; box-sizing: border-box; pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 45%; height: 24px; padding: 0 9px; border-radius: 8px; font-size: 12px; cursor: pointer;
+    color: var(--SmartThemeBodyColor); background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); }
+.etk-qp-chip > i { flex: none; width: 12px; line-height: 1; text-align: center; opacity: .75; }
+.etk-qp-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etk-qp-chip:focus-visible { outline: 2px solid var(--SmartThemeQuoteColor); outline-offset: 1px; }
+.etk-qp-opt-title { font-weight: 600; margin: 4px 0 2px; }
+/* 버튼 자리 고르기: 그림 칸 셋(2026-12-12 시안 breeze-quick-place-mock2.html A). 작은 입력창 그림에 버튼이 놓일 자리를 점으로 */
+.etk-qp-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 10px; }
+.etk-qp-tile { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 6px 7px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; font-size: 12px; text-align: center; cursor: pointer; }
+.etk-qp-tile > small { font-size: 11px; line-height: 1.3; opacity: .6; }
+.etk-qp-tile[aria-checked="true"] { border-color: var(--SmartThemeQuoteColor); background: color-mix(in srgb, var(--SmartThemeQuoteColor) 10%, transparent); font-weight: 600; }
+.etk-qp-tile[aria-checked="true"] > small { font-weight: 400; }
+.etk-qp-tile:focus-visible { outline: 2px solid var(--SmartThemeQuoteColor); outline-offset: 2px; }
+.etk-qp-mini { position: relative; align-self: stretch; height: 40px; margin-bottom: 4px; border-radius: 6px; background: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent); }
+.etk-qp-mini-bar { position: absolute; left: 5px; right: 5px; bottom: 5px; height: 9px; border-radius: 3px; border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 30%, transparent); }
+.etk-qp-mini-dot { position: absolute; background: var(--SmartThemeBodyColor); }
+.etk-qp-mini-dot.is-bar { right: 11px; bottom: 7px; width: 5px; height: 5px; border-radius: 50%; }
+.etk-qp-mini-dot.is-float { right: 7px; bottom: 19px; width: 8px; height: 8px; border-radius: 50%; }
+.etk-qp-mini-dot.is-strip { right: 6px; bottom: 16px; width: 16px; height: 5px; border-radius: 2px; }
+/* 휴대폰에서 입력창 위 줄은 이름 앞글자만(2026-12-11 사용자 '모바일에서는 그냥 앞글자만 보이게', '너무 저러면 길어') */
+@media (max-width: 600px) { .etk-qp-chip { max-width: 8em; } }
+/* PC 폭에서는 떠 있는 버튼을 40px(2026-12-12 사용자 'pc에서는 좀 크게', 30/36/40/44 그림에서 '40px'). 휴대폰은 30px 그대로 */
+@media (min-width: 601px) { .etk-qp-float, .etk-qp-float > button { width: 40px; height: 40px; } .etk-qp-float > button { font-size: 17px; } }

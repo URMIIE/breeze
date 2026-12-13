@@ -134,7 +134,7 @@ export function worldParts(entries, cardText) {
     return [...near, ...far];
 }
 
-/** 태그와 생각 덩이를 뺀 글에서 따옴표가 든 문단만(말투를 보는 데는 대사면 된다) */
+/** 태그와 추론 덩이를 뺀 글에서 따옴표가 든 문단만(말투를 보는 데는 대사면 된다) */
 export function dialogue(value) {
     const plain = String(value ?? '').replace(/<(thinking|think|thought|style|script)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ');
     return plain.split(/\n+/).map(line => line.replace(/[ \t]+/g, ' ').trim()).filter(line => QUOTE.test(line)).join('\n');

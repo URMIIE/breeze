@@ -187,10 +187,10 @@ export async function loadHiddenRes() {
     } catch { hiddenRes = []; regexKit = null; }
     return hiddenRes;
 }
-// 생각 글(<think> · <thinking> 덩이, 대소문자 가리지 않음)은 채팅에서 답 본문으로 보이지 않는다
+// 추론 글(<think> · <thinking> 덩이, 대소문자 가리지 않음)은 채팅에서 답 본문으로 보이지 않는다
 const THINKING_RE = /<(think|thinking)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 export function withoutHidden(text) {
-    // 화면용 숨김 정규식을 먼저: 생각 글 안에 백틱으로 감싼 닫는 태그(`</Think>`)가 있으면 THINKING_RE 는 거기서 끊겨
+    // 화면용 숨김 정규식을 먼저: 추론 글 안에 백틱으로 감싼 닫는 태그(`</Think>`)가 있으면 THINKING_RE 는 거기서 끊겨
     // 뒷부분을 남기고 여는 태그까지 지워, 그 뒤에 돌던 숨김 정규식(채팅 화면이 쓰는 것)이 덩이를 못 찾았다
     let t = String(text ?? '');
     for (const re of hiddenNow()) t = t.replace(re, '');
@@ -348,7 +348,7 @@ function pairsRecordOf(pg) {
 function pairWay(pg, c) {
     const source = c.substituteParams ? c.substituteParams(pg.text, c.name1, pg.m.name) : pg.text;
     // 화면 정규식은 메시지 글 전체로 받아 둔다(문단만 주면 메시지별 정규식 유지가 그 덩이를 안 그림)
-    // 한쪽 보기와 같은 글(안 보이는 덩이를 뺀 글)로 받아야 같은 덩이가 걸린다(앞에 생각 글이 있으면 다르게 정해졌다)
+    // 한쪽 보기와 같은 글(안 보이는 덩이를 뺀 글)로 받아야 같은 덩이가 걸린다(앞에 추론 글이 있으면 다르게 정해졌다)
     const rules = { t: frontendResFor(withoutHidden(pg.trans)), o: frontendResFor(withoutHidden(pg.text)) };
     const found = matchPairs(pairsRecordOf(pg), source, pg.trans, holdRulesOf(pg));
     if (found) return { ...pairsFromRecord(joinBlocks(found, pg.trans, source, rules)), rules, raw: found };
@@ -361,7 +361,7 @@ function pairWay(pg, c) {
  * 짝 기록의 문단 가운데 화면 정규식이 통째로 잡는 덩이에 걸친 것들을 한 문단으로 합친다(번역 · 원문 각각).
  * 번역 문단 여럿이 원문 한 문단으로 모이면 map 도 따라 합침
  */
-/** 채팅에서 안 보이는 덩이(생각 글 · 숨기는 정규식 대상)의 자리: 여러 문단에 걸치면 문단마다 빼서는 못 지운다 */
+/** 채팅에서 안 보이는 덩이(추론 글 · 숨기는 정규식 대상)의 자리: 여러 문단에 걸치면 문단마다 빼서는 못 지운다 */
 function hiddenSpans(text) {
     const t = String(text ?? ''), spans = [];
     for (const re of [THINKING_RE, ...hiddenNow()]) {
@@ -791,7 +791,7 @@ function panelAnswerBody(P) {
         const answer = detail.querySelector('.qln-mes');
         dressFonts(answer);
         showFrontends(answer, { dropOrig: mode === 'both' }).then(() => dressFonts(answer));   // 상태창 iframe 은 나중에 생긴다
-        // 원문 쪽이 그려 보니 빈 칸(생각 글 · 숨기는 정규식만 든 조각, 번역 쪽과 같아 뺀 상태창)이면 왼쪽 선만 덩그러니 보였다 → 그 칸은 뺀다
+        // 원문 쪽이 그려 보니 빈 칸(추론 글 · 숨기는 정규식만 든 조각, 번역 쪽과 같아 뺀 상태창)이면 왼쪽 선만 덩그러니 보였다 → 그 칸은 뺀다
         for (const box of detail.querySelectorAll('.qln-pair-o')) if (!box.textContent.trim() && !box.querySelector('img,iframe,pre,svg,video,canvas,table,hr')) box.remove();
     };
     const segHtml = (pg, mode) => (pg?.trans ? `<div class="qln-seg">
@@ -997,7 +997,7 @@ function panelChatView(P) {
     // ---- QR answers still in the chat: 한 줄 = QR 이름 · #번호 · 답 첫 줄, 누르면 그 메시지로 ----
     const rowFor = (it) => {
         const src = it.sources[it.viewIdx]?.label ?? '';
-        // 보관함 카드와 같은 길로(생각 글 · 코드 덩이 · 숨기는 정규식 대상 뺀 뒤 자름), 번역이 있으면 번역 글
+        // 보관함 카드와 같은 길로(추론 글 · 코드 덩이 · 숨기는 정규식 대상 뺀 뒤 자름), 번역이 있으면 번역 글
         const shownPage = chatPages(it).find(p => p.k === it.viewIdx);
         const preview = withPage(shownPage ? pageListOf(shownPage) : null, () => P.plain(it.translations[it.viewIdx] ?? it.swipes[it.viewIdx] ?? '', 200));
         return el(`<button class="qln-crow ${it.id === P.chatSel ? 'sel' : ''}" data-id="${it.id}"><span class="qln-crow-head"><span class="t">${esc(src || it.name)}</span><small>#${it.id}</small></span><span class="pv">${esc(preview || '(내용 없음)')}</span></button>`);

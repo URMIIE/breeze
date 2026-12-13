@@ -9,7 +9,7 @@ import { SHIFTED_NOTE } from './run.js';
  * @param {object} deps.bar 아래 한 줄(ui/panel/progress.js)
  * @param {(text: string, kind?: string) => void} deps.notice 알림
  * @param {(message: object) => any} deps.translate 번역
- * @param {(message: object) => void} deps.openRedoPanel 다시 번역 판을 연다
+ * @param {(message: object, again?: object) => void} deps.openRedoPanel 다시 번역 판을 연다(again: 지난번에 보낼 때 고른 것)
  * @param {() => object} deps.batch 채팅 전부 번역(job/batch-link.js)
  * @param {() => object | null} deps.batchShown 채팅 전부 번역이 보일 것(job/batch-link.js shown)
  * @param {(job: object) => void} deps.jumpTo 그 일의 답으로 채팅을 굴린다
@@ -27,7 +27,8 @@ export function createProgressDisplay(deps) {
     const again = job => () => {
         bar.hide();
         if (job.guard.away()) return;   // 그 답의 채팅이 지금 열려 있지 않다
-        if (job.redo) deps.openRedoPanel(job.guard.target()); else deps.translate(job.guard.target());
+        // 다시 번역은 보낼 때 고른 것(job.choice)을 판에 다시 채워 연다(전에는 빈 판이라 고른 문단과 부탁이 날아갔다)
+        if (job.redo) deps.openRedoPanel(job.guard.target(), job.choice); else deps.translate(job.guard.target());
     };
 
     /** 끊겼거나 일부만 받은 것을 아래 한 줄에 보인다. 다시 번역은 '이어서'가 없다(판을 다시 연다) */

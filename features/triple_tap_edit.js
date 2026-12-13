@@ -36,11 +36,11 @@ function onEarly(e) {
     tap = me;
     setTimeout(() => {
         if (resting.on) return;
-        if (!opening && mes.querySelector('#curEditTextarea') && !me.pencil) restSame('메시지 글을 누르자 연필을 안 거치고 다른 쪽이 고치는 칸을 열었어요');
+        if (!opening && mes.querySelector('#curEditTextarea') && !me.pencil) restSame('메시지 글을 누르자 연필을 거치지 않고 그쪽이 고치는 칸을 열었어요');
         if (me.reached || !seen.stack) { stops = 0; return; }
         fromStack(seen.stack).then(who => {
             if (!isOther(who) || resting.on || ++stops < 3) return;
-            resting.rest('clash', { saw: '메시지 글을 누르는 것을 다른 확장이 breeze보다 먼저 가로채서 세 번 눌렀는지 셀 수 없어요', who });
+            resting.rest('clash', { saw: '메시지 글을 누르는 것을 그쪽이 breeze보다 먼저 받아 가요', who });
         });
     }, 0);
 }
@@ -51,7 +51,7 @@ function onPencil(e) {
     if (!mes || resting.on || !tap || tap.mes !== mes || Date.now() - tap.at > GAP_MS * 2) return;
     tap.pencil = true;
     if (e.isTrusted || opening) return;
-    fromScripted(e).then(who => { if (isOther(who)) restSame('메시지 글을 누르자 다른 확장이 연필을 대신 눌러 고치는 칸을 열었어요', who); }).catch(() => {});
+    fromScripted(e).then(who => { if (isOther(who)) restSame('메시지 글을 누르자 그쪽이 연필을 대신 눌러 고치는 칸을 열었어요', who); }).catch(() => {});
 }
 
 // 메시지 글이 정규식이나 카드가 그린 틀(실리태번이 custom- 를 붙인 클래스) 안이면 상태창으로 본다.

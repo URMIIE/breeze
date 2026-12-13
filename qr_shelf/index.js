@@ -116,7 +116,9 @@ function tryArchive() {
         if (shelfState.busy) return;
         if (isGenerating() && tries++ < ARCHIVE_TRIES) { setTimeout(tick, ARCHIVE_TICK_MS); return; }
         // two end signals (message received · generation ended) each schedule a tick: only the first one folds
-        if (!shelfState.needArchive || shelfState.folding) return;
+        if (!shelfState.needArchive) return;
+        // 다른 치우기나 QR 뒷정리가 도는 중이면 끝난 뒤 다시(전에는 그냥 넘어가 다음 답까지 안 치워짐)
+        if (shelfState.folding || shelfState.tidying > 0) { if (tries++ < ARCHIVE_TRIES) setTimeout(tick, ARCHIVE_TICK_MS); return; }
         shelfState.needArchive = false;
         shelfState.folding = true;
         try { await foldPending(); } finally { shelfState.folding = false; }

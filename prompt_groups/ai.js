@@ -42,11 +42,37 @@ export function promptSets() {
     }
     return s.promptSets;
 }
-// 기본으로 들어 있는 지시문 묶음(읽기만) — subEmoji: 소그룹 이름의 앞 이모지를 남김
+// 기본으로 들어 있는 지시문 묶음(이름 바꾸기와 지우기는 안 됨, 글은 builtinEdits 로 고침), subEmoji: 소그룹 이름의 앞 이모지를 남김
 export const BUILTIN_SETS = [{ id: 'builtin-complete', name: 'All toggles · pick 1', group: AI_GROUP_RULES_COMPLETE, trans: TRANS_RULES, subEmoji: true, builtin: true }];
 export const activeSet = () => BUILTIN_SETS.find(x => x.id === settings().promptSet) || promptSets().find(x => x.id === settings().promptSet) || null;
-const groupPrompt = () => `${String(activeSet()?.group || '').trim() || AI_GROUP_RULES}\n\n${AI_GROUP_FORMAT}`;
-const transPrompt = () => `${String(activeSet()?.trans || '').trim() || TRANS_RULES}\n${TRANS_FORMAT}`;
+// 기본 지시문과 기본으로 들어 있는 묶음도 고칠 수 있음: 고친 글은 settings.builtinEdits[id('' = 기본)][group|trans] 에 따로 두고, '기본값으로'는 그걸 지움
+const builtinEdits = () => { const s = settings(); if (!s.builtinEdits || typeof s.builtinEdits !== 'object') s.builtinEdits = {}; return s.builtinEdits; };
+const isFixed = set => !set || !!set.builtin;
+/** 묶음이 처음 가진 글('기본값으로' 누르면 돌아갈 글) */
+export const baseText = (set, kind) => (set?.builtin ? set[kind] : null) || (kind === 'group' ? AI_GROUP_RULES : TRANS_RULES);
+/** 묶음의 지금 글 */
+export function setText(set, kind) {
+    if (!isFixed(set)) return set[kind] || baseText(null, kind);
+    const v = builtinEdits()[set?.id || '']?.[kind];
+    return typeof v === 'string' && v.trim() ? v : baseText(set, kind);
+}
+/** 묶음의 글 고치기(value 가 null 이면 처음 글로), 저장하고 다른 칸에 알림 */
+export function saveSetText(set, kind, value) {
+    if (!isFixed(set)) set[kind] = value ?? baseText(null, kind);
+    else {
+        const all = builtinEdits(), id = set?.id || '';
+        const mine = { ...(all[id] || {}) };
+        if (value == null || value === baseText(set, kind)) delete mine[kind]; else mine[kind] = value;
+        if (Object.keys(mine).length) all[id] = mine; else delete all[id];
+    }
+    saveSettingsDebounced();
+    notifyPromptSets();
+}
+/** 지시문 묶음이 바뀌면 설정 칸과 자동 그룹 창이 서로 다시 그림 */
+export const PS_EVENT = 'etk-pg-promptsets';
+export const notifyPromptSets = () => document.dispatchEvent(new CustomEvent(PS_EVENT));
+const groupPrompt = () => `${setText(activeSet(), 'group').trim() || AI_GROUP_RULES}\n\n${AI_GROUP_FORMAT}`;
+const transPrompt = () => `${setText(activeSet(), 'trans').trim() || TRANS_RULES}\n${TRANS_FORMAT}`;
 
 // ‘그룹 없는 토글만’에서 기존 그룹을 같이 보낼 때 덧붙이는 지시
 const AI_INTO_PROMPT = `
@@ -146,7 +172,7 @@ function aiModelsOf(source) {
     return { list: [...new Set(list)], current, loading: fetching.has(cacheKeyOf(source)) };
 }
 
-/** AI 요청 — 연결 방식: 지금 채팅 연결 / 연결 프로필(+모델) / 공급자 직접(+모델). 그룹 나누기는 깊이 생각할 일이 아니라 생각 수준은 낮게 */
+/** AI 요청 — 연결 방식: 지금 채팅 연결 / 연결 프로필(+모델) / 공급자 직접(+모델). 그룹 나누기는 깊이 추론할 일이 아니라 추론 수준은 낮게 */
 async function aiCall(system, prompt, signal) {
     const c = SillyTavern.getContext(), s = settings();
     const messages = [{ role: 'system', content: system }, { role: 'user', content: prompt }];
@@ -323,6 +349,44 @@ export function bindAiPickers(root) {
         box.querySelector('.etk-pg-ai-source').addEventListener('change', ev => { settings().aiSourceModel = ''; box.querySelector('[data-for="provider"] .etk-pg-ai-pick-model').dataset.typing = ''; set('aiSource', ev.target.value); });
     });
     fillAiPickers(root);
+}
+
+/** 자동 그룹 창 'AI로 다시 묶기' 아래: 지시문 묶음 고르기와 그 자리에서 고치기('AI로 묶기' 지시문만) */
+export const promptPickHtml = () => {
+    const e = escapeHtml;
+    return `<div class="etk-pg-ai-ps">
+        <div class="etk-pg-ai-ps-row"><span class="etk-pg-ai-ps-label">${e(tr`Instructions`)}</span><div class="etk-pg-ai-ps-pills" role="radiogroup" aria-label="${e(tr`Instructions`)}"></div>
+        <button type="button" class="etk-pg-ai-ps-edit" aria-expanded="false"><i class="fa-solid fa-pen"></i><span>${e(tr`Edit instructions`)}</span></button></div>
+        <div class="etk-pg-ai-ps-box" hidden>
+            <textarea class="text_pole etk-pg-ai-ps-text" rows="8" spellcheck="false" aria-label="${e(tr`Instructions`)}"></textarea>
+            <div class="etk-pg-ai-ps-foot"><small>${e(tr`Saved as you type. The reply format is added automatically.`)}</small><button type="button" class="etk-pg-ai-ps-reset"><i class="fa-solid fa-rotate-left"></i>${e(tr`Reset to default`)}</button></div>
+        </div>
+    </div>`;
+};
+export function bindPromptPick(root) {
+    const box = root?.querySelector('.etk-pg-ai-ps');
+    if (!box) return;
+    const e = escapeHtml, pills = box.querySelector('.etk-pg-ai-ps-pills'), ta = box.querySelector('.etk-pg-ai-ps-text');
+    const edit = box.querySelector('.etk-pg-ai-ps-edit'), panel = box.querySelector('.etk-pg-ai-ps-box');
+    const paint = () => {
+        const cur = activeSet(), chip = (id, name, on) => `<button type="button" class="etk-pg-ed-chip" role="radio" data-set="${e(id)}" aria-checked="${on}">${e(name)}</button>`;
+        pills.innerHTML = chip('', tr`Default`, !cur) + BUILTIN_SETS.map(x => chip(x.id, tr([x.name]), cur?.id === x.id)).join('') + promptSets().map(x => chip(x.id, x.name || tr`(no name)`, cur?.id === x.id)).join('');
+        if (document.activeElement !== ta) ta.value = setText(cur, 'group');
+    };
+    pills.addEventListener('click', ev => {
+        const b = ev.target.closest('button[data-set]');
+        if (!b) return;
+        settings().promptSet = b.dataset.set;
+        saveSettingsDebounced();
+        ta.blur();
+        notifyPromptSets();
+    });
+    edit.addEventListener('click', () => { panel.hidden = !panel.hidden; edit.setAttribute('aria-expanded', String(!panel.hidden)); if (!panel.hidden) ta.focus(); });
+    ta.addEventListener('input', () => saveSetText(activeSet(), 'group', ta.value));
+    box.querySelector('.etk-pg-ai-ps-reset').addEventListener('click', () => { ta.blur(); saveSetText(activeSet(), 'group', null); });
+    const onChange = () => { if (!box.isConnected) return void document.removeEventListener(PS_EVENT, onChange); paint(); };
+    document.addEventListener(PS_EVENT, onChange);
+    paint();
 }
 
 /**

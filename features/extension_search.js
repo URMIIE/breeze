@@ -8,7 +8,7 @@ const otherSearch = (root) => [...root.querySelectorAll('input[type="search"], i
 
 function add(root) {
     if (root.querySelector('.etk-ext-search')) return;
-    if (otherSearch(root)) { api?.rest('same', { saw: '확장 관리 창 위쪽에 breeze 것이 아닌 검색칸이 이미 있어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 확장 관리 창을 열 때 breeze가 맡아요.' }); return; }
+    if (otherSearch(root)) { api?.rest('same', { saw: '확장 관리 창 위쪽에 그쪽의 검색칸이 이미 있었어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 확장 관리 창을 열 때 breeze가 맡아요.' }); return; }
     api?.rest(null);
     const box = document.createElement('div');
     box.className = 'etk-ext-search';
@@ -41,7 +41,7 @@ function onInside(list) {
     for (const m of list) for (const n of m.addedNodes) {
         if (n.nodeType !== 1) continue;
         const host = n.closest?.('.extensions_info');
-        if (host && host.querySelector('.etk-ext-search') && !n.closest('.etk-ext-search') && otherSearch(host)) { host.querySelector('.etk-ext-search').remove(); api?.rest('same', { saw: '확장 관리 창 위쪽에 breeze 것이 아닌 검색칸이 이미 있어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 확장 관리 창을 열 때 breeze가 맡아요.' }); continue; }
+        if (host && host.querySelector('.etk-ext-search') && !n.closest('.etk-ext-search') && otherSearch(host)) { host.querySelector('.etk-ext-search').remove(); api?.rest('same', { saw: '확장 관리 창 위쪽에 그쪽의 검색칸이 이미 있었어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 확장 관리 창을 열 때 breeze가 맡아요.' }); continue; }
         if (n.matches('.extensions_info')) add(n);
         else if (n.firstElementChild) n.querySelectorAll('.extensions_info').forEach(add);
     }

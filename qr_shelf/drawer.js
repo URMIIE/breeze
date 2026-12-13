@@ -231,7 +231,7 @@ function openTabOrderSheet() {
     const tabs = orderTabs(allTabDefs(), true);
     const sheet = shelfHooks.openSheet(`
       <div class="qrs-detail-name">탭 순서</div>
-      <div class="qrs-help">화살표로 순서를 바꾸고, 눈 버튼으로 안 쓰는 탭을 숨겨요. 비어 있는 탭은 원래 안 보여요.</div>
+      <div class="qrs-help">화살표로 순서를 바꾸고, 눈 버튼으로 안 쓰는 탭을 숨길 수 있어요. 비어 있는 탭은 원래 안 보여요.</div>
       <div class="qrs-order-list">${tabs.map((t, i) => {
         const hidden = s.hiddenTabs.includes(t.id) && t.id !== 'all';
         return `<div class="qrs-order-row ${hidden ? 'qrs-dim' : ''}" data-id="${esc(t.id)}">

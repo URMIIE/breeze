@@ -1,9 +1,9 @@
 // 기능 목록. 기능 하나 = features/<id>.js 파일 하나. 켜진 기능만 불러온다.
 // 각 파일은 start(api) 를 내보내고, 새로고침 없이 끌 수 있으면 stop() 도 내보낸다.
-// hasOptions: 그 파일이 options(box, api) 를 내보냄 — 설정 창에서 줄을 눌러 세부 설정으로.
-// hasAction: 그 파일이 open() 을 내보냄 — 세부 설정 화면의 ▶ 로 바로 실행.
-// group: 설정 창 위의 갈래, icon: Font Awesome(fa-solid) 이름, alias: 예전 이름(기능 찾기에서 옛 이름으로도 찾게)
-// 설정 창 목록은 이 배열 순서대로 그림(묶음은 첫 기능 자리에)
+// hasOptions: 그 파일이 options(box, api) 를 내보냄(설정 창 줄의 '설정'을 누르면 그 자리에서 펼침).
+// group: 갈래(채팅, 창 정리, 꾸미기, 속도. 서버 플러그인 화면에서 자리를 찾을 때와 속도 메뉴에 씀. group 이 없으면 목록과 찾기에 안 보임), icon: Font Awesome(fa-solid) 이름, alias: 예전 이름(기능 찾기에서 옛 이름으로도 찾게)
+// 설정 창에서 어느 메뉴의 몇 째 줄인지는 아래 PLACES, PARTS 가 정함
+// 갈래 이름과 아이콘. 설정 창은 이제 안 쓰고, 소개글과 시안을 만드는 patches/perf-check/breeze-*-make.mjs 가 가져다 씀
 export const GROUPS = [
     { name: '채팅', icon: 'comments' },
     { name: '창 정리', icon: 'table-columns' },
@@ -31,6 +31,31 @@ export const BUNDLES = {
     'breeze 모양 먼저': { icon: 'layer-group', desc: '다른 모양보다 breeze 모양을 앞세워요' },
 };
 
+// 설정 창의 자리: 기능이 실리태번 화면의 어디에 붙는지로 나눔(2026-12-13 설정 창 다시 짜기).
+//   PLACES = 맨 위 메뉴 일곱(꾸미기는 '그 밖에가 너무 퉁치기'로 꺼냄. 화면 위에서 아래로, 화면에 자리가 없는 속도와 알림은 그 뒤. 2026-12-13 사용자 '속도가 제일 중요한데 그 밖에로 퉁쳐졌다'로 따로 꺼냄), parts = 그 메뉴 안의 자리. PARTS 의 ids = 그 자리에 보이는 순서.
+//   속도는 group 이 '속도'인 것 전부(따로 안 적음). 어디에도 안 적힌 기능은 '그 밖에' 끝에 붙음
+export const PLACES = [
+    { key: 'speed', parts: ['speed'] },   // 맨 앞: 사용자 '속도를 가장 눈에 띄는 걸로'
+    { key: 'top', parts: ['top'] },
+    { key: 'mes', parts: ['mes'] },
+    { key: 'in', parts: ['in', 'wand'] },
+    { key: 'toast', parts: ['toast'] },
+    { key: 'deco', parts: ['deco'] },
+    { key: 'etc', parts: ['etc'] },
+];
+export const PARTS = {
+    top: { name: '실리태번 화면', icon: 'window-maximize', ids: ['extension_panel', 'chat_file_list', 'prompt_groups', 'chat_memory', 'worldinfo_library', 'character_shelf', 'prompt_save_preset', 'preset_backup', 'wi_real_tokens', 'chat_list_preview'] },
+    mes: { name: '메시지', icon: 'comment', ids: ['translator', 'preset_stamp', 'worldinfo_fired', 'regex_used', 'message_pins', 'selection_menu', 'float_mes_buttons', 'swipe_duplicate', 'paragraph_regen', 'triple_tap_edit', 'reasoning_tidy', 'stream_progress', 'preset_look_keep', 'reading_resume', 'reply_jump_start', 'delete_then_edit', 'edit_scroll_hold', 'no_auto_keyboard', 'iframe_dark_fix'] },
+    in: { name: '입력창', icon: 'keyboard', ids: ['qr_shelf', 'chat_history', 'preset_folders', 'connection_list'] },
+    wand: { name: '요술봉 메뉴', icon: 'wand-magic-sparkles', ids: ['wand_window', 'terminal_log', 'theme_fit', 'postit'] },
+    deco: { name: '꾸미기', icon: 'palette', ids: ['loading_screen', 'srv:tab_icon', 'theme_scripts'] },
+    etc: { name: '그 밖에', icon: 'ellipsis', ids: ['frontend_sync'] },
+    toast: { name: '알림', icon: 'bell', ids: ['done_sound', 'toast_close', 'toast_filter'] },
+    speed: { name: '속도', icon: 'gauge-high', ids: [] },
+};
+// 묶음 제목은 한 자리에만: 두 자리에 나뉜 묶음은 여기 적은 자리에서 제목 없이 낱줄로
+export const PART_PLAIN = { deco: ['모양 바꾸기'], toast: ['알림 관리'] };   // 알림 메뉴는 전부 '알림 관리' 묶음이라 같은 제목이 두 번 나와 묶음 제목을 뺌(2026-12-13 사용자 '똑같은데')
+
 // 요술봉 앱 서랍의 화면 이름(이름을 바꿀 땐 여기 한 곳만)
 export const WAND_WINDOW_NAME = '요술봉 앱 서랍';
 
@@ -43,9 +68,11 @@ export const FEATURES = [
     { id: 'regex_used', added: '1.7.5', group: '채팅', bundle: '답 정보 보기', icon: 'code', name: '사용된 정규식', desc: '그\u00a0답에\u00a0걸린 정규식을 볼\u00a0수\u00a0있어요' },
     { id: 'message_pins', hasOptions: true, group: '채팅', bundle: '메시지 버튼 정리', icon: 'eye-slash', name: '버튼 숨기고 꺼내기', desc: '안\u00a0쓰는\u00a0버튼은 숨기고 자주\u00a0쓰는\u00a0버튼은 바로\u00a0보여요', alias: '메시지 버튼 관리' },
     { id: 'selection_menu', hasOptions: true, group: '채팅', bundle: '메시지 버튼 정리', icon: 'i-cursor', name: '드래그 메뉴 합치기', desc: '글을\u00a0고르면 뜨는 여러\u00a0버튼을 하나로\u00a0모아요', alias: '글 고를 때 버튼 합치기' },
+    { id: 'float_mes_buttons', added: '1.9.0', hasOptions: true, group: '채팅', bundle: '메시지 버튼 정리', icon: 'hand-pointer', name: '플로팅 메시지 버튼', desc: '플로팅\u00a0버튼에서 보고\u00a0있는\u00a0메시지의 버튼을 바로 누를\u00a0수\u00a0있어요', alias: '떠 있는 버튼 메시지 메뉴 긴 답 문단 재생성' },
     { id: 'preset_look_keep', hasOptions: true, group: '채팅', bundle: '채팅별 기억', icon: 'thumbtack', name: '메시지별 정규식 유지', desc: '메시지마다 그\u00a0답을\u00a0만든 프리셋의 정규식으로\u00a0그려요' },
     { id: 'reading_resume', group: '채팅', bundle: '화면 위치 유지', icon: 'bookmark', name: '읽던 자리 기억', desc: '채팅을 다시\u00a0열면 읽던\u00a0곳으로 가요', alias: '읽던 곳에서 이어 보기' },
     { id: 'swipe_duplicate', group: '채팅', bundle: '메시지 고치기 편하게', icon: 'copy', name: '답을 옆 스와이프에 복사', desc: '» 버튼으로 답을 옆 스와이프에 복사할 수 있어요', alias: '스와이프 복사 답 하나 더 만들기' },
+    { id: 'paragraph_regen', added: '1.9.0', hasOptions: true, group: '채팅', bundle: '메시지 고치기 편하게', icon: 'rotate', name: '문단 재생성', desc: '마지막 답에서 고른 문단만 다시 써서 새 스와이프로 넣을 수 있어요. 태번 헬퍼가 있어야 쓸 수 있어요', alias: '부분 재생성 일부만 다시 쓰기 골라 다시 쓰기' },
     // 갈래(group)가 없어 목록에 줄이 없음: 켜고 끄기는 '채팅 파일 창 정리' 세부 설정의 한 줄에서. 켜짐 저장 · 시작은 다른 기능과 같음(그 창을 꺼도 따로 돎)
     { id: 'chat_reload_guard', added: '1.6.0', icon: 'shield-halved', name: '채팅 날아감 방지', desc: '불러오기에 실패해도 원래 채팅을 지켜요' },
     { id: 'delete_then_edit', added: '1.6.0', group: '채팅', bundle: '메시지 고치기 편하게', icon: 'pen', name: '메시지 삭제 직후 바로 수정 가능', desc: '지운 직후에도 바로 고칠 수 있어요' },
@@ -54,6 +81,7 @@ export const FEATURES = [
     { id: 'no_auto_keyboard', added: '1.6.0', group: '채팅', bundle: '메시지 고치기 편하게', icon: 'keyboard', name: '키보드는 누를 때만', desc: '입력칸을 누를 때만 키보드가 떠요' },
     { id: 'triple_tap_edit', added: '1.7.0', group: '채팅', bundle: '메시지 고치기 편하게', icon: 'arrow-pointer', name: '세 번 눌러 수정', desc: '글을 세 번 누르면 그 자리에서 고칠 수 있어요' },
     { id: 'qr_shelf', added: '1.5.0', hasOptions: true, group: '채팅', icon: 'book', name: 'QR 책장', desc: 'QR을 책장에서 골라 돌릴 수 있어요' },
+    { id: 'chat_history', added: '1.9.0', group: '채팅', icon: 'list-check', name: '채팅 기록 관리', desc: '메시지를 골라 한꺼번에 숨기고, 옮기고, 지우고, 사이에 새로 넣을 수 있어요', alias: '메시지 관리 메시지 정리 여러 개 지우기 한꺼번에 삭제 숨기기 옮기기 끼워 넣기' },
     { id: 'chat_memory', added: '1.3.0', hasOptions: true, group: '채팅', bundle: '채팅별 기억', icon: 'clock-rotate-left', name: '이 채팅 기억', desc: '채팅마다 쓰던 프롬프트와 연결을 맞춰요' },
     // 알림
     { id: 'done_sound', hasOptions: true, group: '창 정리', bundle: '알림 관리', icon: 'volume-high', name: '완료 알림음', desc: '답이 다\u00a0써지면 소리로 알려\u00a0줘요', alias: '다 되면 소리 내기' },
@@ -71,6 +99,7 @@ export const FEATURES = [
     { id: 'wi_real_tokens', group: '창 정리', bundle: '월드인포 정리', icon: 'calculator', name: '실제 토큰 수', desc: '항목마다 AI에게 실제로\u00a0가는 토큰\u00a0수가\u00a0보여요', alias: '월드인포 실제 토큰 수 표시' },
     { id: 'wand_window', added: '1.3.0', group: '창 정리', bundle: '인터페이스 정리', icon: 'table-cells', name: WAND_WINDOW_NAME, desc: '요술봉 메뉴를 옮길 수 있는 창으로 띄워요', alias: '마법봉 창 요술봉 메뉴 앱 메뉴 아이폰' },
     { id: 'character_shelf', added: '1.7.0', group: '창 정리', bundle: '인터페이스 정리', icon: 'address-card', name: '캐릭터 목록 창', desc: '캐릭터\u00a0목록을 창\u00a0하나에 정리해서 보여\u00a0줘요', alias: '캐릭터 창 캐릭터 선반 미리보기 서재 핫스왑 즐겨찾기 태그 폴더' },
+    { id: 'terminal_log', added: '1.9.0', hasOptions: true, group: '창 정리', icon: 'terminal', name: '터미널 기록', desc: '서버 창과 기록 파일에 찍히는 줄을 실리태번 안에서 볼\u00a0수\u00a0있어요', alias: '로그 콘솔 서버 창 기록 파일 tmux' },
     { id: 'chat_list_preview', group: '창 정리', icon: 'eye', name: '채팅 미리보기에 번역과 정규식 적용', desc: '미리보기도 채팅 화면처럼 보여요', alias: '미리보기도 번역으로' },
     // 꾸미기
     { id: 'theme_scripts', hasOptions: true, group: '꾸미기', bundle: '테마 손보기', icon: 'file-code', name: '테마별 스크립트', desc: '테마마다 정해\u00a0둔 스크립트를 그\u00a0테마일\u00a0때만 돌려요' },
@@ -82,7 +111,7 @@ export const FEATURES = [
     { id: 'offscreen_frame_pause', added: '1.2.2', group: '속도', bundle: '버벅임 줄이기', icon: 'pause', name: '화면 밖 상태창 멈추기', desc: '안\u00a0보이는 상태창의 움직임을\u00a0멈춰 가벼워져요', alias: '화면 밖 상태창 움직임 멈추기' },
     { id: 'lazy_render', group: '속도', bundle: '버벅임 줄이기', icon: 'align-left', name: '보이는 메시지만 그리기', desc: '긴\u00a0채팅에서 먼\u00a0메시지는 가까워질\u00a0때 그려요' },
     { id: 'light_chat_manager', group: '속도', bundle: '버벅임 줄이기', icon: 'file-lines', name: '보이는 채팅 파일만 그리기', desc: '채팅\u00a0파일이 많아도 채팅\u00a0파일\u00a0창이 덜\u00a0끊겨요' },
-    { id: 'light_worldinfo', group: '속도', bundle: '버벅임 줄이기', icon: 'map', name: '보이는 월드인포 항목만 그리기', desc: '항목이 많아도 굴릴\u00a0때 덜\u00a0끊겨요' },
+    { id: 'light_worldinfo', group: '속도', bundle: '버벅임 줄이기', icon: 'map', name: '보이는 월드인포 항목만 그리기', desc: '항목이 많아도 스크롤할\u00a0때 덜\u00a0끊겨요' },
     { id: 'regex_reload_defer', added: '1.6.0', group: '속도', bundle: '버벅임 줄이기', icon: 'arrows-rotate', name: '정규식 칸 닫을 때 한 번에 반영', desc: '칸을 닫을 때 한 번만 다시 불러와요' },
     { id: 'prompt_list_lazy', added: '1.2.2', group: '속도', bundle: '버벅임 줄이기', icon: 'list-check', name: '프롬프트 목록 나중에 그리기', desc: '목록\u00a0창을 열\u00a0때\u00a0그려서 채팅이 빨리\u00a0열려요' },
     { id: 'lazy_avatars', group: '속도', bundle: '버벅임 줄이기', icon: 'image', name: '보이는 프로필 사진만 불러오기', desc: '캐릭터\u00a0목록이 길어도 빨리\u00a0떠요' },

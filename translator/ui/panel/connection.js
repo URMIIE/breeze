@@ -72,7 +72,7 @@ function html(context, layers, { label, pc, typeModel }) {
     const more = pc ? `<div class="kids">${three}</div>`
         : `<div class="subl" data-t="more" role="button" tabindex="0">${IC('microchip')}<div class="k">모델, 온도, 추론 강도<small>${esc(summary)}</small></div>${SV('down')}</div>${foldHtml('more', false, three)}`;
     return `<div class="two${label ? '' : ' solo'}">${label ? `<span>${IC('plug')}연결</span>` : ''}${selHtml('profile', profile || '연결 프로필을 골라 주세요', { need: !profile })}</div>
-${profile ? '' : '<div class="note" style="margin-top:8px">프로필은 실리태번 API 연결 화면에서 만들어요</div>'}
+${profile ? '' : '<div class="note" style="margin-top:8px">프로필은 실리태번 API 연결 화면에서 만들 수 있어요</div>'}
 ${foldHtml('profile', false, picksHtml('profile', profiles.map(p => ({ value: p.id, label: p.label })), id))}
 ${more}`;
 }
