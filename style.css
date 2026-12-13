@@ -72,6 +72,7 @@ button.etk-sel-item:hover { background: color-mix(in srgb, currentColor 10%, tra
 .etk-advanced > summary { cursor: pointer; opacity: .7; font-size: .85em; margin-bottom: 4px; }
 .etk-sub { font-size: .85em; font-weight: bold; opacity: .75; margin: 8px 0 4px; }
 .etk-sub:first-child { margin-top: 0; }
+#etk_dialog .etk-f-open .etk-sub:not(:first-child), #etk_dialog .etk-f-open .etk-options > * + * > .etk-sub:first-child { margin-top: 20px; margin-bottom: 6px; }   /* 설정 칸의 작은 제목이 윗글에 붙어 보였음(2026-12-13 사용자 '간격 좀 띄워줘') */
 .etk-toast-row { align-items: center; gap: 10px; padding: 2px 0; border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, currentColor) 40%, transparent); }
 .etk-toast-row:last-child { border-bottom: 0; }
 :is(#etk_dialog, .etk-launcher) .etk-options .etk-toast-row > .menu_button { flex: none; margin: 0; white-space: nowrap; padding: 2px 8px; font-size: .8em; min-height: 0; }
@@ -473,6 +474,8 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 
 #etk_settings .etk-brand-name.etk-weight-fill { -webkit-text-stroke: .045em currentColor !important; }   /* 글꼴에 500 이 없을 때 400 위에 얇은 테두리로 중간 굵기 */
 .etk-settings .etk-theme-rows { max-height: 12em; overflow-y: auto; }   /* 고른 테마가 많아도 설정 칸이 끝없이 길어지지 않게 */
+/* 설정 창 안의 목록은 칸 안에서 따로 스크롤하지 않고 다 펼침(2026-12-13 사용자 '이렇게 잘리게 보일거면 뭐하러 좀 다 펼치게'). 스크롤은 설정 목록 하나만 */
+#etk_dialog :is(.etk-pin-list, .etk-known-list, .etk-toast-recent, .etk-toast-hidden, .etk-ts-thlist, .etk-theme-rows) { max-height: none; overflow: visible; padding-right: 0; }
 .etk-launcher .etk-launch-count, #etk_settings .etk-launch-count { cursor: pointer; }
 #etk_settings .etk-launch-count { font-size: .85em !important; }   /* 테마가 확장 머리줄 안 글자 조각을 !important 로 키우면 이름(위에서 지킴)보다 숫자가 더 크게 보였음 */
 /* 업데이트 내역 창: 화면을 크게 가리지 않게 작게(사용자 2026-11-17). 창 폭은 실리태번 팝업 기본(500px)보다 좁게 */

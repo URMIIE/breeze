@@ -586,8 +586,8 @@ export function options(box, a) {
                 begin();
             }
             ev.preventDefault();
-            const y = lastY = ev.clientY, lr = list.getBoundingClientRect();
-            if (y < lr.top + 24) list.scrollTop -= 8; else if (y > lr.bottom - 24) list.scrollTop += 8;   // 가장자리에서 목록이 따라 굴러감
+            const y = lastY = ev.clientY, scroller = list.closest('.etk-main') || list, lr = scroller.getBoundingClientRect();   // 설정 창에선 목록이 다 펼쳐져 창 쪽이 스크롤함
+            if (y < lr.top + 24) scroller.scrollTop -= 8; else if (y > lr.bottom - 24) scroller.scrollTop += 8;   // 가장자리에서 따라 스크롤
             if (raf) return;
             raf = requestAnimationFrame(() => { raf = 0; place(lastY); follow(lastY); });
         };
