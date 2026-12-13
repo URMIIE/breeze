@@ -5,7 +5,7 @@
 // 이 파일: 켜기(신호 달기)와 파일 사이 연결. 본체는 state · data · messages · add-qr · organize · run · drawer · transfer · sheets · archive-panel · chat-decor
 import { lateRuns, ctx, S, isGenerating, MODULE, DEFAULTS, LOG, shelfState, shelfHooks } from './state.js';
 import { loadApi } from './data.js';
-import { boxMessage, mesElement, applyHiddenFlags, foldPending, dropPendingFromPrompt } from './messages.js';
+import { boxMessage, mesElement, applyHiddenFlags, foldPending, dropPendingFromPrompt, onDeletedFirst, onDeletedLast, endHold } from './messages.js';
 import { healRerunHide, scheduleSettle, SENT_KEY, producing, runOfCtrl, tagFor, watchInputs, watchCommands, watchSwipes, runQr } from './run.js';
 import { buildRoot, applyLayout, renderDrawer, openDrawer, closeDrawer, filterItems, tabsFor, renderFavStrip } from './drawer.js';
 import { autoImport } from './transfer.js';
@@ -158,6 +158,13 @@ export async function init() {
     // makeFirst puts our listener ahead of memory extensions that record on MESSAGE_RECEIVED.
     const first = (e, fn) => (typeof c.eventSource.makeFirst === 'function' ? c.eventSource.makeFirst(e, fn) : c.eventSource.on(e, fn));
     first(ev.MESSAGE_RECEIVED, onReceivedFirst);
+    if (ev.MESSAGE_DELETED && typeof c.eventSource.makeLast === 'function') {
+        first(ev.MESSAGE_DELETED, onDeletedFirst);
+        const last = () => c.eventSource.makeLast(ev.MESSAGE_DELETED, onDeletedLast);
+        last();
+        on('EXTENSION_LLM_TRANSLATE_DONE', endHold);
+        on(ev.CHAT_CHANGED, last);   // 나중에 켜진 확장이 뒤에 붙었어도 맨 뒤로
+    }
     first(ev.MESSAGE_SENT, onSentFirst);
     on(ev.MESSAGE_SENT, onSentArchive);
     on(ev.MESSAGE_RECEIVED, tryArchive);

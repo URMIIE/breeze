@@ -107,6 +107,7 @@ function serverNote() {
 const SRV = 'nav:server';
 // 그 자리에서 펼쳐 둔 것들(기능 id, 서버 플러그인은 SRV). 여럿을 같이 열어 둘 수 있음(2026-12-13 사용자 '설정은 동시에 열어도 상관없게'). 메뉴를 옮기면 다 접음
 const opened = new Set();
+let moved = null;   // 방금 켜고 끈 스위치: 곧바로 다시 그려도 움직임이 이어지게(style.css .etk-move)
 let fresh = null;   // 방금 펼친 것(다음에 그릴 때 한 번만 부드럽게 열림)
 function navHtml() {
     const paused = !!settings().paused?.length, open = opened.has(SRV);
@@ -191,6 +192,10 @@ function renderList(main) {
         const old = kept.get(box.dataset.options);
         if (old?.childElementCount) { box.replaceWith(old); if (old.contains(act)) act.focus({ preventScroll: true }); }
         else renderOptions(box.dataset.options);
+    }
+    const since = moved ? performance.now() - moved.at : Infinity;
+    if (since < 250) for (const sw of main.querySelectorAll(`.etk-f[data-id="${CSS.escape(moved.id)}"] .etk-sw`)) {
+        sw.classList.add('etk-move'); sw.style.setProperty('--d', `${-Math.round(since)}ms`);
     }
     // 방금 펼친 칸만 부드럽게 열림(다시 그릴 때마다 움직이면 열려 있던 칸까지 들썩임)
     const soft = fresh && (fresh === SRV ? main.querySelector('.etk-srv-open') : main.querySelector(`.etk-f[data-id="${CSS.escape(fresh)}"] .etk-f-open`));
@@ -325,6 +330,7 @@ async function onCheck(box) {
     const f = ALL.find(x => x.id === box.closest('.etk-f')?.dataset.id);
     if (!f) return;
     if (isServer(f)) return setServerNames(serverOf(f).names, box.checked);   // 답이 오면 setServer 가 목록을 다시 그림
+    moved = { id: f.id, at: performance.now() };
     if (!(await setEnabled(f.id, box.checked))) toastr.info(`‘${f.name}’은(는) 새로고침해야 완전히 꺼져요.`, 'breeze');
 }
 function onStar(star) {

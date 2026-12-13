@@ -25,6 +25,24 @@ export async function cutIndices(indices) {
     // 책장이 메시지를 빼는 일(내 메시지 지우기 · 답을 기록으로 옮기기 · 흔적 정리)은 모두 여기를 지난다.
     // /cut 이 바로 채팅을 저장하는데, 그 저장은 서버의 마지막 메시지가 빠지는 꼴이라 저장 앞 보관 검사가 덮어쓰기로 보고 사본을 남겼다.
     // 그래서 빼는 메시지를 알리고 그 /cut 동안만 그 검사가 이 메시지들은 건너뛰게 한다
+    // 보던 자리를 지킴: 메시지가 지워지면 JS-Slash-Runner 가 채팅을 다시 그리고 맨 아래로 내림(8001 호출 기록, 2026-12-12).
+    // 긴 채팅에서는 몇 초 걸려 그사이 번역을 누르면 맨 아래로 갔음(8000 지켜보기 기록, 2026-12-13)
+    const hold = ranges.length ? holdDuringCut(new Set(sorted.map(i => ctx().chat[i]))) : null;
+    cutting++;
+    try { await cutRanges(ranges); } finally { cutting--; hold?.done(); }
+}
+let cutting = 0, deletedHold = null;
+/** 책장을 거치지 않고 지워진 것(QR 스크립트 안의 /cut, 휴지통 등)도 같음: 지움 신호의 맨 앞에서 자리를 잡고, 다른 확장이 다 다시 그린 맨 뒤에서 놓음 */
+export function onDeletedFirst() {
+    if (!cutting) deletedHold = holdDuringCut(new Set());
+}
+/** 번역이 끝나면 번역기가 그 답의 첫 줄로 옮기고 지키므로(translator/ui/message/jump-top.js) 여기선 그만둠 */
+export const endHold = () => stopTopHold();
+export function onDeletedLast() {
+    deletedHold?.done();
+    deletedHold = null;
+}
+async function cutRanges(ranges) {
     for (const [a, b] of ranges) {
         const doomed = ctx().chat.slice(a, b + 1);
         await removeOnPurpose(doomed, () => ctx().executeSlashCommandsWithOptions(`/cut ${a === b ? a : `${a}-${b}`}`, { handleParserErrors: true }));
@@ -288,12 +306,8 @@ export async function foldPending(onlyRun = null, only = false) {
             anchor: { at: -1, date: ref?.send_date ?? '' }, msgs: keep.map(m => stay.includes(m) ? oneSwipeLine(m) : lineMsg(m)),
         } });
     }
-    // 옮기기 전에 보던 자리를 지킴: 메시지가 지워지면 JS-Slash-Runner 가 채팅을 다시 그리고 맨 아래로 내림(8001 호출 기록, 2026-12-12)
-    const spot = cut.length ? viewSpot(new Set(cut.map(i => chat[i]))) : null;
-    const holdAgain = spot ? holdMes(spot.msg, spot.top, () => isGenerating() || shelfState.busy) : null;
     try {
         await moveToLine(entries, cut);
-        holdAgain?.();   // 지우고 저장하는 데 걸린 만큼 빼고 여기서부터 다시 잼
         if (stays.length) {
             for (const { idxs, stay, run } of stays) {
                 for (const m of idxs) if (chat.includes(m) && m.extra?.qrShelf) m.extra.qrShelf = { ...m.extra.qrShelf, run };
@@ -507,11 +521,12 @@ export async function restoreEntry(entry, pos, pick = null) {
 function showFromTop(msg) {
     // 넣은 뒤 잠깐 첫머리를 지킨다: HTML 칸이나 그림이 늦게 그려지며 실리태번 또는 다른 확장이 맨 아래로 다시 내리거나
     // 위 칸 높이가 바뀌어 자리가 밀려도 되돌림(사용자 2026-12-11 '꺼낸 메시지 상단으로')
-    holdMes(msg, 0);
+    holdView({ msg, top: 0 });
 }
 let stopTopHold = () => {};
 const TOP_HOLD_MS = 4000;
-const TOP_HOLD_STOP = ['wheel', 'touchstart', 'pointerdown'];
+const TOP_HOLD_STOP = ['wheel', 'touchstart', 'touchmove', 'pointerdown'];
+const MOVE_FREE_MS = 600, PRESS_FREE_MS = 1000, COAST_MS = 200;   // 빼는 중에 사람이 스크롤한 뒤, 버튼(맨 위로 같은 것)을 누른 뒤 자리를 새로 보는 시간
 const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/;
 /**
  * poke() 를 부른 화면에서 다른 코드의 requestAnimationFrame 이 다 돈 뒤, 그려지기 직전에 fn 을 부름.
@@ -533,44 +548,84 @@ function frameTail(fn) {
         off() { size.disconnect(); host.remove(); },
     };
 }
+/** 메시지를 빼는 동안과 그 뒤 잠깐 보던 자리를 지킴. 답을 받기 시작하거나 다른 QR 이 돌기 시작하면 그만둠 */
+function holdDuringCut(doomed) {
+    if (shelfState.midRerun) return null;   // 자리는 run.js pinMidRerun 이 지키는 중
+    const wasBusy = shelfState.busy;        // QR 실행 끝의 정리(dropSentMessages)는 실행 중에 부름
+    return holdView(viewSpot(doomed), { doomed, quit: () => isGenerating() || (!wasBusy && shelfState.busy) });
+}
 /**
- * 메시지 msg 의 위 끝을 채팅 칸 위에서 offset px 자리에 잠깐(TOP_HOLD_MS) 붙잡음. 사람이 스크롤하거나 채팅을 만지거나 quit 이 참이면 그만둠.
- * 돌려준 함수를 부르면 아직 붙잡는 중일 때만 시간을 처음부터 다시 잼
+ * spot({ msg, top })의 메시지 위 끝을 채팅 칸 위에서 top px 자리에 잠깐(TOP_HOLD_MS) 붙잡음. quit 이 참이면 그만둠.
+ * doomed 를 주면(메시지를 빼는 중) done() 을 부를 때까지 시간을 재지 않고, 그 뒤 시간이 다 될 때까지 사람이 스크롤하면 그만두는 대신 옮겨 간 자리를 새로 지킴(맨 아래로 내리는 일이 지움 신호보다 늦게 옴).
+ * 그 밖에는 사람이 스크롤하거나 채팅을 만지면 그만둠
  */
-function holdMes(msg, offset, quit = () => false) {
+function holdView(spot, { doomed = null, quit = () => false } = {}) {
     const chat = document.getElementById('chat');
-    if (!chat) return () => {};
+    if (!chat) return { done() {} };
     stopTopHold();   // 앞서 붙잡던 것은 그만둠(둘이 서로 당기지 않게)
-    let raf = 0, timer = 0, el = null, elId = '';
+    let raf = 0, timer = 0;
+    const follow = !!doomed;
+    let freeUntil = 0, pressed = false, lastGap = Infinity;   // 사람이 옮기는 중인 때, 버튼을 누른 것인가, 바로 앞 화면의 맨 아래까지 거리
     const put = () => {
         if (quit()) { stop(); return; }
-        // 찾은 칸이 그대로 붙어 있고 번호도 같으면 다시 찾지 않음(긴 채팅에서 화면마다 찾지 않게)
-        if (!(el?.isConnected && el.getAttribute('mesid') === elId)) { el = mesElement(ctx().chat.indexOf(msg)); elId = el?.getAttribute('mesid') ?? ''; }
-        if (!el) return;   // 다시 그리는 사이
-        const off = el.getBoundingClientRect().top - chat.getBoundingClientRect().top - offset;
+        const gap = chat.scrollHeight - chat.scrollTop - chat.clientHeight;
+        // 한 번에 맨 아래로 간 것은 사람이 아니라 다시 그린 쪽이 내린 것(직접 스크롤하는 중이면 화면 하나보다 멀 때만 그렇게 봄)
+        const thrown = gap < 5 && lastGap - gap > (pressed ? 40 : chat.clientHeight);
+        if (performance.now() < freeUntil && !thrown) {
+            if (gap !== lastGap) freeUntil = Math.max(freeUntil, performance.now() + COAST_MS);   // 손을 뗀 뒤 관성으로 더 움직이는 동안
+            spot = viewSpot(doomed);
+            lastGap = gap;
+            return;
+        }
+        const el = spot && mesElement(ctx().chat.indexOf(spot.msg));
+        if (!el) return;   // 맨 아래를 보고 있었거나 다시 그리는 사이
+        const off = el.getBoundingClientRect().top - chat.getBoundingClientRect().top - spot.top;
         if (Math.abs(off) >= 1) chat.scrollTop += off;
+        lastGap = chat.scrollHeight - chat.scrollTop - chat.clientHeight;
     };
     const tail = frameTail(put);
     const loop = () => { raf = requestAnimationFrame(loop); tail.poke(); };
-    const onKey = e => { if (NAV_KEYS.test(e.key) && !e.target?.closest?.('input, textarea, select, [contenteditable]')) stop(); };
+    const moved = (ms, press = false) => {
+        if (!follow) { stop(); return; }
+        pressed = press;
+        freeUntil = performance.now() + ms;
+    };
+    const onGesture = e => {
+        if (e.type === 'touchstart') { if (!follow) stop(); return; }   // 빼는 중에는 손가락이 움직일 때(touchmove)만 봄
+        if (e.type === 'pointerdown') moved(e.target === chat ? Infinity : PRESS_FREE_MS, e.target !== chat);   // 채팅 칸 자체 = 스크롤 막대
+        else moved(MOVE_FREE_MS);
+    };
+    const onUp = () => { if (freeUntil === Infinity) freeUntil = performance.now() + MOVE_FREE_MS; };
+    const onKey = e => {
+        if (!NAV_KEYS.test(e.key) || e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+        if (e.key === 'End') stop(); else moved(MOVE_FREE_MS);   // End: 일부러 맨 아래로 감
+    };
+    // 채팅 밖의 버튼으로 다른 메시지에 가는 것(메시지 목록 같은 것)도 사람이 옮긴 것
+    const onOutside = e => { if (follow && !chat.contains(e.target)) moved(PRESS_FREE_MS); };
     const stop = () => {
         cancelAnimationFrame(raf);
         tail.off();
         clearTimeout(timer);
-        for (const g of TOP_HOLD_STOP) chat.removeEventListener(g, stop, true);
+        for (const g of TOP_HOLD_STOP) chat.removeEventListener(g, onGesture, true);
+        document.removeEventListener('pointerdown', onOutside, true);
+        document.removeEventListener('pointerup', onUp, true);
         document.removeEventListener('keydown', onKey, true);
         if (stopTopHold === stop) stopTopHold = () => {};
     };
     stopTopHold = stop;
-    for (const g of TOP_HOLD_STOP) chat.addEventListener(g, stop, { capture: true, passive: true });
+    for (const g of TOP_HOLD_STOP) chat.addEventListener(g, onGesture, { capture: true, passive: true });
+    document.addEventListener('pointerdown', onOutside, { capture: true, passive: true });
+    document.addEventListener('pointerup', onUp, { capture: true, passive: true });
     document.addEventListener('keydown', onKey, { capture: true, passive: true });
-    const again = () => { if (stopTopHold === stop) { clearTimeout(timer); timer = setTimeout(stop, TOP_HOLD_MS); } };
-    again();
+    const done = () => {
+        if (stopTopHold === stop) { clearTimeout(timer); timer = setTimeout(stop, TOP_HOLD_MS); }
+    };
+    if (!follow) done();
     put();
     if (stopTopHold === stop) loop();   // put 이 quit 을 보고 이미 그만뒀으면 돌지 않음
-    return again;
+    return { done };
 }
-/** 기록으로 옮길 메시지(doomed)가 빠진 뒤에도 붙잡을 메시지와 자리. 맨 아래를 보고 있었거나 붙잡을 것이 없으면 null(맨 아래에 남음) */
+/** 뺄 메시지(doomed)가 빠진 뒤에도 붙잡을 메시지와 자리. 맨 아래를 보고 있었거나 붙잡을 것이 없으면 null(맨 아래에 남음) */
 function viewSpot(doomed) {
     const chat = document.getElementById('chat');
     if (!chat || chat.scrollHeight - chat.scrollTop - chat.clientHeight < 5) return null;

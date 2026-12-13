@@ -1038,21 +1038,31 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #etk_dialog .etk-f > .etk-sw { margin-top: 11px; }
 #etk_dialog .etk-sw::before { content: ''; position: absolute; inset: -11px 0; }
 #etk_dialog .etk-sw > input { position: absolute !important; inset: -11px 0 !important; z-index: 1; width: 100% !important; height: 44px !important; min-width: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; opacity: 0 !important; appearance: none !important; border: 0 !important; background: none !important; box-shadow: none !important; cursor: pointer; }
-#etk_dialog .etk-sw > i { --li: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, var(--etk-win)); --da: color-mix(in srgb, var(--SmartThemeBodyColor) 36%, var(--etk-win));
-    display: block; zoom: .44; position: relative; width: 100px; height: 50px; box-sizing: border-box; border-radius: 25px; border: 3px solid var(--da); background: var(--li); }
-#etk_dialog .etk-sw > i::before { content: ''; position: absolute; top: 10px; left: 10px; width: 25px; height: 25px; border-radius: 50%; box-shadow: inset 12px -4px 0 0 var(--da); background: var(--li); transition: left .15s ease; }
-#etk_dialog .etk-sw > input:checked + i { --li: color-mix(in srgb, var(--etk-accent) 14%, var(--etk-win)); --da: var(--etk-accent); background: var(--da); }
-#etk_dialog .etk-sw > input:checked + i::before { left: 60px; box-shadow: none; }
+#etk_dialog .etk-sw > i { --off-li: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, var(--etk-win)); --off-da: color-mix(in srgb, var(--SmartThemeBodyColor) 36%, var(--etk-win)); --li: var(--off-li); --da: var(--off-da);
+    --on-li: color-mix(in srgb, var(--etk-accent) 14%, var(--etk-win)); --on-da: var(--etk-accent); --go: 50px;
+    display: block; zoom: .44; position: relative; width: 100px; height: 50px; box-sizing: border-box; border-radius: 25px; border: 3px solid var(--da); background: var(--li); transition: background-color .25s ease, border-color .25s ease; }
+#etk_dialog .etk-sw > i::before { content: ''; position: absolute; top: 10px; left: 10px; width: 25px; height: 25px; border-radius: 50%; box-shadow: inset 12px -4px 0 0 var(--da); background: var(--li); transition: transform .25s cubic-bezier(.3, .7, .2, 1), background-color .25s ease, box-shadow .25s ease; }
+#etk_dialog .etk-sw > input:checked + i { --li: var(--on-li); --da: var(--on-da); background: var(--da); }
+#etk_dialog .etk-sw > input:checked + i::before { transform: translateX(var(--go)); box-shadow: inset 0 0 0 0 var(--da); }
+/* 켜고 끄면 목록을 새로 그려 스위치가 새것으로 바뀜 → transition 만으로는 움직이다 끊기고 건너뛰었음(2026-12-13 사용자 '토글 끄고 켤 때 움직임이 별로야').
+   새 스위치에 etk-move 를 붙이고, 지난 시간(--d, 음수)만큼 앞에서부터 이어 움직임(panel/settings-dialog.js renderList) */
+#etk_dialog .etk-sw.etk-move > input + i { animation: etk-track-off .25s ease var(--d) both; }
+#etk_dialog .etk-sw.etk-move > input + i::before { animation: etk-knob-off .25s cubic-bezier(.3, .7, .2, 1) var(--d) both; }
+#etk_dialog .etk-sw.etk-move > input:checked + i { animation-name: etk-track-on; }
+#etk_dialog .etk-sw.etk-move > input:checked + i::before { animation-name: etk-knob-on; }
+@keyframes etk-track-on { from { background: var(--off-li); border-color: var(--off-da); } }
+@keyframes etk-track-off { from { background: var(--on-da); border-color: var(--on-da); } }
+@keyframes etk-knob-on { from { transform: none; background: var(--off-li); box-shadow: inset 12px -4px 0 0 var(--off-da); } }
+@keyframes etk-knob-off { from { transform: translateX(var(--go)); background: var(--on-li); box-shadow: inset 0 0 0 0 var(--on-da); } }
 #etk_dialog .etk-sw > input:disabled { cursor: default; }
 #etk_dialog .etk-sw > input:disabled + i { opacity: .4; }
 #etk_dialog .etk-sw > input:focus-visible + i { outline: 5px solid var(--etk-accent); outline-offset: 5px; }
-@media (prefers-reduced-motion: reduce) { #etk_dialog .etk-sw > i::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #etk_dialog .etk-sw > i, #etk_dialog .etk-sw > i::before { transition: none; animation: none !important; } }
 /* 휴대폰: 스위치 가로를 44 → 36px 로(2026-12-13 사용자 '토글이 가로로 좀 길다'). 높이와 동그라미는 그대로 */
 @media (max-width: 700px) {
     #etk_dialog .etk-f { grid-template-columns: 16px minmax(0, 1fr) 36px; }
     #etk_dialog .etk-sw { width: 36px; }
-    #etk_dialog .etk-sw > i { width: 82px; }
-    #etk_dialog .etk-sw > input:checked + i::before { left: 42px; }
+    #etk_dialog .etk-sw > i { width: 82px; --go: 32px; }
 }
 /* 휴대폰: 아래에서 올라오는 창, 위 가운데 손잡이를 끌어 높이 조절 */
 @media (max-width: 700px) {
