@@ -1961,3 +1961,49 @@ html.btr-line-icons .etk_para_regen::before { content: ""; display: inline-block
 .etk-ps-grid > .etk-ps-col { justify-self: center; font-size: .8em; opacity: .7; padding-bottom: 2px; }
 .etk-ps-grid > .etk-ps-name { min-height: 30px; display: flex; align-items: center; line-height: 1.35; overflow-wrap: anywhere; }
 .etk-ps-grid > input[type="checkbox"] { justify-self: center; margin: 0; width: 18px; height: 18px; }
+
+/* 휴대폰: 세부 옵션이 다닥다닥 붙은 곳을 벌림(2026-12-13 사용자 '폰에서 옵션들 간격에 너무 다닥다닥붙어있는것들'). 이름과 그 설명은 가깝게, 다른 옵션과는 12px 넘게 */
+@media (max-width: 700px) {
+    #etk_dialog .etk-f-open .etk-options > label.checkbox_label:not(.etk-wand-check, :has(> [data-k="separate"])) + small { display: block; margin: 2px 0 16px; line-height: 1.5; }
+    #etk_dialog .etk-f-open .etk-options > small:has(+ div > .bqs-open) { display: block; margin-bottom: 10px; }
+    /* 프롬프트 토글 그룹 */
+    #etk_dialog .etk-f-open .etk-pg-settings > label.checkbox_label { margin: 12px 0; }
+    #etk_dialog .etk-f-open .etk-pg-settings .etk-pg-set-row:not(.etk-pg-set-ai) { gap: 6px; margin: 16px 0; }
+    #etk_dialog .etk-f-open .etk-pg-ai-fields { gap: 14px; }
+    #etk_dialog .etk-f-open .etk-pg-ai-fields label { gap: 6px; }
+    #etk_dialog .etk-f-open .etk-pg-settings .etk-pg-set-ai .etk-pg-help { margin-top: 8px; }
+    /* 이 채팅 기억 */
+    #etk_dialog .etk-f-open .cpm-set :is(.checkbox_label, .cpm-set-row) { margin: 12px 0; }
+    #etk_dialog .etk-f-open .cpm-set :is(.cpm-set-head, .cpm-set-sub) { margin-bottom: 10px; }
+    /* 확장 창 정리, 채팅 파일 창 정리 */
+    #etk_dialog .etk-f-open .etk-xp-optlist { gap: 14px; }
+    #etk_dialog .etk-f-open .etk-cfl-where { margin-top: 12px; }
+    #etk_dialog .etk-f-open .etk-cfl-guard { padding-block: 10px; }
+    #etk_dialog .etk-f-open .etk-cfl-trash-head { margin-bottom: 6px; }
+    #etk_dialog .etk-f-open .etk-cfl-batch { padding: 11px 0; }
+    #etk_dialog .etk-f-open .etk-cfl-text { gap: 3px; }
+    #etk_dialog .etk-f-open .etk-cfl-l1 { row-gap: 4px; }
+    #etk_dialog .etk-f-open .etk-cfl-empty { margin-left: 0; }
+    /* 버튼 숨기고 꺼내기 */
+    #etk_dialog .etk-f-open .etk-pin-row { padding: 6px 0; }
+    #etk_dialog .etk-f-open .etk-pin-head { row-gap: 10px; margin-bottom: 12px; }
+    #etk_dialog .etk-f-open .etk-pin-legend { row-gap: 6px; }
+    #etk_dialog .etk-f-open .etk-pin-sec:not(:first-child) { margin-top: 18px; }
+    /* 드래그 메뉴 합치기: 이름 칸이 눌려 한두 글자씩 꺾이던 것도 입력칸을 줄여 폄 */
+    #etk_dialog .etk-f-open .etk-known-guide { margin: 8px 0; line-height: 1.8; }
+    #etk_dialog .etk-f-open .etk-known-row { padding: 10px 0; }
+    #etk_dialog .etk-f-open .etk-known-row .text_pole { flex: 0 1 6em; min-width: 0; }
+    /* 프리셋 스탬프, 플로팅 메시지 버튼 */
+    #etk_dialog .etk-f-open .etk-ps-grid { row-gap: 8px; }
+    #etk_dialog .etk-f-open .etk-ps-hint { margin-bottom: 10px; }
+    #etk_dialog .etk-f-open .etk-fmb-icons { gap: 10px; }
+    /* 프리셋 폴더, 연결 프로필 목록 */
+    #etk_dialog .etk-f-open .etk-qp-opt-title { margin-bottom: 8px; }
+    #etk_dialog .etk-f-open small + .etk-qp-opt > .etk-qp-opt-title { margin-top: 20px; }
+    #etk_dialog .etk-f-open .etk-qp-tiles { margin-bottom: 14px; }
+    /* 안 볼 알림 숨기기, 터미널 기록, 로딩 화면, 추론 칸 */
+    #etk_dialog .etk-f-open .etk-toast-row { padding: 7px 0; }
+    #etk_dialog .etk-f-open .etk-tl-files { gap: 10px; }
+    #etk_dialog .etk-f-open .etk-splash-phone { gap: 10px; }
+    #etk_dialog .etk-f-open .etk-advanced > small:has(+ textarea) { display: block; margin-bottom: 8px; }
+}

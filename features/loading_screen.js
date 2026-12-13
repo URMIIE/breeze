@@ -639,9 +639,10 @@ export function options(box, api) {
         const w = Math.max(1280, innerWidth, innerHeight * 1.6), h = Math.round(w / 1.6), k = view.clientWidth / w;
         Object.assign(frame.style, { width: `${w}px`, height: `${h}px`, transform: `scale(${k})` });
         view.style.height = `${Math.round(h * k)}px`;
-        // 옆 휴대폰 칸: 글 · 고르기 칸을 뺀 높이를 큰 미리보기와 맞추고, 폭은 휴대폰 비율(390:844)로
+        // 옆 휴대폰 칸: 글과 고르기 칸을 뺀 나머지 높이를 써서 아래 끝을 큰 미리보기와 맞추고, 폭은 휴대폰 비율(390:844)로.
+        //   최소 높이를 120px 로 두었더니 좁은 창에서 아래로 튀어나왔음(2026-12-13 사용자 'pc에서는 여기 높이가 맞지가않아', 배치는 그대로 두고 아래 끝만 맞추기로 고름)
         const thumb = portraitFrame.parentElement, stacked = thumb.parentElement.offsetTop > view.offsetTop + 10;   // 좁은 화면: 위아래로 쌓이면 높이 맞춤 없이 넉넉히
-        const ph = stacked ? 320 : Math.max(120, Math.round(h * k) - thumb.offsetTop + thumb.parentElement.offsetTop), pw = Math.round(ph * 390 / 844);
+        const ph = stacked ? 320 : Math.max(60, Math.round(h * k) - thumb.offsetTop + thumb.parentElement.offsetTop), pw = Math.round(ph * 390 / 844);
         Object.assign(thumb.style, { height: `${ph}px`, width: `${pw}px` });
         thumb.parentElement.style.width = `${Math.max(pw, 104)}px`;
         portraitFrame.style.transform = `scale(${ph / 844})`;
