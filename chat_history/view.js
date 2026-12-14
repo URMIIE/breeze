@@ -5,7 +5,7 @@
 // 메시지를 누르면 고르고, 이름 줄 끝의 화살표나 #번호를 누르면 채팅의 그 메시지로 간다.
 // 고른 뒤 버튼 줄은 PC 는 위(전체, 반전 줄 자리), 휴대폰은 손가락 닿는 아래.
 // 고르기: 누르면 하나씩, Shift 를 누른 채 누르거나(PC) 길게 누르면(휴대폰) 마지막으로 고른 칸부터 그 칸까지.
-// 미리보기 글은 화면에 보이는 글(breeze 화면 글 변환: 추론 칸과 화면에서 지우는 정규식을 뺀 글)로, 목록에 보이는 칸만 그때그때 바꾼다.
+// 미리보기 글은 화면에 보이는 글(breeze 화면 글 변환: 추론 칸과 화면에서 지우는 정규식을 뺀 글). 줄은 보이는 곳 가까이만 만든다(parts.js, fillNear).
 // 자료 고치기는 ./edit.js. 이 파일은 고르기와 그리기만.
 import { dragWith, fit, bucket } from '../lib/window-drag.js';
 import { holdAt } from '../lib/chat_jump_resume.js';
@@ -16,6 +16,7 @@ import { esc, readStore, writeStore } from '../lib/util.js';
 import { getThumbnailUrl, characters, this_chid, default_avatar, system_avatar } from '../../../../../script.js';
 import { user_avatar } from '../../../../personas.js';
 import { timestampToMoment } from '../../../../utils.js';
+import { splitParts, partHeight, isNear } from './parts.js';
 import { busyReason, cleanIds, removeMessages, restoreMessages, moveMessages, moveChangesNothing, insertMessage, setHidden, isNarrator } from './edit.js';
 
 const POS_KEY = 'breeze.chatHistory.window5';   // 기본 자리와 크기를 바꿀 때마다 새 이름(옛 자리를 기억해 두지 않게). 지금: 가운데, 760 x 540 까지
@@ -29,7 +30,8 @@ const ROLE_NAMES = { user: '나', char: '캐릭터', narrator: '시스템' };
 
 let api = null;
 let avatarNow = null;          // 지금 캐릭터 그림(화면 글 변환의 카드 정규식): 목록을 그릴 때마다 새로
-let win = null, listEl = null, offFrame = null, events = null, seen = null;
+let win = null, listEl = null, offFrame = null, events = null;
+let waiting = [];              // 아직 줄을 안 만든 묶음 [{ el, from, to }](parts.js)
 const picked = new Set();
 let anchor = null;             // 범위 고르기의 시작(마지막으로 하나 고른 줄)
 let mode = 'pick';             // pick | move | insert
@@ -76,33 +78,6 @@ function piecesOf(m) {
     screenMemo.set(m, out);
     return out;
 }
-/** 화면 글을 만들기 전 미리보기: 머리말과 태그를 뺀 원문 앞부분 */
-const roughOf = (m) => sourceOf(m).replace(BLOCK, ' ').replace(/<[^>]*>/g, ' ').replace(/^[ \t]*#{1,6}[ \t]+/gm, '').replace(/\s+/g, ' ').trim().slice(0, PREVIEW_LEN);
-
-// 목록에 보이는 칸만 화면 글로 바꾼다(긴 채팅에서 열 때 전부 바꾸면 멈춤)
-function watchRows() {
-    seen?.disconnect();
-    seen = new IntersectionObserver((entries) => {
-        for (const e of entries) {
-            if (!e.isIntersecting) continue;
-            seen.unobserve(e.target);
-            const m = chatNow()[Number(e.target.dataset.id)];
-            if (!m) continue;
-            const { title, body } = piecesOf(m);
-            const pv = e.target.querySelector('.etk-ch-pv'), ttl = e.target.querySelector('.etk-ch-ttl');
-            setText(pv, body.slice(0, PREVIEW_LEN));
-            setText(ttl, title);
-        }
-    }, { root: listEl, rootMargin: '200px 0px' });
-    for (const row of listEl.querySelectorAll('.etk-ch-row')) seen.observe(row);
-}
-
-/** 글자만 바꾼다. 요소를 갈아 끼우면(textContent) 화면 전체를 지켜보는 확장들이 줄마다 깨어나 스크롤할 때 버벅임 */
-function setText(el, text) {
-    if (el.firstChild.data !== text) el.firstChild.data = text;
-    if (el.hidden === !!text) el.hidden = !text;
-}
-
 // ── 그리기
 /** 실리태번이 그 메시지 칸에 그리는 프로필 그림과 같은 것(script.js updateMessageElement) */
 function avatarOf(m) {
@@ -125,12 +100,13 @@ function rowHtml(m, id) {
     const moving = mode === 'move' && sel;
     const who = isNarrator(m) ? '시스템' : m.name;
     const when = whenOf(m);
+    const { title, body } = piecesOf(m);
     const cls = ['etk-ch-row', m.is_user && 'etk-ch-me', sel && !moving && 'etk-ch-sel', hid && 'etk-ch-hid', moving && 'etk-ch-moving'].filter(Boolean).join(' ');
     return `<div class="${cls}" data-id="${id}" data-act="pick">`
         + `<button type="button" class="etk-ch-pic" data-act="pick" role="checkbox" aria-checked="${sel}" aria-label="#${id} 고르기"><img class="etk-ch-ava" src="${esc(avatarOf(m))}" alt="" loading="lazy" decoding="async"><span class="etk-ch-box"><i class="fa-solid fa-check" aria-hidden="true"></i></span></button>`
         + '<div class="etk-ch-main">'
         + `<div class="etk-ch-line"><span class="etk-ch-name">${esc(who)}</span><button type="button" class="etk-ch-num" data-act="jump" aria-label="#${id} 메시지로 이동" title="이 메시지로 이동">#${id}</button><span class="etk-ch-when">${when}</span><button type="button" class="etk-ch-go" data-act="jump" aria-label="이 메시지로 이동" title="이 메시지로 이동"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>`
-        + `<div class="etk-ch-ttl" hidden> </div><div class="etk-ch-pv">${esc(roughOf(m)) || ' '}</div>`
+        + `${title ? `<div class="etk-ch-ttl">${esc(title)}</div>` : ''}<div class="etk-ch-pv">${esc(body.slice(0, PREVIEW_LEN))}</div>`
         + '</div>'
         + `<button type="button" class="etk-ch-eye" data-act="eye" aria-label="${hid ? '보이기' : '숨기기'}" title="${hid ? '보이기' : '숨기기'}"><i class="fa-solid fa-${hid ? 'eye-slash' : 'eye'}" aria-hidden="true"></i></button>`
         + '</div>';
@@ -197,32 +173,79 @@ function renderEditor() {
     paintPos();
 }
 
+// ── 묶음: 보이는 곳 가까이만 줄을 만든다
+/** 자리 버튼은 메시지마다 앞에 하나, 맨 끝 묶음은 끝에도 하나 */
+const slotsOn = () => mode === 'move' || mode === 'insert';
+function partHtml(from, to) {
+    const chat = chatNow(), parts = [];
+    for (let id = from; id < to; id++) {
+        if (slotsOn()) parts.push(slotHtml(id));
+        if (chat[id]) parts.push(rowHtml(chat[id], id));
+    }
+    if (slotsOn() && to === drawn.length) parts.push(slotHtml(to));
+    return parts.join('');
+}
+function build(parts) {
+    waiting = waiting.filter(p => !parts.includes(p));
+    for (const { el, from, to } of parts) { el.innerHTML = partHtml(from, to); el.style.height = ''; }
+}
+const ANCHORS = globalThis.CSS?.supports?.('overflow-anchor', 'auto');   // 위쪽 높이가 바뀌어도 보던 자리를 브라우저가 지키나(옛 사파리는 아님)
+const fromEnd = () => listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight;
+/** 만든 묶음은 그대로 둠. 어림한 높이와 달라도 보던 자리와 맨 아래는 그대로 */
+function fillNear() {
+    if (!waiting.length) return;
+    const { scrollTop, clientHeight, offsetTop } = listEl;   // 묶음의 offsetTop 은 창 기준이라 목록 자리를 뺌
+    const near = waiting.filter(({ el }) => isNear(el.offsetTop - offsetTop, el.offsetHeight, scrollTop, clientHeight));
+    if (!near.length) return;
+    const atEnd = fromEnd() < 24;
+    const above = ANCHORS ? [] : near.filter(({ el }) => el.offsetTop - offsetTop + el.offsetHeight <= scrollTop);
+    const before = above.reduce((sum, { el }) => sum + el.offsetHeight, 0);
+    build(near);
+    if (atEnd) listEl.scrollTop = listEl.scrollHeight;
+    else if (above.length) listEl.scrollTop += above.reduce((sum, { el }) => sum + el.offsetHeight, 0) - before;
+}
+/** 지금 맨 위에 보이는 메시지(다시 그린 뒤에도 남아 있는 것)와 그 자리 */
+function topMessage() {
+    const at = listEl.getBoundingClientRect().top, chat = chatNow();
+    for (const row of listEl.querySelectorAll('.etk-ch-row')) {
+        const r = row.getBoundingClientRect(), m = drawn[Number(row.dataset.id)];
+        if (r.bottom > at && chat.includes(m)) return { m, off: r.top - at };
+    }
+    return null;
+}
+/** 그 메시지를 같은 자리에 */
+function backTo({ m, off }) {
+    const id = chatNow().indexOf(m);
+    build(waiting.filter(p => p.from <= id && id < p.to));
+    const row = listEl.querySelector(`.etk-ch-row[data-id="${id}"]`);
+    const put = () => { listEl.scrollTop += row.getBoundingClientRect().top - listEl.getBoundingClientRect().top - off; };
+    put();
+    fillNear();
+    put();
+}
+
 function noticeHtml(text) { return `<div class="etk-ch-empty">${esc(text)}</div>`; }
 
 function renderList({ keepScroll = true } = {}) {
     if (!win) return;
     const chat = chatNow();
+    const seeing = keepScroll && fromEnd() >= 24 ? topMessage() : null;
     drawn = chat.slice();
+    waiting = [];
     listEl.dataset.mode = mode;
     const c = ctx();
     avatarNow = c.characters?.[c.characterId]?.avatar || null;
-    const top = listEl.scrollTop, atBottom = listEl.scrollHeight - top - listEl.clientHeight < 24;
+    const top = listEl.scrollTop, toEnd = !keepScroll || fromEnd() < 24;
     win.querySelector('.etk-ch-count').textContent = chatIdNow() ? `${chat.length}개` : '';
     if (!chatIdNow()) listEl.innerHTML = noticeHtml('열린 채팅이 없어요. 채팅을 열면 메시지가 여기 보여요.');
     else if (!chat.length) listEl.innerHTML = noticeHtml('이 채팅에는 메시지가 없어요.') + (mode === 'insert' ? slotHtml(0) : '');
     else {
-        const slots = mode === 'move' || mode === 'insert';
-        const parts = [];
-        chat.forEach((m, id) => {
-            if (slots) parts.push(slotHtml(id));
-            parts.push(rowHtml(m, id));
-        });
-        if (slots) parts.push(slotHtml(chat.length));
-        listEl.innerHTML = parts.join('');
-        watchRows();
+        const ranges = splitParts(chat.length);
+        listEl.innerHTML = ranges.map(([from, to]) => `<div class="etk-ch-part" style="height:${partHeight(to - from, slotsOn() ? to - from + (to === chat.length) : 0)}px"></div>`).join('');
+        waiting = ranges.map(([from, to], i) => ({ el: listEl.children[i], from, to }));
     }
-    if (!keepScroll || atBottom) listEl.scrollTop = listEl.scrollHeight;
-    else listEl.scrollTop = top;
+    if (seeing && waiting.length) backTo(seeing);
+    else { listEl.scrollTop = toEnd ? listEl.scrollHeight : top; fillNear(); }
     renderEditor();
     renderBars();
 }
@@ -427,8 +450,8 @@ const setMode = (next) => { mode = next; insertAt = null; renderList(); };
 const ACTIONS = {
     close: () => close(),
     all: pickAll,
-    top: () => { listEl.scrollTop = 0; },
-    bottom: () => { listEl.scrollTop = listEl.scrollHeight; },
+    top: () => { listEl.scrollTop = 0; fillNear(); },
+    bottom: () => { listEl.scrollTop = listEl.scrollHeight; fillNear(); },
     invert: pickInverse,
     new: () => { clearPicked(); setMode('insert'); setInsertAt(chatNow().length); listEl.scrollTop = listEl.scrollHeight; },   // 처음 자리는 맨 끝이라 목록도 맨 아래(넣기 칸이 생겨 목록이 줄어든 뒤)
     pick: (el, id, e) => { if (mode === 'pick') togglePick(id, e.shiftKey); },
@@ -476,6 +499,7 @@ const UP_MS = 1500;
 let upTimer = 0;
 function onListScroll() {
     if (!win || !listEl) return;   // 닫은 직후 밀려 있던 스크롤 신호(2026-12-13 8001 에서 TypeError)
+    fillNear();
     const up = win.querySelector('.etk-ch-up'), down = win.querySelector('.etk-ch-down');
     const { scrollTop, clientHeight, scrollHeight } = listEl;
     up.hidden = scrollTop < clientHeight * 2;
@@ -548,11 +572,13 @@ function place() {
     if (narrow) {   // 휴대폰: 아래에서 올라오는 칸이 아니라 가운데 뜨는 창(2026-12-12 사용자 '따로뜨는창으로'). 옮기기와 크기 바꾸기는 없음
         const h = Math.round(innerHeight * 0.72);
         Object.assign(win.style, { left: '12px', top: `${Math.round((innerHeight - h) / 2)}px`, width: '', height: `${h}px` });
+        fillNear();
         return;
     }
     const w = s.w || Math.min(760, innerWidth - 48), h = s.h || Math.min(540, innerHeight - 120);
     const r = fit(s.left ?? (innerWidth - w) / 2, s.top ?? (innerHeight - h) / 2, w, h, MIN);
     Object.assign(win.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.w}px`, height: `${r.h}px` });
+    fillNear();   // 창이 커졌을 때
 }
 
 function onPointerDown(e) {
@@ -567,7 +593,7 @@ function onPointerDown(e) {
     const put = (r) => Object.assign(win.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.w}px`, height: `${r.h}px` });
     dragWith({ currentTarget: rz || top, clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId },
         (dx, dy) => put(at(dx, dy)),
-        (dx, dy) => { win?.classList.remove('etk-ch-moving-win'); const r = at(dx, dy); remember({ left: r.left, top: r.top, w: r.w, h: r.h }); });
+        (dx, dy) => { win?.classList.remove('etk-ch-moving-win'); const r = at(dx, dy); remember({ left: r.left, top: r.top, w: r.w, h: r.h }); if (win) fillNear(); });
 }
 
 function frame() {
@@ -627,14 +653,13 @@ export function close() {
     offFrame = null;
     events?.off();
     events = null;
-    seen?.disconnect();
-    seen = null;
     clearTimeout(refreshWait);
     clearTimeout(upTimer);
     if (press) clearTimeout(press.timer);
     press = null;
     win.remove();
     win = listEl = null;
+    waiting = [];
     clearPicked(); mode = 'pick'; insertAt = null;
 }
 

@@ -17,6 +17,10 @@ let chip = null, menu = null, timer = 0, watcher = null, found = new Set(), acti
 // 고르기가 끝나면 원래대로 돌려놓음. 글을 고르기 전에 이미 붙어 있다가 보이기만 하는 버튼은 붙인 쪽을 볼 길이 없어 빈칸으로 남음(설정에 ‘알 수 없어요’)
 const origins = new WeakMap();
 const OWN_PART = ':translator';   // breeze 안의 번역 기능이 띄운 버튼(확장 폴더 이름이 될 수 없는 글자로)
+// breeze 의 플로팅 버튼(메시지 버튼과 그 목록, 프리셋 폴더, 연결 프로필): 글을 고르지 않아도 늘 떠 있는 것이라 모으지 않음.
+// 글을 고른 동안 자리나 상태가 바뀌면 새로 뜬 버튼으로 보고 known 에 적어, 그 뒤로 늘 투명했음(2026-12-14 사용자 8000)
+const OWN_FLOATS = '#etk-fmb, #etk-fmb-menu, .etk-qp-float';
+const isOwnFloat = (line) => /^#etk-(fmb|qp-float)\b|^div\.etk-qp-float\b/.test(line);
 const OWN_REGEN = ':paragraph_regen', REGEN_ID = 'etk-prg-selbtn';   // breeze 문단 재생성이 고른 글 끝에 띄우는 버튼(features/paragraph_regen.js PICK)
 // 붙인 코드의 파일 주소 중 breeze 자신(이 감싸는 함수)을 빼고 가장 가까운 확장을 적어 둠
 // 기록은 기본 10줄에서 잘려, 붙이는 함수를 감싼 겹 · jQuery 줄이 길면 붙인 확장 줄이 안 보였음 → 길게 떠서 봄
@@ -169,7 +173,7 @@ function livePick() {
 const clickable = 'button, [role="button"], .interactable, .menu_button, a[href]';
 
 // 이 안의 요소는 떠 있는 버튼으로 보지 않음(우리 것 · 알림 · 채팅 글 · 메시지 버튼 줄)
-const NOT_POPUP = `.${OURS}-chip, .${OURS}-menu, #toast-container, .btr-bar, #chat .mes_text, .mes_buttons`;
+const NOT_POPUP = `.${OURS}-chip, .${OURS}-menu, #toast-container, .btr-bar, #chat .mes_text, .mes_buttons, ${OWN_FLOATS}`;
 // 떠 있는 버튼 · 작은 창으로 볼 것: 화면에 보이고, 위치가 떠 있고, 누를 것이 있고, 채팅 글 · 알림 · 우리 것이 아님
 // 떠 있고 화면에 보이는 요소면 그 자리 · 크기를, 아니면 null
 function shownRect(el) {
@@ -570,11 +574,25 @@ function forgetProgressBar() {
     if (changed) saveSoon();
 }
 
+/** 예전 버전이 잘못 적은 breeze 플로팅 버튼을 목록에서 뺌 */
+function forgetOwnFloats() {
+    const o = api.options();
+    let changed = false;
+    for (const key of ['known', 'skip', 'gone']) {
+        if (!o[key]?.some(isOwnFloat)) continue;
+        o[key] = o[key].filter(line => !isOwnFloat(line));
+        changed = true;
+    }
+    for (const sel of Object.keys(o.info || {})) if (isOwnFloat(sel)) { delete o.info[sel]; changed = true; }
+    if (changed) api.save();
+}
+
 export function start(a) {
     api = a;
     active = true;
     noticed = false;
     forgetProgressBar();
+    forgetOwnFloats();
     applyKnown();
     document.addEventListener('selectionchange', onSelection);
     document.addEventListener('pointerdown', onPointerDown, true);

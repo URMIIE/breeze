@@ -13,7 +13,8 @@ let ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isSe
 export function connect(host) { ({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, settings, shownState, stateHtml, togglePause, ui } = host); }
 
 // 세부 설정이 없는 기능도 쉬는 중 · 일부 쉼 · 물러남 · 오류면 눌러서 그 이유를 볼 수 있게(이유는 펼친 칸에만 나옴)
-const stateOf = (f) => shownState(f.id) || null;
+const onNow = (f) => pending.get(f.id)?.on ?? isOn(f);   // 화면에 보일 켜짐: 방금 누른 스위치는 아직 켜고 끄기 전이라도 누른 대로
+const stateOf = (f) => (isServer(f) || onNow(f) ? shownState(f.id) : null) || null;
 export const hasMore = (f) => (isServer(f) ? (!!f.hasOptions || !!stateOf(f)) && serverOf(f).have : !!(f.hasOptions || stateOf(f)));
 export const sheet = () => matchMedia('(max-width: 700px)').matches;
 // PC(아래에서 올라오는 창이 아니고, 넓힐 자리가 있을 때): 창을 넓게 열어 왼쪽에 화면 그림, 오른쪽에 목록
@@ -49,11 +50,11 @@ function placeText(f) { const k = partKeyOf(f.id), p = placeOfPart(k); return p.
 // 켜 둔 수/전체 수. 덜 켠 자리는 etk-some(머리 숫자를 회색 바탕, 보통 글자색으로)
 //   서버 플러그인이 없어 켤 수 없는 서버 기능은 세지 않음(다 켜도 '덜 켬'으로 남지 않게)
 const missing = (f) => isServer(f) && serverOf(f).ready && !serverOf(f).have;
-const countHtml = (all) => { const fs = all.filter(f => !missing(f)), on = fs.filter(isOn).length; return `<span class="etk-n${on < fs.length ? ' etk-some' : ''}">${on}/${fs.length}</span>`; };
+const countHtml = (all) => { const fs = all.filter(f => !missing(f)), on = fs.filter(onNow).length; return `<span class="etk-n${on < fs.length ? ' etk-some' : ''}">${on}/${fs.length}</span>`; };
 
 // ── 목록 한 줄: 아이콘, 이름과 별, 설명, (세부 설정이 있으면) '설정', 스위치. '설정'을 누르면 그 자리에서 펼쳐짐
 function rowDesc(f) {
-    if (!isServer(f)) return (shownState(f.id) === 'server' && featureInfo.get(f.id)?.short) || f.desc;
+    if (!isServer(f)) return (stateOf(f) === 'server' && featureInfo.get(f.id)?.short) || f.desc;
     const st = serverOf(f);
     if (!st.ready) return '서버 플러그인을 확인하고 있어요';
     if (!st.have) return f.desc;
@@ -67,15 +68,15 @@ function openHtml(f) {
         const tools = f.id !== 'srv:tab_icon' ? '' : tabOn ? tabIconHtml() : '<div class="etk-empty-line">켜고 실리태번 서버를 다시 켜면 그림을 고를 수 있어요</div>';
         return `${stateHtml(f.id)}${st.pending ? `<div class="etk-f-note">서버를 다시 켜면 ${st.on ? '켜져요' : '꺼져요'}</div>` : ''}${tools}`;
     }
-    const on = !!settings().enabled[f.id];
-    return `${stateHtml(f.id)}${f.hasOptions ? (on ? `<div class="etk-options" data-options="${esc(f.id)}" data-title="${esc(f.name)}"></div>` : '<div class="etk-empty-line">켜면 세부 설정을 바꿀 수 있어요</div>') : ''}`;
+    const on = !!settings().enabled[f.id] && onNow(f);
+    return `${stateOf(f) ? stateHtml(f.id) : ''}${f.hasOptions ? (on ? `<div class="etk-options" data-options="${esc(f.id)}" data-title="${esc(f.name)}"></div>` : '<div class="etk-empty-line">켜면 세부 설정을 바꿀 수 있어요</div>') : ''}`;
 }
 function rowHtml(f, place = '') {
-    const on = isOn(f), dead = missing(f), more = !dead && hasMore(f), open = more && opened.has(f.id);
+    const on = onNow(f), dead = missing(f), more = !dead && hasMore(f), open = more && opened.has(f.id);
     const link = dead ? `<span class="etk-rs etk-go-server" role="button" tabindex="0">서버 플러그인을 설치하면 쓸 수 있어요${ic('chevron-right', 'etk-cv')}</span>`
         : more ? `<span class="etk-rs etk-rs-more" role="button" tabindex="0" aria-expanded="${open}">${f.hasOptions ? '설정' : '자세히'}${ic(open ? 'chevron-up' : 'chevron-down', 'etk-cv')}</span>` : '';
     return `<div class="etk-f${on ? '' : ' etk-off'}${dead ? ' etk-dead' : ''}" data-id="${esc(f.id)}">${ic(f.icon, 'etk-ri')}
-        <div class="etk-rt"><div class="etk-rn"><b>${esc(f.name)}</b>${newBadge(isNewFeature(f))}${starHtml(quick().includes(f.id), f.name)}${pillHtml(f.id)}</div>${place ? `<div class="etk-rp">${esc(place)}</div>` : ''}<div class="etk-rd">${esc(rowDesc(f))}</div>${link}</div>
+        <div class="etk-rt"><div class="etk-rn"><b>${esc(f.name)}</b>${newBadge(isNewFeature(f))}${starHtml(quick().includes(f.id), f.name)}${stateOf(f) ? pillHtml(f.id) : ''}</div>${place ? `<div class="etk-rp">${esc(place)}</div>` : ''}<div class="etk-rd">${esc(rowDesc(f))}</div>${link}</div>
         ${dead ? '<span></span>' : switchHtml(on, f.name, !usable(f))}${open ? `<div class="etk-f-open etk-detail" data-id="${esc(f.id)}">${openHtml(f)}</div>` : ''}</div>`;
 }
 // 자리 하나: 머리(이름, 켜 둔 수/전체 수), 묶음 없는 줄, 그다음 묶음(그 자리에 둘 이상)마다 작은 제목과 모두 켜기 · 끄기
@@ -85,7 +86,7 @@ function partHtml(k, head) {
     const grouped = (f) => f.bundle && n[f.bundle] > 1, isPlain = (f) => plain.includes(f.bundle);
     const solo = [...list.filter(f => !grouped(f) && !isPlain(f)), ...list.filter(isPlain)], bundles = [...new Set(list.filter(grouped).map(f => f.bundle))];
     const bundleHtml = (b) => {
-        const m = list.filter(f => f.bundle === b), can = m.filter(usable), allOn = can.length > 0 && can.every(isOn);
+        const m = list.filter(f => f.bundle === b), can = m.filter(usable), allOn = can.length > 0 && can.every(onNow);
         const all = can.length ? `<span class="etk-all" role="button" tabindex="0" data-part="${k}" data-bundle="${esc(b)}" data-on="${allOn ? '' : '1'}">${allOn ? '모두 끄기' : '모두 켜기'}</span>` : '';
         return `<div class="etk-bh"><b>${esc(b)}</b>${newBadge(m.some(isNewFeature))}${countHtml(m)}<span class="etk-grow"></span>${all}</div>${m.map(f => rowHtml(f)).join('')}`;
     };
@@ -107,7 +108,9 @@ function serverNote() {
 const SRV = 'nav:server';
 // 그 자리에서 펼쳐 둔 것들(기능 id, 서버 플러그인은 SRV). 여럿을 같이 열어 둘 수 있음(2026-12-13 사용자 '설정은 동시에 열어도 상관없게'). 메뉴를 옮기면 다 접음
 const opened = new Set();
-let moved = null;   // 방금 켜고 끈 스위치: 곧바로 다시 그려도 움직임이 이어지게(style.css .etk-move)
+// 방금 누른 스위치(id → { on, at, timer }). 기능을 켜고 끄는 일과 목록 다시 그리기가 화면을 붙잡아 스위치가 버벅거렸음(2026-12-13 사용자 '토글 애니메이션이 여전히 버벅거리는데')
+//   → 스위치가 다 움직인 뒤(MOVE_MS)에 그 일을 함. 그사이 다른 일로 목록을 다시 그려도 누른 모습과 움직임이 이어짐(style.css .etk-move)
+const pending = new Map(), MOVE_MS = 300;
 let fresh = null;   // 방금 펼친 것(다음에 그릴 때 한 번만 부드럽게 열림)
 function navHtml() {
     const paused = !!settings().paused?.length, open = opened.has(SRV);
@@ -176,7 +179,7 @@ function mapHtml() {
     return `<div class="etk-mcap">메뉴</div>${card('speed', '', true)}<div class="etk-scr">
         ${card('top', `<div class="etk-dr etk-d-top">${['sliders', 'plug', 'font', 'book-atlas', 'user-gear', 'image', 'cubes', 'face-smile', 'address-card'].map(n => ic(n)).join('')}</div>`)}
         ${card('mes', `<div class="etk-dr etk-d-mes"><div class="etk-d-name"><span class="etk-d-av"></span>${bar('56px')}<span class="etk-grow"></span>${ic('ellipsis')}</div>${bar('92%')}${bar('76%')}${bar('40%')}</div>`)}
-        ${card('in', `<div class="etk-dr etk-d-in">${ic('bars')}${ic('wand-magic-sparkles', 'etk-wd')}<span class="etk-grow"></span>${ic('paper-plane')}</div>`)}
+        ${card('in', `<div class="etk-dr etk-d-in">${ic('bars')}${ic('wand-magic-sparkles', onNow(ALL.find(f => f.id === 'wand_window')) ? 'etk-wd' : '')}<span class="etk-grow"></span>${ic('paper-plane')}</div>`)}
     </div>${card('toast', '', true)}${card('deco', '', true)}${card('etc', '', true)}`;
 }
 
@@ -193,9 +196,9 @@ function renderList(main) {
         if (old?.childElementCount) { box.replaceWith(old); if (old.contains(act)) act.focus({ preventScroll: true }); }
         else renderOptions(box.dataset.options);
     }
-    const since = moved ? performance.now() - moved.at : Infinity;
-    if (since < 250) for (const sw of main.querySelectorAll(`.etk-f[data-id="${CSS.escape(moved.id)}"] .etk-sw`)) {
-        sw.classList.add('etk-move'); sw.style.setProperty('--d', `${-Math.round(since)}ms`);
+    for (const [id, { at }] of pending) {
+        const since = Math.round(performance.now() - at);
+        if (since < 250) for (const sw of main.querySelectorAll(`.etk-f[data-id="${CSS.escape(id)}"] .etk-sw`)) { sw.classList.add('etk-move'); sw.style.setProperty('--d', `${-since}ms`); }
     }
     // 방금 펼친 칸만 부드럽게 열림(다시 그릴 때마다 움직이면 열려 있던 칸까지 들썩임)
     const soft = fresh && (fresh === SRV ? main.querySelector('.etk-srv-open') : main.querySelector(`.etk-f[data-id="${CSS.escape(fresh)}"] .etk-f-open`));
@@ -325,14 +328,38 @@ function toggleOpen(id) {
     rerenderList();
 }
 
-async function onCheck(box) {
-    if (box.classList.contains('etk-pause-check')) return togglePause();
+function onCheck(box) {
+    if (box.classList.contains('etk-pause-check')) { flushPending(); return togglePause(); }
     const f = ALL.find(x => x.id === box.closest('.etk-f')?.dataset.id);
     if (!f) return;
-    if (isServer(f)) return setServerNames(serverOf(f).names, box.checked);   // 답이 오면 setServer 가 목록을 다시 그림
-    moved = { id: f.id, at: performance.now() };
-    if (!(await setEnabled(f.id, box.checked))) toastr.info(`‘${f.name}’은(는) 새로고침해야 완전히 꺼져요.`, 'breeze');
+    clearTimeout(pending.get(f.id)?.timer);
+    pending.set(f.id, { on: box.checked, at: performance.now(), timer: setTimeout(() => applyCheck(f), MOVE_MS) });
+    paintCheck(f, box.closest('.etk-f'));
 }
+// 누르는 순간 이름의 회색, 숫자, '모두 끄기' 글, 화면 그림의 마법봉, 쉬는 중 표시를 같이 바꿈(2026-12-13 사용자 '기능 이름회색으로바뀌는게너무느려', '그거까지 똑같이 해야지').
+//   누른 스위치는 움직이는 중이라 건드리지 않음
+function paintCheck(f, row) {
+    const root = dialog(), main = root.querySelector('.etk-main'), next = document.createElement('template');
+    next.innerHTML = listHtml();
+    const heads = [...next.content.querySelectorAll('.etk-sh, .etk-bh')];
+    main.querySelectorAll('.etk-sh, .etk-bh').forEach((h, i) => heads[i] && h.replaceWith(heads[i]));
+    const to = next.content.querySelector(`.etk-f[data-id="${CSS.escape(f.id)}"]`);
+    row.className = to.className;
+    row.querySelector(':scope > .etk-rt').replaceWith(to.querySelector(':scope > .etk-rt'));
+    const open = row.querySelector(':scope > .etk-f-open'), openTo = to.querySelector(':scope > .etk-f-open');
+    if (open && !onNow(f) && !isServer(f)) { if (openTo) open.replaceWith(openTo); else open.remove(); }   // 켤 때의 세부 설정은 기능이 켜진 뒤에 그림
+    root.querySelector('.etk-map').innerHTML = mapHtml();
+}
+async function applyCheck(f) {
+    const { on, timer } = pending.get(f.id);
+    clearTimeout(timer);
+    pending.delete(f.id);
+    if (on === isOn(f)) return rerenderList();   // 눌렀다가 바로 되돌림(끌 때 걷은 세부 설정을 다시 그림)
+    if (isServer(f)) return setServerNames(serverOf(f).names, on);   // 답이 오면 setServer 가 목록을 다시 그림
+    if (!(await setEnabled(f.id, on))) toastr.info(`‘${f.name}’은(는) 새로고침해야 완전히 꺼져요.`, 'breeze');
+}
+// '모두 켜기'나 '전부 잠시 끄기'를 누르면 기다리던 것부터 먼저 함(나중에 되살아나지 않게)
+const flushPending = () => { for (const id of [...pending.keys()]) applyCheck(ALL.find(x => x.id === id)); };
 function onStar(star) {
     const id = star.closest('.etk-f')?.dataset.id;
     if (!id) return;
@@ -370,7 +397,7 @@ async function onDialogClick(e, close) {
     const star = t.closest('.etk-fstar');
     if (star) return onStar(star);
     const all = t.closest('.etk-all[data-bundle]');
-    if (all) return setBundle(all.dataset.bundle, !!all.dataset.on, parts()[all.dataset.part].filter(f => f.bundle === all.dataset.bundle));
+    if (all) { flushPending(); return setBundle(all.dataset.bundle, !!all.dataset.on, parts()[all.dataset.part].filter(f => f.bundle === all.dataset.bundle)); }
     const nav = t.closest('.etk-nav');
     if (nav) return navAction(nav.dataset.act);
     const more = t.closest('.etk-rs-more');
