@@ -308,13 +308,14 @@ function placeAll(mesList = document.querySelectorAll('#chat .mes')) {
     groupStrays(mesList);
     // 다른 쪽이 버튼 몇 개를 꺼내 두면 그 버튼만 맡기고 나머지 꺼내기 · 숨기기 · 순서는 그대로 함
     if (taken) api?.rest?.('part', { saw: '⋯ 메뉴 안에 있던 버튼 몇 개가 이름 줄에 나와 있었어요', who: { kind: 'unknown' }, back: '그쪽에서 그 버튼을 메뉴로 돌려놓으면 다음에 채팅을 열 때 breeze가 맡아요.' });
-    else if (takenByOther) { api?.rest?.(null); hiddenNoted = false; }
+    else if (takenByOther) api?.rest?.(null);
+    if (taken && hiddenNoted) { hiddenNoted = false; hiderSheet = null; api?.note?.(''); }
     takenByOther = taken;
     if (!taken) noteHiddenPins(mesList);
 }
 
 // breeze 가 꺼낸 버튼이 다른 쪽 스타일 때문에 안 보이는지(이름 줄은 보이는데 버튼만 크기 0, visibility hidden, display none, 투명).
-// 꺼내기는 그대로 하고 알리기만(api.rest('notice')), 누구인지는 그 숨김 규칙이 든 시트의 주인(lib/who.js hiddenBy).
+// 꺼내기는 그대로 하고 이 기능의 설정 칸에만 한 줄 적음(api.note), 누구인지는 그 숨김 규칙이 든 시트의 주인(lib/who.js hiddenBy).
 // 실리태번 자체 규칙(짝 버튼 중 하나를 늘 숨김 등)은 hiddenBy 가 건너뛰어 '모름'이 되므로, 확장이나 테마 이름이 나온 것만 알림
 let hiddenNoted = false, hiddenAsk = 0, hiderSheet = null, sheetObs = null, sheetTimer = 0, nobodySig = '';
 const unseen = (btn) => { const cs = getComputedStyle(btn), r = btn.getBoundingClientRect(); return cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0 || r.width === 0 || r.height === 0; };
@@ -339,7 +340,7 @@ function noteHiddenPins(mesList) {
     if (!checked) return;
     // 알린 뒤엔 숨기던 시트가 아직 있는지만 봄(시트를 다 훑는 hiddenBy 를 자꾸 부르지 않게). 실리태번이 짝 버튼 하나를 늘 숨겨서 list 는 비지 않을 수 있음
     const gone = !hiderSheet || hiderSheet.disabled || ![...document.styleSheets].includes(hiderSheet);
-    if (!list.length || (hiddenNoted && gone)) { if (hiddenNoted) { hiddenNoted = false; hiderSheet = null; api.rest(null); } if (!list.length) return; }
+    if (!list.length || (hiddenNoted && gone)) { if (hiddenNoted) { hiddenNoted = false; hiderSheet = null; api.note(''); } if (!list.length) return; }
     if (hiddenNoted) return;
     const sig = `${sheetSig()}|${list.map(b => b.className).join(' ')}`;
     if (sig === nobodySig) return;
@@ -352,7 +353,7 @@ function noteHiddenPins(mesList) {
         if (!who && ask === hiddenAsk) nobodySig = sig;
         if (ask !== hiddenAsk || !who || !api || takenByOther || hiddenNoted) return;
         hiddenNoted = true;
-        api.rest('notice', { saw: 'breeze가 꺼내 둔 버튼을 그쪽이 숨기고 있었어요', who, back: '그쪽에서 그 버튼을 숨기지 않게 하면 보여요. 그쪽을 끄면 이 알림이 없어져요.' });
+        api.note('꺼내 둔 버튼 가운데 안 보이는 것이 있어요. {who}에서 숨기고 있어요.', who);
     }).catch(e => console.debug('[Breeze] 버튼 숨긴 쪽 찾기', e));
 }
 // 스타일시트가 생기거나 빠지거나 바뀔 때만 다시 봄(head 안, body 바로 아래의 style, link). 다른 쪽이 숨김 CSS 를 넣고 빼는 것은 메시지를 다시 그리지 않아서

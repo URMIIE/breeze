@@ -89,6 +89,8 @@ function save() {
 // 기능은 api.rest('same' | 'part' | 'clash' | null, { saw, who, back })로 알림: saw = 무엇을 보고 알아챘는지, who = 누가({kind,name} 또는 그 Promise, lib/who.js), back = 언제 다시 맡는지
 // 서버 플러그인이 있어야 다 되는 기능은 api.rest('server', { saw, short }): saw = 세부 화면 안내, short = 목록 줄 설명 대신 쓸 글
 // api.rest('notice', …)는 이제 그 기능을 멈추고 '쉬는 중'으로 보임(stepAside). 'notice' 상태 그대로 남는 것은 서버 기능의 탭 그림뿐(lib/server-overlap.js)
+// api.note(글, 누가): 쉬지 않고 계속 하면서, 그 기능의 설정 칸 안에만 한 줄 적음(목록에는 표시 없음). 글 속 {who}는 상대 이름으로 바뀜. 빈 글이면 지움.
+//   사용자가 정한 것이 안 먹은 것처럼 보이는 경우에만 씀(꺼낸 버튼이 안 보임, 맞춘 값이 안 먹음, 두 번 번역됨). 할 일이 없으면 아무것도 알리지 않음(2026-12-15 사용자 '알리기만하는 기능은 왜알리는거야?')
 const STATE_PILL = { same: '쉬는 중', part: '일부 쉼', clash: '물러남', notice: '겹침', error: '오류' };
 const STATE_HEAD = { same: '쉬는 중: 같은 일을 이미 하는 쪽이 있어서 breeze는 쉬어요', part: '일부 쉼: 겹치는 부분만 같은 일을 하는 쪽에 맡기고 나머지는 breeze가 해요', clash: '물러남: 같은 자리를 바꾸는 쪽과 부딪쳐서 breeze가 손을 뗐어요', notice: '겹침: breeze는 계속 하지만 같은 일을 하는 쪽이 또 있어요', error: '오류가 나서 멈췄어요. 껐다 켜거나 새로고침해 주세요.' };
 const STATE_BACK = { same: '그쪽을 끄면 breeze가 다시 맡아요.', part: '그쪽을 끄면 새로고침 뒤에 breeze가 다시 맡아요.', clash: '그쪽을 끄고 새로고침하면 breeze가 다시 해요.', notice: '그쪽을 끄고 새로고침하면 이 알림이 없어져요.' };
@@ -154,6 +156,15 @@ function stateHtml(id) {
     const lines = [info.saw && `본 것: ${esc(callThem(info.saw, info.who))}`, esc(callThem(info.back || STATE_BACK[st], info.who))].filter(Boolean);
     return `<div class="etk-card-state etk-state-${st}"><b>${esc(head)}</b>${lines.map(l => `<div>${l}</div>`).join('')}</div>`;
 }
+const featureNote = new Map();   // id → 설정 칸에 적을 한 줄
+const featureNoteHtml = (id) => (featureNote.has(id) ? `<div class="etk-card-state etk-state-notice">${esc(featureNote.get(id))}</div>` : '');
+function setNote(id, text, who) {
+    if (text && !running.has(id)) return;   // 끈 뒤에 늦게 끝난 확인
+    const line = text ? String(text).replace('{who}', () => whoText(who)) : '';
+    if ((featureNote.get(id) || '') === line) return;
+    if (line) featureNote.set(id, line); else featureNote.delete(id);
+    paintState(id);
+}
 let paintWait = 0;
 function paintState(id) {
     // 목록을 다시 그림: 상태가 생기거나 없어지면 표시뿐 아니라 '자세히'와 펼친 칸의 이유 글도 같이 바뀜(펼쳐 둔 세부 설정 칸은 그대로 끼움)
@@ -178,6 +189,7 @@ function makeApi(id) {
             if (kind === 'notice') return stepAside(id, info);
             setState(id, kind || null, kind ? info : null);
         },
+        note(text, who) { setNote(id, text, who); },
         // 지금 알림 상태(lib/claims.js 가 더 센 알림을 약한 것으로 덮지 않게 봄)
         stateNow() { return featureState.get(id) || null; },
         // 생성 직전 프롬프트 채팅을 손볼 처리 등록(manifest 의 generate_interceptor 가 켜진 기능 것만 차례로 부름)
@@ -272,6 +284,7 @@ async function stopFeature(id) {
     try { left = (await mod.stop()) === false; } catch (e) { console.error(`[Breeze] ${id} 끄기 실패`, e); }
     running.delete(id);
     interceptors.delete(id);
+    featureNote.delete(id);
     featureState.delete(id); featureInfo.delete(id);   // 끄면 쉬는 중 · 오류 표시도 지움(다시 켜면 새로 판단)
     if (left) return false;
     return true;
@@ -502,7 +515,7 @@ function loadDialog() {
     dlgLoading ??= Promise.all([import('./panel/settings-dialog.js'), import('./panel/window-frame.js'), import('./panel/problem-report-window.js')]).then(([d, windowFrame, reportWindow]) => {
         reportWindow.connect({ dialog, settings });
         windowFrame.connect({ NARROW_W: d.NARROW_W, WIDE_W: d.WIDE_W, dialog, rememberUi, sheet: d.sheet, ui, wide: d.wide });
-        d.connect({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, settings, shownState, stateHtml, togglePause, ui });
+        d.connect({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, featureNoteHtml, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, settings, shownState, stateHtml, togglePause, ui });
         dlg = d;
         return d;
     }).catch((error) => { dlgLoading = null; throw error; });   // 못 불러왔으면 다음에 열 때 다시

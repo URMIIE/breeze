@@ -40,26 +40,17 @@ function afterAppReady(fn, tries = 0) {
     setTimeout(() => afterAppReady(fn, tries + 1), 250);
 }
 // 걸리면(preset_look_keep/hook-skip.js): 내주는 쪽을 찾아, 다른 프리셋으로 그릴 메시지에서만 그 쪽 고리를 건너뛰고 그런 메시지를 다시 그린다.
-//   고리 목록을 읽을 자리가 없는 옛 서버 플러그인이거나 내주는 쪽을 못 찾으면 예전처럼 알리기만 한다.
+//   고리 목록을 읽을 자리가 없는 옛 서버 플러그인이거나 내주는 쪽을 못 찾으면 설정 칸에 한 줄 적는다(api.note). 찾아서 나눠 하게 되면 사용자가 할 일이 없어 알리지 않는다.
 async function selfCheck(api) {
     const c = api.ctx();
     if (listReachesScreen(c) !== false) return;
     const found = await findServingHooks(c).catch((e) => { console.warn('[Breeze] 메시지 모양 내주는 쪽 찾기', e); return null; });
     if (!found) {
-        api.rest('notice', {
-            saw: '그쪽이 저장해 둔 메시지 모양을 대신 보여 줘서, 옛 메시지가 지금 프리셋 모양으로 보일 수 있어요',
-            who: { kind: 'unknown' },
-            back: found === undefined ? '서버 플러그인을 업데이트하면 breeze가 그런 메시지만 다시 그려요. 그쪽의 메시지 모양 저장 기능을 꺼도 돼요.' : '그쪽의 메시지 모양 저장 기능을 끄거나, 그쪽을 끄고 새로고침하면 이 알림이 없어져요.',
-        });
+        api.note(`다른 확장이 저장해 둔 메시지 모양을 대신 보여 줘서, 옛 메시지가 지금 프리셋 모양으로 보일 수 있어요. ${found === undefined ? '서버 플러그인을 업데이트하면 breeze가 그런 메시지만 다시 그려요.' : '그 확장의 메시지 모양 저장 기능을 끄면 돼요.'}`);
         return;
     }
     skipWhereListDiffers(found.fns);
-    const n = redrawDiffering(c);
-    api.rest('notice', {
-        saw: `그쪽이 글만 보고 저장해 둔 메시지 모양을 대신 보여 줘요. 다른 프리셋으로 그릴 메시지만 breeze가 다시 그려요${n ? `(지금 화면 ${n}개)` : ''}`,
-        who: found.who,
-        back: '그대로 두어도 돼요. 나머지 메시지는 그쪽의 빠른 그리기를 그대로 써요.',
-    });
+    redrawDiffering(c);
 }
 
 export function start(api) {

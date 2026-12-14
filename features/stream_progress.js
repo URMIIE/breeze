@@ -1,3 +1,4 @@
+// 겹침: 없음(다른 쪽도 받은 글자 수를 보여 주는 것은 부딪치지 않고 사용자가 할 일도 없어 쉬지도 알리지도 않음)
 // 답 받는 중 표시: 답이 써지는 동안 그 메시지 아래에 ‘받는 중 · 1,234자’를 보여 줌. 추론 글이 있으면 ‘추론 N자’도(추론만 오는 동안은 ‘받는 중: 추론 N자’).
 // 까닭: 답에 상태창 코드(<style> · HTML)가 들어 있으면, 다 올 때까지 화면에는 반쯤 온 코드가 안 그려지거나 실리태번이 ‘CSS ERROR: …’ 한 줄만 보여 줘서
 //       답이 멈춘 것처럼 보였다(실제로는 안 보이는 코드를 받는 중).
@@ -5,9 +6,8 @@
 //          새 글이 5초 넘게 없으면 그 시간도 같이 적음. 받는 동안 글 칸에 뜬 ‘CSS ERROR: …’ 줄은 ‘상태창 꾸밈을 받는 중이에요’로 바꿔 보여 줌(화면만).
 //          생성이 끝나거나 멈추면 지움. 생성 중이 아닐 때는 아무것도 돌지 않음.
 import { eventGroup } from '../lib/events.js';
-import { fromClasses, isCoreOrBuiltIn } from '../lib/who.js';
 
-let api = null, timer = 0, shownOn = null, line = null, lastLen = -1, lastAt = 0, events = null, reported = false;
+let api = null, timer = 0, shownOn = null, line = null, lastLen = -1, lastAt = 0, events = null;
 const ctx = () => api.ctx();
 
 const ATTR = 'data-etk-stream-progress';
@@ -24,36 +24,6 @@ function clear() {
     clearInterval(timer); timer = 0;
     hide();
     lastLen = -1;
-}
-// 다른 쪽 진행 표시 알아채기(알리기만, breeze 는 계속 함): 받는 동안 메시지 안(글 칸 밖)에 실리태번 메시지 틀에도 우리 것도 아닌 요소가 있고
-// 그 글의 숫자가 0.4초 사이에 바뀌면 다른 쪽도 같은 일(받는 중 글자 수)을 보여 주는 것. 생성 중에만, tick 마다 글 칸 밖 요소 몇십 개를 봄
-let stock = null, shown = new WeakMap();   // 메시지 틀에 있는 클래스와 요소 글 기억
-const stockClasses = () => {
-    if (stock) return stock;
-    const t = document.querySelector('#message_template');
-    if (!t) return null;
-    stock = new Set([...t.querySelectorAll('*')].flatMap(x => [...x.classList]));
-    return stock;
-};
-function* outsideText(node) { for (const c of node.children) { if (c.classList.contains('mes_text')) continue; yield c; yield* outsideText(c); } }
-function watchOther(mes) {
-    const known = stockClasses();
-    if (reported || !known) return;
-    for (const el of outsideText(mes)) {
-        if (!el.classList.length || [...el.classList].every(c => known.has(c) || c.startsWith('etk-'))) continue;
-        const now = el.textContent;
-        if (!/\d/.test(now)) continue;
-        const before = shown.get(el);
-        shown.set(el, now);
-        if (before === undefined || before === now) continue;
-        reported = true;
-        // 실리태번 내장 확장(폴더 없음)이 붙인 것은 실리태번 기본 동작이라 알리지 않음
-        fromClasses(el).then(who => {
-            if (isCoreOrBuiltIn(who)) return;
-            api?.rest('notice', { saw: `받는 동안 메시지 안에 그쪽이 숫자가 바뀌는 표시(${now.trim().slice(0, 30)})를 그리고 있어요`, who });
-        }).catch(() => { reported = false; });
-        return;
-    }
 }
 function tick() {
     const c = ctx(), p = c.streamingProcessor;
@@ -81,7 +51,6 @@ function tick() {
     if (text.getAttribute(ATTR) !== label) text.setAttribute(ATTR, label);
     if (first) spareLine(text);
     if (line) line.textContent = label;
-    watchOther(mes);
     // 반쯤 온 <style> 을 실리태번이 오류 글로 바꿔 보여 준 줄. 0.4초마다 글 조각을 하나씩 다 훑지 않게, 글 칸 전체에 그 글이 있을 때만 찾아 바꿈
     if (!text.textContent.includes('CSS ERROR: ')) return;
     const w = document.createTreeWalker(text, NodeFilter.SHOW_TEXT); let n;
@@ -134,7 +103,6 @@ const begin = () => { if (!timer) { lastLen = -1; lastAt = Date.now(); timer = s
 
 export function start(a) {
     api = a;
-    reported = false; shown = new WeakMap();
     const ev = events = eventGroup(ctx());
     ev.on('GENERATION_STARTED', (_type, _options, dryRun) => { if (!dryRun) begin(); });
     ev.on('GENERATION_ENDED', clear);

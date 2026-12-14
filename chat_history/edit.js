@@ -1,5 +1,6 @@
 // 채팅 기록 관리의 자료 고치기: 지우기, 되살리기, 옮기기, 넣기, 숨기기.
 // 실리태번 deleteMessage(script.js)와 같은 차례로 고친다: chat 을 바꾸고 → 화면 칸을 지우거나 다시 그리고 → 칸 번호를 다시 매기고 → 저장 → 신호.
+// 저장(채팅 전체)과 신호(다른 확장이 차례로 처리)는 긴 채팅에서 오래 걸린다. 그 전에 changed() 를 불러 창이 목록을 먼저 바꾸게 한다.
 // 칸 번호: 실리태번은 채팅 끝부분만 그린다(불러올 메시지 수). 그 앞(화면 밖)에서 지우거나 넣으면 그려진 칸의 첫 번호가 그만큼 바뀌므로
 //   바뀐 첫 번호를 계산해 updateViewMessageIds 에 직접 넘긴다. 넘기지 않으면 지금 칸의 첫 번호를 그대로 써서, 화면 밖 메시지를 지운 만큼
 //   칸 번호가 chat 과 어긋나고, 어긋난 칸을 다시 그릴 때 없는 메시지를 읽다 오류가 난다.
@@ -7,7 +8,6 @@
 import * as stScript from '../../../../../script.js';   // isGenerating 은 판마다 있을 수도 없을 수도 있어서 이름공간으로
 import { chat, chat_metadata, eventSource, event_types, saveChatConditional, updateViewMessageIds, getFirstDisplayedMessageId, redisplayChat, refreshSwipeButtons, system_avatar, name1, name2 } from '../../../../../script.js';
 import { deleteItemizedPromptForMessage } from '../../../../itemized-prompts.js';
-import { hideChatMessageRange } from '../../../../chats.js';
 import { power_user } from '../../../../power-user.js';
 import { getMessageTimeStamp } from '../../../../RossAscends-mods.js';
 import { system_message_types } from '../../../../system-messages.js';
@@ -25,16 +25,6 @@ export function busyReason() {
 /** 채팅 안에 있는 번호만, 작은 것부터, 겹침 없이 */
 export function cleanIds(ids) {
     return [...new Set(ids)].filter(i => Number.isInteger(i) && i >= 0 && i < chat.length).sort((a, b) => a - b);
-}
-
-/** 이어진 번호끼리 묶음 [처음, 끝] */
-function runsOf(ids) {
-    const runs = [];
-    for (const id of ids) {
-        const last = runs.at(-1);
-        if (last && id === last[1] + 1) last[1] = id; else runs.push([id, id]);
-    }
-    return runs;
 }
 
 /** 그려진 칸의 첫 번호. 그려진 칸이 없으면 null */
@@ -65,7 +55,7 @@ async function redraw(first, from = Infinity) {
 /**
  * 메시지 여럿 지우기. 되살리기에 쓸 [{ id, message }](번호 작은 것부터)를 돌려준다.
  */
-export async function removeMessages(ids) {
+export async function removeMessages(ids, changed) {
     const list = cleanIds(ids);
     if (!list.length) return [];
     const first = firstDrawn();
@@ -78,13 +68,14 @@ export async function removeMessages(ids) {
     }
     chat_metadata.tainted = true;
     await redraw(first === null ? null : first - list.filter(id => id < first).length);
+    changed?.();
     await saveChatConditional();
     await eventSource.emit(event_types.MESSAGE_DELETED, chat.length);
     return removed;
 }
 
 /** removeMessages 가 돌려준 것을 제자리에 되돌린다 */
-export async function restoreMessages(removed) {
+export async function restoreMessages(removed, changed) {
     if (!removed?.length) return;
     let first = firstDrawn();
     // 작은 번호부터 넣으면 각자 원래 번호에 들어간다. 그려진 칸보다 앞에 들어간 만큼 칸 첫 번호가 밀림
@@ -95,6 +86,7 @@ export async function restoreMessages(removed) {
     chat_metadata.tainted = true;
     const from = first === null ? Infinity : (removed.find(r => r.id >= first)?.id ?? Infinity);
     await redraw(first, from);
+    changed?.();
     await saveChatConditional();
 }
 
@@ -110,7 +102,7 @@ export function moveChangesNothing(ids, before) {
  * 고른 메시지를 지금 차례 그대로 묶어 before 번호 메시지 앞으로 옮긴다(before = chat.length 면 맨 끝).
  * 떨어진 메시지를 골라도 고른 것만 옮긴다. 옮겼으면 true
  */
-export async function moveMessages(ids, before) {
+export async function moveMessages(ids, before, changed) {
     const list = cleanIds(ids);
     if (!list.length || !(before >= 0 && before <= chat.length) || moveChangesNothing(list, before)) return false;
     const picked = list.map(id => chat[id]);
@@ -122,6 +114,7 @@ export async function moveMessages(ids, before) {
     const to = Math.max(list.at(-1), at + list.length - 1);
     const first = firstDrawn();
     if (first !== null && to >= first) await redraw(first, from);
+    changed?.();
     await saveChatConditional();
     return true;
 }
@@ -157,7 +150,7 @@ function newMessage(at, role, text) {
 }
 
 /** at 번호 자리에 새 메시지를 넣는다(at = chat.length 면 맨 끝). 실리태번이 메시지를 넣을 때와 같은 신호를 낸다 */
-export async function insertMessage(at, role, text) {
+export async function insertMessage(at, role, text, changed) {
     if (!(at >= 0 && at <= chat.length) || !String(text).trim()) return false;
     const message = newMessage(at, role, String(text));
     let first = firstDrawn();
@@ -165,6 +158,7 @@ export async function insertMessage(at, role, text) {
     chat_metadata.tainted = true;
     if (first !== null && at < first) first++;
     await redraw(first, first !== null && at >= first ? at : Infinity);
+    changed?.();
     await saveChatConditional();
     const shown = !!document.querySelector(`#chat > .mes[mesid="${at}"]`);
     if (role === 'char') {
@@ -177,7 +171,15 @@ export async function insertMessage(at, role, text) {
     return true;
 }
 
-/** 숨기기(hide 가 true)와 보이기. 실리태번 /hide 와 같은 함수를 이어진 묶음마다 */
-export async function setHidden(ids, hide) {
-    for (const [start, end] of runsOf(cleanIds(ids))) await hideChatMessageRange(start, end, !hide);
+/** 숨기기(hide 가 true)와 보이기. 실리태번 hideChatMessageRange 와 같은 일인데, 그 함수는 부를 때마다 채팅 전체를 저장해서 떨어진 메시지를 고르면 여러 번 저장한다. 여기선 한 번만 */
+export async function setHidden(ids, hide, changed) {
+    const list = cleanIds(ids);
+    if (!list.length) return;
+    for (const id of list) {
+        chat[id].is_system = hide;
+        document.querySelector(`#chat > .mes[mesid="${id}"]`)?.setAttribute('is_system', String(hide));
+    }
+    refreshSwipeButtons();
+    changed?.();
+    await saveChatConditional();
 }

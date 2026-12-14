@@ -1,3 +1,4 @@
+// 겹침: 없음(더 센 값에 덮인 것은 쉬지 않고 이 기능의 설정 칸에만 한 줄 적음, 아래 lookOther)
 // 테마 맞추기(시험판): 테마가 내 화면과 안 맞는 곳을 화면을 보면서 바로 고친다. 테마 파일은 건드리지 않고 breeze 설정에만 저장.
 // 지팡이 메뉴 '테마 맞추기' → 화면 위 작은 막대와 레이아웃 창(결과만 고르는 조절)이 뜨고, 그걸로 안 되는 곳은 창 맨 아래 '화면에서 고르기'로 누른 자리 옆에 맞는 조절을 띄운다.
 // 설정 창에서 값을 바꾸고 창을 닫고 그 자리에 가서 확인하던 길(시험판 첫 판)이 번거로웠음 → 조절은 모두 화면 위에서, 바꾸는 즉시 반영.
@@ -20,7 +21,7 @@ export { openFit };   // patches/perf-check 시험 스크립트가 이 파일에
 
 let off = null, offChat = null, styleWatch = null, checkTimer = 0, noticed = false;
 
-// 다른 쪽이 더 센 규칙으로 덮었는지 알아채기(알리기만, breeze 는 계속 함): 우리가 정한 화면 값(채팅 폭, 글자 크기)을 쓴 뒤 다음 화면에서
+// 다른 쪽이 더 센 규칙으로 덮었는지 알아채기(계속 하면서 이 기능의 설정 칸에만 한 줄 적음, api.note): 우리가 정한 화면 값(채팅 폭, 글자 크기)을 쓴 뒤 다음 화면에서
 // 실제 계산된 값이 우리 값과 다르면 더 센 규칙이 있는 것. 우리 <style> 이 바뀔 때마다 한 번(그 뒤 0.7초), 값 두 개와 요소 둘만 읽음.
 // 누구인지는 어긋날 때만 시트를 훑어 찾음(styledBy). 실리태번 본체 규칙이면 우리 규칙 세기 문제라 이 알림에서는 뺌
 function lookOther() {
@@ -36,12 +37,12 @@ function lookOther() {
         const got = parseFloat(getComputedStyle(text).zoom);
         if (Number.isFinite(got) && Math.abs(got - fontV) > 0.01) bad.push({ el: text, prop: 'zoom', saw: `글자 크기를 ${fontV}배로 정했는데 실제로는 ${got}배로 나와요` });
     }
-    if (!bad.length) { if (noticed) { noticed = false; api?.rest(null); } return; }
+    if (!bad.length) { if (noticed) { noticed = false; api?.note(''); } return; }
     const first = bad[0];
     styledBy(first.el, first.prop, v => !!v).then(who => {
         if (isCoreOrBuiltIn(who)) return;
         noticed = true;
-        api?.rest('notice', { saw: `${bad.map(b => b.saw).join(' / ')}. 그쪽이 정한 값이 breeze 값을 덮고 있어요`, who, back: '그쪽에서 그 값을 고치거나 그쪽을 끄고 새로고침하면 이 알림이 없어져요.' });
+        api?.note(`${bad.map(b => b.saw).join('. ')}. {who}에서 정한 값이 먼저 쓰여요.`, who);
     }).catch(() => { });
 }
 const lookSoon = () => { clearTimeout(checkTimer); checkTimer = setTimeout(lookOther, 700); };

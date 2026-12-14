@@ -9,8 +9,8 @@ import { showChangelog } from './changelog.js';
 import { refreshLauncher } from './launcher.js';
 
 // index.js 가 가진 것(설정 · 기능 켜고 끄기 · 상태 표시 · 요술봉): 순환 import 를 만들지 않게 index.js 가 읽힐 때 connect 로 넘겨 받음
-let ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, settings, shownState, stateHtml, togglePause, ui;
-export function connect(host) { ({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, settings, shownState, stateHtml, togglePause, ui } = host); }
+let ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, featureNoteHtml, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, settings, shownState, stateHtml, togglePause, ui;
+export function connect(host) { ({ ALL, LOGO, SERVER_TAB, addWandCheck, dialog, featureInfo, isNewFeature, isServer, makeApi, markSeen, featureNoteHtml, pillHtml, quick, rememberUi, running, save, setBundle, setEnabled, settings, shownState, stateHtml, togglePause, ui } = host); }
 
 // 세부 설정이 없는 기능도 쉬는 중 · 일부 쉼 · 물러남 · 오류면 눌러서 그 이유를 볼 수 있게(이유는 펼친 칸에만 나옴)
 const onNow = (f) => pending.get(f.id)?.on ?? isOn(f);   // 화면에 보일 켜짐: 방금 누른 스위치는 아직 켜고 끄기 전이라도 누른 대로
@@ -69,7 +69,7 @@ function openHtml(f) {
         return `${stateHtml(f.id)}${st.pending ? `<div class="etk-f-note">서버를 다시 켜면 ${st.on ? '켜져요' : '꺼져요'}</div>` : ''}${tools}`;
     }
     const on = !!settings().enabled[f.id] && onNow(f);
-    return `${stateOf(f) ? stateHtml(f.id) : ''}${f.hasOptions ? (on ? `<div class="etk-options" data-options="${esc(f.id)}" data-title="${esc(f.name)}"></div>` : '<div class="etk-empty-line">켜면 세부 설정을 바꿀 수 있어요</div>') : ''}`;
+    return `${stateOf(f) ? stateHtml(f.id) : ''}${on ? featureNoteHtml(f.id) : ''}${f.hasOptions ? (on ? `<div class="etk-options" data-options="${esc(f.id)}" data-title="${esc(f.name)}"></div>` : '<div class="etk-empty-line">켜면 세부 설정을 바꿀 수 있어요</div>') : ''}`;
 }
 function rowHtml(f, place = '') {
     const on = onNow(f), dead = missing(f), more = !dead && hasMore(f), open = more && opened.has(f.id);

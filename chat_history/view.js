@@ -321,7 +321,10 @@ function setUndo(removed) {
 /** 지운 뒤 채팅이 그대로일 때만 되돌릴 수 있다(다른 채팅으로 옮겼거나 메시지가 늘고 줄었으면 번호가 맞지 않음) */
 const undoStillFits = () => undo && undo.chatId === chatIdNow() && undo.length === chatNow().length;
 
-// ── 고치기(하나씩만, 끝나면 목록을 다시)
+// ── 고치기(하나씩만). 목록은 메시지를 바꾼 직후에 바로, 저장과 신호가 끝나면 한 번 더(그 사이 다른 확장이 바꾼 것)
+function showChanged() {
+    try { catchUp(); } catch (e) { console.error('[Breeze] 채팅 기록 관리', e); }   // 목록을 못 그려도 저장은 해야 함
+}
 async function run(job) {
     if (working) return;
     const why = busyReason();
@@ -332,35 +335,36 @@ async function run(job) {
         toastr.error('바꾸지 못했어요. 채팅을 다시 열어 확인해 주세요.');
     } finally {
         working = false;
-        screenMemo = new WeakMap();
-        if (win) renderList();
+        catchUp();
     }
 }
 
-const doHide = (hide) => run(async () => { await setHidden([...picked], hide); });
+const doHide = (hide) => run(async () => { await setHidden([...picked], hide, showChanged); });
 const doDelete = () => run(async () => {
     const ids = cleanIds([...picked]);
     clearPicked();
-    setUndo(await removeMessages(ids));
+    const chatId = chatIdNow();
+    const removed = await removeMessages(ids, showChanged);
+    if (chatIdNow() === chatId) setUndo(removed);   // 저장하는 사이 다른 채팅을 열었으면 되돌릴 자리가 없음
 });
 const doUndo = () => run(async () => {
     if (!undoStillFits()) { undo = null; toastr.warning('그 뒤에 채팅이 바뀌어서 되돌릴 수 없어요.'); return; }
     const { removed } = undo;
     undo = null;
     clearTimeout(undoTimer);
-    await restoreMessages(removed);
+    await restoreMessages(removed, showChanged);
 });
 const doMove = (before) => run(async () => {
     const ids = [...picked];
     mode = 'pick';
     clearPicked();
-    await moveMessages(ids, before);
+    await moveMessages(ids, before, showChanged);
 });
 const doInsert = (text) => run(async () => {
     const at = insertAt;
     mode = 'pick';
     insertAt = null;
-    await insertMessage(at, insertRole, text);
+    await insertMessage(at, insertRole, text, showChanged);
 });
 
 /**
@@ -542,18 +546,19 @@ function onChatChanged() {
 function onMessagesChanged() {
     if (working || !win) return;
     clearTimeout(refreshWait);
-    refreshWait = setTimeout(() => {
-        if (working || !win) return;
-        // 채팅 쪽에서 메시지가 지워지거나 늘면 번호가 밀림: 고른 것과 범위 시작을 같은 메시지의 새 번호로. 없어진 메시지는 뺌
-        const chat = chatNow();
-        const follow = id => { const m = drawn[id]; const at = m ? chat.indexOf(m) : -1; return at < 0 ? null : at; };
-        const moved = [...picked].map(follow).filter(at => at !== null);
-        picked.clear();
-        for (const at of moved) picked.add(at);
-        if (anchor !== null) anchor = follow(anchor);
-        screenMemo = new WeakMap();
-        renderList();
-    }, 150);
+    refreshWait = setTimeout(() => { if (!working) catchUp(); }, 150);
+}
+/** 바뀐 채팅대로 목록을 다시. 메시지가 지워지거나 늘면 번호가 밀림: 고른 것과 범위 시작을 같은 메시지의 새 번호로. 없어진 메시지는 뺌 */
+function catchUp() {
+    screenMemo = new WeakMap();
+    if (!win) return;
+    const chat = chatNow();
+    const follow = id => { const m = drawn[id]; const at = m ? chat.indexOf(m) : -1; return at < 0 ? null : at; };
+    const moved = [...picked].map(follow).filter(at => at !== null);
+    picked.clear();
+    for (const at of moved) picked.add(at);
+    if (anchor !== null) anchor = follow(anchor);
+    renderList();
 }
 
 // ── 창 틀(터미널 기록 창과 같은 꼴)

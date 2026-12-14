@@ -8,7 +8,7 @@ let resting = null;   // 같은 뿌리의 다른 번역 확장이 먼저 올라�
 
 // 다른 확장도 같은 답을 번역하나: 이름, 표시로 찾지 않고 동작으로 본다. 생성 요청(fetch, XHR)이 나갈 때만,
 // breeze 번역이 아닌 따로 깐 확장이 낸 요청이 '채팅의 답 하나를 번역하라는 요청'이면(짜임으로 가림, lib/translate-request.js) 그 확장도 번역 중.
-// 답이 온 뒤 언제 눌렀든 잡는다. breeze 번역은 쉬지 않고 계속 하고 번역 칸에 알리기만 한다(api.rest('notice'), 새로고침 전까지). 요청은 손대지 않고 그대로 보낸다
+// 답이 온 뒤 언제 눌렀든 잡는다. breeze 번역은 쉬지 않고 계속 하고 번역 설정 칸에만 한 줄 적는다(api.note, 새로고침 전까지). 요청은 손대지 않고 그대로 보낸다
 // 생성 요청 주소(실리태번 백엔드, 바로 부르는 모델 API). 이 밖의 요청은 호출 기록도 안 뜸
 const GENERATE_URL = /\/generate|\/completions(\?|$)|:(stream)?generateContent|\/v1\/messages(\?|$)/i;
 let noticed = false;
@@ -23,7 +23,7 @@ async function check(stack, body) {
     // 실리태번 안에 든 확장(빠른 답장 등)이 시킨 생성은 실리태번 기본 동작이라 뺌
     if (!isThirdParty(who) || noticed) return;
     noticed = true;
-    api.rest('notice', { saw: `그쪽도 이 답을 번역했어요(같은 답이 모델에 두 번 보내져요)`, who, back: '그쪽의 번역을 끄고 새로고침하면 이 알림이 없어져요.' });
+    api.note('{who}에서도 같은 답을 번역했어요. 같은 답이 모델에 두 번 보내져요.', who);
 }
 // 호출 기록에서 요청을 낸 쪽만 남김. fetch 를 감싼 확장 파일은 기록 위쪽(실리태번 파일보다 위)에 끼므로 빼고,
 // 실리태번 파일 아래의 확장 파일(실리태번 요청 함수를 부른 확장)을 본다. 실리태번 본 생성처럼 아래에 확장이 없으면 빈 글(누구도 아님)
