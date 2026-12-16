@@ -1,7 +1,7 @@
 // 프리셋 스탬프 패널: 그 답(지금 스와이프)을 만든 연결 프로필, 프리셋, 걸린 시간, 토큰, 추론, 토글, 번역을 한 곳에. 보일 줄은 설정의 패널 칸을 따름.
 // 생성 정보는 접수 도장처럼 겹 테두리 칸 하나(머리에 PRESET STAMP 와 프리셋 이름, 아래 칸칸이 값). 잉크는 테마 인용색.
 // 뒤를 어둡게 하지 않는 떠 있는 창(제목줄을 끌어 옮기고, 오른쪽 아래 모서리로 크기, 자리는 PC 와 휴대폰 따로 기억).
-// 휴대폰도 같은 떠 있는 창(사용자: 아래에서 올라오는 창 말고 컴처럼). 처음엔 누른 메시지 바로 아래에 뜬다.
+// 휴대폰도 같은 떠 있는 창(아래에서 올라오는 창이 아니라 PC 처럼). 처음엔 누른 메시지 바로 아래에 뜬다.
 // 창은 하나만: 다른 답을 열면 내용만 바뀐다. 글은 모두 esc 로 넣는다(프롬프트 이름에 HTML 이 들어 있어도 그리지 않게).
 import { dragWith, fit, bucket } from '../lib/window-drag.js';
 import { esc, readStore, writeStore } from '../lib/util.js';
@@ -32,7 +32,7 @@ function toggleItem(name, enabled, change) {
 
 function toggleSection(info) {
     const toggles = info.stamp?.toggles;
-    if (!Array.isArray(toggles)) return '<div class="etk-pst-sec">토글</div><p class="etk-pst-note">토글 기록이 없어요. 채팅 완성으로 새로 받은 답부터 적혀요.</p>';
+    if (!Array.isArray(toggles)) return '<div class="etk-pst-sec">토글</div><p class="etk-pst-note">이 답에는 토글 기록이 없어요. 채팅 완성으로 새로 받은 답부터 기록이 남아요.</p>';
     const diff = info.diff;
     // 바뀐 것을 위에 모으고, 아래는 나머지를 프리셋에 놓인 순서 그대로
     const changed = diff ? toggles.filter(t => diff.ids.has(t[0])).map(t => toggleItem(t[1], t[2], diff.ids.get(t[0]))) : [];
@@ -65,7 +65,7 @@ function sealCells(rows, stamp) {
         if (label === '프리셋') preset = value;
         else if (label === '생성 시작') cells.push(['일시', shortTime(stamp?.at) || value]);
         else if (label === '토큰 수') cells.push(['토큰', value]);
-        else if (label === '추론 세기') effort = value;
+        else if (label === '추론 강도') effort = value;
         else if (label === '추론 시간') thought = value;
         else cells.push([label, value]);
     }
@@ -96,7 +96,7 @@ const section = (title, html) => (html ? `<div class="etk-pst-sec">${esc(title)}
 
 /** flags = 설정의 패널 쪽 켜고 끈 값(extension_settings.presetStamp.panel) */
 function bodyHtml(info, flags) {
-    if (!info.stamp && !info.data?.extra?.model) return '<p class="etk-pst-note">이 답은 기록이 없어요. 프리셋 스탬프를 켠 뒤 받은 답부터 보여요.</p>';
+    if (!info.stamp && !info.data?.extra?.model) return '<p class="etk-pst-note">이 답에는 기록이 없어요. 프리셋 스탬프를 켠 뒤에 받은 답부터 기록이 남아요.</p>';
     const html = sealHtml(info, flags)
         + (flags.toggles ? toggleSection(info) : '')
         + section('번역', rowsHtml(translationRows(info.translation, flags)));

@@ -10,9 +10,9 @@ let api = null, app = null, wanted = false, recheck = 0;
 let resting = false, reached = false;
 
 const REST_INFO = Object.freeze({
-    saw: '따로 깔린 프롬프트 토글 그룹 확장이 켜져 있었어요',
+    saw: '따로 설치한 프롬프트 토글 그룹 확장이 켜져 있어요.',
     who: { kind: 'ext', name: '프롬프트 토글 그룹' },
-    back: '그룹과 설정은 같은 자리를 써서 그대로예요.',
+    back: '만들어 둔 그룹과 설정은 그 확장에서 그대로 쓸 수 있어요.',
 });
 
 // 따로 깔린 확장이 이 화면에 올라와 있나: 그 확장이 문서에 듣기를 달며 세우는 표시 둘, 확장 창에 넣는 설정 칸
@@ -28,7 +28,7 @@ function rest() {
 // 그대로 두면 그룹이 목록에 안 붙고 택1 그룹이 다른 토글을 못 꺼서, 그룹을 걷고 물러난다
 const CONTAINER = '#completion_prompt_manager';
 const LIST = '#completion_prompt_manager_list';
-const BACK_OFF = '그쪽에서 프롬프트 목록을 바꾸는 기능을 끄고 새로고침하면 다시 해요. 그룹과 설정은 그대로예요.';
+const BACK_OFF = '{who}을 끄고 새로고침하면 다시 작동해요. 만들어 둔 그룹은 그대로 있어요.';
 function backOff(saw, who, whoLater) {
     if (resting) return;
     resting = true;
@@ -43,10 +43,10 @@ function listSwapped() {
     const toggle = box?.querySelector('.prompt-manager-toggle-action');
     return toggle && !toggle.closest(LIST) ? toggle : null;
 }
-const SWAPPED = '프롬프트 목록을 그쪽이 자기 목록으로 갈아 끼워서, breeze 그룹을 붙일 수 없어요';
+const SWAPPED = '프롬프트 목록이 통째로 바뀌어 있어요.';
 // 목록 칸은 그대로 두고 그 안에서 프롬프트 줄을 자기 그룹 칸으로 감싼 경우: 줄과 목록 칸 사이에 breeze 것(etk-)이 아닌 칸이 끼어 있음
 // (실리태번 자체는 줄을 목록 칸 바로 아래에 둔다) 둘이 같이 그리면 그룹 안에 그룹이 겹쳐 보인다
-const WRAPPED = '프롬프트 목록 안의 줄을 그쪽이 자기 그룹 칸에 넣어서, breeze 그룹과 겹쳐 보여요';
+const WRAPPED = '프롬프트 줄이 이미 그룹으로 묶여 있어요.';
 const ours = (el) => [...el.classList].some(c => c.startsWith('etk-'));
 function listWrapped() {
     const list = document.querySelector(LIST);
@@ -63,7 +63,7 @@ function listWrapped() {
 }
 // 목록 칸 안에 프롬프트 줄이 아닌 남의 줄(머리 줄 등)을 끼워 넣은 경우: 실리태번이 두는 줄은 프롬프트 줄(data-pm-identifier) · 머리 줄 · 구분 줄뿐.
 // 줄은 그대로 두고 그룹 머리 줄만 끼우는 꼴(접으면 줄에 클래스를 달아 숨김)이라 감싼 칸이 없어 위 검사에 안 걸림. 둘이 같이 그리면 머리 줄이 두 겹
-const HEADED = '프롬프트 목록 사이에 그쪽이 자기 그룹 머리 줄을 끼워 넣어서, breeze 그룹과 겹쳐 보여요';
+const HEADED = '프롬프트 목록에 그룹 제목 줄이 이미 들어 있어요.';
 const ST_ROW = /(^|_)prompt_manager_(list_head|list_separator)$/;
 function listHeaded() {
     const list = document.querySelector(LIST);
@@ -117,7 +117,7 @@ function onWindowClick(e) {
     const stop = catchStop(e);
     reached = false;
     setTimeout(() => {
-        if (!reached && stop.stack) backOff('프롬프트 토글을 누르는 것을 그쪽이 breeze보다 먼저 받아 가요(택1 그룹이 다른 토글을 끄지 못해요)', fromStack(stop.stack));
+        if (!reached && stop.stack) backOff('프롬프트 토글을 눌러도 택1 그룹의 나머지 토글이 꺼지지 않아요.', fromStack(stop.stack));
     }, 0);
 }
 // breeze 그룹의 토글 처리 바로 뒤에 다는 표시: 여기까지 오면 그 처리도 불린 것
@@ -155,7 +155,7 @@ export function stop() {
 
 export function options(box, a) {
     api = a;
-    if (resting) { box.innerHTML = standaloneOn() ? `<small>${REST_INFO.saw}. ${REST_INFO.back}</small>` : `<small>${BACK_OFF}</small>`; return; }
+    if (resting) { box.innerHTML = standaloneOn() ? `<small>${a.restText(REST_INFO)}</small>` : `<small>${a.restText({ back: BACK_OFF }, 'back')}</small>`; return; }
     // 설정 칸은 조금 뒤에 채워진다(파일을 읽음): breeze 가 이 칸에 바로 덧붙이는 줄이 지워지지 않게 안쪽 칸에 그린다
     const slot = document.createElement('div');
     box.append(slot);

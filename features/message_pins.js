@@ -1,4 +1,4 @@
-// 메시지 버튼 관리: 자주 쓰는 버튼은 이름 옆에 꺼내 두고(⋯ 메뉴 안의 진짜 버튼을 이름 줄로 옮김), 안 쓰는 버튼은 숨긴다(CSS 로만 — 기능은 그대로).
+// 메시지 버튼 관리: 자주 쓰는 버튼은 이름 옆에 꺼내 두고(⋯ 메뉴 안의 진짜 버튼을 이름 줄로 옮김), 안 쓰는 버튼은 숨긴다(CSS 로만, 기능은 그대로).
 // 복제하지 않고 옮기므로 실리태번 · 확장이 건 클릭 처리와 켜짐 표시가 그대로 따라온다. 옮긴 자리에 주석 노드를 남겨 두었다가 풀면 제자리로.
 // 다른 확장이 숨긴 버튼(display: none)는 목록에도 안 넣고 꺼내지도 않는다.
 // 다른 확장 · 테마가 꺼내 둔 버튼은 그쪽에 맡긴다: 원래 ⋯ 메뉴 안에만 있는 실리태번 버튼이 우리가 옮기지 않았는데 이름 줄에 나와 있으면 그쪽이 꺼낸 것.
@@ -12,7 +12,7 @@ import { onThemeCss } from '../lib/theme-css.js';
 import { group as groupStrays, ungroup as ungroupStrays, forget as forgetRows } from './message_pins/strays.js';
 
 const GENERIC = new Set(['mes_button', 'interactable', 'etk-pinned', 'extraMesButtonsHint', 'mes_edit_cancel', 'mes_edit_done']);
-// 메시지 상태에 따라 둘 중 하나만 보이는 짝 버튼 — 늘 앞 버튼 자리에 붙여 자리가 바뀌지 않게
+// 메시지 상태에 따라 둘 중 하나만 보이는 짝 버튼: 늘 앞 버튼 자리에 붙여 자리가 바뀌지 않게
 const PAIRS = { mes_hide: ['mes_unhide'], mes_media_gallery: ['mes_media_list'] };
 const MENU_ONLY = ['mes_translate', 'sd_message_gen', 'mes_narrate', 'mes_prompt', 'mes_hide', 'mes_unhide', 'mes_media_gallery', 'mes_media_list', 'mes_embed', 'mes_swipe_picker', 'mes_create_bookmark', 'mes_create_branch', 'mes_copy'];
 const TAKEN = MENU_ONLY.map(k => `:scope > .${k}:not(.etk-pinned)`).join(', ');
@@ -70,7 +70,7 @@ const OPEN_BELOW = ':where(#chat .mes .mes_buttons:has(> .extraMesButtons.visibl
     + ' background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); box-shadow: 0 6px 18px rgba(0, 0, 0, .18);'
     // 실리태번 style.css 가 이 상자에 transition: all 을 걸어, 아래 fitMenu 가 넣는 translate 까지 0.25초 미끄러지며 밖에서 들어왔음 → 흐려지고 밝아지는 것만 움직임
     + ' transition-property: opacity !important; }';
-// 상자는 ⋯ 오른쪽 끝에 맞춰 왼쪽으로 펼쳐지므로, ⋯ 를 가운데 · 왼쪽으로 옮긴 테마에선 #chat 밖으로 나가 잘렸음(제보).
+// 상자는 ⋯ 오른쪽 끝에 맞춰 왼쪽으로 펼쳐지므로, ⋯ 를 가운데 · 왼쪽으로 옮긴 테마에선 #chat 밖으로 나가 잘렸음.
 // 열린 직후 재서 #chat 밖으로 넘친 만큼만 안쪽으로 민다(translate 라 실리태번이 쓰는 opacity · display 와 안 겹침). 안 넘치면 그대로, 닫히면 민 값을 지움
 const EDGE = 6;
 // 상자는 ⋯ 쪽에 붙여 펼친다: 버튼 줄이 #chat 왼쪽 절반에 있으면(⋯ 를 왼쪽에 둔 테마) 왼쪽 끝에 붙이고 버튼도 왼쪽부터, 아니면 기본(오른쪽)대로
@@ -88,13 +88,13 @@ function fitMenu(menu) {
     else if (row?.width && rowMid < chatMid) {
         menu.style.left = '0'; menu.style.right = 'auto'; menu.style.justifyContent = 'flex-start';
     }
-    // 버튼 줄을 display: contents 로 푸는 테마(낭만 고양이 PC 넓이)는 줄 자체에 상자가 없어 top: 100% 가 메시지 전체 기준이 되어
+    // 버튼 줄을 display: contents 로 푸는 테마(PC 폭의 일부 테마)는 줄 자체에 상자가 없어 top: 100% 가 메시지 전체 기준이 되어
     // 상자가 본문 한가운데에 떴음 → 그때는 보이는 버튼 상자(내린 버튼 줄) 또는 ⋯ 의 바로 아래로
     if (row && !row.width) {
         const anchor = [menu.parentElement.querySelector(':scope > .etk-strays'), menu.parentElement.querySelector(':scope > .extraMesButtonsHint')]
             .map(e => e?.getBoundingClientRect()).filter(a => a?.width).sort((a, b) => b.bottom - a.bottom)[0];
         // 기준 상자를 계산해 맞추지 않고 top 0 에 놓고 잰 차이만큼 옮김: 버튼 줄이 display: contents 라 offsetParent 가 크기 0 인 줄을 돌려줘
-        // 기준을 잘못 잡았음(8001 낭만 고양이에서 아이콘 줄보다 94px 아래)
+        // 기준을 잘못 잡았음(아이콘 줄보다 94px 아래)
         if (anchor) {
             menu.style.top = '0px';
             const at0 = menu.getBoundingClientRect().top;
@@ -159,7 +159,7 @@ function labelOf(btn) {
     return t || '이름 모를 버튼';
 }
 
-// 테마가 버튼 아이콘을 그림(mask)으로 바꿔 그리면 목록도 그 그림으로 — 글꼴 아이콘만 보여 주면 실제 버튼과 모양이 달랐음
+// 테마가 버튼 아이콘을 그림(mask)으로 바꿔 그리면 목록도 그 그림으로: 글꼴 아이콘만 보여 주면 실제 버튼과 모양이 달랐음
 function maskOf(btn) {
     for (const st of [getComputedStyle(btn, '::before'), getComputedStyle(btn)]) {
         const m = st.webkitMaskImage || st.maskImage;
@@ -204,7 +204,7 @@ function unplace(row, extra, keep = []) {
 }
 
 // 다른 쪽이 숨긴 버튼 종류: 한 차례 옮기기 전에 종류마다 하나씩만 재어 둠(옮기는 중에 재면 옮길 때마다 화면 계산을 다시 함)
-// 잰 결과는 3초 동안 다시 씀 — 채팅을 열 때 메시지 · 버튼이 붙을 때마다 다시 재면, 잴 때마다 브라우저가 화면 전체 모양을 다시 계산해 0.1초 가까이 썼음.
+// 잰 결과는 3초 동안 다시 씀: 채팅을 열 때 메시지 · 버튼이 붙을 때마다 다시 재면, 잴 때마다 브라우저가 화면 전체 모양을 다시 계산해 0.1초 가까이 썼음.
 // 어떤 버튼을 숨기는지는 다른 확장 · 테마의 CSS 가 정하는 것이라 몇 초 사이엔 안 바뀜
 let hiddenMemo = { at: 0, keys: '', value: new Set() };
 // 3초가 지나면 다시 재던 것도 채팅을 열 때마다 화면 전체 계산(한 번에 30ms 쯤)을 치렀음 → 한 번 잰 결과는 계속 쓰고, 다시 재기는 화면이 한가할 때 뒤에서
@@ -219,11 +219,11 @@ function hiddenKinds(keys) {
     }
     const hidden = new Set();
     let found = false;
-    // 채팅을 열기 전 첫 화면의 안내 메시지는 버튼이 통째로 숨겨져 있음 — 그걸 재어 기억해 두면 채팅을 연 뒤에도 '다른 쪽이 숨긴 버튼'으로 남아
+    // 채팅을 열기 전 첫 화면의 안내 메시지는 버튼이 통째로 숨겨져 있음: 그걸 재어 기억해 두면 채팅을 연 뒤에도 '다른 쪽이 숨긴 버튼'으로 남아
     // 다음에 다시 잴 때(새 답이 올 때)까지 꺼내지 못했음 → 채팅이 열려 있을 때 잰 것만 기억
     if (!api?.ctx().getCurrentChatId?.()) return hidden;
     // 짝 버튼(프롬프트에서 빼기/넣기 등)은 메시지 상태에 따라 실리태번이 하나를 늘 숨김, 첫 버튼 하나만 재면 숨은 쪽을
-    // '다른 쪽이 숨긴 버튼'으로 기억해 모든 메시지에서 꺼내지 않았음(2026-12-05) → 짝이 다 숨었을 때만 다른 쪽이 숨긴 것
+    // '다른 쪽이 숨긴 버튼'으로 기억해 모든 메시지에서 꺼내지 않았음 → 짝이 다 숨었을 때만 다른 쪽이 숨긴 것
     const lead = k => Object.keys(PAIRS).find(l => PAIRS[l].includes(k)) || k;
     for (const key of keys) {
         const group = [lead(key), ...(PAIRS[lead(key)] || [])];
@@ -265,7 +265,7 @@ function placeOne(mes, list, hiddenElsewhere, taken, backSel = '') {
     while (anchor?.classList.contains('etk-pinned')) anchor = anchor.nextElementSibling;
     for (const key of wanted) {
         if (key === HINT) { after = true; continue; }
-        // 다른 확장이 ⋯ 메뉴가 아니라 이름 줄에 바로 붙이는 버튼도 찾아 고정 순서에 넣음 —
+        // 다른 확장이 ⋯ 메뉴가 아니라 이름 줄에 바로 붙이는 버튼도 찾아 고정 순서에 넣음:
         // 전엔 이런 버튼은 그 확장이 붙인 자리(맨 앞)에 그대로 남아, 붙는 때에 따라 순서가 바뀌어 보였음
         const btn = row.querySelector(`:scope > .etk-pinned.${key}`) || extra.querySelector(`:scope > .${key}`) || row.querySelector(`:scope > .${key}, :scope > :not(.extraMesButtons) > .${key}`);
         if (!btn || hiddenElsewhere.has(key)) continue;
@@ -275,7 +275,7 @@ function placeOne(mes, list, hiddenElsewhere, taken, backSel = '') {
             slots.set(btn, slot);
             btn.classList.add('etk-pinned');
         }
-        // 다른 쪽이 줄의 버튼들을 상자 하나로 묶어 두었으면(줄을 격자로 푸는 테마에서 겹침을 막는 묶음) 이미 꺼낸 버튼은 그 안에 그대로 둠 —
+        // 다른 쪽이 줄의 버튼들을 상자 하나로 묶어 두었으면(줄을 격자로 푸는 테마에서 겹침을 막는 묶음) 이미 꺼낸 버튼은 그 안에 그대로 둠:
         // 다시 줄로 빼면 그쪽이 또 묶어, 둘이 번갈아 옮겼음
         // 다만 상자 안에서도 고정한 차례는 맞춘다: 전엔 상자에 들어간 차례대로 남아 고정한 순서와 달랐음. 차례가 맞으면 옮기지 않음
         if (btn.classList.contains('etk-pinned') && btn.parentElement !== row && btn.parentElement?.parentElement === row) {
@@ -307,7 +307,7 @@ function placeAll(mesList = document.querySelectorAll('#chat .mes')) {
     // 이름 줄을 격자로 푸는 테마에서 줄에 나온 버튼을 상자 하나로(message_pins/strays.js, 보통 테마에선 아무 일 없음)
     groupStrays(mesList);
     // 다른 쪽이 버튼 몇 개를 꺼내 두면 그 버튼만 맡기고 나머지 꺼내기 · 숨기기 · 순서는 그대로 함
-    if (taken) api?.rest?.('part', { saw: '⋯ 메뉴 안에 있던 버튼 몇 개가 이름 줄에 나와 있었어요', who: { kind: 'unknown' }, back: '그쪽에서 그 버튼을 메뉴로 돌려놓으면 다음에 채팅을 열 때 breeze가 맡아요.' });
+    if (taken) api?.rest?.('part', { saw: '⋯ 메뉴에 있던 버튼 몇 개가 이름 줄에 나와 있어요.', who: { kind: 'unknown' }, back: '그 버튼을 ⋯ 메뉴로 돌려놓으면 다음에 채팅을 열 때부터 breeze 설정대로 나와요.' });
     else if (takenByOther) api?.rest?.(null);
     if (taken && hiddenNoted) { hiddenNoted = false; hiderSheet = null; api?.note?.(''); }
     takenByOther = taken;
@@ -369,7 +369,7 @@ function watchSheets() {
     sheetObs.observe(document.body, { childList: true });
 }
 
-// 기다리지 않고 지금 하던 일이 끝나는 대로(화면에 나가기 전) 한 번 — 신호가 여러 번 와도 한 번만.
+// 기다리지 않고 지금 하던 일이 끝나는 대로(화면에 나가기 전) 한 번: 신호가 여러 번 와도 한 번만.
 // 타이머로 미루면 채팅을 열 때처럼 바쁠 때 밀려 버튼 줄이 한참 뒤에 바뀜. 확장이 늦게 붙이는 버튼은 아래 감시가 붙는 순간 바로 옮김
 // 메시지 하나에 대한 신호(그림 · 고침 · 스와이프)는 그 메시지만 다시 놓음: 신호마다 모든 메시지를 다시 놓으면 긴 채팅에서 메시지 수만큼 돌았음.
 // 채팅을 열 때 · 앞 메시지를 더 불러올 때와 번호를 못 알아본 신호는 전부 다시
@@ -409,7 +409,7 @@ function onAdded(records) {
         }
     }
     if (!pending.size) return;
-    // 기다리지 않고 바로(화면에 나가기 전) 옮김 — 0.08초 뒤로 미루면 채팅을 열 때 다른 확장 일에 밀려 1초 넘게 늦게 옮겨져,
+    // 기다리지 않고 바로(화면에 나가기 전) 옮김: 0.08초 뒤로 미루면 채팅을 열 때 다른 확장 일에 밀려 1초 넘게 늦게 옮겨져,
     // 메시지가 뜬 뒤에 버튼 줄이 뒤늦게 바뀌며 덜컥였음
     placeAll([...pending]);
     skipOwnChanges(onAdded);
@@ -502,8 +502,8 @@ export function options(box, a) {
     const prepare = () => {
         const o = a.options(); o.pins ??= []; o.hidden ??= []; o.menuOrder ??= [];
         if (oneButton(a) && tidyLists(o)) { a.save(); if (api) { applyHidden(); placeAll(); } }
-        // 목록은 지금 화면에 있는 버튼만이 아니라 한 번이라도 본 버튼까지(번역 · QuickActions 처럼 확장이 메시지에 붙이는 버튼은 채팅을 열어야만 화면에 있어서,
-        // 채팅을 안 열면 고정해 둔 버튼이 목록에서 빠져 고정이 풀린 것처럼 보였음) — 본 버튼의 이름 · 아이콘을 적어 두고 없을 땐 그걸로
+        // 목록은 지금 화면에 있는 버튼만이 아니라 한 번이라도 본 버튼까지(번역 버튼이나 다른 확장의 빠른 버튼처럼 확장이 메시지에 붙이는 버튼은 채팅을 열어야만 화면에 있어서,
+        // 채팅을 안 열면 고정해 둔 버튼이 목록에서 빠져 고정이 풀린 것처럼 보였음): 본 버튼의 이름 · 아이콘을 적어 두고 없을 땐 그걸로
         o.known ??= {};
         const seenNow = collectButtons();
         let knownChanged = false;
@@ -522,8 +522,8 @@ export function options(box, a) {
     const draw = ({ o, pinnedList, menuList }) => {
         const keepTop = box.querySelector('.etk-pin-list')?.scrollTop || 0;   // 다시 그려도 보던 자리 그대로
         const sort = o.listSort === 'name' ? 'name' : 'base';
-        box.innerHTML = '<div class="etk-flex etk-pin-head"><small class="etk-pin-legend"><span>끌어서 순서 바꾸기, ↑↓ 한 칸씩</span><span><i class="fa-solid fa-thumbtack"></i>바로 표시</span><span><i class="fa-solid fa-eye-slash"></i>숨기기</span></small><select class="text_pole etk-pin-sort"><option value="base">켜진 순서</option><option value="name">이름순</option></select></div>'
-            + (takenByOther ? '<small class="etk-rest">다른 확장이나 테마가 꺼내 둔 버튼은 그쪽에 맡기고, 나머지 버튼만 꺼내요</small>' : '');
+        box.innerHTML = '<div class="etk-flex etk-pin-head"><small class="etk-pin-legend"><span>드래그해서 순서 바꾸기, ↑↓ 한 칸씩</span><span><i class="fa-solid fa-thumbtack"></i>바로 표시</span><span><i class="fa-solid fa-eye-slash"></i>숨기기</span></small><select class="text_pole etk-pin-sort"><option value="base">켜진 순서</option><option value="name">이름순</option></select></div>'
+            + (takenByOther ? '<small class="etk-rest">확장이나 테마가 이미 꺼내 둔 버튼은 그대로 두고 나머지만 꺼내요</small>' : '');
         const sel = box.querySelector('.etk-pin-sort');
         sel.value = sort;
         sel.addEventListener('change', () => { o.listSort = sel.value; a.save(); render(); });
@@ -567,7 +567,7 @@ export function options(box, a) {
         if (canDrag) { row.classList.add('etk-pin-drag'); row.addEventListener('pointerdown', (e) => { if (!e.target.closest('.etk-pin') && e.button < 1) startDrag(e, row, o); }); }
         return row;
     };
-    // 끌기(월드인포 폴더와 같은 방식): 줄 아무 데나 잡고 — 마우스는 누른 채 조금 움직이면, 손가락은 0.35초 눌렀다가 — 끌면 줄이 목록 안에서 따라 움직이고,
+    // 끌기(월드인포 폴더와 같은 방식): 줄 아무 데나 잡고(마우스는 누른 채 조금 움직이면, 손가락은 0.35초 눌렀다가) 끌면 줄이 목록 안에서 따라 움직이고,
     // 놓으면 칸(바로 표시 · 메뉴)마다 순서를 읽어 저장. 숨김 칸으로는 못 들어감. 손잡이(⠿)를 따로 두니 거기만 잡혀서 줄을 꾹 잡아 끌면 안 됐음
     const startDrag = (e, row, o) => {
         const list = row.parentElement, sx = e.clientX, sy = e.clientY, touch = e.pointerType !== 'mouse';

@@ -91,8 +91,8 @@ const flow = createTranslateFlow({
 const { translate, planFor, serverResumeOn, resumer, forgetMemory, rememberEdit, attachReturned } = flow;
 
 /**
- * 채팅 칸만 굴린다(scrollIntoView 는 채팅을 감싼 칸까지 굴려 화면이 밀린다).
- * 아직 안 받은 첫 문단(live.js 의 btr-live-wait)이 그려져 있으면 그 문단으로 가고, 그 문단 머리가 이미 채팅 칸 안에 보이면 굴리지 않는다.
+ * 채팅 칸만 스크롤한다(scrollIntoView 는 채팅을 감싼 칸까지 스크롤해 화면이 밀린다).
+ * 아직 안 받은 첫 문단(live.js 의 btr-live-wait)이 그려져 있으면 그 문단으로 가고, 그 문단 머리가 이미 채팅 칸 안에 보이면 스크롤하지 않는다.
  * 그런 문단이 없으면 답 머리로 간다.
  */
 function scrollChatTo(mes) {
@@ -141,7 +141,7 @@ const redo = createRedoLink({
 /** 원문과 번역 바꾸기: 요청을 보내지 않는다 */
 function swap(id, message) {
     if (sourceEditingNow(id)) { notice('메시지 수정을 먼저 끝내 주세요.'); return; }
-    // 번역 수정 창이 열린 채 바꾸면 본문이 가려져 있어 바뀐 것도 안 보이고, 저장할 때 '그 사이 메시지가 바뀌어서' 고친 글이 버려진다
+    // 번역 수정 창이 열린 채 바꾸면 본문이 가려져 있어 바뀐 것도 안 보이고, 저장할 때 '그사이 메시지가 바뀌어서' 고친 글이 버려진다
     if (show?.editingId() === id) { notice('번역 수정을 먼저 끝내 주세요.'); return; }
     const done = viewOf(message) === 'shown' ? showOriginal(message, sourceOf(message)) : showTranslation(message);
     if (done) redrawMessage(id, message);
@@ -152,7 +152,7 @@ function pressFirst(id) {
     if (!message) return;
     // 번역하는 중이면 멈추기만 한다. 곧바로 다시 요청하지 않는다(끊은 요청을 공급자가 처리 중이면 두 번 청구된다)
     if (queue.stop(message)) return;
-    if (booking.has(message)) { booking.release(message); notice('번역 예약을 풀었어요.'); return; }
+    if (booking.has(message)) { booking.release(message); notice('번역 예약을 취소했어요.'); return; }
     if (writing(id, message)) { booking.book(id, message); return; }
     if (viewOf(message) !== 'none') { swap(id, message); return; }
     translate(message);
@@ -224,7 +224,7 @@ function onChatChanged() {
     booking.unbook();
     // 번역은 다른 채팅으로 가도 계속 받는다: 진행 표시와 멈추기 버튼을 그대로 둔다
     if (!batch.running() && !queue.size()) bar.hide();
-    else if (queue.running()?.guard?.away?.()) notice('번역은 계속 받고 있어요. 그 채팅을 다시 열면 붙어요. 멈추려면 진행 표시의 멈추기를 누르세요.');
+    else if (queue.running()?.guard?.away?.()) notice('번역은 계속되고 있어요. 그 채팅을 다시 열면 번역이 보여요. 멈추려면 \'멈추기\'를 눌러 주세요.');
     attachReturned();
     resumer.run();   // 새로고침 전에 이 채팅에서 받던 번역(번역 이어 받기)
 }
@@ -283,7 +283,7 @@ async function start() {
     import('./api.js').then(module => { api = module; api.start({ queue, context, layers, inBatch: () => Boolean(batch.running()), holdFor: skipRulesFor }); import('./ui/message/jump-top.js').then(m => m.startJumpTop({ context, wait: module.waitScreen }), error => console.warn('[번역] 번역 끝나면 첫 줄로를 켜지 못했어요', error)); }, error => console.warn('[번역] 번역 끝 신호를 켜지 못했어요', error));   // 다른 기능이 듣는 번역 끝 신호(api.js). 못 켜도 번역은 돈다
     import('./screen/start.js').then(module => { screen = module.startScreen({ queue, context, layers, status: store.status }); }, error => console.warn('[번역] 상태창 번역을 켜지 못했어요', error));   // 상태창 번역과 카드 한글 글꼴(screen/start.js). 못 켜도 본문 번역은 돈다
     import('./ui/rename.js').then(rename => rename.startRename({ context, hash: getStringHash, hold: skipRulesFor }), error => console.warn('[번역] 채팅 기록 이름 바꾸기를 켜지 못했어요', error));   // 채팅 글 속 이름 바꾸기(ui/rename.js). 못 켜도 번역은 돈다
-    import('./screen/held.js').then(held => held.startHeld({ context, viewOf }), error => console.warn('[번역] 스크립트가 그리는 덩이 번역을 켜지 못했어요', error));   // 프리셋 스크립트가 원문에서 그리는 덩이(단평 등)를 번역 보기에서도(screen/held.js)
+    import('./screen/held.js').then(held => held.startHeld({ context, viewOf }), error => console.warn('[번역] 스크립트가 그리는 덩이 번역을 켜지 못했어요', error));   // 프리셋 스크립트가 원문에서 그리는 덩이를 번역 보기에서도(screen/held.js)
     import('./store/mirror.js').then(mirror => mirror.mirrorStyles(layers, context), error => console.warn('[번역] 옛 자리에 말투를 같이 적는 것을 켜지 못했어요', error));   // 사람의 말투를 옛 자리에도 같이 적기(store/mirror.js)
     startInput();
     listen();

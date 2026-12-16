@@ -25,8 +25,8 @@ export async function cutIndices(indices) {
     // 책장이 메시지를 빼는 일(내 메시지 지우기 · 답을 기록으로 옮기기 · 흔적 정리)은 모두 여기를 지난다.
     // /cut 이 바로 채팅을 저장하는데, 그 저장은 서버의 마지막 메시지가 빠지는 꼴이라 저장 앞 보관 검사가 덮어쓰기로 보고 사본을 남겼다.
     // 그래서 빼는 메시지를 알리고 그 /cut 동안만 그 검사가 이 메시지들은 건너뛰게 한다
-    // 보던 자리를 지킴: 메시지가 지워지면 JS-Slash-Runner 가 채팅을 다시 그리고 맨 아래로 내림(8001 호출 기록, 2026-12-12).
-    // 긴 채팅에서는 몇 초 걸려 그사이 번역을 누르면 맨 아래로 갔음(8000 지켜보기 기록, 2026-12-13)
+    // 보던 자리를 지킴: 메시지가 지워지면 다른 확장이 채팅을 다시 그리고 맨 아래로 내림.
+    // 긴 채팅에서는 몇 초 걸려 그사이 번역을 누르면 맨 아래로 갔음
     const hold = ranges.length ? holdDuringCut(new Set(sorted.map(i => ctx().chat[i]))) : null;
     cutting++;
     try { await cutRanges(ranges); } finally { cutting--; hold?.done(); }
@@ -183,13 +183,13 @@ async function moveToLine(entries, cutIdx) {
     try { await cutIndices(cutIdx); } catch (e) { failed = e; }
     const left = doomed.filter(m => c.chat.includes(m));
     if (failed || left.length) {
-        // 하나도 못 지웠으면 기록에 넣은 것도 되돌림 — 채팅에 남은 답을 다음에 치울 때 기록에 두 번 들어가지 않게
+        // 하나도 못 지웠으면 기록에 넣은 것도 되돌림: 채팅에 남은 답을 다음에 치울 때 기록에 두 번 들어가지 않게
         if (left.length === doomed.length) for (const e of pushed) { const i = store.indexOf(e); if (i >= 0) store.splice(i, 1); }
         throw failed ?? new Error(`메시지 ${left.length}개를 채팅에서 지우지 못했어요`);
     }
 }
 
-/** 치우기를 눌렀을 때: 그 실행의 답에 스와이프가 여럿이면 '보고 있는 답만'과 '전부' 가운데 물음(사용자 2026-12-08, 자동 치우기, '다시'는 묻지 않고 전부).
+/** 치우기를 눌렀을 때: 그 실행의 답에 스와이프가 여럿이면 '보고 있는 답만'과 '전부' 가운데 물음(자동 치우기와 '다시'는 묻지 않고 전부).
  *  run: 실행 번호, 또는 메시지 하나(⋯ 메뉴의 치우기). 'only' | 'all' | null(취소) */
 export async function askFoldPick(run) {
     const c = ctx();
@@ -264,17 +264,17 @@ export async function foldAfterReply(m, fold) {
         // 두 번 이어서 한가해야 끝난 것으로 봄(QR 이 답을 잇달아 받는 사이의 짧은 틈에 치우지 않게)
         for (let calm = 0; calm < 2;) {
             await new Promise(r => setTimeout(r, FOLD_WAIT_MS));
-            if (ctx().getCurrentChatId() !== chatId) { toastr.info('채팅이 바뀌어서 치우지 않았어요.', 'QR 책장'); return; }
+            if (ctx().getCurrentChatId() !== chatId) { toastr.info('다른 채팅을 열어서 치우지 않았어요.', 'QR 책장'); return; }
             calm = isGenerating() || shelfState.busy || cutting() ? 0 : calm + 1;
         }
         // 채팅을 다시 읽으면 메시지가 새 객체가 됨 → 보낸 때와 글이 같은 것으로 다시 찾음
         const now = ctx().chat.includes(m) ? m : ctx().chat.find(x => x.send_date === m.send_date && x.mes === m.mes && !x.is_user);
         if (!now) {
             // 기다리던 QR 답은 자동 치우기가 먼저 기록으로 옮겼을 수 있음
-            if (!wasPending) toastr.info('그 메시지가 없어져서 치우지 않았어요.', 'QR 책장');
+            if (!wasPending) toastr.info('치우려던 메시지가 이미 채팅에 없어요.', 'QR 책장');
             return;
         }
-        if ((now.swipe_id ?? 0) !== swipe) { toastr.info('그 메시지에 다른 답이 보여서 치우지 않았어요.', 'QR 책장'); return; }
+        if ((now.swipe_id ?? 0) !== swipe) { toastr.info('그 메시지를 다른 답으로 넘겨서 치우지 않았어요.', 'QR 책장'); return; }
         shelfState.folding = true;
         try { await fold(now); } finally { shelfState.folding = false; }
     } finally { foldWaiting.delete(m); }
@@ -282,7 +282,7 @@ export async function foldAfterReply(m, fold) {
 
 /** only: 스와이프가 여럿인 답은 보고 있는 답만 기록으로 옮기고 나머지는 채팅에 둠(그 실행의 다른 메시지도 함께 남고 새 실행 번호를 받음) */
 export async function foldPending(onlyRun = null, only = false) {
-    if (isGenerating()) { toastr.info('생성이 끝난 뒤에 다시 치워 주세요.'); return false; }
+    if (isGenerating()) { toastr.info('답을 다 받은 뒤에 다시 치워 주세요.'); return false; }
     const c = ctx();
     const chat = c.chat;
     const groups = pendingGroups();
@@ -341,7 +341,7 @@ export async function boxMessage(id) {
     const c = ctx();
     const m = c.chat[id];
     if (!m) return;
-    if (m.is_user) { toastr.info('내 메시지는 치우지 않아요.', 'QR 책장'); return; }
+    if (m.is_user) { toastr.info('내 메시지는 치울 수 없어요.', 'QR 책장'); return; }
     if (m.extra?.qrShelf?.state === 'boxed') return;
     // 스와이프가 여럿이면 '보고 있는 답만'과 '전부' 가운데 물음(치우기 버튼과 같음)
     const pick = await askFoldPick(m);
@@ -423,20 +423,20 @@ export async function keepRun(run) {
             }
             await cc.saveChat();
             shelfHooks.decorateChat();
-            toastr.info('다시 치우기 전으로 돌렸어요.');
+            toastr.info('남기기 전으로 되돌렸어요.');
         },
     });
 }
 
 export async function rerun(run) {
-    if (isGenerating()) { toastr.info('생성이 끝난 뒤에 해 주세요.'); return; }
+    if (isGenerating()) { toastr.info('답을 다 받은 뒤에 눌러 주세요.'); return; }
     const c = ctx();
     const m = c.chat.find(x => x?.extra?.qrShelf?.run === run);
     const key = m?.extra?.qrShelf?.key;
     const found = findItemAnySection(key);
     const item = found && (shelfItemOf(found.set, found.qr) ?? found);
     await foldPending(run);
-    if (item) await shelfHooks.runQr(item); else toastr.warning('원래 QR을 찾지 못했어요.');
+    if (item) await shelfHooks.runQr(item); else toastr.warning('답을 만든 QR을 찾지 못해서 다시 실행할 수 없어요. 답은 QR 기록에 있어요.');
 }
 export function findItemAnySection(key) {
     if (!key) return null;
@@ -472,7 +472,7 @@ function showSwipe(msg, k) {
  *  only=true 면 그 답 하나만(스와이프 하나짜리 메시지로) 넣고 항목은 기록에 남김(그 답을 빼는 일은 부른 쪽이).
  */
 export async function restoreEntry(entry, pos, pick = null) {
-    if (shelfState.busy || isGenerating()) { toastr.info('생성이 끝난 뒤에 해 주세요.'); return false; }
+    if (shelfState.busy || isGenerating()) { toastr.info('답을 다 받은 뒤에 눌러 주세요.'); return false; }
     const c = ctx();
     const picked = pick ? entry.msgs.indexOf(pick.msg) : -1;
     const src = pick?.only && picked >= 0 ? [entry.msgs[picked]] : entry.msgs;
@@ -507,20 +507,20 @@ export async function restoreEntry(entry, pos, pick = null) {
     await c.saveMetadata();
     if (middle) await c.reloadCurrentChat();
     // 끝에 붙인 것은 addOneMessage 로 그리기만 해서 '다 그려짐' 신호가 없음 → 그 신호로 HTML 을 그리는 확장(태번 헬퍼 등)이
-    // 답을 몰라 코드가 그대로 보였음(사용자 2026-12-08). 실리태번이 답을 받을 때처럼 하나씩 알림
+    // 답을 몰라 코드가 그대로 보였음. 실리태번이 답을 받을 때처럼 하나씩 알림
     else for (const msg of msgs) await emitRenderEvent(c.chat.indexOf(msg));
     shelfHooks.decorateChat();
     const first = middle ? ctx().chat[at] : msgs[0];   // 중간에 끼우면 채팅을 다시 읽어 메시지가 새 객체가 됨
     if (first) showFromTop(first);
-    toastr.success(middle ? `#${at} 자리에 넣었어요.` : '채팅으로 꺼냈어요.');
+    toastr.success(middle ? `채팅의 #${at} 자리에 넣었어요.` : '채팅 맨 끝에 넣었어요.');
     return true;
 }
 
-/** 넣은 답을 첫머리부터 보이게(실리태번은 끝에 붙이면 맨 아래로 내림, 사용자 2026-12-08 '맨 밑 아니고 맨 위').
+/** 넣은 답을 첫머리부터 보이게(실리태번은 끝에 붙이면 맨 아래로 내림).
  *  그 내림보다 늦게 옮기는 법은 아래 frameTail */
 function showFromTop(msg) {
     // 넣은 뒤 잠깐 첫머리를 지킨다: HTML 칸이나 그림이 늦게 그려지며 실리태번 또는 다른 확장이 맨 아래로 다시 내리거나
-    // 위 칸 높이가 바뀌어 자리가 밀려도 되돌림(사용자 2026-12-11 '꺼낸 메시지 상단으로')
+    // 위 칸 높이가 바뀌어 자리가 밀려도 되돌림
     holdView({ msg, top: 0 });
 }
 let stopTopHold = () => {};
@@ -531,7 +531,7 @@ const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/;
 /**
  * poke() 를 부른 화면에서 다른 코드의 requestAnimationFrame 이 다 돈 뒤, 그려지기 직전에 fn 을 부름.
  * 까닭: 본체의 맨 아래로 내리기(scrollChatToBottom)가 우리보다 늦게 예약되면 내려간 화면이 한 번 그려짐.
- *   메시지 1435개 채팅에서는 저장하느라 다음 화면이 늦어 0.6초 동안 맨 아래가 보였음(8001, 2026-12-12).
+ *   메시지 1435개 채팅에서는 저장하느라 다음 화면이 늦어 0.6초 동안 맨 아래가 보였음.
  * 크기 감시(ResizeObserver)가 그 차례에 불리므로 안 보이는 칸의 크기를 바꿔 부름. 칸은 그림자 DOM 안이라 다른 확장의 화면 감시에 안 걸림
  */
 function frameTail(fn) {
@@ -552,7 +552,11 @@ function frameTail(fn) {
 function holdDuringCut(doomed) {
     if (shelfState.midRerun) return null;   // 자리는 run.js pinMidRerun 이 지키는 중
     const wasBusy = shelfState.busy;        // QR 실행 끝의 정리(dropSentMessages)는 실행 중에 부름
-    return holdView(viewSpot(doomed), { doomed, quit: () => isGenerating() || (!wasBusy && shelfState.busy) });
+    // 첫 줄로가 답 첫머리를 지키는 중이면 그 순간 맨 아래여도 그 첫머리를 지킴: 답 끝 무렵 칸이 다시 그려져 잠깐 맨 아래로 간 것을
+    // 맨 아래를 보던 중으로 보고 비켜났음
+    const held = shelfState.replyHold;
+    const spot = viewSpot(doomed) ?? (held && !doomed.has(held) ? { msg: held, top: 0 } : null);
+    return holdView(spot, { doomed, quit: () => isGenerating() || (!wasBusy && shelfState.busy) });
 }
 /**
  * spot({ msg, top })의 메시지 위 끝을 채팅 칸 위에서 top px 자리에 잠깐(TOP_HOLD_MS) 붙잡음. quit 이 참이면 그만둠.
@@ -644,7 +648,7 @@ function viewSpot(doomed) {
 /**
  * 중간에 끼우면 그 뒤 메시지 번호가 n 씩 밀린다. 번호로만 기억하는 다른 확장의 기록을 같이 민다.
  * - SillyTavern-Highlighter: 형광펜 · 책갈피를 채팅 파일마다 mesId 로 저장(extension_settings, 그 확장의 state.settings 와 같은 객체).
- * ST-memoria 는 채팅을 다시 열 때 글 해시로 번호를 다시 찾아서(reconcileWithChat) 따로 할 일이 없다.
+ * 메시지 번호를 기억하는 다른 확장은 채팅을 다시 열 때 글 해시로 번호를 다시 찾아서(reconcileWithChat) 따로 할 일이 없다.
  */
 function shiftOtherIds(from, n) {
     const c = ctx();

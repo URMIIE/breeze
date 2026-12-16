@@ -96,7 +96,7 @@ html.bw-probe #extensionsMenu {
 }
 .bw-x::after { content: ''; position: absolute; inset: -8px; }
 #bw_win:not(.bw-editing) .bw-x, .bw-sheet .bw-x, #bw_dock .bw-x { display: none; }
-.bw-editing .bw-app { touch-action: pan-y; }   /* 손가락은 위아래로 쓸면 서랍이 굴러감, 끌기는 길게 눌러야(edit.js HOLD_MS) */
+.bw-editing .bw-app { touch-action: pan-y; }   /* 손가락은 위아래로 쓸면 서랍이 스크롤됨, 끌기는 길게 눌러야(edit.js HOLD_MS) */
 .bw-editing .bw-app.bw-drag { z-index: 5; pointer-events: none; opacity: .85; }
 .bw-editing .bw-app.bw-drop > .bw-ic { outline: 2px solid currentColor; outline-offset: 2px; }
 /* 아이콘 한가운데에 겹쳐 놓으면 폴더가 된다: 자리 바꾸기(테두리 선)와 다르게 둘레에 옅은 판이 번짐 */
@@ -119,7 +119,7 @@ html.bw-probe #extensionsMenu {
 /* 가장자리로도 크기 조절: 오른쪽은 폭, 아래는 높이(모서리 자리는 모서리 손잡이에 비워 둔다) */
 .bw-rs-x { top: 34px; right: 0; bottom: 24px; width: 6px; height: auto; cursor: ew-resize; }
 .bw-rs-y { left: 16px; right: 24px; bottom: 0; width: auto; height: 6px; cursor: ns-resize; }
-.bw-rs-x::after, .bw-rs-y::after { inset: 0; }   /* 안쪽으로 넓히면 맨 아래 줄 이름 글과 굴리기를 가로챘다: 가장자리 띠 폭만 잡는다 */
+.bw-rs-x::after, .bw-rs-y::after { inset: 0; }   /* 안쪽으로 넓히면 맨 아래 줄 이름 글과 스크롤을 가로챘다: 가장자리 띠 폭만 잡는다 */
 /* 손가락으로는 가는 가장자리를 잡기 어렵다: 닿는 자리를 넓힌다 */
 @media (pointer: coarse) { .bw-rs-x { width: 10px; } .bw-rs-y { height: 10px; } }
 

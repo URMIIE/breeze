@@ -78,7 +78,7 @@ function wireBands(box, drag, chatEdge) {
     for (const band of box.querySelectorAll('.etk-tf-band')) {
         const k = band.dataset.k;
         drag(band, (p, s, dx, dy, el) => {
-            // 채팅 화면의 왼쪽 · 오른쪽 가장자리: 여백 대신 채팅 폭을 바꿈(채팅 칸을 화면 오른쪽에 붙여 두는 테마는 바깥 여백을 바꿔도 칸이 안 넓어졌음 —
+            // 채팅 화면의 왼쪽 · 오른쪽 가장자리: 여백 대신 채팅 폭을 바꿈(채팅 칸을 화면 오른쪽에 붙여 두는 테마는 바깥 여백을 바꿔도 칸이 안 넓어졌음:
             // 끄는 쪽으로 넓어지게, 왼쪽을 왼쪽으로 끌면 넓어지고 오른쪽을 오른쪽으로 끌면 넓어짐)
             if ((k === 'ml' || k === 'mr' || k === 'pl' || k === 'pr') && wideKey(el) === 'chat') { chatEdge(s, dx, k[1] === 'l'); return; }
             if (k === 'pt' || k === 'pb') minBase(el, styleEntry(el, true));

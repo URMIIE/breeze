@@ -36,11 +36,11 @@ function onEarly(e) {
     tap = me;
     setTimeout(() => {
         if (resting.on) return;
-        if (!opening && mes.querySelector('#curEditTextarea') && !me.pencil) restSame('메시지 글을 누르자 연필을 거치지 않고 그쪽이 고치는 칸을 열었어요');
+        if (!opening && mes.querySelector('#curEditTextarea') && !me.pencil) restSame('메시지 글을 누르면 바로 편집 상태가 돼요.');
         if (me.reached || !seen.stack) { stops = 0; return; }
         fromStack(seen.stack).then(who => {
             if (!isOther(who) || resting.on || ++stops < 3) return;
-            resting.rest('clash', { saw: '메시지 글을 누르는 것을 그쪽이 breeze보다 먼저 받아 가요', who });
+            resting.rest('clash', { saw: '메시지 글을 세 번 눌러도 편집 상태가 되지 않아요.', who });
         });
     }, 0);
 }
@@ -51,7 +51,7 @@ function onPencil(e) {
     if (!mes || resting.on || !tap || tap.mes !== mes || Date.now() - tap.at > GAP_MS * 2) return;
     tap.pencil = true;
     if (e.isTrusted || opening) return;
-    fromScripted(e).then(who => { if (isOther(who)) restSame('메시지 글을 누르자 그쪽이 연필을 대신 눌러 고치는 칸을 열었어요', who); }).catch(() => {});
+    fromScripted(e).then(who => { if (isOther(who)) restSame('메시지 글을 누르면 바로 편집 상태가 돼요.', who); }).catch(() => {});
 }
 
 // 메시지 글이 정규식이나 카드가 그린 틀(실리태번이 custom- 를 붙인 클래스) 안이면 상태창으로 본다.

@@ -93,7 +93,7 @@ function baseName(i) {
     return origin && isAllowed(origin) && presetScripts(origin) ? origin : currentPreset();
 }
 
-/** 이 메시지에 쓸 정규식 목록(만든 프리셋이 지금과 다를 때만), 아니면 null — 다른 확장도 같은 목록을 보게 */
+/** 이 메시지에 쓸 정규식 목록(만든 프리셋이 지금과 다를 때만), 아니면 null: 다른 확장도 같은 목록을 보게 */
 export function scriptsFor(i) {
     if (noMessage(i) || !manager()) return null;
     const origin = originOf(Number(i));
@@ -109,7 +109,7 @@ export function scriptsFor(i) {
 }
 
 // ── 답마다 그때 켜져 있던 정규식(화면에만) ───────────────────────
-// 같은 켜짐 묶음은 채팅에 한 번만 적고(chat_metadata), 답에는 그 묶음 이름만 적음 — 답마다 목록을 적으면 채팅 파일이 커짐.
+// 같은 켜짐 묶음은 채팅에 한 번만 적고(chat_metadata), 답에는 그 묶음 이름만 적음: 답마다 목록을 적으면 채팅 파일이 커짐.
 // 그때 있던 정규식은 그때 켜짐대로, 그 뒤에 새로 생긴 정규식은 그 답에 쓰지 않음. 지운 정규식은 되살리지 못하고, 내용을 고친 건 고친 대로.
 export const ON_KEY = 'regex_on_set';
 export const SETS_KEY = 'breeze_regex_sets';
@@ -120,7 +120,7 @@ export function snapshotNow() {
     on.sort(); off.sort(); names.sort();
     const key = getStringHash(JSON.stringify([on, off])).toString(36);
     chat_metadata[SETS_KEY] ??= {};
-    // 켜져 있던 정규식 이름도 적어 둠 — 정규식을 지웠다 다시 넣거나 다시 불러오면 id 가 바뀌어, id 만으로는 옛 메시지에서 꺼진 것으로 보였음
+    // 켜져 있던 정규식 이름도 적어 둠: 정규식을 지웠다 다시 넣거나 다시 불러오면 id 가 바뀌어, id 만으로는 옛 메시지에서 꺼진 것으로 보였음
     chat_metadata[SETS_KEY][key] ??= { on, off, names };
     return key;
 }
@@ -166,7 +166,7 @@ export function displayScriptsFor(i) {
     const tags = foreignTags(m.mes, name);
     const taken = [];
     if (tags.size) foreignRenders(m.mes, name, taken);
-    // 번역기에는 빌려 온 원래 정규식을 그대로 — 빈 상자로 넘기면 번역기가 그 칸의 글 자리(그룹)를 몰라 블록 전체를 번역 안 할 칸으로 두었다(머리줄 · 상태창이 원문 그대로)
+    // 번역기에는 빌려 온 원래 정규식을 그대로: 빈 상자로 넘기면 번역기가 그 칸의 글 자리(그룹)를 몰라 블록 전체를 번역 안 할 칸으로 두었다(머리줄 · 상태창이 원문 그대로)
     const loose = (bareGreeting(i) ? [] : looseRenders(m.mes, list, name, chat.length - 1 - Number(i), taken, i)).map(s => s.source ? { ...s.source, disabled: false, promptOnly: false, markdownOnly: true } : synthetic(s.findRegex, '<div></div>', { markdownOnly: true }));
     if (!tags.size && !loose.length) return snap ?? base;
     const all = [...tags.values()].flat();

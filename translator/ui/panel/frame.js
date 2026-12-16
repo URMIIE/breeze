@@ -53,7 +53,7 @@ const SHELL = `
 
 function headHtml({ back, title, sub }) {
     const left = back
-        ? `<button type="button" class="btr-frame-back" aria-label="${esc(back)}(으)로 돌아가기">${SV('left')}</button><div class="btr-frame-title"><b>${esc(title)}</b></div>`
+        ? `<button type="button" class="btr-frame-back" aria-label="${esc(back)} 화면으로 돌아가기">${SV('left')}</button><div class="btr-frame-title"><b>${esc(title)}</b></div>`
         : `<div class="btr-frame-title"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
     return `${left}<button type="button" class="x btr-frame-x" aria-label="닫기">${SV('x')}</button>`;
 }
@@ -64,7 +64,7 @@ function headHtml({ back, title, sub }) {
  */
 function paintColumnName(name, entry, right) {
     name.hidden = !right;
-    const back = right && entry.back ? `<button type="button" class="btr-frame-back btr-frame-rtback" aria-label="${esc(entry.back.label)}(으)로 돌아가기">${SV('left')}</button>` : '';
+    const back = right && entry.back ? `<button type="button" class="btr-frame-back btr-frame-rtback" aria-label="${esc(entry.back.label)} 화면으로 돌아가기">${SV('left')}</button>` : '';
     name.innerHTML = `${back}<span>${esc(entry.title ?? entry.page.title)}</span>`;
 }
 

@@ -165,7 +165,7 @@ function buildShell(root) {
         top: el('div', { class: 'stop' }),
         options: el('div', { class: 'group sopts' }),
         search: el('input', { class: 'input', type: 'search', 'data-role': 'search', 'aria-label': '번역이나 원문으로 찾기' }),
-        filters: el('div', { class: 'filters', role: 'group', 'aria-label': '걸러 보기' }),
+        filters: el('div', { class: 'filters', role: 'group', 'aria-label': '필터' }),
         group: el('div', { class: 'group srows' }),
         padTop: el('div', { class: 'spad' }),
         padEnd: el('div', { class: 'spad' }),
@@ -418,7 +418,7 @@ function pickFoot(state) {
     const go = n ? button('go solid', 'redo-picked', {}, `${n}줄 재번역`, el('small', { text: '요청 1번' }))
         : button('go solid', 'redo-picked', { disabled: true }, '재번역할 줄을 눌러 주세요');
     return [go, el('div', { class: 'btns' },
-        button('go sm line', 'stop-pick', {}, '그만 고르기'),
+        button('go sm line', 'stop-pick', {}, '끝내기'),
         button('go sm line', 'remove-picked', { disabled: !n }, n ? `${n}줄 지우기` : '지우기'))];
 }
 
@@ -451,7 +451,7 @@ function paintEditor(ctx, line) {
         line.pieces?.length > 1 ? el('div', { class: 'note', text: `${line.pieces.length}조각으로 나뉜 줄이에요. 조각 사이는 | 로 나눠 적어 주세요.` }) : null,
         where.length ? el('div', { class: 'lab', text: '이 글은 어디서 왔나요' }) : null,
         where.length ? el('div', { class: 'where' }, where.map(([key, value]) => el('div', { class: 'kv' }, el('b', { text: key }), el('span', { text: value })))) : null,
-        el('div', { class: 'note', text: '저장하면 이 캐릭터의 모든 채팅에 보여요.' }),
+        el('div', { class: 'note', text: '저장하면 이 캐릭터의 모든 채팅에 적용돼요.' }),
         el('div', { class: 'btns' }, parts.save, button('go sm line', 'redo-line', {}, '이 줄 재번역')),
         button('quiet', 'remove-line', {}, '이 줄 지우기 (다음에 나오면 새로 번역)'),
     ].filter(Boolean));
@@ -635,7 +635,7 @@ function statusApi({ rec, save }, screen, api) {
     /** 요청 하나를 보내는 일: 보내는 동안 또 누른 것은 받지 않는다 */
     const request = async (work, failed) => {
         if (!screen) { notice('상태창 번역이 켜지지 않았어요. 새로고침한 뒤 다시 해 주세요.', 'warning'); return; }
-        if (asking) { notice('앞의 요청을 받는 중이에요.'); return; }
+        if (asking) { notice('먼저 요청한 번역이 아직 끝나지 않았어요.'); return; }
         asking = true;
         try { await work(); } catch (error) { console.warn('[번역]', error); notice(error?.message || failed, 'warning'); }
         asking = false;

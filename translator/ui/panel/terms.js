@@ -188,7 +188,7 @@ ${footLine('from', '다른 캐릭터에서 가져오기', '', 'right-to-bracket'
         const books = api.tools?.books;
         if (!books) { state.from = { list: [], pick: null }; return; }
         state.from = { loading: true };
-        books().then(list => { state.from = { list, pick: null }; }, () => { state.from = { error: '다른 캐릭터의 용어집을 읽지 못했어요.' }; }).then(paint);
+        books().then(list => { state.from = { list, pick: null }; }, () => { state.from = { error: '다른 캐릭터의 용어집을 불러오지 못했어요.' }; }).then(paint);
     }
 
     function importFrom() {
@@ -197,7 +197,7 @@ ${footLine('from', '다른 캐릭터에서 가져오기', '', 'right-to-bracket'
         let plan = null;
         if (!change(() => { plan = applyImport(layers, row.book, { place: importPlace(), policy: 'keep' }); })) return;
         const got = counted(plan.names.add, plan.people.add);
-        notice(got ? `${got}${got.endsWith('명') ? '을' : '를'} 가져왔어요.` : '새로 들어온 것이 없어요.');
+        notice(got ? `${got}${got.endsWith('명') ? '을' : '를'} 가져왔어요.` : '새로 가져온 것이 없어요.');
     }
 
     function toggleSkipCard() {

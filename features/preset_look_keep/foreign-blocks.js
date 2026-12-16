@@ -35,7 +35,7 @@ function cardTags() {
     return out;
 }
 
-/** 프리셋이 보낼 때 지우는(내용을 없애는) 태그 — 매크로는 실행하지 않고 직접 맞춰 봄 */
+/** 프리셋이 보낼 때 지우는(내용을 없애는) 태그: 매크로는 실행하지 않고 직접 맞춰 봄 */
 function metaTagsOf(scripts) {
     const prompt = (scripts ?? []).filter(s => s && !s.disabled && s.promptOnly && s.findRegex
         && Array.isArray(s.placement) && s.placement.includes(AI_OUTPUT) && !/\{\{/.test(s.findRegex));
@@ -71,7 +71,7 @@ function buildMetaIndex() {
     return metaIndex;
 }
 
-/** 글에 든 다른 프리셋 메타 블록: Map<프리셋, 태그[]> — 기준 프리셋 · 전역 · 카드 정규식이 아는 태그는 뺌 */
+/** 글에 든 다른 프리셋 메타 블록: Map<프리셋, 태그[]>. 기준 프리셋 · 전역 · 카드 정규식이 아는 태그는 뺌 */
 export function foreignTags(text, baseNameValue) {
     const index = buildMetaIndex();
     const out = new Map();

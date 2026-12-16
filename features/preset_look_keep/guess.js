@@ -66,7 +66,7 @@ export function claim(text) {
     return null;
 }
 
-/** 다른 확장이 그 답에 적어 둔 프리셋 이름 — 이 기록이 없는 옛 답도 원래 프리셋으로 그리려고.
+/** 다른 확장이 그 답에 적어 둔 프리셋 이름: 이 기록이 없는 옛 답도 원래 프리셋으로 그리려고.
  *  1) 답마다 extra.preset_stamp.preset 을 적는 꼴 (지금 스와이프의 swipe_info 먼저)
  *  2) chat_metadata.presetsBySwipeKey 에 ‘send_date(공백 빼고 소문자)_model_모델(소문자)’ 키로 프리셋 이름(글자) 또는 { genPreset } 을 적는 꼴 */
 function stampedPreset(m) {

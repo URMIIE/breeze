@@ -9,7 +9,7 @@ export function tonePicker(list, start, onPick, onShow) {
     const row = document.createElement('div');
     row.className = 'etk-snd-reelrow';
     const arrow = (by, label) => `<div class="etk-snd-step" role="button" tabindex="0" data-step="${by}" aria-label="${label}"><i class="fa-solid fa-chevron-${by < 0 ? 'left' : 'right'}"></i></div>`;
-    row.innerHTML = `${arrow(-1, '앞 알림음')}<div class="etk-snd-reel" tabindex="0" role="listbox" aria-label="알림음">${list.map((x, i) => `<span role="option" data-i="${i}">${esc(x.name)}</span>`).join('')}</div>${arrow(1, '다음 알림음')}`;
+    row.innerHTML = `${arrow(-1, '이전 알림음')}<div class="etk-snd-reel" tabindex="0" role="listbox" aria-label="알림음">${list.map((x, i) => `<span role="option" data-i="${i}">${esc(x.name)}</span>`).join('')}</div>${arrow(1, '다음 알림음')}`;
     const reel = row.querySelector('.etk-snd-reel');
     const r = { reel, names: [...reel.children], list, shown: -1, picked: start, aim: start, byHand: false, down: false, timer: 0, onPick, onShow };
     showName(r, start);
@@ -94,7 +94,7 @@ function wireReelKeys(r) {
         const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
         if (by) { e.preventDefault(); aimAt(r, r.aim + by); }
     });
-    // 세로 휠은 이 줄을 눌러 둔 동안만 넘김: 설정 화면을 휠로 내리다 이 줄 위를 지날 때 알림음이 바뀌면 안 됨. 옆으로 굴리는 휠은 브라우저가 그대로 넘김
+    // 세로 휠은 이 줄을 눌러 둔 동안만 넘김: 설정 화면을 휠로 내리다 이 줄 위를 지날 때 알림음이 바뀌면 안 됨. 옆으로 스크롤하는 휠은 브라우저가 그대로 넘김
     let last = 0;
     r.reel.addEventListener('wheel', (e) => {
         if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { r.byHand = true; waitSettle(r); return; }

@@ -147,7 +147,7 @@ function autoSections(names) {
     // ② 캐릭터에 붙인 태그(실리태번 캐릭터 목록의 태그)별. 태그가 없는 캐릭터는 마지막 대화 시기별(이번 주 · 이번 달 · 그 전)
     //    (캐릭터 연결만으로 한 폴더에 모으면 거의 다 연결돼 있어 나눈 게 아니었고, 캐릭터마다 폴더를 두면 하나짜리 폴더가 줄줄이 생겼음)
     const DAY = 86400000, now = Date.now();
-    const when = (ch) => { const t = Number(ch.date_last_chat) || 0, d = now - t; return t && d <= 7 * DAY ? ['recent:week', '이번 주에 대화', 1] : t && d <= 30 * DAY ? ['recent:month', '이번 달에 대화', 2] : ['recent:old', '그 전에 대화', 3]; };
+    const when = (ch) => { const t = Number(ch.date_last_chat) || 0, d = now - t; return t && d <= 7 * DAY ? ['recent:week', '이번 주에 대화한 캐릭터', 1] : t && d <= 30 * DAY ? ['recent:month', '이번 달에 대화한 캐릭터', 2] : ['recent:old', '그 전에 대화한 캐릭터', 3]; };
     const tagName = new Map((c.tags || []).map(t => [t.id, t.name]));
     const groups = new Map(), who = new Map();
     for (const ch of chars) {
@@ -164,7 +164,7 @@ function autoSections(names) {
         .forEach(([key, g]) => add(key, g.name, g.books, g.kind !== 1, who));   // 이번 주 것만 펼쳐 둠
     const pd = power_user?.persona_descriptions || {};
     add('persona', '페르소나', Object.values(pd).map(d => d?.lorebook).filter(Boolean), true);
-    add('none', '어디에도 안 걸림', names.filter(n => !used.has(n)), true);
+    add('none', '연결된 곳 없음', names.filter(n => !used.has(n)), true);
     return out;
 }
 
@@ -308,7 +308,7 @@ function renderSide() {
     if (!foot) { foot = document.createElement('div'); foot.className = 'etk-wip-sidefoot'; side.querySelector('.etk-wip-sidebody').append(foot); }
     foot.innerHTML = ui.pickBooks
         ? `<span class="etk-wip-count">${ui.pickedBooks.size}개 선택</span><span class="etk-wip-gap"></span><div class="menu_button etk-wip-tofolder${ui.pickedBooks.size ? '' : ' disabled'}">옮길 폴더 고르기</div><div class="menu_button etk-wip-pickbooks">끝내기</div>`
-        : `${view === 'mine' && o.folders.length ? '<small class="etk-wip-draghint">월드인포를 끌어서 폴더에 넣을 수 있어요</small>' : ''}`;
+        : `${view === 'mine' && o.folders.length ? '<small class="etk-wip-draghint">월드인포를 드래그해서 폴더에 넣을 수 있어요</small>' : ''}`;
     foot.hidden = !foot.innerHTML;   // 새 폴더 버튼은 보기 줄 옆 작은 버튼으로(아래 한 줄을 통째로 차지했음)
     side.querySelector('.etk-wip-now span').textContent = cur || '월드인포 고르기';
     const wi = document.getElementById('WorldInfo');
@@ -316,7 +316,7 @@ function renderSide() {
     if (savedSide() !== ui.sideOpen) try { localStorage.setItem(SIDE_KEY, ui.sideOpen ? '1' : '0'); } catch { /* 이번만 */ }
     wi?.classList.toggle('etk-wip-moreon', !!ui.moreOpen);
     const mb = side.querySelector('.etk-wip-more');
-    if (mb) { mb.classList.toggle('etk-on', !!ui.moreOpen); mb.classList.toggle('fa-ellipsis', !ui.moreOpen); mb.classList.toggle('fa-xmark', !!ui.moreOpen); mb.title = ui.moreOpen ? '버튼 줄 닫기' : '실리태번 버튼 줄, 정렬, 다시 불러오기'; }
+    if (mb) { mb.classList.toggle('etk-on', !!ui.moreOpen); mb.classList.toggle('fa-ellipsis', !ui.moreOpen); mb.classList.toggle('fa-xmark', !!ui.moreOpen); mb.title = ui.moreOpen ? '실리태번 버튼 접기' : '실리태번 버튼 펼치기 (정렬, 다시 불러오기 등)'; }
     side.classList.toggle('etk-open', ui.sideOpen);
     const noServerNote = noServer ? '<div class="etk-wip-noserver"><i class="fa-solid fa-plug"></i>서버 플러그인을 넣으면 이름 아래에 <b>켜짐 41 / 99, 1.2만 토큰</b>처럼 켜 둔 항목 수와 토큰 수가 보여요</div>' : '';
     side.querySelector('.etk-wip-tree').innerHTML = noServerNote + tree;
@@ -520,7 +520,7 @@ function checkOrder(rows) {
         if (noOrder || !api || gen !== orderGen) return;
         if (!want.some(([r, o]) => r.isConnected && r.style.order !== '' && r.style.order !== o)) return;
         noOrder = true;
-        claims?.tell('clash', { saw: 'breeze가 묶음대로 정한 월드인포 항목 순서를 그쪽이 다시 바꿨어요', who: { kind: 'unknown', name: '' } });
+        claims?.tell('clash', { saw: 'breeze가 정한 월드인포 항목 순서가 바로 다시 바뀌어요.', who: { kind: 'unknown', name: '' } });
     }));
 }
 // ②: 쪽 크기 열쇠를 쓰는 쪽(breeze 자신이 쓰는 것은 뺌)
@@ -537,7 +537,7 @@ function checkOnOpen() {
         if (!api || restedSame) return;
         if (!partPage && accountStorage.getItem(PER_PAGE_KEY) !== '1000' && isOther(pageWriter)) {
             partPage = true;
-            claims?.tell('part', { saw: 'breeze가 1000으로 둔 월드인포 한 페이지 항목 수를 그쪽이 다른 값으로 바꿨어요', who: pageWriter });
+            claims?.tell('part', { saw: '월드인포 한 페이지 항목 수가 1000에서 다른 값으로 바뀌어 있어요.', who: pageWriter });
         }
         claims?.recheck();
         // 늦게 끝난 확인이 그사이 끄거나 다시 켠 기능에 붙지 않게: 확인을 시작한 켜짐(start 마다 새로 만드는 holderKids)에서만 반영
@@ -550,7 +550,7 @@ function checkOnOpen() {
             const a = api;
             restedSame = true;
             stop();
-            a.rest('same', { saw: '월드인포 창 안에 그쪽의 칸이 들어와 창 모양이 바뀌었어요', who, back: BACK_AFTER_RELOAD });
+            a.rest('same', { saw: '월드인포 창에 원래 없던 칸이 들어 있어요.', who, back: BACK_AFTER_RELOAD });
         }).catch(() => {});
     }, 300);
 }
@@ -597,7 +597,7 @@ async function act(kind) {
         for (const u of uids) await moveWorldInfoEntry(book, to, Number(u));
         const g = o.groups[book]; if (g) for (const u of uids) delete g.of[u];
         api.save();
-        toastr.info(`${uids.length}개를 '${to}'(으)로 옮겼어요.`);
+        toastr.info(`항목 ${uids.length}개를 '${to}' 월드인포로 옮겼어요.`);
     } else if (kind === 'delete') {
         const ok = await callGenericPopup(`<h3>항목 ${uids.length}개를 지울까요?</h3><small>지우면 되돌릴 수 없어요.</small>`, POPUP_TYPE.CONFIRM, '', { okButton: '지우기', cancelButton: '취소' });
         if (ok !== POPUP_RESULT.AFFIRMATIVE) return;
@@ -753,11 +753,11 @@ export function start(a) {
     claims = claimsFor(a);
     claims.el(['#world_editor_select', '.select2-container:has([id^="select2-world_editor_select"])'], {
         give: 'part',
-        saw: '그쪽이 월드인포 고르는 칸을 누르면 자기 창이 뜨게 바꿔 두어서, 고르는 칸을 숨기지 않고 그대로 두었어요',
+        saw: '월드인포 창에서 편집할 월드인포를 고르는 목록을 누르면, 목록 대신 창이 떠요.',
         onTaken: () => document.getElementById('WorldInfo')?.classList.add('etk-wip-pickother'),
     });
     claims.el(['#WIEntryHeaderTitlesPC', '.WIEntryHeaderTitleMobile', '#world_info_pagination', '#world_popup > .flex-container:has(#world_create_button)', '#world_popup_entries_list .world_entry', '#world_popup_entries_list .world_entry_edit', '#world_popup_entries_list .WIEnteryHeaderControls', '#world_popup_entries_list .world_entry .menu_button', '#world_popup_entries_list .world_entry .inline-drawer'], {
-        saw: '그쪽도 breeze가 접거나 숨기는 월드인포 창 칸(항목 줄, 머리 줄, 페이지 넘기기, 버튼 줄)을 바꾸고 있어요',
+        saw: '월드인포 창의 항목 줄이나 버튼 줄이 이미 바뀌어 있어요.',
     });
     holderKids = new Set(document.getElementById('wi-holder')?.children || []);
     offs.push(watchPageWrites());

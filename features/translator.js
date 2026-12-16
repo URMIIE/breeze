@@ -23,7 +23,7 @@ async function check(stack, body) {
     // 실리태번 안에 든 확장(빠른 답장 등)이 시킨 생성은 실리태번 기본 동작이라 뺌
     if (!isThirdParty(who) || noticed) return;
     noticed = true;
-    api.note('{who}에서도 같은 답을 번역했어요. 같은 답이 모델에 두 번 보내져요.', who);
+    api.note('{who}에서도 같은 답을 번역해서 번역 요청이 두 번 나가요.', who);
 }
 // 호출 기록에서 요청을 낸 쪽만 남김. fetch 를 감싼 확장 파일은 기록 위쪽(실리태번 파일보다 위)에 끼므로 빼고,
 // 실리태번 파일 아래의 확장 파일(실리태번 요청 함수를 부른 확장)을 본다. 실리태번 본 생성처럼 아래에 확장이 없으면 빈 글(누구도 아님)
@@ -144,7 +144,7 @@ function closeDetails(box) {
 export function options(box, a) {
     api = a;
     closeDetails(box);
-    if (resting) { box.innerHTML = `<small>${resting.saw}. ${resting.back}</small>`; return; }
+    if (resting) { box.innerHTML = `<small>${a.restText(resting)}</small>`; return; }
     if (!fresh) { box.innerHTML = '<small>번역을 켜지 못했어요. 새로고침해 주세요.</small>'; return; }
     const o = opts();
     box.innerHTML = `<label class="checkbox_label btr-sep"><input type="checkbox" data-k="separate"><span>확장 창에도 보이기</span></label>

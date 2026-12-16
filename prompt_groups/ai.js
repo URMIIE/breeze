@@ -100,9 +100,9 @@ const KNOWN_MODELS = {
     deepseek: ['deepseek-flash', 'deepseek-v4-pro'],
 };
 const LISTABLE = new Set(['openai', 'custom', 'cohere', 'makersuite', 'openrouter', 'deepseek']);
-const modelCache = new Map();   // 공급자(+주소) → { ids, at } — 이 창에서 한 번 받으면 하루 동안
+const modelCache = new Map();   // 공급자(+주소) → { ids, at }: 이 창에서 한 번 받으면 하루 동안
 const fetching = new Set();
-const failedAt = new Map();   // 목록을 못 받은 공급자 — 10분 동안은 저절로 다시 묻지 않음 (↻ 는 바로)
+const failedAt = new Map();   // 목록을 못 받은 공급자: 10분 동안은 저절로 다시 묻지 않음 (↻ 는 바로)
 const cacheKeyOf = source => source === 'custom' ? `custom@${customUrlOf()}` : source;
 const customUrlOf = () => String(settings().aiCustomUrl || SillyTavern.getContext().chatCompletionSettings?.custom_url || '').trim();
 function loadCache(key) {
@@ -110,7 +110,7 @@ function loadCache(key) {
     try { const v = JSON.parse(localStorage.getItem(`pf-ai-models:${key}`) || 'null'); if (v?.ids && Date.now() - v.at < 864e5) { modelCache.set(key, v); return v; } } catch { /* 없음 */ }
     return null;
 }
-// 다른 확장이 받아 둔 모델 목록(이 브라우저 localStorage, { 키: { at, ids } }, 키 = 공급자 · 'custom:<주소>') — 거기서 불러온 목록도 여기 뜨게
+// 다른 확장이 받아 둔 모델 목록(이 브라우저 localStorage, { 키: { at, ids } }, 키 = 공급자 · 'custom:<주소>'). 거기서 불러온 목록도 여기 뜨게
 const SHARED_MODEL_STORES = ['lt_live_models_v1', 'bl_live_models_v1'];
 function sharedModels(source) {
     const key = source === 'custom' ? `custom:${customUrlOf().replace(/\/+$/, '')}` : source;
@@ -124,21 +124,21 @@ function sharedModels(source) {
     }
     return best;
 }
-/** 받아 둔 목록 중 가장 최근 것(이 확장 · 다른 확장). Vertex 는 목록을 주는 곳이 없어 아래 이름표(KNOWN_MODELS)를 씀 —
+/** 받아 둔 목록 중 가장 최근 것(이 확장 · 다른 확장). Vertex 는 목록을 주는 곳이 없어 아래 이름표(KNOWN_MODELS)를 씀:
  *  다른 공급자의 목록을 빌려 오면 Vertex 에 없는 모델 · 받아쓰기 같은 채팅용이 아닌 모델이 섞였음 */
 function knownList(source) {
     if (!LISTABLE.has(source)) return null;
     const own = loadCache(cacheKeyOf(source)), other = sharedModels(source);
     return [own, other].filter(x => x?.ids?.length).sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null;
 }
-/** 사용자가 다른 확장의 ‘모델 등록’으로 직접 넣은 모델 — 공급자가 목록을 안 주거나 아직 목록에 없는 모델(새 모델 · 미리 보기)이라 받은 목록 앞에 붙임 */
+/** 사용자가 다른 확장의 ‘모델 등록’으로 직접 넣은 모델: 공급자가 목록을 안 주거나 아직 목록에 없는 모델(새 모델 · 미리 보기)이라 받은 목록 앞에 붙임 */
 function registeredModels(source) {
     const ext = SillyTavern.getContext().extensionSettings || {};
     const a = ext.model_register?.sources?.[source];
     const b = ext.customModels?.provider?.[source === 'makersuite' ? 'google' : source];
     return [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])].map(x => String(x ?? '').trim()).filter(Boolean);
 }
-/** 실리태번 서버에 그 공급자의 모델 목록을 물음 (/status — 키는 서버가 붙임) */
+/** 실리태번 서버에 그 공급자의 모델 목록을 물음 (/status, 키는 서버가 붙임) */
 async function fetchModels(source) {
     const key = cacheKeyOf(source);
     if (!LISTABLE.has(source) || fetching.has(key)) return;
@@ -172,7 +172,7 @@ function aiModelsOf(source) {
     return { list: [...new Set(list)], current, loading: fetching.has(cacheKeyOf(source)) };
 }
 
-/** AI 요청 — 연결 방식: 지금 채팅 연결 / 연결 프로필(+모델) / 공급자 직접(+모델). 그룹 나누기는 깊이 추론할 일이 아니라 추론 수준은 낮게 */
+/** AI 요청: 연결 방식: 지금 채팅 연결 / 연결 프로필(+모델) / 공급자 직접(+모델). 그룹 나누기는 깊이 추론할 일이 아니라 추론 수준은 낮게 */
 async function aiCall(system, prompt, signal) {
     const c = SillyTavern.getContext(), s = settings();
     const messages = [{ role: 'system', content: system }, { role: 'user', content: prompt }];
@@ -209,7 +209,7 @@ async function aiCall(system, prompt, signal) {
 
 /** 그룹 이름 한국어로: 한자 · 가나가 있고 한글이 없는 이름만 */
 export const needsKo = s => /[\u3400-\u9fff\u3040-\u30ff]/.test(s) && !/[\uac00-\ud7a3]/.test(s);
-/** 실리태번 서버의 기계 번역기 — [id, 이름, 필요한 저장 키(없으면 바로 씀)] */
+/** 실리태번 서버의 기계 번역기: [id, 이름, 필요한 저장 키(없으면 바로 씀)] */
 export const MT_ENGINES = [['google', 'Google'], ['bing', 'Bing'], ['yandex', 'Yandex'], ['deepl', 'DeepL', 'deepl'], ['deeplx', 'DeepLX', 'deeplx_url'], ['lingva', 'Lingva', 'lingva_url'], ['libre', 'LibreTranslate', 'libre_url']];
 export const mtReady = () => MT_ENGINES.filter(([, , key]) => { if (!key) return true; const v = secret_state?.[key]; return Array.isArray(v) ? v.length > 0 : !!v; });
 export function mtEngine() {
@@ -253,7 +253,7 @@ export function aiTargetLabel() {
     return tr`Current chat connection` + (c.mainApi === 'openai' && cur ? ` (${srcName(cur)} · ${c.getChatCompletionModel?.() || ''})` : '');
 }
 
-/** 처음 쓸 때 무엇을 어디로 보내는지 알림 — ‘다시 묻지 않기’ 전까지 매번 */
+/** 처음 쓸 때 무엇을 어디로 보내는지 알림: ‘다시 묻지 않기’ 전까지 매번 */
 export async function confirmAiSend(count, groupCount = 0) {
     if (settings().aiNoticeOk) return true;
     const e = escapeHtml, root = document.createElement('div');
@@ -396,7 +396,7 @@ export function bindPromptPick(root) {
 export async function aiPlan(order, getPrompt, signal, existing = null) {
     const ids = order.map(x => x.identifier).filter(id => getPrompt(id));
     const lines = ids.map((id, i) => {
-        // 프롬프트 내용 · 켜짐/꺼짐은 보내지 않음 (제작자 글 보호, 묶는 데 필요 없음) — 이름만
+        // 프롬프트 내용 · 켜짐/꺼짐은 보내지 않음 (제작자 글 보호, 묶는 데 필요 없음): 이름만
         return `${i} | ${String(getPrompt(id).name || '').trim() || '(no name)'}`;
     });
     // 기존 그룹: 토글이 바로 들어 있는 그룹만 (안에 그룹만 있는 큰 그룹은 넣을 곳이 아님)

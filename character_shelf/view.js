@@ -116,7 +116,7 @@ function searchBoxHtml(cls, value, placeholder, name) {
 const KINDS = [
     { type: 'OPEN', label: '목록에도 보임', help: '이 폴더 캐릭터도 목록과 선반에 같이 나와요' },
     { type: 'CLOSED', label: '폴더 안에만', help: '이 폴더 캐릭터는 폴더를 열어야 보여요' },
-    { type: 'NONE', label: '태그로만', help: '보통 태그로 쓰고 폴더 줄에는 안 나와요' },
+    { type: 'NONE', label: '태그로만', help: '일반 태그로만 쓰고 폴더 줄에는 나오지 않아요' },
 ];
 // 태그 색 고르기(정한 몇 가지, 잰 값 아님): 실리태번 태그 관리의 색 고르기 대신 이 창 안에서 바로 누르게
 const SWATCHES = ['', 'rgba(222, 120, 120, 0.55)', 'rgba(230, 160, 90, 0.55)', 'rgba(215, 190, 90, 0.55)', 'rgba(120, 180, 120, 0.55)', 'rgba(100, 170, 190, 0.55)', 'rgba(120, 140, 210, 0.55)', 'rgba(170, 130, 200, 0.55)', 'rgba(150, 150, 150, 0.55)'];
@@ -131,12 +131,27 @@ function tagEditHtml(tag) {
         + `<span class="bcs-help">${kind.help}</span></div>`;
 }
 
-export function folderViewHtml(folder, tag, editing, now) {
+/** 정렬 버튼과 펼친 정렬 목록(본 화면 위 칸과 폴더 화면이 같은 것). s = { sort: 고른 SORTS 번호, sortOpen } */
+function sortBtnHtml(s, sorts) {
+    const label = sorts[s.sort]?.label ?? '실리태번 정렬';
+    return `<button type="button" class="bcs-chip bcs-sortbtn${s.sortOpen ? ' bcs-on' : ''}" data-act="sort-open" aria-expanded="${s.sortOpen}">${icon('arrow-down-wide-short')}<span>${label}</span></button>`;
+}
+function sortListHtml(s, sorts) {
+    if (!s.sortOpen) return '';
+    return `<div class="bcs-sorts">${sorts.map((o, i) => `<button type="button" data-act="sort" data-i="${i}" class="${i === s.sort ? 'bcs-on' : ''}">${o.label}${i === s.sort ? icon('check') : ''}</button>`).join('')}</div>`;
+}
+
+export function folderSortHtml(s, sorts) {
+    return `<div class="bcs-folder-sort"><div class="bcs-filters">${sortBtnHtml(s, sorts)}</div>${sortListHtml(s, sorts)}</div>`;
+}
+
+/** items = 그 폴더에서 고른 정렬로 줄 세운 것(머리의 얼굴 모음은 folder.items 차례 그대로) */
+export function folderViewHtml(folder, tag, editing, now, items, sort, sorts) {
     const faces = folder.items.flatMap(e => e.faces.slice(0, 1)).slice(0, 4);
     const kind = (KINDS.find(k => k.type === folder.type) || KINDS[2]).label;
     return `<div class="bcs-shelf"><div class="bcs-folder-top">${faceHtml(faces, folder.name)}<span class="bcs-row-txt"><b>${esc(folder.name)}</b><small>${folder.items.length}명</small></span><span class="bcs-kind">${kind}</span></div>`
         + (editing && tag ? tagEditHtml(tag) : '')
-        + (folder.items.length ? `<div class="bcs-grid">${folder.items.map(e => cardHtml(e, now)).join('')}</div>` : '<div class="bcs-empty">이 폴더에 든 캐릭터가 없어요</div>')
+        + (items.length ? `${folderSortHtml(sort, sorts)}<div class="bcs-grid">${items.map(e => cardHtml(e, now)).join('')}</div>` : '<div class="bcs-empty">이 폴더에 든 캐릭터가 없어요</div>')
         + '</div>';
 }
 
@@ -188,7 +203,7 @@ function manageRowHtml(row, m, options) {
 export function manageHtml(rows, m, foldersOn, options) {
     const folders = rows.filter(r => r.type !== 'NONE'), plain = rows.filter(r => r.type === 'NONE');
     const part = (list, label, hint) => (list.length
-        ? `<div class="bcs-fm-sec"><span>${label} ${list.length}</span>${hint ? '<span>끌어서 차례 바꾸기</span>' : ''}</div>`
+        ? `<div class="bcs-fm-sec"><span>${label} ${list.length}</span>${hint ? '<span>드래그해서 순서 바꾸기</span>' : ''}</div>`
             + `<div class="bcs-fm-group">${list.map(r => manageRowHtml(r, m, options)).join('')}</div>`
         : '');
     const list = `<div class="bcs-fm-title"><b>폴더 관리</b><button type="button" class="bcs-fm-new" data-act="manage-new">${icon('folder-plus')}새 폴더</button></div>`
@@ -215,7 +230,6 @@ const layoutBtn = (s, layout, iconName, label) => `<button type="button" class="
 export function libTopHtml(s, sorts, tagList) {
     const layouts = `<span class="bcs-layout">${layoutBtn(s, 'shelf', 'layer-group', '선반으로 보기')}${layoutBtn(s, 'list', 'list', '목록으로 보기')}${layoutBtn(s, 'grid', 'table-cells-large', '격자로 보기')}</span>`;
     if (s.layout === 'shelf') return `<div class="bcs-lib-top"><div class="bcs-lib-row">${searchBoxHtml('', s.query, '이름으로 찾기', 'lib-q')}${layouts}</div></div>`;
-    const sortLabel = sorts[s.sort]?.label ?? '실리태번 정렬';
     const tf = s.filter.tags;
     const anyFilter = s.filter.fav || s.filter.group || s.filter.folder || tf.selected.length > 0 || tf.excluded.length > 0;
     const fbtn = (f) => `<button type="button" class="bcs-chip${s.filter[f.key] ? ' bcs-on' : ''}" data-act="filter" data-key="${f.key}" aria-pressed="${!!s.filter[f.key]}">${icon(f.icon)}<span>${f.label}</span></button>`;
@@ -227,16 +241,13 @@ export function libTopHtml(s, sorts, tagList) {
         const label = out ? ` aria-label="${esc(t.name)} 빼고"` : '';
         return `<button type="button" class="bcs-chip${cls}" data-act="filter-tag" data-id="${esc(t.id)}" aria-pressed="${on}"${label}>${dot(t)}<span>${esc(t.name)}</span></button>`;
     };
-    const sortList = s.sortOpen
-        ? `<div class="bcs-sorts">${sorts.map((o, i) => `<button type="button" data-act="sort" data-i="${i}" class="${i === s.sort ? 'bcs-on' : ''}">${o.label}${i === s.sort ? icon('check') : ''}</button>`).join('')}</div>`
-        : '';
     return `<div class="bcs-lib-top"><div class="bcs-lib-row">${searchBoxHtml('', s.query, '이름으로 찾기', 'lib-q')}`
         + layouts
-        + `<button type="button" class="bcs-pickbtn${s.picking ? ' bcs-on' : ''}" data-act="picking" aria-pressed="${s.picking}">${icon('check-double')}<span>${s.picking ? '고르기 끝' : '고르기'}</span></button></div>`
-        + `<div class="bcs-filters"><button type="button" class="bcs-chip bcs-sortbtn${s.sortOpen ? ' bcs-on' : ''}" data-act="sort-open" aria-expanded="${s.sortOpen}">${icon('arrow-down-wide-short')}<span>${sortLabel}</span></button>`
+        + `<button type="button" class="bcs-pickbtn${s.picking ? ' bcs-on' : ''}" data-act="picking" aria-pressed="${s.picking}">${icon('check-double')}<span>${s.picking ? '끝내기' : '고르기'}</span></button></div>`
+        + `<div class="bcs-filters">${sortBtnHtml(s, sorts)}`
         + FILTERS.map(fbtn).join('') + tagList.map(tbtn).join('')
-        + (anyFilter ? `<button type="button" class="bcs-chip bcs-clear" data-act="filter-clear">${icon('filter-circle-xmark')}<span>거르기 풀기</span></button>` : '')
-        + `</div>${sortList}</div>`;
+        + (anyFilter ? `<button type="button" class="bcs-chip bcs-clear" data-act="filter-clear">${icon('filter-circle-xmark')}<span>필터 해제</span></button>` : '')
+        + `</div>${sortListHtml(s, sorts)}</div>`;
 }
 
 /** 별 버튼(목록 줄 오른쪽, 격자 · 선반 카드 사진 위에 같은 것) */
@@ -371,7 +382,7 @@ export function tagPickHtml(haveIds, query, allTags, scope) {
     const buttons = options.map(t => `<button type="button" data-act="${scope}-attach" data-id="${esc(t.id)}">${esc(t.name)}</button>`);
     if (q && !exact) buttons.unshift(`<button type="button" class="bcs-new" data-act="${scope}-create">새 태그 '${esc(query.trim())}' 만들기</button>`);
     return `<div class="bcs-tagpick" data-scope="${scope}">${searchBoxHtml('', query, '태그 이름', 'tag-q')}`
-        + `<div class="bcs-tagopts">${buttons.length ? buttons.join('') : '<span class="bcs-help">더 붙일 태그가 없어요. 이름을 치면 새로 만들어요</span>'}</div></div>`;
+        + `<div class="bcs-tagopts">${buttons.length ? buttons.join('') : '<span class="bcs-help">더 붙일 태그가 없어요. 이름을 적으면 새로 만들 수 있어요</span>'}</div></div>`;
 }
 
 function moreMenuHtml(e) {
@@ -407,8 +418,8 @@ const factHtml = (iconName, label, value) => `<div class="bcs-fact">${icon(iconN
 
 // 그룹 · 폴더 줄: 든 곳 이름과 '+ 그룹' · '+ 폴더'(누르면 줄 밑에 고르기)
 const PLACES = {
-    group: { label: '그룹', icon: 'users', hint: '그룹 이름', none: '더 넣을 그룹이 없어요' },
-    folder: { label: '폴더', icon: 'folder', hint: '폴더 이름', none: '더 넣을 폴더가 없어요' },
+    group: { label: '그룹', icon: 'users', hint: '그룹 이름', none: '넣을 수 있는 그룹이 없어요' },
+    folder: { label: '폴더', icon: 'folder', hint: '폴더 이름', none: '넣을 수 있는 폴더가 없어요' },
 };
 
 /** 고르기 후보 버튼(친 글자가 든 것). 누르면 그 자리에서 넣음 */
@@ -490,10 +501,10 @@ export function infoHtml(e, sum, entryTags, allTags, s, now, f) {
 /** 고르기 모드의 아래 줄: 고른 수 · 모두 고르기, 하는 일 버튼, 태그를 누르면 그 위에 태그 고르기 */
 export function bulkHtml(s, shared, allTags) {
     const n = s.selected.size;
-    const tagPanel = s.bulkTagOpen ? `<div class="bcs-bulktags"><span class="bcs-help">누르면 고른 ${n}명 모두에 붙이고, 모두에 붙은 태그는 x로 모두에서 뗄 수 있어요</span>`
+    const tagPanel = s.bulkTagOpen ? `<div class="bcs-bulktags"><span class="bcs-help">태그를 누르면 고른 ${n}명에게 모두 붙이고, x를 누르면 모두에게서 뗄 수 있어요</span>`
         + tagChipsHtml(shared, 'bulk', s.tagQuery, allTags, true) + '</div>' : '';
     const act = (name, iconName, text, danger = false) => `<button type="button" data-act="${name}"${n ? '' : ' disabled'}${danger ? ' class="bcs-danger"' : ''}>${icon(iconName)}<span>${text}</span></button>`;
-    return `<div class="bcs-bulk">${tagPanel}<div class="bcs-bulk-top"><span><b>${n}</b>명 고름</span><button type="button" data-act="select-all">모두 고르기</button>${n ? '<button type="button" data-act="select-none">모두 풀기</button>' : ''}</div>`
+    return `<div class="bcs-bulk">${tagPanel}<div class="bcs-bulk-top"><span><b>${n}</b>명 선택</span><button type="button" data-act="select-all">모두 고르기</button>${n ? '<button type="button" data-act="select-none">모두 풀기</button>' : ''}</div>`
         + `<div class="bcs-bulk-acts">${act('bulk-fav', 'star', '즐겨찾기')}${act('bulk-tag', 'tags', '태그')}${act('bulk-duplicate', 'clone', '복제')}${act('bulk-persona', 'user-tag', '페르소나')}${act('bulk-delete', 'trash-can', '삭제', true)}</div></div>`;
 }
 

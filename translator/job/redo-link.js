@@ -40,7 +40,7 @@ export function createRedoLink(deps) {
     async function redoFor(message) {
         await layers.ready();
         const c = context(), settings = deps.gathered().settings;
-        // 받은 번역으로 그 답을 통째로 다시 그리면 높이가 바뀌어 읽던 자리를 놓쳤다(사용자 2026-12-12 '재번역 받을 땐 읽던 자리로, 맨 위 말고'):
+        // 받은 번역으로 그 답을 통째로 다시 그리면 높이가 바뀌어 읽던 자리를 놓쳤다:
         // 그리기 전에 화면 맨 위 문단을 적어 두고 그린 뒤 그 문단으로 돌린다(늦게 커지는 상태창 틀도 잠깐 따라 맞춘다)
         const save = async target => {
             const chat = document.getElementById('chat');

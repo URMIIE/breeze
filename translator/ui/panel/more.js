@@ -24,7 +24,7 @@ import { iconHtml as fi } from '../dom.js';
 
 // 프리필 칸 아래 안내: 모델이 프리필을 그대로 쓰지 않거나 받지 않을 때(받지 않으면 빼고 보낸다: send/profile.js)
 // 어느 모델 이야기인지 이름을 앞에 적는다
-const PREFILL_NOTE = { changed: name => `${name} 모델은 AI 메시지로 끝나는 요청을 받지 않아요. 그래서 프리필이 유저 메시지로 바뀌어서 가요.`, rejected: name => `${name} 모델은 프리필을 받지 않아서 빼고 보내요` };
+const PREFILL_NOTE = { changed: name => `${name} 모델은 AI 메시지로 끝나는 요청을 받지 않아요. 그래서 프리필을 유저 메시지로 바꿔서 보내요.`, rejected: name => `${name} 모델은 프리필을 받지 않아서 빼고 보내요` };
 
 const chk = on => `<span class="chk${on ? '' : ' off'}">${on ? fi('check') : ''}</span>`;
 /** 체크 줄(시안의 .keep). key 는 누르면 바꿀 값의 이름 */
@@ -79,7 +79,7 @@ ${talkHtml(o)}
 // ── 텍스트 보호 ──
 // 정규식을 처음 쓰는 사람은 빈칸에 무엇을 어떤 꼴로 적는지 알기 어려워, 눌러서 빈칸에 옮겨 적는 예시를 둔다
 const HOLD_EXAMPLES = [
-    { text: 'Name:', note: 'Name: 은 번역하지 않아요' },
+    { text: 'Name:', note: '\'Name:\'이라는 글자는 번역하지 않아요' },
     { text: String.raw`/\(OOC:.*?\)/`, note: '(OOC: 다음 장면으로) 같은 괄호 글은 번역하지 않아요' },
 ];
 const holdExample = (example, i) => `<div class="rule btr-more-example" data-hold-example="${i}" role="button" tabindex="0"><span class="btr-more-code">${esc(example.text)}</span><span>${esc(example.note)}</span></div>`;
@@ -178,7 +178,7 @@ const koreanBody = () => `<div class="ba btr-more-top"><div><small>원문</small
 const parenBody = () => `<div class="ba btr-more-top"><div><small>원문</small><p>"你受伤了吗？" <mark class="hold">(Are you hurt?)</mark></p></div><div><small>번역</small><p>"다쳤어?" <span class="btr-more-gone">(다쳤어?)</span></p></div></div>
 <div class="note">점선으로 표시한 괄호(같은 대사를 다른 언어로 한 번 더 적은 것)는 번역에 넣지 않아요.</div>`;
 // 프리필: 꺼져 있으면 무슨 일을 하는지 한 줄만. 켜져 있으면 본보기(글 앞 두 줄만) · 글 칸 · 저장해 둔 목록
-const PREFILL_OFF = '프리필은 보내는 글 맨 끝에 붙이는 글이에요.';
+const PREFILL_OFF = '프리필은 번역을 요청할 때 맨 끝에 덧붙여 보내는 글이에요.';
 /** 글 칸 높이: 글 줄 수만큼(3~14줄). 더 길면 칸 안에서 스크롤해 본다 */
 const prefillRows = text => Math.min(14, Math.max(3, String(text ?? '').split('\n').length + 1));
 function prefillBody(a) {
@@ -186,14 +186,14 @@ function prefillBody(a) {
     return `<div class="btr-more-req"><small>보내는 순서</small><ol><li>번역 프롬프트</li><li>번역할 글</li><li class="on">프리필<code>${esc(a.prefill.text || '<translation>')}</code></li></ol></div>
 <div class="lab">프리필</div><textarea class="input btr-more-area btr-more-code" data-text="prefill" rows="${prefillRows(a.prefill.text)}" placeholder="&lt;translation&gt;" spellcheck="false" aria-label="프리필">${esc(a.prefill.text)}</textarea>${a.prefillNote ? `<div class="note">${a.prefillNote}</div>` : ''}${a.prefillList}`;
 }
-const AUTO_BODY = `<div class="note">AI 답이 써지기 시작하면 번역을 예약하고, 답이 끝나면 바로 번역해요. 답을 멈추거나 다른 스와이프로 넘기면 번역하지 않아요. 예약된 답의 번역 버튼을 누르면 그 답만 풀려요.</div>`;
-const TOP_BODY = '<div class="note btr-more-top">번역이 끝나면 그 답의 첫 줄이 화면 맨 위에 오게 옮겨요. 답이 화면에 다 들어오면 옮기지 않아요. 채팅 전부 번역 중이거나, 다른 곳으로 스크롤해 읽는 중이면 옮기지 않아요.</div>';
+const AUTO_BODY = `<div class="note">AI 답이 나오기 시작하면 번역을 예약하고, 답이 끝나면 바로 번역해요. 답을 멈추거나 다른 스와이프로 넘기면 번역하지 않아요. 예약된 답의 번역 버튼을 누르면 그 답의 예약만 취소돼요.</div>`;
+const TOP_BODY = '<div class="note btr-more-top">번역이 끝나면 그 답의 첫 줄부터 보이게 스크롤해요. 답이 화면에 다 보이거나, 채팅 전부 번역 중이거나, 다른 곳을 읽고 있을 때는 스크롤하지 않아요.</div>';
 const stallCell = (name, input) => `<div><div class="lab">${name}</div>${input}</div>`;
-const stallBody = a => `<div class="btr-more-stall">${stallCell('중간에 멈추면', num('stall_idle', a.stall.stall_idle, '초'))}${stallCell('자동 다시 요청', num('stall_retries', a.stall.stall_retries, '번', 5))}${stallCell('첫 글자가 안 오면', num('stall_first', a.stall.stall_first, '초'))}</div>
+const stallBody = a => `<div class="btr-more-stall">${stallCell('중간에 멈추면', num('stall_idle', a.stall.stall_idle, '초'))}${stallCell('다시 요청할 횟수', num('stall_retries', a.stall.stall_retries, '번', 5))}${stallCell('첫 글자가 늦으면', num('stall_first', a.stall.stall_first, '초'))}</div>
 <div class="note">정한 시간 동안 글이 오지 않으면 끊어요. 중간에 멈춘 답은 정한 횟수만큼 다시 요청해요. 0초로 두면 끊지 않고 기다려요.</div>`;
 const stallValue = a => `${a.stall.stall_idle}초, ${a.stall.stall_retries}번`;
 // 번역 이어 받기: breeze 서버 플러그인에 그 기능이 있을 때만 줄을 보인다(send/held.js)
-const HOLD_BODY = '<div class="note btr-more-top">받는 중에 새로고침하거나 창을 닫아도 서버가 끝까지 받고, 다시 열면 붙여요.</div>';
+const HOLD_BODY = '<div class="note btr-more-top">받는 중에 새로고침하거나 창을 닫아도 서버가 끝까지 받고, 다시 열면 번역이 보여요.</div>';
 const holdLine = (a, sub) => (holdKnown() === true ? flipLine('adv:hold', 'cloud-arrow-down', '번역 이어 받기', 'hold', a.hold, HOLD_BODY, sub) : '');
 function advancedBody(a, open) {
     const sub = open.startsWith('adv:') ? open : '';
@@ -208,7 +208,7 @@ function advancedBody(a, open) {
 
 // ── 데이터 ──
 // 지우기: 줄을 펴면 바로 확인 한 번(무엇이 몇 개 지워지는지와 지우기 · 취소)
-const clearBody = count => `<div class="note btr-more-top">번역된 답 ${count.messages}개의 번역을 지워요. 원문은 그대로고, 되돌릴 수 없어요.</div><div class="btns"><span class="go sm solid" data-act="clear-yes" role="button" tabindex="0">지우기</span><span class="go sm line" data-act="clear-no" role="button" tabindex="0">취소</span></div>`;
+const clearBody = count => `<div class="note btr-more-top">번역된 답 ${count.messages}개의 번역을 지워요. 원문은 그대로 남고, 지운 번역은 되돌릴 수 없어요.</div><div class="btns"><span class="go sm solid" data-act="clear-yes" role="button" tabindex="0">지우기</span><span class="go sm line" data-act="clear-no" role="button" tabindex="0">취소</span></div>`;
 const memoryBody = chat => `<div class="note btr-more-top">같은 글을 다시 번역할 때 쓰려고 기억해 둔 번역을 비워요. 화면에 보이는 번역은 채팅에 저장돼 있어서 그대로예요.</div><div class="btns">${chat ? '<span class="go sm line danger" data-act="memory-chat" role="button" tabindex="0">이 채팅 것만 비우기</span>' : ''}<span class="go sm line danger" data-act="memory-all" role="button" tabindex="0">${fi('trash')}&nbsp;전부 비우기</span></div>`;
 
 /** 화면 전체. state.open: 펴 둔 줄('adv' 는 고급만, 'adv:paren' 은 고급 안의 그 줄), state.sub: 그 줄 안에서 펴 둔 것 */
@@ -294,7 +294,7 @@ function renderMore(box, api) {
     function addHold() {
         const input = root.querySelector('[data-draft="hold"]'), text = input.value.trim();
         if (!text) return;
-        if (!parsePattern(text)) return say('정규식을 읽지 못했어요.', 'warning');
+        if (!parsePattern(text)) return say('정규식이 맞게 적혔는지 확인해 주세요.', 'warning');
         const rules = readSettings(c().extensionSettings).userRules;
         if (!rules.includes(text)) change(() => write('user_defined_regexes', [...rules, text]));
     }

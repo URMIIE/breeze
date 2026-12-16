@@ -1,5 +1,5 @@
 // 플로팅 메시지 버튼: 채팅 화면에 늘 떠 있는 버튼 하나. 누르면 고른 메시지 버튼만 펼쳐지고, 그중 하나를 누르면 화면 가운데쯤 보이는 메시지의 진짜 버튼을 눌러 준다.
-// 까닭: 메시지 버튼(⋯ 메뉴 등)은 메시지 위쪽에만 있어서, 긴 답은 맨 위로 올라가야 누를 수 있었음(2026-12-12 사용자 요청, 시안 patches/perf-check/out/design/breeze-float-mes-buttons-mock.html '가').
+// 까닭: 메시지 버튼(⋯ 메뉴 등)은 메시지 위쪽에만 있어서, 긴 답은 맨 위로 올라가야 누를 수 있었음.
 // 버튼을 복제하지 않고 그 메시지 안의 버튼을 click() 하므로 실리태번, 확장이 건 처리가 그대로 돈다. 메시지 DOM 은 건드리지 않고, 목록을 연 동안 고른 메시지에 표시 클래스 하나만 붙인다.
 // 옵션 열쇠: list(펼칠 버튼 종류 이름 차례), known({ 종류: { label, icon, html } } 본 버튼 이름표), place({ narrow|wide: { fx, fy } } 버튼 오른쪽, 아래 여백 px), icon(떠 있는 버튼 아이콘)
 // 겹침: 없음(떠 있는 버튼 하나와 그 목록만 더함. 버튼 숨기고 꺼내기의 이름표 기억은 읽기만 함)
@@ -56,7 +56,7 @@ const htmlIcon = btn => (iconClasses(btn) ? '' : (btn.querySelector('svg, img, i
 /** 고를 메시지, 끝 메시지 몇 개, 견본(#message_template)의 버튼을 보고 이름표 기억을 고침 */
 function collect(target) {
     const o = opts(), seen = new Map();
-    o.known ??= {};   // 처음 켠 설정엔 없음(없는 채 o.known[k] 를 읽어 목록이 열리지 않았음, 2026-12-12 8001)
+    o.known ??= {};   // 처음 켠 설정엔 없음(없는 채 o.known[k] 를 읽어 목록이 열리지 않았음)
     const roots = [target, ...document.querySelectorAll('#chat > .mes:nth-last-child(-n+3)'), document.getElementById('message_template')];
     for (const root of roots) {
         if (!root) continue;
@@ -105,7 +105,7 @@ function markTarget(mes) {
     mes?.classList.add(MARK);
 }
 const titleOf = (mes) => {
-    if (!mes) return '고를 메시지가 없어요';
+    if (!mes) return '화면에 메시지가 없어요';
     const name = mes.querySelector('.name_text')?.textContent?.trim() || mes.getAttribute('ch_name') || '';
     return `#${mes.getAttribute('mesid') ?? ''} ${name}`.trim();
 };
@@ -153,7 +153,7 @@ function setFloat(right, bottom) {
     Object.assign(box.style, { right: `${right}px`, bottom: `${bottom}px` });
     // html 에 transform 을 건 테마는 fixed 의 기준이 화면이 아니게 됨(프리셋 폴더 떠 있는 버튼과 같은 문제): 놓인 자리를 재서 어긋난 만큼 옮김
     const got = box.getBoundingClientRect();
-    if (!got.width) return;   // 숨긴 동안(채팅이 없을 때)은 잴 수 없음: 잰 0 으로 옮기면 화면 밖으로 나갔음(2026-12-12 8001). 보일 때 showIfChat 이 다시 놓음
+    if (!got.width) return;   // 숨긴 동안(채팅이 없을 때)은 잴 수 없음: 잰 0 으로 옮기면 화면 밖으로 나갔음. 보일 때 showIfChat 이 다시 놓음
     const offY = got.bottom - (innerHeight - bottom), offX = got.right - (innerWidth - right);
     if (Math.abs(offY) > 1) box.style.bottom = `${bottom + offY}px`;
     if (Math.abs(offX) > 1) box.style.right = `${right + offX}px`;
@@ -229,7 +229,7 @@ function draw() {
     menu.innerHTML = view.mode === 'edit' ? editHtml() : listHtml();
     const scroller = menu.querySelector('.etk-fmb-list');
     if (scroller) scroller.scrollTop = keep;
-    // 자리를 먼저 재고 메시지 표시는 그 뒤에: 메시지에 클래스를 먼저 붙이면 자리를 잴 때 채팅 전체 모양을 다시 계산해(8001 긴 채팅에서 한 번 25~37ms) 열 때마다 기다렸음
+    // 자리를 먼저 재고 메시지 표시는 그 뒤에: 메시지에 클래스를 먼저 붙이면 자리를 잴 때 채팅 전체 모양을 다시 계산해(긴 채팅에서 한 번 25~37ms) 열 때마다 기다렸음
     placeMenu();
     markTarget(view.mode === 'list' ? view.target : null);
 }
@@ -253,7 +253,7 @@ function listHtml() {
         return `<button type="button" class="etk-fmb-item" data-key="${esc(key)}"${off ? ' disabled' : ''}>${iconHtml(info)}<span>${esc(info.label)}</span>${off ? '<small>이 메시지엔 없음</small>' : ''}</button>`;
     }).join('');
     return `<div class="etk-fmb-head"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i><span>${esc(titleOf(target))}</span><button type="button" class="etk-fmb-go">고르기</button></div>`
-        + (rows || '<p class="etk-fmb-empty">펼칠 버튼이 없어요. 고르기에서 넣을 수 있어요.</p>');
+        + (rows || '<p class="etk-fmb-empty">펼칠 버튼이 없어요. \'고르기\'에서 넣을 수 있어요.</p>');
 }
 
 function editHtml() {
@@ -266,9 +266,9 @@ function editHtml() {
     // 짝 버튼은 앞 이름 하나로만(leadOf), 이미 펼칠 목록에 있는 것은 빼고
     const rest = Object.keys(names).filter(k => validKey(k) && names[k]?.label && leadOf(k) === k && !mine.includes(k));
     const restHtml = rest.map(k => row(k, names[k], '<button type="button" data-do="add" class="is-add" aria-label="넣기"><i class="fa-solid fa-plus"></i></button>')).join('');
-    return '<div class="etk-fmb-top"><span>펼칠 버튼 고르기</span><button type="button" class="etk-fmb-done">다 했어요</button></div>'
+    return '<div class="etk-fmb-top"><span>펼칠 버튼 고르기</span><button type="button" class="etk-fmb-done">완료</button></div>'
         + `<div class="etk-fmb-list"><div class="etk-fmb-sec"><span>펼칠 버튼</span><small>${mine.length}</small></div>${inList || '<p class="etk-fmb-empty">아래에서 넣을 수 있어요</p>'}`
-        + `<div class="etk-fmb-sec"><span>더 넣을 수 있는 버튼</span><small>${rest.length}</small></div>${restHtml || '<p class="etk-fmb-empty">본 메시지 버튼은 다 넣었어요</p>'}</div>`;
+        + `<div class="etk-fmb-sec"><span>더 넣을 수 있는 버튼</span><small>${rest.length}</small></div>${restHtml || '<p class="etk-fmb-empty">더 넣을 버튼이 없어요</p>'}</div>`;
 }
 
 function onMenuClick(e) {
@@ -366,7 +366,7 @@ export function stop() {
     api = null;
 }
 
-// 세부 설정: 떠 있는 버튼 아이콘 고르기(2026-12-12 사용자 '아이콘은 사용자마음대로'). 펼칠 버튼은 목록 머리의 '고르기'에서
+// 세부 설정: 떠 있는 버튼 아이콘 고르기. 펼칠 버튼은 목록 머리의 '고르기'에서
 export function options(box, a) {
     const draw = () => {
         const now = iconOf(a.options().icon);

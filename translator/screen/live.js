@@ -18,7 +18,7 @@ const seen = new WeakMap();   // 글 조각 → 우리가 써 넣은 글
 const watched = new WeakSet();   // 감시를 붙인 iframe 문서
 /**
  * 속성 바뀜이 숨겨 둔 칸을 드러냈나: hidden 이 빠짐, style 의 display 나 visibility 가 바뀜, class 가 바뀐 요소 아래에 글이 있음.
- * 숨긴 칸 안의 글은 입히지 않고 넘기므로(host.skip) 드러날 때 다시 입혀야 한다(2026-12-09 휴대폰 화면: 잠금을 풀면 목록이 원문).
+ * 숨긴 칸 안의 글은 입히지 않고 넘기므로(host.skip) 드러날 때 다시 입혀야 한다(휴대폰 화면: 잠금을 풀면 목록이 원문이었다).
  * style 이 계속 바뀌는 화면(시계, 움직임)에서 자꾸 다시 입히지 않게 보이기와 상관없는 바뀜은 넘긴다
  */
 function uncovered(record) {

@@ -54,7 +54,7 @@ function makePlacer(chat) {
     };
 }
 /** Every variant of every message in an entry, with its translation. */
-// 아래 export 다섯은 patches/tests/qr-shelf-swipe.test.mjs 가 씀(2026-12-09 안 쓰는 줄 알고 뺐다가 시험이 깨져 되돌림)
+// 아래 export 다섯은 patches/tests/qr-shelf-swipe.test.mjs 가 씀(코드에서 안 쓰여도 빼지 않음)
 export function entryPages(en) {
     const pages = [];
     for (const m of en.msgs ?? []) {
@@ -64,7 +64,7 @@ export function entryPages(en) {
         sw.forEach((t, k) => {
             const text = k === cur ? (m.mes ?? t) : t;
             if (!String(text ?? '').trim()) return;
-            // 원문 보기 중에 치운 답은 번역이 original_translation_backup 에 있고 display_text 는 원문 (2026-11-05)
+            // 원문 보기 중에 치운 답은 번역이 original_translation_backup 에 있고 display_text 는 원문
             const tr = x => x?.original_translation_backup || x?.display_text;
             const trans = (k === cur ? tr(m.extra) : undefined) ?? tr(m.swipe_info?.[k]?.extra) ?? null;
             pages.push({ m, k, text: String(text), trans: trans && String(trans).trim() ? String(trans) : null, date: m.swipe_info?.[k]?.send_date ?? m.send_date });
@@ -173,7 +173,7 @@ function splitParagraphs(text) {
  * piece by piece: take those parts out of both texts first.
  */
 let hiddenRes = null;
-let regexKit = null;   // { all: 허용된 정규식 전부, compile } — 상태창 정규식을 글마다 고를 때 씀
+let regexKit = null;   // { all: 허용된 정규식 전부, compile }. 상태창 정규식을 글마다 고를 때 씀
 const shownOnScreen = sc => sc && !sc.disabled && !sc.promptOnly && Array.isArray(sc.placement) && sc.placement.includes(2)
     && typeof sc.findRegex === 'string' && sc.findRegex.trim();
 export async function loadHiddenRes() {
@@ -877,7 +877,7 @@ function panelLineDetail(P) {
                     <button class="qln-back" data-act="back" title="목록으로"><i class="fa-solid fa-arrow-left"></i></button>
                     <h2 class="qln-title" data-act="rename" title="눌러서 이름 바꾸기">${esc(displayText(en.name) || en.label || 'QR')} <i class="fa-solid fa-pen qln-title-pen"></i></h2>
                     <div class="qln-head-acts">
-                        <button class="qln-b qln-wide" data-act="restore" title="${S().restoreAtUse ? '이 QR을 쓴 자리(바로 위 메시지 뒤)에' : '채팅 맨 끝에'} 보이는 메시지로 넣어요"><i class="fa-solid fa-arrow-up-from-bracket"></i> 채팅에 넣기</button>
+                        <button class="qln-b qln-wide" data-act="restore" title="${S().restoreAtUse ? '이 QR을 쓴 자리에' : '채팅 맨 끝에'} 메시지로 다시 넣어요"><i class="fa-solid fa-arrow-up-from-bracket"></i> 채팅에 넣기</button>
                         <button class="qln-b d qln-wide" data-act="del"><i class="fa-solid fa-trash-can"></i> 지우기</button>
                         <details class="qln-more"><summary class="qln-b" title="더 보기"><i class="fa-solid fa-ellipsis"></i></summary>
                             <div class="qln-more-menu">
@@ -1217,7 +1217,7 @@ function bindPanelDetailClick(P) {
         if (md) { setLineMode(md); P.renderDetail(); return; }
         const act = e.target.closest('[data-act]')?.dataset.act;
         if (act === 'back') { P.hideDetail(); return; }
-        // (2026-11-06) 긴 답: 답 맨 위 · 맨 아래로
+        // 긴 답: 답 맨 위 · 맨 아래로
         if (act === 'mesbottom' || act === 'mestop') { P.jumpInAnswer(act === 'mestop'); return; }
         if (!s) return;
         if (act === 'stamp') { askStamp(entryPages(s.en)[P.page]); return; }
@@ -1244,7 +1244,7 @@ function bindPanelDetailClick(P) {
             const pg = pages[P.page];
             if (!pg) return;
             const last = pages.length <= 1;
-            const ok = await c.Popup.show.confirm(last ? '마지막 답이에요. 이 기록을 통째로 지울까요?' : `이 답(${P.page + 1}/${pages.length})만 지울까요?`, '지운 뒤 알림을 누르면 되돌릴 수 있어요.');
+            const ok = await c.Popup.show.confirm(last ? '마지막 답이에요. 이 기록을 통째로 지울까요?' : `이 답(${P.page + 1}/${pages.length})만 지울까요?`, '지운 뒤에 뜨는 알림을 누르면 되돌릴 수 있어요.');
             if (!ok) return;
             const en = s.en;
             const at = store.indexOf(en);
@@ -1274,7 +1274,7 @@ function bindPanelDetailClick(P) {
             const n = Array.isArray(pg?.m?.swipes) ? pg.m.swipes.length : 1;
             let pick = null;
             if (pg && n > 1) {
-                const r = await c.Popup.show.confirm('채팅에 넣기', `이 답은 스와이프가 ${n}개예요. 이 답(${pg.k + 1}번째)만 넣을까요, 전부 넣을까요?`, { okButton: '이 답만', cancelButton: '취소', customButtons: ['전부'] });
+                const r = await c.Popup.show.confirm('채팅에 넣기', `이 답은 스와이프가 ${n}개예요. 보고 있는 답(${pg.k + 1}번째)만 넣을까요, 전부 넣을까요?`, { okButton: '보고 있는 답만', cancelButton: '취소', customButtons: ['전부'] });
                 if (r === 1) pick = { msg: pg.m, k: pg.k, only: true };
                 else if (r === 2) pick = { msg: pg.m, k: pg.k, only: false };
                 else return;
@@ -1291,7 +1291,7 @@ function bindPanelDetailClick(P) {
         }
         if (act === 'export1') P.openExport(e.target.closest('.qln-more'), () => [archiveExportItem(s, P)].filter(Boolean), true);
         if (act === 'del') {
-            const ok = await c.Popup.show.confirm('QR 기록에서 이 답을 지울까요?', '지우면 되돌릴 수 없어요.');
+            const ok = await c.Popup.show.confirm('이 QR 기록을 지울까요?', '지우면 되돌릴 수 없어요.');
             if (!ok) return;
             store.splice(store.indexOf(s.en), 1);
             await c.saveMetadata();
@@ -1420,12 +1420,12 @@ function bindExportPanel(P) {
         if (!out) return;
         const what = exp.one ? '이 답을' : `답 ${out.n}개를`;
         if (b.dataset.act === 'exp-copy') {
-            if (await copyText(out.text)) toastr.success(`${what} 복사했어요.`); else toastr.error('복사가 막혀 있어요.');
+            if (await copyText(out.text)) toastr.success(`${what} 복사했어요.`); else toastr.error('복사하지 못했어요.');
             return;
         }
         const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '_');
         downloadText(`QR답_${stamp}.txt`, out.text);
-        toastr.success(`${what} 저장했어요.`);
+        toastr.success(`${what} txt 파일로 저장했어요.`);
     });
 }
 
@@ -1449,9 +1449,9 @@ function bindPanelBars(P) {
             updatePick(); P.renderList();
         }
         if (act === 'sel-del') {
-            if (!picked.size) { toastr.info('지울 걸 먼저 골라 주세요.'); return; }
+            if (!picked.size) { toastr.info('지울 기록을 먼저 골라 주세요.'); return; }
             const gone = store.map((en, at) => ({ en, at })).filter(x => picked.has(x.en));
-            const ok = await c.Popup.show.confirm(`QR 기록 ${gone.length}개를 지울까요?`, '지운 뒤 알림을 누르면 되돌릴 수 있어요.');
+            const ok = await c.Popup.show.confirm(`QR 기록 ${gone.length}개를 지울까요?`, '지운 뒤에 뜨는 알림을 누르면 되돌릴 수 있어요.');
             if (!ok) return;
             for (const { en } of gone) store.splice(store.indexOf(en), 1);
             await c.saveMetadata();

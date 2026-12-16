@@ -61,11 +61,11 @@ function hiddenPane(S) {
 }
 function morePane(o, asking) {
     const swatch = `<span class="bw-swatch" style="background: ${esc(o.color || 'var(--SmartThemeBlurTintColor)')}"></span>`;
-    return `<button type="button" class="bw-line" data-do="dock" role="switch" aria-checked="${o.dock.on}"><span>늘 떠 있는 줄</span><span class="bw-sw${o.dock.on ? ' bw-sw-on' : ''}"></span></button>`
+    return `<button type="button" class="bw-line" data-do="dock" role="switch" aria-checked="${o.dock.on}"><span>아이콘 줄 늘 띄우기</span><span class="bw-sw${o.dock.on ? ' bw-sw-on' : ''}"></span></button>`
         + `<button type="button" class="bw-line" data-do="color"><span>창 색</span>${swatch}</button>`
         + (o.color ? '<button type="button" class="bw-line" data-do="theme-color"><span>창 색을 테마 색으로</span><i class="fa-solid fa-rotate-left"></i></button>' : '')
         + (asking
-            ? '<div class="bw-ask"><span>모양만 처음으로 돌릴까요?</span><div class="bw-row"><button type="button" class="bw-btn" data-do="reset-yes">되돌리기</button><button type="button" class="bw-btn" data-do="reset-no">취소</button></div></div>'
+            ? '<div class="bw-ask"><span>모양만 처음으로 되돌릴까요?</span><div class="bw-row"><button type="button" class="bw-btn" data-do="reset-yes">되돌리기</button><button type="button" class="bw-btn" data-do="reset-no">취소</button></div></div>'
             : '<button type="button" class="bw-line" data-do="reset"><span>처음 모습으로 되돌리기</span><i class="fa-solid fa-rotate-left"></i></button>')
         + `<input type="color" class="bw-color-input" tabindex="-1" aria-hidden="true" value="${esc(o.color || '#888888')}">`;
 }
@@ -78,12 +78,12 @@ function mainHtml(S, pane = PANES[S.sheetTab](S)) {
         const on = S.sheetTab === id;
         return `<button type="button" class="bw-tab${on ? ' bw-sel' : ''}" data-tab="${id}" aria-expanded="${on}">${text}</button>`;
     }).join('');
-    const tip = '<div class="bw-tip bw-tip-center">끌어서 옮기고, 겹쳐서 폴더로 묶을 수 있어요</div>';
+    const tip = '<div class="bw-tip bw-tip-center">드래그해서 옮기고, 겹쳐서 폴더로 묶을 수 있어요</div>';
     return `${tip}<div class="bw-tabs">${tabs}</div><div class="bw-pane">${pane}</div>`;
 }
 /**
  * 설정 칸 높이를 정할 때 재는 내용들. 탭을 바꿔도 창 아래 끝이 그대로이게 설정 탭을 다 재서 가장 긴 것에 맞춘다.
- * '숨긴 것'은 숨긴 아이콘 수만큼 길어지는 목록이라 빼고 그 칸 안에서 굴린다. 창 색 줄은 색을 고르면 생기므로 늘 있는 것으로 잰다.
+ * '숨긴 것'은 숨긴 아이콘 수만큼 길어지는 목록이라 빼고 그 칸 안에서 스크롤한다. 창 색 줄은 색을 고르면 생기므로 늘 있는 것으로 잰다.
  */
 export function heightSamples(S) {
     const more = morePane({ ...S.o, color: S.o.color || '#888888' }, false);
@@ -111,13 +111,13 @@ function iconEditorHtml(S, key) {
         + '<div class="bw-tip">Font Awesome 아이콘 이름을 적거나 그림을 올릴 수 있어요.</div>'
         + `<div class="bw-row"><button type="button" class="bw-btn" data-do="pic">그림 올리기</button>${mine.img ? '<button type="button" class="bw-btn" data-do="pic-clear">그림 빼기</button>' : ''}</div>`
         + (o.look === 'b' || o.tone !== 'c4' ? '' : `<label class="bw-field"><span>색</span><input type="color" data-f="color" value="${esc(mine.color || toHex(colorPair(o, key)[0]))}"></label>`)
-        + `<label class="bw-check"><input type="checkbox" data-f="dock"${o.dock.items.includes(key) ? ' checked' : ''}> 늘 떠 있는 줄에 두기</label>`
+        + `<label class="bw-check"><input type="checkbox" data-f="dock"${o.dock.items.includes(key) ? ' checked' : ''}> 늘 띄우는 아이콘 줄에 넣기</label>`
         + '<div class="bw-row"><button type="button" class="bw-btn" data-do="icon-reset">원래대로</button><button type="button" class="bw-btn" data-do="back">닫기</button></div>';
 }
 function folderEditorHtml(folder) {
     return '<h4>폴더</h4>'
         + `<label class="bw-field"><span>이름</span><input type="text" data-f="folder-name" value="${esc(folder.name)}"></label>`
-        + '<div class="bw-tip">아이콘을 이 폴더 위에 겹치면 폴더 안에 들어가요. 꺼내려면 폴더 안 아이콘을 폴더 밖으로 끌어 주세요.</div>'
+        + '<div class="bw-tip">아이콘을 이 폴더 위로 드래그하면 폴더에 넣을 수 있어요. 꺼낼 때는 폴더 안의 아이콘을 밖으로 드래그해 주세요.</div>'
         + '<div class="bw-row"><button type="button" class="bw-btn" data-do="folder-remove">폴더 풀기</button><button type="button" class="bw-btn" data-do="back">닫기</button></div>';
 }
 export function paintSheet(S, H) {
@@ -373,7 +373,7 @@ function onPullEnd() {
 
 // ── 끌어서 차례 바꾸기 · 폴더에 넣기 ──
 // 손가락으로도 바로 끌리게 꾸미기 중엔 아이콘에 touch-action: none. 끄는 동안은 transform 만 한 프레임에 한 번.
-// 격자 끝 가까이 가면 격자를 굴려 줌(아이콘이 많아 창 밖에 있는 자리로도 옮길 수 있게)
+// 격자 끝 가까이 가면 격자를 스크롤해 줌(아이콘이 많아 창 밖에 있는 자리로도 옮길 수 있게)
 const EDGE = 28, STEP = 8;
 export function onGridDown(S, H, e) {
     if (!S.editing || e.button > 0) return;
@@ -381,8 +381,8 @@ export function onGridDown(S, H, e) {
     if (!app || e.target.closest('.bw-x') || !S.grid.contains(app)) return;
     swallowClick = false;
     drag = { S, H, app, key: app.dataset.key, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, top: S.grid.scrollTop, moved: false, over: null, merge: false, raf: 0 };
-    // 손가락: 바로 끌면 서랍을 굴리려던 손짓까지 순서 바꾸기가 됐다. HOLD_MS 동안 거의 안 움직이고 누르고 있어야 끌기,
-    // 그 전에 움직이면 끌기를 그만두고 브라우저가 굴림(touch-action: pan-y). 끌기가 시작되면 touchmove 를 막아 굴림을 멈춤
+    // 손가락: 바로 끌면 서랍을 스크롤하려던 손짓까지 순서 바꾸기가 됐다. HOLD_MS 동안 거의 안 움직이고 누르고 있어야 끌기,
+    // 그 전에 움직이면 끌기를 그만두고 브라우저가 스크롤(touch-action: pan-y). 끌기가 시작되면 touchmove 를 막아 스크롤을 멈춤
     if (e.pointerType === 'touch') {
         const d = drag;
         d.hold = true;

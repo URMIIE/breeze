@@ -10,7 +10,7 @@ export function wireNameTranslate(ed) {
     const transNote = transBox.querySelector('.etk-pg-be-trans-note');
     const transRun = transBox.querySelector('.etk-pg-be-trans-run');
     let transWay = settings().transHow === 'ai' ? 'ai' : 'machine';
-    const origName = new Map();   // 번역 전 원래 이름 — 다시 번역할 땐 늘 원래 이름에서
+    const origName = new Map();   // 번역 전 원래 이름: 다시 번역할 땐 늘 원래 이름에서
     const paintTrans = () => {
         transBox.querySelectorAll('.etk-pg-be-trans-how .etk-pg-ed-chip').forEach(b => b.setAttribute('aria-checked', String(b.dataset.how === transWay)));
         transNote.textContent = transWay === 'ai' ? tr`Sends only the group names to ${aiTargetLabel()}.` : tr`Sends only the group names to ${mtName(mtEngine())}.`;

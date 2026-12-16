@@ -234,7 +234,7 @@ function carryFixes(pairs, rows, owners, people = []) {
 function pickRows(state, ats) {
     const wanted = new Set(ats);
     const rows = state.rows.filter(row => wanted.has(row.at));
-    if (!state.even || !rows.length || rows.length !== wanted.size) throw failure('고른 문단을 이 번역에서 찾지 못했어요. 판을 다시 열어 주세요.');
+    if (!state.even || !rows.length || rows.length !== wanted.size) throw failure('고른 문단을 이 번역에서 찾지 못했어요. 재번역 창을 다시 열어 주세요.');
     const source = rows.map(row => row.src.body).join('\n\n');
     if (paragraphs(source, state.plan.hold).length !== rows.length) throw failure('이 문단들은 따로 번역할 수 없어요. 글 전체를 재번역해 주세요.');
     return { rows, source };
@@ -252,14 +252,14 @@ async function redoPicked(work) {
     const before = new Map(rows.map(row => [row.src.body.trim(), withoutHeld(row.text, state.plan.hold).trim()]));
     const previous = previousOf(choice, src => before.get(String(src).trim()) ?? '');
     const out = await freshOnce(work, sent.plan, { text: source, redo: true, guidance: guidanceOf(deps, choice), fixed: fixedOf(rows, owners), previous, always: sent.always });
-    if (out.failed.length) throw failure(out.shifted ? SHIFTED_NOTE : '이번에도 번역을 다 받지 못해서 바꾸지 않았어요.');
+    if (out.failed.length) throw failure(out.shifted ? SHIFTED_NOTE : '번역을 다 받지 못해서 바꾸지 않았어요.');
     const got = paragraphs(out.text, state.plan.hold);
-    if (got.length !== rows.length) throw failure(`보낸 문단은 ${rows.length}개인데 ${got.length}개로 돌아와서 바꾸지 않았어요. 다시 해 주세요.`);
+    if (got.length !== rows.length) throw failure(`문단 ${rows.length}개를 보냈는데 번역이 ${got.length}개로 와서 바꾸지 않았어요. 다시 해 주세요.`);
 
     const target = await stillThere(guard);
-    if (translationOf(target) !== translation) throw failure('그 사이 번역문이 바뀌어서 붙이지 않았어요.', { cancelled: true, reason: 'display' });
+    if (translationOf(target) !== translation) throw failure('그사이 번역문이 바뀌어서 재번역한 글을 넣지 않았어요.', { cancelled: true, reason: 'display' });
     const swapped = swapParagraphs(translation, rows.map(row => row.part), got.map(part => replaceBanned(part.body)));
-    if (paragraphs(swapped.text, state.plan.hold).length !== paragraphs(translation, state.plan.hold).length) throw failure('번역 답을 문단에 맞춰 넣지 못했어요.');
+    if (paragraphs(swapped.text, state.plan.hold).length !== paragraphs(translation, state.plan.hold).length) throw failure('받은 번역을 문단에 맞춰 넣지 못했어요.');
     const pairs = clone(target.extra?.llmt_pairs ?? null);
     const units = pairs ? renewUnits(pairs, rows, out.pairs) : [];
     attach(target, { text: swapped.text, pairs, hash: target.extra.original_text_hash });

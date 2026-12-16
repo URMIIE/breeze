@@ -193,9 +193,9 @@ function toSendMode(text) {
     const re = /\/gen\b((?:\s+[\w-]+=(?:"[^"]*"|\S+))*)\s+([\s\S]*?)\|\s*\/sendas\b(?:\s+[\w-]+=(?:"[^"]*"|\S+))*\s*(?:\{\{pipe\}\})?/g;
     return String(text).replace(re, (m, _args, prompt) => {
         let p = prompt.trim().replace(/\|+\s*$/, '').trim();
-        // /gen 과 /sendas 사이에 다른 명령이 끼어 있으면(결과를 변수에 담아 검사한 뒤 올리는 QR) 그대로 둠 — 그 명령까지 지시문으로 삼키면 스크립트가 깨짐
+        // /gen 과 /sendas 사이에 다른 명령이 끼어 있으면(결과를 변수에 담아 검사한 뒤 올리는 QR) 그대로 둠: 그 명령까지 지시문으로 삼키면 스크립트가 깨짐
         if (/\|\s*\/[a-z][\w-]*/i.test(p)) return m;
-        // 말하는 이름이 캐릭터가 아닌 QR(내 이름 · 따로 지은 이름)도 그대로 둠 — /trigger 의 답은 늘 캐릭터 이름으로 나옴
+        // 말하는 이름이 캐릭터가 아닌 QR(내 이름 · 따로 지은 이름)도 그대로 둠: /trigger 의 답은 늘 캐릭터 이름으로 나옴
         const speaker = (m.slice(m.lastIndexOf('/sendas')).match(/\bname=("[^"]*"|[^\s|]+)/) || [])[1];
         if (speaker && !/\{\{char\}\}/i.test(speaker)) return m;
         if (p.length > 1 && p.startsWith('"') && p.endsWith('"')) p = p.slice(1, -1);
@@ -203,7 +203,7 @@ function toSendMode(text) {
     });
 }
 
-// /send 로 지시를 채팅에 올리고 /trigger 로 답을 받는 QR 을 /gen 꼴로 바꿈 — 내 메시지가 채팅에 안 생김.
+// /send 로 지시를 채팅에 올리고 /trigger 로 답을 받는 QR 을 /gen 꼴로 바꿈: 내 메시지가 채팅에 안 생김.
 // 올린 지시를 나중에 지우거나 숨기는 줄은 /gen 에선 다른 메시지를 건드리므로 같이 바꾸거나 뺌:
 //  · /trigger 뒤 '/sub {{lastMessageId}} 1 | /cut {{pipe}}' → 뺌
 //  · /send 와 /trigger 사이 '/setvar key=X {{lastMessageId}}' + 뒤의 '/hide|/cut {{getvar::X}}' → 뺌

@@ -11,7 +11,7 @@ const API_NAMES = {
     openai: 'Chat Completion', textgenerationwebui: 'Text Completion', kobold: 'KoboldAI', novel: 'NovelAI',
     instruct: '지시 템플릿', context: '컨텍스트 템플릿', sysprompt: '시스템 프롬프트', reasoning: 'Reasoning',
 };
-const NO_SERVER = { saw: '서버 플러그인이 없거나 옛 버전이었어요' };
+const NO_SERVER = { saw: '서버 플러그인이 없거나 예전 버전이에요' };
 let api = null;
 
 const post = (path, body) => pluginPost(`preset-backups/${path}`, body);
@@ -22,7 +22,7 @@ async function serverSettings(body) {
     try { res = await post('settings', body); } catch { res = null; }
     if (!res?.ok) { api?.rest('server', NO_SERVER); return null; }
     const d = await res.json();
-    if (!d.hooked) api?.rest('server', { saw: `이 실리태번 버전에서는 프리셋 저장에 끼울 수 없어요(${d.why})` });
+    if (!d.hooked) api?.rest('server', { saw: `이 실리태번 버전에서는 프리셋 사본을 남길 수 없어요(${d.why})` });
     else api?.rest(null);
     return d;
 }
@@ -76,7 +76,7 @@ function differences(backupText, currentText) {
     try { a = JSON.parse(backupText); b = JSON.parse(currentText); } catch { return ['지금 파일과 달라요.']; }
     const keys = [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])]
         .filter(k => k !== 'prompts' && JSON.stringify(a?.[k]) !== JSON.stringify(b?.[k]));
-    const lines = keys.length ? [`값이 다른 칸: ${keys.join(', ')}`] : [];
+    const lines = keys.length ? [`값이 다른 설정: ${keys.join(', ')}`] : [];
     lines.push(...promptChanges(a?.prompts, b?.prompts));
     return lines.length ? lines : ['줄바꿈이나 띄어쓰기만 달라요.'];
 }
@@ -147,7 +147,7 @@ function showNoteEditor(more, item, onSaved) {
 async function restore(item, button, reload) {
     if (button.dataset.armed !== '1') {
         button.dataset.armed = '1';
-        button.textContent = '한 번 더 누르면 되돌려요';
+        button.textContent = '한 번 더 눌러 되돌리기';
         setTimeout(() => { if (button.isConnected) { button.dataset.armed = ''; button.textContent = '되돌리기'; } }, 4000);
         return;
     }
@@ -156,7 +156,7 @@ async function restore(item, button, reload) {
     const out = await res.json();
     if (!out.same) toastr.warning('되돌린 파일이 사본과 달라요. 프리셋 파일을 직접 확인해 주세요.');
     const how = applyInMemory(item.api, item.name, out.text);
-    const tail = how === 'applied' ? '지금 고른 프리셋이라 바로 적용했어요.' : how === 'reload' ? '새로고침하면 목록에도 보여요.' : '';
+    const tail = how === 'applied' ? '지금 고른 프리셋이라 바로 적용했어요.' : how === 'reload' ? '새로고침하면 프리셋 목록에 나와요.' : '';
     toastr.success(`${whenOf(item.file)} 사본으로 되돌렸어요. 되돌리기 전 파일도 사본으로 남겼어요. ${tail}`, `프리셋 '${item.name}'`);
     reload();
 }
@@ -213,7 +213,7 @@ async function listInto(listBox, opened) {
     try { const res = await post('list', {}); items = res.ok ? (await res.json()).items : null; } catch { /* 아래 안내 */ }
     listBox.innerHTML = '';
     if (!items) { listBox.innerHTML = '<div class="etk-empty-line">서버 플러그인에서 사본 목록을 받지 못했어요.</div>'; return; }
-    if (!items.length) { listBox.innerHTML = '<div class="etk-empty-line">아직 없어요. 프리셋을 저장하면 저장 전 파일이 여기 남아요.</div>'; return; }
+    if (!items.length) { listBox.innerHTML = '<div class="etk-empty-line">아직 사본이 없어요. 프리셋을 저장하면 저장 전 파일이 여기 남아요.</div>'; return; }
     const groups = new Map();
     for (const item of items) {
         const key = `${item.api}/${item.name}`;

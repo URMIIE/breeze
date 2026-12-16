@@ -74,7 +74,7 @@ export function passages(text, count) {
 
 const tidy = lines => lines.join('\n').replace(/^\n+|\s+$/g, '');
 
-// 본문 대사 바로 앞에 붙은 말한 사람 표시({D}"…", {C, A}「…」). 사람 표가 길어지면 모델이 문단 머리 말고 대사마다 적기도 했다.
+// 본문 대사 바로 앞에 붙은 말한 사람 표시({D}"…", {C, A}'…'). 사람 표가 길어지면 모델이 문단 머리 말고 대사마다 적기도 했다.
 // 따옴표가 바로 따르고 안이 말한 사람 꼴(WHO_LIST)일 때만 뗀다: {0}명 같은 자리표 · 따옴표가 안 따르는 중괄호는 본문이다
 const SAID_MARK = /\{([^{}\n"“”:：]{0,80})\}(?=["“「『])/g;
 
@@ -143,7 +143,7 @@ const countOf = (text, letter) => (String(text ?? '').match(alone(letter)) || []
 
 /**
  * 답의 글자를 사람으로 푼다. 번역문 본문에 사람 글자가 원문보다 많이 홀로 나온 문단은 모델이 글자를 이름처럼 쓴 것이라 그 문단의 글자를 믿지 않는다(빈 목록).
- * 원문에 같은 글자가 있으면(Plan B, A 급) 번역에도 있는 것이 맞아 센 수에서 뺀다: 2026-11-27 실제 요청 3번에서 홀로 나온 글자 3개가 모두 원문에도 있던 것이었다.
+ * 원문에 같은 글자가 있으면(Plan B, A 급) 번역에도 있는 것이 맞아 센 수에서 뺀다: 실제 요청 세 번에서 홀로 나온 글자 3개가 모두 원문에도 있던 것이었다.
  * @param {{ text: string, who: string[] }} got  @param {Map<string, any>} table 이 요청의 글자 → 사람(core/people.js letters)  @param {string} [source] 그 조각의 원문
  * @returns {{ known: any[], names: string[], unknown: boolean, leaked: boolean }} known: 표의 사람, names: 표에 없는 이름(모델이 적은 그대로), unknown: 모름이 있었다
  */

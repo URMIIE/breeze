@@ -1,9 +1,9 @@
 // 연결 프로필 목록: 연결 프로필 칸(#connection_profiles)을 누르면 칸 밑에 펼쳐지는 목록.
 // 평소엔 이름만. 머리의 '편집'을 누르면 줄을 끌어 순서를 바꾸고, 구분선을 넣고 옮기고, 이름을 눌러 바꾸고 휴지통으로 그 자리에서 지운다.
-// 2026-12-09 사용자 '편집 버튼을 누르면 그냥 이름 눌러도 이름 바꿀수있게, 버튼이 휴지통만 남게': 연필 버튼 없음.
-// 2026-12-09 사용자 '최대한 깔끔하게 만들고 군더더기 다 빼', ':: 이런것좀 넣지마': 손잡이 아이콘, 버튼 아이콘, 목록 제목 없음.
+// 편집 중에는 이름을 눌러 바로 바꾸므로 연필 버튼 없음(줄 버튼은 휴지통만).
+// 깔끔하게: 손잡이 아이콘, 버튼 아이콘, 목록 제목 없음.
 // 고르면 칸 값을 바꾸고 change 를 쏜다(실리태번 연결 관리자가 그대로 프로필을 불러옴). 실리태번 칸 자체는 이름순 그대로.
-// 2026-12-09 사용자 '넣어'(입력창 옆에서 바로 바꾸기), '입력창 오른쪽에 뜨게해줘': 보내기 버튼 줄(#rightSendForm) 보내기 버튼 앞에 플러그 버튼, 누르면 같은 목록이 버튼 위로 열림.
+// 입력창 옆에서 바로 바꾸기: 보내기 버튼 줄(#rightSendForm) 보내기 버튼 앞에 플러그 버튼, 누르면 같은 목록이 버튼 위로 열림.
 // 칸 누름 가로채기와 자리 잡기는 프리셋 폴더 목록(preset_folders/list.js)과 같은 방식, 모양은 그 CSS(etk-pf-*)를 같이 씀.
 import { pickedIcon } from '../lib/icon-pick.js';
 import { esc } from '../lib/util.js';
@@ -15,13 +15,13 @@ import { hookSelect, placeBelow, onceAFrame, listenWhileOpen } from '../lib/sele
 
 const SELECT_ID = 'connection_profiles';
 const QUICK_ID = 'etk-cp-quick';
-// 입력창 버튼 아이콘 후보(설정에서 고름). 2026-12-09 사용자 '억지아이콘이나 못생긴건 넣지마', '메모리 모양이랑 연결프로필이랑 뭔상관?'(뇌),
-// '간소화를 하랬어?', '내가 지적한것만 뺐네': 연결, 서버, API 와 뜻이 닿지 않는 억지 아이콘(연결망, 길, 연결도, 주고받기, 이은 점, 뇌, 칩, 저장소, 위성, 기지국, 바꾸기)만 빼고 나머지는 둠. '왜 빼기만하고 추가를안하냐고': 뜻이 닿는 것(원자, 대화, 전구, 도구 묶음)을 더함. '연결프로필도 프리셋폴더처럼 다양하게': 분위기 묶음
-// 2026-12-09 사용자 '더 귀여운아이콘없어? 왕관 이런거 누가쓰는데', '고양이도 이상하게생김', '이것도 개못생겼는데'(신호, 랜선): 왕관, 보석, 고양이, 잎, 신호, 랜선 빼고 귀여운 것(얼굴, 간식, 동물, 날씨)을 분위기에 더함
-// 2026-12-09 사용자 '강아지, 새 (둘다), 종, 케이크, 얼굴 다 빼고 하트펄스 넣으셈 당근사과레몬 넣어주고 더 찾아줘'
-// 2026-12-09 사용자 '볼트라이트닝이랑 페인트브러쉬랑 넣어줘 놀거리는 다 빼줘'(파라솔, 돛단배, 퍼즐, 게임기, 헤드폰, 기타, 카메라, 벙어리장갑)
-// 2026-12-09 사용자 '이거랑 우산 빼줘 선물이랑 우산이랑 이 전개지시아이콘이랑 겹치는것도 빼줘': 구름 해, 구름 달, 무지개, 우산, 선물, 지팡이 셋(요술봉, 마술봉, 반짝 지팡이: 전개지시 버튼과 겹침), 비('이것도 빼줘'), 주사위('주사위도 빼줘'), 원자('이거빼줘')
-// 2026-12-09 사용자 '순서를 종류별로바꿔줘': 묶음 안을 종류끼리(분위기: 마음, 하늘과 날씨, 식물, 먹을 것, 동물, 그 밖)
+// 입력창 버튼 아이콘 후보(설정에서 고름). 뜻이 닿지 않는 억지 아이콘은 넣지 않음.
+// 연결, 서버, API 와 뜻이 닿지 않는 억지 아이콘(연결망, 길, 연결도, 주고받기, 이은 점, 뇌, 메모리, 저장소, 위성, 기지국, 바꾸기)만 빼고 나머지는 둠. 뜻이 닿는 것(원자, 대화, 전구, 도구 묶음)을 더함. 프리셋 폴더처럼 다양하게: 분위기 묶음
+// 왕관, 보석, 고양이, 잎, 신호, 랜선 빼고 귀여운 것(얼굴, 간식, 동물, 날씨)을 분위기에 더함
+// 강아지, 새 둘, 종, 케이크, 얼굴은 빼고 하트펄스, 당근, 사과, 레몬을 더함
+// 번개, 페인트 붓을 더하고 놀거리(파라솔, 돛단배, 퍼즐, 게임기, 헤드폰, 기타, 카메라, 벙어리장갑)는 뺌
+// 뺀 것: 구름 해, 구름 달, 무지개, 우산, 선물, 지팡이 셋(요술봉, 마술봉, 반짝 지팡이: 전개지시 버튼과 겹침), 비, 주사위, 원자
+// 묶음 안을 종류끼리(분위기: 마음, 하늘과 날씨, 식물, 먹을 것, 동물, 그 밖)
 export const ICONS = [
     { group: '연결', items: [['fa-plug', '플러그'], ['fa-plug-circle-bolt', '전기 플러그'], ['fa-link', '고리'], ['fa-server', '서버'], ['fa-cloud', '구름'], ['fa-satellite-dish', '안테나'], ['fa-tower-broadcast', '송신탑'], ['fa-wifi', '와이파이']] },
     { group: 'AI', items: [['fa-robot', '로봇'], ['fa-comment-dots', '말풍선'], ['fa-comments', '대화'], ['fa-lightbulb', '전구'], ['fa-bolt', '번개'], ['fa-rocket', '로켓'], ['fa-key', '열쇠'], ['fa-globe', '지구']] },
@@ -54,14 +54,14 @@ function setOrder(list) { api.options().order = list; api.save(); render(); }
 function profileRow(p, cur) {
     const on = p.id === cur;
     if (renaming === p.id) {
-        return `<div class="etk-pf-bk etk-cp-row etk-cp-renaming" data-id="${esc(p.id)}"><input class="text_pole etk-cp-nameinput" data-nodrag value="${esc(p.name)}" aria-label="새 프로필 이름"><button type="button" class="etk-pf-btn" data-act="noname" data-nodrag>그만두기</button><button type="button" class="etk-pf-btn" data-act="okname" data-nodrag>바꾸기</button></div>`;
+        return `<div class="etk-pf-bk etk-cp-row etk-cp-renaming" data-id="${esc(p.id)}"><input class="text_pole etk-cp-nameinput" data-nodrag value="${esc(p.name)}" aria-label="새 프로필 이름"><button type="button" class="etk-pf-btn" data-act="noname" data-nodrag>취소</button><button type="button" class="etk-pf-btn" data-act="okname" data-nodrag>바꾸기</button></div>`;
     }
     if (!edit) {
         const check = on ? '<i class="fa-solid fa-check etk-cp-check" aria-hidden="true"></i>' : '';
         return `<div class="etk-pf-bk etk-cp-row${on ? ' etk-pf-cur' : ''}" role="option" aria-selected="${on}" tabindex="-1" data-id="${esc(p.id)}"><span class="etk-pf-name">${esc(p.name)}</span>${check}</div>`;
     }
     const tail = ask === p.id
-        ? `<span class="etk-cp-ask">지울까요?</span><button type="button" class="etk-pf-btn" data-act="no" data-nodrag>그만두기</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="yes" data-nodrag>지우기</button>`
+        ? `<span class="etk-cp-ask">지울까요?</span><button type="button" class="etk-pf-btn" data-act="no" data-nodrag>취소</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="yes" data-nodrag>지우기</button>`
         : `<button type="button" class="etk-cp-ico" data-act="copy" data-nodrag title="복사" aria-label="복사"><i class="fa-solid fa-copy" aria-hidden="true"></i></button><button type="button" class="etk-cp-ico etk-cp-del" data-act="del" data-nodrag title="지우기" aria-label="지우기"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`;
     return `<div class="etk-pf-bk etk-cp-row etk-cp-editrow" data-drag="item" data-drop="row" data-key="${esc(keyOf({ p: p.id }))}" data-id="${esc(p.id)}"><span class="etk-pf-name">${esc(p.name)}</span>${tail}</div>`;
 }
@@ -100,14 +100,14 @@ function place() {
     const r = sel.getBoundingClientRect();
     if (!r.width) return close();
     const vw = document.documentElement.clientWidth;
-    // 칸 폭에 맞춤(2026-12-09 다시 그린 판). 폰은 칸 옆 버튼 때문에 칸이 좁아 이름이 잘리므로 화면 폭으로
+    // 칸 폭에 맞춤. 폰은 칸 옆 버튼 때문에 칸이 좁아 이름이 잘리므로 화면 폭으로
     let width = vw < 600 ? vw - 16 : Math.min(vw - 16, Math.max(240, r.width));
     if (anchor) {
-        // 2026-12-09 사용자 '채팅에서 뜨는거 좀더 작게, 가로는 더 줄여, 쓸데없이 여백남아서': 가장 긴 이름에 맞춤(최대 320)
+        // 남는 여백 없이 가장 긴 이름에 맞춤(최대 320)
         if (!fitWidth) { panel.style.width = 'max-content'; fitWidth = Math.ceil(panel.getBoundingClientRect().width); }
         width = Math.max(180, Math.min(vw - 16, 320, fitWidth));
     }
-    // 입력창 오른쪽 버튼이면 오른쪽 끝을 맞춤. 2026-12-09 사용자 '목록이 너무 커': 남은 높이를 다 쓰지 않음
+    // 입력창 오른쪽 버튼이면 오른쪽 끝을 맞춤. 목록이 너무 커지지 않게 남은 높이를 다 쓰지 않음
     placeBelow(panel, r, width, { alignRight: !!anchor, cap: anchor ? 360 : 440 });
 }
 const placeSoon = onceAFrame(place);
@@ -182,7 +182,7 @@ async function remove(id) {
     toastr.success(`'${profile.name}' 연결 프로필을 지웠어요`);
     render();
 }
-// 2026-12-09 사용자 '복사도 쉬우면 좋겠어': 편집 중 줄의 복사 버튼. 설정을 그대로 복사해 원래 줄 바로 밑에 넣고 이름 칸을 연다.
+// 편집 중 줄의 복사 버튼. 설정을 그대로 복사해 원래 줄 바로 밑에 넣고 이름 칸을 연다.
 // 실리태번 만들기 버튼처럼 profiles 에 넣고 저장, CONNECTION_PROFILE_CREATED. 지금 쓰는 프로필은 바꾸지 않음.
 async function copyProfile(id) {
     const c = cm();
@@ -244,7 +244,7 @@ function onClick(e) {
             const list = order();
             const id = newSepId(list);
             editing = id;
-            // 보고 있는 자리(목록 위쪽에 보이는 첫 줄 앞)에 넣음. 늘 맨 위에 넣어 굴려 내려 둔 자리에서 멀었음(2026-12-09 사용자 '보고있는데서 들어가게 계속 맨위에 뜨지않고')
+            // 보고 있는 자리(목록 위쪽에 보이는 첫 줄 앞)에 넣음. 늘 맨 위에 넣으면 스크롤해 내려 둔 자리에서 멀었음
             const top = body.getBoundingClientRect().top;
             const first = [...body.querySelectorAll('[data-key]')].find(el => el.getBoundingClientRect().bottom > top + 4);
             const at = Math.max(0, first ? list.findIndex(e => keyOf(e) === first.dataset.key) : 0);
@@ -309,12 +309,12 @@ function onQuick(e) {
     if (panel && anchor) return close();
     open(e.currentTarget);
 }
-// 2026-12-09 사용자 '위치는 send 버튼의 항상 왼쪽에 오게': 보내기 버튼 바로 앞에 두고 order 도 보내기 버튼과 같게.
+// 늘 보내기 버튼 왼쪽: 보내기 버튼 바로 앞에 두고 order 도 보내기 버튼과 같게.
 // 모양과 간격은 실리태번 #rightSendForm > div 규칙(테마가 고친 것 포함)을 다른 버튼처럼 그대로 받음.
 // 답을 받는 동안엔 보내기 버튼이 숨고 멈춤 버튼(#mes_stop)이 그 자리에 나옴 → 그때는 멈춤 버튼 바로 왼쪽
 // (QR 스크립트 멈춤 버튼들과 멈춤 버튼 사이. 전에는 숨은 보내기 버튼에만 맞춰 멈춤 버튼 오른쪽에 있었음)
 // 실리태번 기본 버튼(명령 이어 하기, 일시정지, 멈춤, 대신 쓰기, 이어 쓰기, 생성 멈춤, 보내기). 플러그는 이 가운데 보이는 첫 버튼 앞에 둔다:
-// 2026-12-09 사용자 '연결프로필 qr쓸땐 저 일시정지 왼쪽에 오게 (확장아이콘들이 다 왼쪽에 줄줄이오게, 실리태번 기본은 다 오른쪽)'
+// QR 을 쓰는 동안에는 일시정지 버튼 왼쪽에: 확장 아이콘은 모두 왼쪽에 줄지어, 실리태번 기본 버튼은 모두 오른쪽에
 const NATIVE = ['stscript_continue', 'stscript_pause', 'stscript_stop', 'mes_impersonate', 'mes_continue', 'mes_stop', 'send_but'];
 const shown = (el) => el && getComputedStyle(el).display !== 'none';
 /** 보이는 실리태번 기본 버튼 가운데 화면에서 가장 왼쪽(flex order, 그다음 문서 차례). 없으면 보내기 버튼 */
@@ -347,7 +347,7 @@ function watchStop() {
 }
 let evenTimer = 0;
 
-// 2026-12-09 사용자 '간격 개 이상하잖아', '다른테마에서도 일정할까?': 아이콘 그림 폭이 칸 폭과 달라 테마마다 양옆 간격이 달랐음
+// 아이콘 그림 폭이 칸 폭과 달라 테마마다 양옆 간격이 달랐음
 // (테마 157묶음 중 109묶음에서 4px 넘게 차이, 고정 5px 옮김으로는 못 맞춤). 그림의 실제 잉크 폭을 재서 왼쪽 이웃과 보내기 버튼 사이 가운데로,
 // 세로는 보내기 버튼 가운데로 옮긴다. 칸 크기와 흐름은 그대로(position: relative 의 left, top 만).
 let inkCanvas = null;
@@ -381,8 +381,8 @@ function leftNeighbor(btn) {
     }
     return best;
 }
-// 2026-12-09 사용자 '왜 자꾸 연결프로필버튼이 보였다가 안보였다가': 숨은 버튼(크기 0)을 재면 자리 0 으로 읽혀
-// left -479px, top -691px 처럼 화면 밖으로 옮겨 칸만 비어 보였음(8001 에서 재현). 숨은 것은 안 재고, 옮김은 버튼 크기 안쪽만
+// 버튼이 보였다 안 보였다 했음: 숨은 버튼(크기 0)을 재면 자리 0 으로 읽혀
+// left -479px, top -691px 처럼 화면 밖으로 옮겨 칸만 비어 보였음. 숨은 것은 안 재고, 옮김은 버튼 크기 안쪽만
 function evenGaps(btn, send) {
     if (!btn?.isConnected || !send) return;
     btn.style.left = ''; btn.style.top = '';

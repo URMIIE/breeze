@@ -21,7 +21,7 @@ function bindPress(el, { onPress, onHold }) {
     el.addEventListener('click', () => { if (held) held = false; else onPress(); });
     el.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
-        // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
+        // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘)
         event.preventDefault(); event.stopPropagation();
         onPress();
     });
@@ -49,7 +49,7 @@ export function inputButton({ state, onPress, onHold }) {
         const el = find();
         if (!el) return;
         const { on, language } = state();
-        const label = on ? `내 글을 번역해서 보내요 (${language}). 누르면 꺼요.` : '내 글을 쓴 그대로 보내요. 누르면 번역해서 보내요.';
+        const label = on ? `내 글을 번역해서 보내요 (${language}). 누르면 꺼져요.` : '내 글을 쓴 그대로 보내요. 누르면 번역해서 보내기가 켜져요.';
         el.classList.toggle('is-on', on);
         el.setAttribute('aria-pressed', String(on));
         // 길게 누르는 것은 화면 읽기 프로그램에도 알린다(설정 화면에도 같은 안내가 있다)

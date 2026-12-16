@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 // 실리태번 presets.js 의 getPresetSettingsByAPI 와 같은 짝(그 함수는 밖으로 안 내보냄). koboldhorde 는 kobold 와 같은 폴더라 한 이름으로
-// 프리셋 종류 → 실리태번 사용자 폴더 칸. preset-files.mjs 도 이 표를 씀(같은 표가 두 파일에 복사돼 있었음, 2026-12-09 배포 전 점검)
+// 프리셋 종류 → 실리태번 사용자 폴더 칸. preset-files.mjs 도 이 표를 씀(같은 표가 두 파일에 복사돼 있었음)
 export const DIR_OF_API = {
     kobold: 'koboldAI_Settings', novel: 'novelAI_Settings', textgenerationwebui: 'textGen_Settings', openai: 'openAI_Settings',
     instruct: 'instruct', context: 'context', sysprompt: 'sysprompt', reasoning: 'reasoning',

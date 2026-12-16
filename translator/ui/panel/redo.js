@@ -145,7 +145,7 @@ export function mount(host, api) {
 function buildShell(root) {
     const tone = el('input', { class: 'input', type: 'text', maxlength: 200, 'data-role': 'tone', placeholder: '이번에 지킬 말투나 부탁 (비워도 돼요)', 'aria-label': '이번에 지킬 말투나 부탁' });
     const before = el('input', { type: 'checkbox', 'data-role': 'with-before' });
-    const newName = el('input', { class: 'input', type: 'text', maxlength: 60, 'data-role': 'new-name', placeholder: '이름을 적으면 나온 사람들에 더해져요', 'aria-label': '목록에 없는 사람' });
+    const newName = el('input', { class: 'input', type: 'text', maxlength: 60, 'data-role': 'new-name', placeholder: '이름을 적으면 나온 사람들에 추가돼요', 'aria-label': '목록에 없는 사람' });
     const parts = {
         main: el('div', { class: 'rmain' }),
         info: el('div', { class: 'rinfo', text: '예전에 번역한 답이라 누구 대사인지는 이름으로 짐작했어요. 틀린 줄은 이름을 눌러 고쳐 주세요.' }),
@@ -164,7 +164,7 @@ function buildShell(root) {
         newName,
         decideGo: button('go solid', 'set-who'),
     };
-    const check = el('label', { class: 'btr-redo-check' }, before, ' 앞 번역도 같이 보내기');
+    const check = el('label', { class: 'btr-redo-check' }, before, ' 이전 번역도 같이 보내기');
     const foot = el('div', { class: 'foot' }, parts.note, tone, parts.keep, check, parts.go);
     parts.main.append(parts.info, parts.sum, el('div', { class: 'rsetswrap' }, parts.sets), parts.pickbar, parts.rows, parts.empty, foot);
     parts.decide.append(parts.decideList, el('div', { class: 'lab', text: '목록에 없는 사람' }), newName, parts.decideGo);

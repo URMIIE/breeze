@@ -53,7 +53,7 @@ function oneSel(el) {
 }
 export function hideEl(el, x, y, sel) {
     if (!el || !mode) return;
-    if (isMesBody(el)) { zapChip({ x, y, msg: '메시지 글은 숨기지 않아요. 시간이나 버튼처럼 메시지 둘레에 붙은 것을 눌러 보세요.' }); return; }
+    if (isMesBody(el)) { zapChip({ x, y, msg: '메시지 글은 숨길 수 없어요. 시간이나 버튼처럼 글 주변에 있는 것을 눌러 주세요.' }); return; }
     if (tooBig(el)) { zapChip({ x, y, msg: '화면 대부분을 차지하는 부분이라 숨기지 않았어요.' }); return; }
     remember();
     sel ??= oneSel(el);
@@ -77,7 +77,7 @@ function zapChip(z) {
             c.innerHTML = `<div class="etk-tf-zap-head"><b></b><div class="etk-tf-list-x fa-solid fa-xmark interactable" title="닫기"></div></div>
                 <div class="etk-tf-seg">${[['theme', '이 테마만'], ['all', '모든 테마']].map(([v, l]) => `<span class="interactable ${(v === 'all') === all ? 'etk-on' : ''}" data-v="${v}">${l}</span>`).join('')}</div>
                 <small class="etk-tf-zap-n">${n > 1 ? `같은 부분 ${n}곳이 함께 숨겨졌어요` : '숨긴 것은 고친 것 목록에서 다시 보이게 할 수 있어요'}</small>
-                <div class="etk-tf-zap-acts"><div class="menu_button etk-tf-zap-up ${up ? '' : 'disabled'}" title="이 부분을 감싼 더 큰 칸을 숨겨요(줄 전체 등)"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> 감싼 칸까지</div><div class="menu_button etk-tf-zap-back" title="숨긴 것을 다시 보이게 해요"><i class="fa-solid fa-eye"></i> 다시 보이기</div></div>`;
+                <div class="etk-tf-zap-acts"><div class="menu_button etk-tf-zap-up ${up ? '' : 'disabled'}" title="이 부분을 감싼 더 큰 부분을 숨겨요(줄 전체 등)"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> 감싼 부분까지</div><div class="menu_button etk-tf-zap-back" title="숨긴 것을 다시 보이게 해요"><i class="fa-solid fa-eye"></i> 다시 보이기</div></div>`;
             c.querySelector('b').textContent = `'${z.label}' 숨김`;
             for (const o of c.querySelectorAll('.etk-tf-seg [data-v]')) o.addEventListener('click', () => {
                 if ((o.dataset.v === 'all') === (scopeOf(z.sel) === 'all')) return;

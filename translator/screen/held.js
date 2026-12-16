@@ -1,13 +1,13 @@
-// 프리셋이나 캐릭터 카드에 든 스크립트가 메시지 원문(mes)에서 읽어 그리는 태그 덩이(예: 단평 <hc>…</hc>)를 번역 보기에서도 그리게 한다.
+// 프리셋이나 캐릭터 카드에 든 스크립트가 메시지 원문(mes)에서 읽어 그리는 태그 덩이(예: <hc>…</hc>)를 번역 보기에서도 그리게 한다.
 // 그런 스크립트는 원문에서 덩이를 찾고, 화면(.mes_text)에서 그 덩이 글자를 찾아 그 자리에 칸을 넣는다. 번역 보기에선 화면 글자가
-// 번역문이라 자리를 못 찾아, 덩이 글이 '폭소|412|…'처럼 그대로 드러났다(2026-12-09 사용자 단평 화면).
+// 번역문이라 자리를 못 찾아, 덩이 글이 '폭소|412|…'처럼 그대로 드러났다.
 //   1. 번역 보기에서 화면에 글자 그대로 드러난 덩이(태그가 없어진 한 줄 덩이)를 원문 글자로 바꿔 둔다. 스크립트가 자리를 찾아 칸을 그린다
 //   2. 잠시 뒤에도 그 원문 글자가 그대로 보이면(그리는 스크립트가 없음) 번역문으로 되돌린다
 //   3. 스크립트가 그린 칸과 창(열린 그림자 칸 안까지)의 글 조각 가운데 덩이 원문의 조각과 똑같은 것을 번역문의 같은 자리 조각으로 바꾼다
 // 저장된 글(mes, display_text)은 건드리지 않고 화면만 바꾼다. 원문 보기에선 아무것도 하지 않는다(스크립트가 원문 그대로 그린다).
 
 const BLOCK = /<([a-z][\w-]*)\s*>([^\n<>]+?)<\/\1\s*>/gi;   // 한 줄짜리 태그 덩이
-const CHECK_MS = 3000;   // 바꿔 둔 뒤 스크립트가 그렸는지 보는 때. 단평 스크립트는 1.8초 안에 다시 그린다(그 스크립트의 재시도 120~1800ms)
+const CHECK_MS = 3000;   // 바꿔 둔 뒤 스크립트가 그렸는지 보는 때. 본 스크립트는 1.8초 안에 다시 그린다(그 스크립트의 재시도 120~1800ms)
 const LETTER = /\p{L}/u;
 
 let context = () => null, viewOf = () => 'none';
@@ -32,7 +32,7 @@ function blocksOf(text) {
     return out;
 }
 
-/** 덩이 앞의 마지막 줄(단평 스크립트가 인용으로 보여 주는 글과 같은 셈) */
+/** 덩이 앞의 마지막 줄(스크립트가 인용으로 보여 주는 글과 같은 셈) */
 function lineBefore(text, at, tag) {
     const before = text.slice(0, at).replace(new RegExp(`<${tag}\\s*>[\\s\\S]*?<\\/${tag}\\s*>`, 'gi'), '').replace(/<[^>]*>/g, '').trim();
     return (before.split(/\n\s*\n|\n/).pop() || '').slice(-180).trim();
@@ -195,7 +195,7 @@ function watchChat() {
         const list = all ? document.querySelectorAll('#chat .mes[mesid]') : [...pending].filter(m => m.isConnected);
         pending = new Set(); all = false;
         for (const mes of list) { try { fixMessage(mes); } catch (error) { console.warn('[번역] 스크립트 덩이를 그리지 못했어요', error); } }
-        // 스크립트가 처음부터 body 에 두고 안만 다시 그리는 창(단평 댓글 창): 그 그림자 칸을 지켜보게 한 번 훑는다
+        // 스크립트가 처음부터 body 에 두고 안만 다시 그리는 창(댓글 창 등): 그 그림자 칸을 지켜보게 한 번 훑는다
         if (maps.size) for (const el of document.body.children) if (el.shadowRoot) dress(el);
     };
     const soon = () => { if (!timer) timer = setTimeout(run, 150); };
@@ -209,7 +209,7 @@ function watchChat() {
         }
         soon();
     }).observe(chat, { childList: true, subtree: true, characterData: true });
-    // 스크립트가 body 에 띄우는 창(단평 댓글 창 등)
+    // 스크립트가 body 에 띄우는 창(댓글 창 등)
     new MutationObserver(records => {
         if (!maps.size) return;
         for (const r of records) for (const node of r.addedNodes) if (node.nodeType === 1) dress(node);

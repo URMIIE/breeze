@@ -1,7 +1,7 @@
 // 나온 사람들의 순서 바꾸기: 끌면 그 줄이 떠서 따라오고, 다른 줄은 비켜 선다. 놓으면 그 차례를 넘긴다.
 // 마우스는 누른 채 5px 넘게 움직이면 바로 끌기(누르자마자 끄는 게 보통이다. 0.4초를 기다리게 했더니 PC 에서 끌리지 않고 그 사람 화면이 열렸다).
-// 손가락은 꾹 누르고(0.4초) 끌기. 그 전에 움직이면 화면 굴리기로 두고 끌기를 시작하지 않는다(폰에서 목록을 굴리다 순서가 바뀌지 않게). drag-order.js 와 같은 규칙.
-// 끄는 동안만 화면 굴리기를 막고, 목록 위아래 끝 가까이 가면 그쪽으로 굴린다. 저장하지 않은 새 이름(id 'new:이름')은 끌지 않는다.
+// 손가락은 꾹 누르고(0.4초) 끌기. 그 전에 움직이면 화면 스크롤로 두고 끌기를 시작하지 않는다(폰에서 목록을 스크롤하다 순서가 바뀌지 않게). drag-order.js 와 같은 규칙.
+// 끄는 동안만 화면 스크롤을 막고, 목록 위아래 끝 가까이 가면 그쪽으로 스크롤한다. 저장하지 않은 새 이름(id 'new:이름')은 끌지 않는다.
 //
 // wireReorder(root, onDrop) → 떼어 내는 함수
 //   onDrop(ids)  끈 줄이 든 목록의 사람 id 들(새 차례). 같은 자리에 놓으면 부르지 않는다
@@ -9,7 +9,7 @@
 import { judgePress } from './drag-order.js';
 
 const HOLD_MS = 400;   // 손가락: 이만큼 누르고 있어야 끌기가 시작된다(움직임 기준은 drag-order.js judgePress)
-const EDGE = 36;       // 굴리는 칸의 위아래 끝에서 이만큼 안이면 그쪽으로 굴린다
+const EDGE = 36;       // 스크롤하는 칸의 위아래 끝에서 이만큼 안이면 그쪽으로 스크롤한다
 const ROW = '.person[data-person]';
 
 function scrollerOf(el) {
@@ -63,7 +63,7 @@ export function wireReorder(root, onDrop) {
         });
     }
 
-    /** 끄는 동안 매 프레임: 위아래 끝 가까이면 굴리고 다시 놓는다 */
+    /** 끄는 동안 매 프레임: 위아래 끝 가까이면 스크롤하고 다시 놓는다 */
     function follow() {
         if (!drag) return;
         const box = drag.scroller === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : drag.scroller.getBoundingClientRect();
@@ -116,7 +116,7 @@ export function wireReorder(root, onDrop) {
         event.preventDefault();
         event.stopPropagation();
     }
-    // 끄는 동안 폰의 화면 굴리기 · 꾹 누름 메뉴를 막는다(touchmove 는 passive 가 아니어야 막힌다)
+    // 끄는 동안 폰의 화면 스크롤 · 꾹 누름 메뉴를 막는다(touchmove 는 passive 가 아니어야 막힌다)
     const onTouchMove = event => { if (drag) event.preventDefault(); };
     const onMenu = event => { if (press || drag) event.preventDefault(); };
 

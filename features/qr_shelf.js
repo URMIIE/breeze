@@ -7,9 +7,9 @@ let api = null, shelf = null, resting = null;
 // 같은 뿌리의 책장 확장은 올라오면서 manifest 의 generate_interceptor 함수를 전역에 둔다
 const OTHER_SHELVES = ['qrShelfInterceptor', 'qrShelfPlusInterceptor'];
 const REST_INFO = Object.freeze({
-    saw: '따로 깔린 QR 책장 확장이 켜져 있었어요',
+    saw: '따로 설치한 QR 책장 확장이 켜져 있어요.',
     who: { kind: 'unknown' },
-    back: '그쪽을 끄고 새로고침하면 breeze가 맡아요.',
+    back: '그 확장을 끄고 새로고침하면 다시 작동해요.',
 });
 const otherShelf = () => OTHER_SHELVES.some(k => typeof globalThis[k] === 'function');
 
@@ -34,7 +34,7 @@ async function onReady() {
 
 export function options(box, a) {
     api ??= a;
-    if (resting) { box.innerHTML = `<small>${resting.saw}. ${resting.back}</small>`; return; }
+    if (resting) { box.innerHTML = `<small>${a.restText(resting)}</small>`; return; }
     box.innerHTML = `<small>정리, 분류, QR 기록 같은 설정은 책장 위 톱니 버튼(설정)에 있어요.</small>
 <div><button class="menu_button bqs-open"><i class="fa-solid fa-gear"></i> 책장 설정 열기</button></div>`;
     box.querySelector('.bqs-open').addEventListener('click', () => {

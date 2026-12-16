@@ -139,10 +139,10 @@ export function createGuards(getContext) {
 const REASONS = {
     chat: '채팅이 바뀌어 번역을 멈췄어요.',
     gone: '메시지가 지워져 번역을 멈췄어요.',
-    edited: '글이 바뀌어 번역을 멈췄어요.',
-    text: '글이 바뀌어 번역을 멈췄어요.',
+    edited: '메시지 글이 바뀌어 번역을 멈췄어요.',
+    text: '메시지 글이 바뀌어 번역을 멈췄어요.',
     swipe: '스와이프가 바뀌어 번역을 멈췄어요.',
-    display: '보이는 글이 바뀌어 번역을 멈췄어요.',
+    display: '화면에 보이는 글이 바뀌어 번역을 멈췄어요.',
 };
 
 /** 그만둔 까닭의 오류 */

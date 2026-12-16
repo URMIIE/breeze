@@ -25,7 +25,7 @@ export function managePanelHtml() {
     const tall = newQr.open || sameNameSets.length;
     return `<div class="qrs-manage ${tall ? 'is-tall' : ''}">
         <div class="qrs-manage-row">
-          <button class="qrs-mini" data-manage="file" title="QR 파일을 넣어요. PC에서는 책장 위로 끌어다 놓아도 돼요."><i class="fa-solid fa-file-import"></i> 파일로 넣기</button>
+          <button class="qrs-mini" data-manage="file" title="QR 파일을 넣어요. PC에서는 파일을 책장 위로 드래그해도 돼요."><i class="fa-solid fa-file-import"></i> 파일로 넣기</button>
           <button class="qrs-mini ${newQr.open ? 'on' : ''}" data-manage="new" aria-expanded="${newQr.open}"><i class="fa-solid fa-plus"></i> 새로 만들기</button>
           <button class="qrs-mini qrs-manage-end" data-manage="end">끝내기</button>
         </div>
@@ -93,7 +93,7 @@ function sameNameHtml(data) {
         <div><b>${esc(old?.name ?? data.name)}</b> 세트가 이미 있어요.${left}</div>
         <div class="qrs-manage-help">덮어쓰면 지금 세트의 QR ${oldCount}개는 지워지고 파일의 QR ${data.qrList.length}개로 바뀌어요.</div>
         <label>다른 이름<input class="qrs-in text_pole" data-same-name value="${esc(freeSetName(data.name))}"></label>
-        <div class="qrs-manage-row qrs-manage-right"><button class="qrs-mini" data-same="skip">그만두기</button><button class="qrs-mini qrs-btn-danger" data-same="replace">덮어쓰기</button><button class="qrs-mini" data-same="rename">다른 이름으로 넣기</button></div>
+        <div class="qrs-manage-row qrs-manage-right"><button class="qrs-mini" data-same="skip">넣지 않기</button><button class="qrs-mini qrs-btn-danger" data-same="replace">덮어쓰기</button><button class="qrs-mini" data-same="rename">다른 이름으로 넣기</button></div>
       </div>`;
 }
 function freeSetName(name) {
@@ -128,7 +128,7 @@ function setOnSameFile(name) {
     return shelfState.qrApi.getSetByName(name) ?? allSets().find(set => setFileKey(set.name) === key) ?? null;
 }
 
-/** 목록을 다시 그리면 굴린 자리가 처음으로 돌아가므로 칸만 새로 그림 */
+/** 목록을 다시 그리면 스크롤한 자리가 처음으로 돌아가므로 칸만 새로 그림 */
 function refreshManagePanel() {
     const d = document.getElementById('qrs_drawer');
     d.querySelector('.qrs-manage')?.replaceWith(el(managePanelHtml()));
@@ -191,7 +191,7 @@ async function createNewQr(button) {
     } catch (e) {
         console.warn(LOG, 'QR을 만들지 못함', e);
         button.disabled = false;
-        toastr.error('만들지 못했어요.');
+        toastr.error('QR을 만들지 못했어요.');
     }
 }
 /** 지금 탭이나 검색 결과에 없는 카드면 그 카드가 있는 탭으로 옮겨서 보여 줌 */
@@ -210,7 +210,7 @@ function showNewCard(key) {
     document.querySelector(`#qrs_drawer .qrs-card[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 function hiddenSetNote(name) {
-    return (S().hiddenSets ?? []).includes(name) ? ' 책장에서 뺀 세트라 카드는 안 보여요.' : '';
+    return (S().hiddenSets ?? []).includes(name) ? ' 책장에서 뺀 세트라서 책장에는 보이지 않아요.' : '';
 }
 
 function pickSetFiles() {
@@ -244,7 +244,7 @@ async function importSetFiles(files) {
 }
 async function importSetFile(file) {
     let data;
-    try { data = JSON.parse(await file.text()); } catch { toastr.error(`'${file.name}' 파일이 깨져서 읽지 못했어요.`); return; }
+    try { data = JSON.parse(await file.text()); } catch { toastr.error(`'${file.name}' 파일을 읽지 못했어요. QR 파일이 맞는지 확인해 주세요.`); return; }
     const problem = setFileProblem(data);
     if (problem) { toastr.error(`'${file.name}' ${problem}`); return; }
     if (setOnSameFile(data.name)) { sameNameSets.push(data); return; }
@@ -253,8 +253,8 @@ async function importSetFile(file) {
 /** 실리태번 가져오기가 보는 것(version, name)에, 그다음 읽다가 멈출 꼴까지 미리 봄 */
 function setFileProblem(data) {
     if (data?.type === 'qr-shelf-export') return '파일은 책장 정리 결과예요. 설정의 가져오기에서 넣어 주세요.';
-    if (!Number.isInteger(data?.version) || typeof data.name !== 'string' || !data.name.trim()) return '파일은 QR 파일 형식이 아니에요.';
-    if (Array.isArray(data.quickReplySlots) && !data.qrList) return '파일은 옛날 꼴 세트라 넣을 수 없어요.';
+    if (!Number.isInteger(data?.version) || typeof data.name !== 'string' || !data.name.trim()) return '파일에는 QR 세트가 없어요.';
+    if (Array.isArray(data.quickReplySlots) && !data.qrList) return '파일은 예전 형식의 세트라서 넣을 수 없어요.';
     const goodQr = qr => qr && typeof qr === 'object' && (qr.contextList == null || Array.isArray(qr.contextList) && qr.contextList.every(link => link && typeof link === 'object'));
     if (!Array.isArray(data.qrList) || !data.qrList.every(goodQr)) return '파일 안의 QR 목록이 깨져 있어요.';
     return null;
@@ -264,7 +264,7 @@ async function addSetFromFile(data) {
     await shelfState.qrApi.settingsUi.importSingleQrSet(new File([JSON.stringify(data)], `${data.name}.json`, { type: 'application/json' }));
     if (!shelfState.qrApi.getSetByName(data.name)) { toastr.error(`'${data.name}' 세트를 넣지 못했어요.`); return; }
     placeInAddCat(shelfState.qrApi.getSetByName(data.name));
-    toastr.success(`'${data.name}' 세트를 넣었어요. QR ${data.qrList.length}개.${hiddenSetNote(data.name)}`);
+    toastr.success(`'${data.name}' 세트(QR ${data.qrList.length}개)를 넣었어요.${hiddenSetNote(data.name)}`);
 }
 /**
  * 있는 세트에 파일 내용을 옮겨 담음. 지우고 새로 넣으면 그 세트를 켜 둔 곳(전역, 채팅, 캐릭터)이 풀렸고,
@@ -291,7 +291,7 @@ async function replaceSetFromFile(data) {
     set.updateColor();
     shelfState.qrApi.settingsUi.rerender();
     placeInAddCat(set);
-    toastr.success(`'${set.name}' 세트를 넣었어요. QR ${qrList.length}개.${hiddenSetNote(set.name)}`);
+    toastr.success(`'${set.name}' 세트를 파일 내용으로 덮어썼어요.${hiddenSetNote(set.name)}`);
 }
 async function answerSameName(answer, panel) {
     const data = sameNameSets[0];

@@ -1,13 +1,13 @@
 // 채팅을 열면 읽던 자리로.
-// 굴려 읽는 동안 화면 맨 위에 걸친 메시지와 그 안에서 얼마나 내려갔는지를 브라우저에만 적어 두고(채팅 파일 · 설정은 안 건드림),
+// 스크롤해 읽는 동안 화면 맨 위에 걸친 메시지와 그 안에서 얼마나 내려갔는지를 브라우저에만 적어 두고(채팅 파일 · 설정은 안 건드림),
 // 그 채팅을 다시 열면 그 자리로 옮긴다. 맨 아래에서 읽던 채팅은 실리태번이 원래 맨 아래로 가므로 손대지 않는다.
 // 그림 · 카드가 늦게 그려지며 높이가 바뀌므로 자리가 두 번 연속 그대로일 때까지(최대 2초) 다시 맞추고, 그동안은 채팅을 가려 튀는 모습을 감춘다.
 // 다른 확장 · 테마가 같은 일을 하면 쉰다(둘이 스크롤을 번갈아 당기지 않게). 채팅이 바뀐 직후 우리가 손대기 전에 한 번만 본다:
 // 그쪽이 ‘읽던 자리로 옮기는 중’ 신호(chat-reading-resume)를 냈거나, 채팅을 인라인 opacity 로 가려 두었거나, 이미 맨 아래가 아닌 자리로 옮겨 놨으면 그쪽 것.
-// 가리기는 우리 클래스로만 — 채팅의 인라인 opacity 를 떠 두었다 되돌리면, 다른 코드가 잠깐 가려 둔 값을 원래 값으로 알고 가린 채로 남는다.
+// 가리기는 우리 클래스로만: 채팅의 인라인 opacity 를 떠 두었다 되돌리면, 다른 코드가 잠깐 가려 둔 값을 원래 값으로 알고 가린 채로 남는다.
 // 테마를 바꿀 때도 읽던 자리를 지킨다: 테마가 바뀌면 메시지 높이가 달라지는데 스크롤 값은 그대로라 다른 곳이 보였음.
-// 굴리기를 멈추면(0.3초 뒤 한 번) 화면 맨 위 문단과 그 높이를 기억해 두고(메모리에만), 테마 CSS 가 바뀌면 그 문단을 같은 높이로 돌린다.
-// 늦게 커지는 그림 · 상태창은 번역 수정 화면과 같은 방식(lib/keep-place.js)으로 몇 초 더 맞춘다. 굴리는 동안에는 재지 않는다
+// 스크롤을 멈추면(0.3초 뒤 한 번) 화면 맨 위 문단과 그 높이를 기억해 두고(메모리에만), 테마 CSS 가 바뀌면 그 문단을 같은 높이로 돌린다.
+// 늦게 커지는 그림 · 상태창은 번역 수정 화면과 같은 방식(lib/keep-place.js)으로 몇 초 더 맞춘다. 스크롤하는 동안에는 재지 않는다
 // 자리 안 적음: scrollIntoView(겹침을 알아채려고 거는 감시라 실리태번 동작을 바꾸지 않음)
 import { eventGroup } from '../lib/events.js';
 import { onThemeCss } from '../lib/theme-css.js';
@@ -40,8 +40,8 @@ const stamp = m => `${m?.send_date ?? ''}|${m?.is_user ? 1 : 0}`;
 
 function capture() {
     const key = chatKey();
-    // 채팅을 바꾸는 사이(옛 채팅이 비워지고 새 채팅이 그려지는 동안)에도 스크롤 신호가 나옴 — 그때 재면 ‘맨 아래’로 덮어써 읽던 자리를 잃음.
-    // 그래서 사람이 굴린 그 채팅일 때만, 메시지가 그려져 있을 때만 적음
+    // 채팅을 바꾸는 사이(옛 채팅이 비워지고 새 채팅이 그려지는 동안)에도 스크롤 신호가 나옴: 그때 재면 ‘맨 아래’로 덮어써 읽던 자리를 잃음.
+    // 그래서 사람이 스크롤한 그 채팅일 때만, 메시지가 그려져 있을 때만 적음
     if (!key || !chat || key !== movedKey || !chat.querySelector(':scope > .mes')) return;
     const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
     if (atBottom) { entries[key] = { bottom: true, at: Date.now() }; return schedulePersist(); }
@@ -52,7 +52,7 @@ function capture() {
     entries[key] = { id, stamp: stamp(api.ctx().chat?.[id]), offset: Math.round(top - first.getBoundingClientRect().top), at: Date.now() };
     schedulePersist();
 }
-// 화면 맨 위에 걸친 첫 메시지(아래 끝이 채팅 칸 위보다 아래인 첫 메시지). 굴릴 때마다 맨 앞 메시지부터 재면 긴 채팅 아래쪽에서
+// 화면 맨 위에 걸친 첫 메시지(아래 끝이 채팅 칸 위보다 아래인 첫 메시지). 스크롤할 때마다 맨 앞 메시지부터 재면 긴 채팅 아래쪽에서
 // 메시지 수만큼 재야 해서, 지난번 찾은 자리부터 앞뒤로 조금만 잰다. 숨긴 메시지(display: none, 크기 0)는 순서를 따질 수 없어 건너뛰고,
 // 시작 자리가 숨긴 메시지면 처음부터 잰다(맨 앞부터 재던 것과 같은 답)
 let lastIndex = 0;
@@ -83,7 +83,7 @@ function firstShown(list, top) {
 function schedulePersist() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 300); }
 
 let lastCapture = 0, trailing = 0;
-// 굴리는 동안 매번 재면 긴 답에서 배치 계산을 계속 시켜 느려지므로 0.25초에 한 번 + 마지막 자리
+// 스크롤하는 동안 매번 재면 긴 답에서 배치 계산을 계속 시켜 느려지므로 0.25초에 한 번 + 마지막 자리
 function onScroll() {
     if (!userMoved || job || generating || resting) return;
     const wait = lastCapture + 250 - Date.now();
@@ -101,7 +101,7 @@ function onGesture(e) {
     finish();   // 자리 맞추는 중에 사람이 움직이면 그 사람 뜻대로
 }
 
-// 옮긴 뒤 실리태번이 맨 아래로 한 번 더 내림(채팅을 열 때 늦게 부르는 맨 아래로 이동) — 그대로 두면 맨 아래가 한 번 보였다가 돌아왔음.
+// 옮긴 뒤 실리태번이 맨 아래로 한 번 더 내림(채팅을 열 때 늦게 부르는 맨 아래로 이동): 그대로 두면 맨 아래가 한 번 보였다가 돌아왔음.
 // 스크롤 신호는 화면을 그리기 직전에 오므로, 그때 바로 제자리로 돌려 그 화면이 안 보이게 함(사람이 움직이면 job 이 끝나 손대지 않음)
 function holdPlace() {
     if (!job?.jumped || job.lastTop === null) return;
@@ -161,7 +161,7 @@ function otherPull(stack) {
         const w = await who.fromStack(stack);
         if (!who.isOther(w) || resting) return;
         resting = true;
-        api?.rest?.('same', { saw: '채팅을 열 때 그쪽도 스크롤을 옮겨서 breeze와 서로 당겼어요', who: w, back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
+        api?.rest?.('same', { saw: '채팅을 열면 스크롤 위치가 이미 바뀌어 있어요.', who: w, back: '{who}을 끄고 새로고침하면 다시 작동해요.' });
         if (job === at) finish();
     }).catch(() => {});
 }
@@ -200,7 +200,7 @@ function restore() {
             const moved = chat.scrollTop > 0 && chat.scrollHeight - chat.scrollTop - chat.clientHeight > chat.clientHeight * 1.5;   // 그림이 늦게 그려져 조금 떨어진 것은 옮긴 것으로 안 봄
             if (otherSignal >= opened - 500 || chat.style.opacity === '0' || (moved && !job.jumped)) {
                 resting = true;
-                api?.rest?.('same', { saw: otherSignal >= opened - 500 ? '그쪽도 채팅을 열 때 읽던 자리로 옮겨 줘요' : chat.style.opacity === '0' ? '채팅을 연 직후 그쪽이 채팅을 가려 두었어요' : '채팅을 연 직후 그쪽이 먼저 스크롤을 옮겼어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 채팅을 열 때 breeze가 맡아요.' });
+                api?.rest?.('same', { saw: otherSignal >= opened - 500 ? '채팅을 열면 읽던 자리로 이미 이동해 있어요.' : chat.style.opacity === '0' ? '채팅을 열면 채팅이 잠깐 가려져요.' : '채팅을 열면 스크롤 위치가 이미 바뀌어 있어요.', who: { kind: 'unknown' }, back: '비슷한 기능이 있는 확장을 끄거나 테마를 바꾼 뒤 새로고침하면 다시 작동해요.' });
                 return finish();
             }
             api?.rest?.(null);
@@ -223,7 +223,7 @@ function restore() {
         // 남은 시간 동안은 실리태번이 맨 아래로 크게 내리는 것만 막고(holdPlace) 끝냄
         job.timer = setTimeout(finish, Math.max(0, job.until - Date.now()));
     };
-    // 채팅을 가리지 않고, 채팅이 바뀐 이 순간(메시지는 이미 그려져 있고 화면엔 아직 안 나간 때) 바로 그 자리로 옮김 —
+    // 채팅을 가리지 않고, 채팅이 바뀐 이 순간(메시지는 이미 그려져 있고 화면엔 아직 안 나간 때) 바로 그 자리로 옮김:
     // 채팅을 가린 채 기다리면 열 때마다 바탕(검은 화면)이 잠깐 보임.
     const mes = chat.querySelector(`:scope > .mes[mesid="${entry.id}"]`);
     if (mes && stamp(api.ctx().chat?.[entry.id]) === entry.stamp) {
@@ -236,7 +236,7 @@ function restore() {
     job.timer = setTimeout(tryOnce, 0);
 }
 
-// 채팅을 그리는 동안(메시지가 붙는 그 순간, 화면에 나가기 전) 읽던 메시지가 붙으면 바로 옮김 — 채팅이 다 열렸다는 신호까지 기다리면
+// 채팅을 그리는 동안(메시지가 붙는 그 순간, 화면에 나가기 전) 읽던 메시지가 붙으면 바로 옮김: 채팅이 다 열렸다는 신호까지 기다리면
 // 그사이 실리태번이 맨 아래로 내린 화면이 한 번 보였다가 돌아왔음. 채팅이 비워지면(다른 채팅으로 바뀜) 다시 볼 준비
 let early = null, earlyKey = null;
 function onChatChildren() {

@@ -8,10 +8,10 @@ import { esc, urlPath } from '../lib/util.js';
 // 답 생성이 끝났을 때, 그리고 ‘답 말고도 알릴 때’에 등록해 둔 다른 확장의 끝남 신호(번역 완료 등)가 왔을 때 짧은 소리를 낸다.
 // 신호마다 알아볼 이름을 붙여 체크칸으로 켜고 끈다(옵션 signals = [{ name, event, on }]).
 // 어떤 신호가 있는지는 기능이 켜져 있는 동안 저절로 모은다: 다른 확장이 신호를 낼 때 그 이름 · 횟수 · 낸 확장(파일 주소의 third-party/폴더)을
-// 메모리에 적어 두고(신호마다 한 줄 거쳐 감 — 지켜보는 일은 없음), 세부 설정에서 ‘최근에 다른 확장이 낸 신호’로 보여 준다. 실리태번 자체 신호는 뺌.
+// 메모리에 적어 두고(신호마다 한 줄 거쳐 감, 지켜보는 일은 없음), 세부 설정에서 ‘최근에 다른 확장이 낸 신호’로 보여 준다. 실리태번 자체 신호는 뺌.
 // 기본 소리는 브라우저가 직접 만드는 음이라 따로 받을 파일이 없고, 내 소리 파일을 고르면 그 파일을 쓴다(user/files 에 저장).
 // 다른 쪽이 이미 알림 소리를 내면 쉰다: 실리태번의 ‘메시지 소리’가 켜져 있거나, 끝난 직후 잠깐 사이에 다른 코드가 소리를 틀었으면 내지 않는다
-// (소리 재생을 한 줄 거쳐 가게 해 ‘방금 누가 틀었는지’ 시각만 적어 둠 — 지켜보는 일은 없음).
+// (소리 재생을 한 줄 거쳐 가게 해 ‘방금 누가 틀었는지’ 시각만 적어 둠, 지켜보는 일은 없음).
 // 오류 알림음: 답 요청이 실패하거나(429 · 500 같은 오류 응답, 연결 끊김) 빨간 오류 알림이 뜨면 따로 고른 소리(기본은 낮게 두 번).
 // 실리태번 메시지 소리는 오류엔 안 울려서 그게 켜져 있어도 울림. 요청 실패와 그 오류 알림이 같이 와도 한 번만(잠깐 사이 겹친 소리는 건너뜀).
 // 왜 울렸는지 · 안 울렸는지는 콘솔 디버그에 ‘[Breeze] 완료 소리: …’로 남긴다.
@@ -64,7 +64,7 @@ function beep(tone, key = '') {
 
 // 같은 일을 두 신호가 알릴 때(답이 그려짐 + 다른 확장의 ‘답 붙음’) 한 번만
 const COOLDOWN = 1500;
-const SOUND_CORE = { saw: "실리태번 설정의 '메시지 소리'가 켜져 있어요", who: { kind: 'core' }, back: '실리태번의 메시지 소리를 끄면 breeze가 울려요.' };
+const SOUND_CORE = { saw: "실리태번 설정의 '메시지 소리'가 켜져 있어요.", who: { kind: 'core' }, back: '실리태번 설정에서 \'메시지 소리\'를 끄면 breeze 알림음이 울려요.' };
 let lastBeep = 0;
 // every = 방금 울렸어도 건너뛰지 않음(요청마다 따로 끝나는 일)
 function notify(why = '', key = 'main', every = false) {
@@ -79,7 +79,7 @@ function notify(why = '', key = 'main', every = false) {
     // 다른 확장이 같은 순간에 소리를 내는지 잠깐 보고
     setTimeout(() => {
         if (lastOtherPlay < at - 300) { api.rest(null); beep(toneOf(key), key); return; }
-        api.rest('same', { saw: '답이 끝난 순간 소리가 이미 났어요', who: fromStack(lastOtherStack), back: '그쪽의 알림 소리를 끄면 다음 답부터 breeze가 울려요.' });
+        api.rest('same', { saw: '답이 끝날 때 알림 소리가 이미 나고 있어요.', who: fromStack(lastOtherStack), back: '{who}의 알림 소리를 끄면 다음 답부터 breeze 알림음이 울려요.' });
     }, 250);
 }
 const log = (why) => { if (why) console.debug(`[Breeze] 완료 소리: ${why}`); };
@@ -173,8 +173,8 @@ function signals() {
     return o.signals;
 }
 
-// 다른 확장의 끝남 신호: 실리태번 신호 이름이거나 화면(document) 신호 이름 — 둘 다에 걸어 둠
-// 이미 끝난 일을 채팅에 들여오는 신호는 소리 안 냄 — 예: 홈에 있을 때 끝난 백그라운드 답장은 끝날 때 그 확장이 직접 알리고,
+// 다른 확장의 끝남 신호: 실리태번 신호 이름이거나 화면(document) 신호 이름. 둘 다에 걸어 둠
+// 이미 끝난 일을 채팅에 들여오는 신호는 소리 안 냄: 예: 홈에 있을 때 끝난 백그라운드 답장은 끝날 때 그 확장이 직접 알리고,
 // 채팅에 들어가면 답을 넣으며 ‘답장 도착’ 신호가 한 번 더 와서 소리가 두 번 났음. 신호에 메시지 번호가 있으면 그 답이 끝난 시각
 // (gen_finished)을 보고, 지금 채팅을 열기 전에 끝난 답이면 넘김. 시간으로 어림하지 않으므로 다른 신호 · 확장이 없을 때는 그대로.
 let chatOpenedAt = 0, appReadyAt = 0, openedChat = null;
@@ -193,10 +193,10 @@ function finishedBeforeOpen(detail) {
     const done = Date.parse(msg?.gen_finished ?? msg?.swipe_info?.[d?.swipe ?? msg?.swipe_id]?.gen_finished ?? '');
     return Number.isFinite(done) && done < chatOpenedAt;
 }
-// 신호에 ‘저장해 둔 결과를 가져옴’ 표시(cached)가 있으면 새로 끝난 일이 아니라 소리 안 냄 — 번역기가 IndexedDB 에 있던 번역을 가져올 때도 같은 ‘번역 완료’ 신호를 냈음
-// 신호에 붙은 표시로 ‘새로 끝난 일’만 고름 — 확장마다 따로 알지 않고 표시의 꼴만 봄:
+// 신호에 ‘저장해 둔 결과를 가져옴’ 표시(cached)가 있으면 새로 끝난 일이 아니라 소리 안 냄: 번역기가 IndexedDB 에 있던 번역을 가져올 때도 같은 ‘번역 완료’ 신호를 냈음
+// 신호에 붙은 표시로 ‘새로 끝난 일’만 고름: 확장마다 따로 알지 않고 표시의 꼴만 봄:
 //   저장해 둔 결과를 가져옴(cached) · 멈춤(stopped) · 실패(outcome error · aborted) · 여럿을 한꺼번에 하는 일의 한 조각(batch) → 넘김
-//   진행 신호(running · done · total) → 다 끝났을 때(running 아님 · done ≥ total) 한 번만 — 중간에 멈춘 것은 넘김
+//   진행 신호(running · done · total) → 다 끝났을 때(running 아님 · done ≥ total) 한 번만: 중간에 멈춘 것은 넘김
 function isFreshDone(detail) {
     const d = detail?.detail ?? detail;
     if (!d || typeof d !== 'object') return true;
@@ -230,7 +230,7 @@ const GEN = /^\/api\/.*generate/;
 let genBusy = () => false;
 // 확장이 보낸 AI 요청: 답이 다 오면(이어 받는 답은 끝까지) 요청 하나가 끝날 때마다 울림. 같은 확장이 여러 개를 동시에 보냈으면 걸린 요청이 0이 되는 마지막 것에서 한 번.
 // (끝난 뒤 한동안 다음 요청이 없기를 기다렸다 울리면, 요청을 하나씩 차례로 보내는 확장은 맨 끝에만 울렸음)
-// 목록엔 요청을 한 번이라도 보낸 확장만(aiSeen) 오르고, 체크해 둔 확장(aiOn)만 울림 — 번역처럼 따로 끝 신호를 내는 확장과 겹치지 않게 기본은 꺼 둠
+// 목록엔 요청을 한 번이라도 보낸 확장만(aiSeen) 오르고, 체크해 둔 확장(aiOn)만 울림: 번역처럼 따로 끝 신호를 내는 확장과 겹치지 않게 기본은 꺼 둠
 const extPending = new Map();   // 확장 폴더 → 진행 중 요청 수(보낼 때 세고, 끝 · 실패 · 끊김에 내림)
 const extRequestStarted = (folder) => extPending.set(folder, (extPending.get(folder) || 0) + 1);
 // how: 'done'(답이 다 옴) · 'error'(200 으로 온 답의 내용이 오류) · 'cut'(실패 응답 · 연결 끊김 · 멈춤 · 답을 읽다 끊김)
@@ -315,7 +315,7 @@ function unwrapFetch() {
 }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-// 신호 이름으로 하는 일을 알 수 있는 것만(번역 · 요약 · 답장 · 음성 · 그림) — 이런 ‘일 끝남’ 신호는 확장을 하나하나 고르지 않아도 저절로 들음
+// 신호 이름으로 하는 일을 알 수 있는 것만(번역 · 요약 · 답장 · 음성 · 그림): 이런 ‘일 끝남’ 신호는 확장을 하나하나 고르지 않아도 저절로 들음
 // 확장마다 하나씩 체크하지 않아도 되게. 줄마다 끌 수 있음
 const jobOf = (n) => { const s = String(n).toLowerCase(); return /translat/.test(s) ? '번역' : /summar/.test(s) ? '요약' : /reply|respon/.test(s) ? '답장' : /tts|voice|speech/.test(s) ? '음성' : /image|img|picture|diffusion|comfy|(^|[^a-z])sd[_:-]/.test(s) ? '그림' : ''; };
 let autoSignals = new Map();   // 신호 이름 → 확장 폴더('a|b')
@@ -348,7 +348,7 @@ function markedEmitter(name, got) {
     if (!isObject(got)) return emitterInOrder.get(name)?.shift();
     return emitterByObject.get(got) ?? (isObject(got.detail) ? emitterByObject.get(got.detail) : undefined);
 }
-// 기본은 다 켜 두고, 설정에서 뺀 ‘확장 · 하는 일’(otherOff)만 무시 — 같은 번역 신호를 두 확장이 내도 실제로 낸 쪽으로 가름
+// 기본은 다 켜 두고, 설정에서 뺀 ‘확장 · 하는 일’(otherOff)만 무시: 같은 번역 신호를 두 확장이 내도 실제로 낸 쪽으로 가름
 function onNamedSignal(name, detail) {
     const off = api.options().otherOff || [];
     // 낸 쪽: 내는 순간 적어 둔 것 → 없으면 지금 호출 기록 → 그래도 없으면 신호에 적힌 표시로 breeze 안 번역 기능을 알아봄
@@ -384,9 +384,9 @@ function watchSignals() {
     const core = new Set(Object.values(eventTypes || {}));
     const note = (name, detail) => {
         if (typeof name !== 'string' || !name || core.has(name)) return;
-        // 켜지는 동안 나오는 신호(확장이 ‘준비됨’을 알리는 :ready 등)는 일이 끝난 게 아니라서 안 적음 — 목록에 ‘음성이 끝날 때’처럼 잘못 떴음
+        // 켜지는 동안 나오는 신호(확장이 ‘준비됨’을 알리는 :ready 등)는 일이 끝난 게 아니라서 안 적음: 목록에 ‘음성이 끝날 때’처럼 잘못 떴음
         if (!appReadyAt || Date.now() - appReadyAt < 5000) return;
-        // 신호를 낸 확장: 호출 기록에서 breeze 와, 신호 보내기(emit · dispatchEvent)를 감싸 둔 다른 확장의 칸은 건너뜀 —
+        // 신호를 낸 확장: 호출 기록에서 breeze 와, 신호 보내기(emit · dispatchEvent)를 감싸 둔 다른 확장의 칸은 건너뜀:
         // 감싼 확장이 맨 위에 잡혀 모든 신호가 그 확장 것으로 보였음
         const from = emitterOf();
         const hit = seen.get(name) || { count: 0, from };
@@ -395,7 +395,7 @@ function watchSignals() {
         // 실제로 이 신호를 낸 확장을 기억(같은 신호 이름을 여러 확장이 코드에 갖고 있을 때 목록에 누구를 보일지).
         // 목록에 줄로 오를 수 있는 끝 신호만 적음: 확장이 내는 신호를 다 적으면 설정이 끝없이 커짐
         if (from && api && jobOf(name) && isDoneName(name)) { const o = api.options(), k = `${from}#${name}`; o.confirmed ??= []; if (!o.confirmed.includes(k)) { o.confirmed.push(k); api.save(); } }
-        // 진행 신호(running · done · total 을 싣고 일 내내 나오는 신호 — 여러 메시지를 한꺼번에 하는 일)는 이름에 ‘끝’이 없어 미리 못 찾음 —
+        // 진행 신호(running · done · total 을 싣고 일 내내 나오는 신호, 여러 메시지를 한꺼번에 하는 일)는 이름에 ‘끝’이 없어 미리 못 찾음:
         // 처음 나올 때 알아보고 듣기 시작해, 그 일이 다 끝날 때 울림
         const d = detail?.detail ?? detail;
         if (d && typeof d === 'object' && typeof d.running === 'boolean' && 'total' in d && jobOf(name) && from && !autoSignals.has(name)) { autoSignals.set(name, from); if (api) listenSignals(); }
@@ -482,7 +482,7 @@ function watchGeneration(c) {
         if (stopped) log('멈춘 메시지라 안 울림'); else notify(`메시지 다 그림(${type})`);
         settle();
     });
-    // 기다리는 일은 따로 돌린다 — 신호를 낸 쪽이 처리기를 기다리면(await emit) 그동안 같이 멈추므로
+    // 기다리는 일은 따로 돌린다: 신호를 낸 쪽이 처리기를 기다리면(await emit) 그동안 같이 멈추므로
     on(ev.GENERATION_ENDED, () => {
         if (main.active) {
             if (main.type === 'impersonate') { const stopped = main.stopped; resetMain(); if (!stopped) notify('대신 쓰기 끝'); settle(); return; }
@@ -691,7 +691,7 @@ async function drawExt(view, force = false) {
     const noteOutside = front.some(r => r.kind === 'ai');
     if (noteOutside) parts.push(noteEl(AI_NOTE));
     if (rest.length) parts.push(moreItem(view, rest, !noteOutside));
-    if (!rows.length && view.scanning) parts.push(noteEl('깔린 확장에서 찾는 중이에요'));
+    if (!rows.length && view.scanning) parts.push(noteEl('설치된 확장을 살펴보는 중이에요'));
     host.replaceChildren(...parts);
     view.part('ext-head').hidden = !rows.length && !view.scanning;
     view.showCount();
@@ -721,9 +721,9 @@ function drawEtc(view) {
     const parts = [];
     // 아이폰은 탭을 보고 있을 때만 울릴 수 있어 이 두 줄을 두지 않음
     if (!isIOS()) {
-        parts.push(optRow(view, 'onlyHidden', '실리태번을 안 보고 있을 때만 울리기', '다른 탭이나 다른 앱을 볼 때만 울려요'));
+        parts.push(optRow(view, 'onlyHidden', '실리태번을 보고 있지 않을 때만 울리기', '다른 탭이나 다른 앱을 볼 때만 울려요'));
         // 휴대폰에서만 하는 일이라(keepOn) 컴퓨터에서는 줄을 두지 않음
-        if (isPhone()) parts.push(optRow(view, 'keepAlive', '휴대폰 화면을 꺼도 알림 받기', '메시지를 만드는 동안 페이지가 잠들지 않게 해요', () => { if (!view.o.keepAlive) keepAudio?.pause(); }));
+        if (isPhone()) parts.push(optRow(view, 'keepAlive', '휴대폰 화면을 꺼도 알림 받기', '답을 받는 동안 브라우저가 멈추지 않게 해요', () => { if (!view.o.keepAlive) keepAudio?.pause(); }));
     }
     const head = headRow('내 알림음 관리');
     const fold = foldItem(head, view.manage, (inner) => manageBox(view, inner));

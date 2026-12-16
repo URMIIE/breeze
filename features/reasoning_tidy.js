@@ -1,6 +1,6 @@
 import { theme } from '../lib/who.js';
-// 추론 칸 모양 — 여러 테마의 추론 칸을 참고한 모양 몇 가지 중 하나를 고르거나, 다른 사람이 준 CSS 를 붙여넣는다.
-// 서버 플러그인이 남의 CSS 의 추론 칸 규칙을 고쳐 두었으면(breeze 모양 먼저 › 추론 칸) 늘 이 모양: html 표시를 달면 그 규칙이 빠짐(lib/own-place.js).
+// 추론 칸 모양: 여러 테마의 추론 칸을 참고한 모양 몇 가지 중 하나를 고르거나, 다른 사람이 준 CSS 를 붙여넣는다.
+// 서버 플러그인이 남의 CSS 의 추론 칸 규칙을 고쳐 두었으면(breeze 모양 먼저 › 추론 모양) 늘 이 모양: html 표시를 달면 그 규칙이 빠짐(lib/own-place.js).
 // 고쳐 두지 않았으면(서버 플러그인 없음 · 그 기능 끔) 테마 규칙이 안 빠져 두 모양이 섞이므로, 예전처럼 지금 테마 CSS 에
 // 추론 상자 · 머리 줄 · 추론 글 칸 자체를 바꾸는 규칙이 있으면 쉰다(추론 글 안 인용문 · 코드 · 수정 버튼만 손본 규칙은 셈하지 않음).
 // 모양 규칙은 채팅(body.etk-reasoning-tidy.etk-rs-모양)과 설정 창 견본(.etk-rs-sample.etk-rs-모양) 둘 다에 걸리게 만든다.
@@ -14,7 +14,7 @@ const themeStyles = ({ css, rules }) => css.includes('mes_reasoning')
 
 // 아이콘은 글꼴에 기대지 않게 직접 그린 선 그림을 마스크로(글자색을 따름)
 const ICON = {
-    // 옆선이 살짝 볼록한 마름모(보석) — 다른 테마의 네 꼭짓점 별과 겹치지 않게 우리 표시로
+    // 옆선이 살짝 볼록한 마름모(보석): 다른 테마의 네 꼭짓점 별과 겹치지 않게 우리 표시로
     gem: 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27black%27%3E%3Cpath d=%27M12 1.5C15 6 18 9 22.5 12 18 15 15 18 12 22.5 9 18 6 15 1.5 12 6 9 9 6 12 1.5Z%27/%3E%3C/svg%3E")',
     bulb: 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27black%27 stroke-width=%271.8%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M9.5 18h5%27/%3E%3Cpath d=%27M10.5 21h3%27/%3E%3Cpath d=%27M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3h5c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3Z%27/%3E%3C/svg%3E")',
     spark: 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27black%27 stroke-width=%271.8%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M12 3v4%27/%3E%3Cpath d=%27M12 17v4%27/%3E%3Cpath d=%27M3 12h4%27/%3E%3Cpath d=%27M17 12h4%27/%3E%3Cpath d=%27M6.3 6.3l2.5 2.5%27/%3E%3Cpath d=%27M15.2 15.2l2.5 2.5%27/%3E%3Cpath d=%27M6.3 17.7l2.5-2.5%27/%3E%3Cpath d=%27M15.2 8.8l2.5-2.5%27/%3E%3C/svg%3E")',
@@ -26,7 +26,7 @@ const icon = (name, size) => `content: ""; flex: none; width: ${size}; height: $
 
 // 모든 모양에 공통: 실리태번 기본 상자 · 제목 · 세모를 걷어 냄
 const reset = (D) => `
-${D} { background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 0 12px 0 !important; }   /* 오른쪽 여백을 두지 않음 — 실리태번 기본은 오른쪽에 넘기기 화살표 자리(30px)를 비우는데, 그러면 칸(가운데 머리 줄 · 펼친 글 칸)이 왼쪽으로 치우쳐 보였음. 화살표는 메시지 맨 아래에 있어 안 겹침 */
+${D} { background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 0 12px 0 !important; }   /* 오른쪽 여백을 두지 않음: 실리태번 기본은 오른쪽에 넘기기 화살표 자리(30px)를 비우는데, 그러면 칸(가운데 머리 줄 · 펼친 글 칸)이 왼쪽으로 치우쳐 보였음. 화살표는 메시지 맨 아래에 있어 안 겹침 */
 ${D} > :is(summary, .etk-summary) { list-style: none; cursor: pointer; background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
 ${D} > summary::-webkit-details-marker { display: none; }
 ${D} .mes_reasoning_header_title, ${D} .mes_reasoning_arrow { display: none !important; }
@@ -34,9 +34,9 @@ ${D} .mes_reasoning_header_block { display: flex !important; align-items: center
 ${D} .mes_reasoning_header { display: inline-flex !important; align-items: center; width: auto !important; margin: 0 !important; background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
 ${D} > :is(summary, .etk-summary) { position: relative; }
 /* 접기 · 복사 버튼은 펼쳤을 때만 나오는데, 줄 안에 두면 나올 때마다 머리 줄이 밀리고 오른쪽 끝 버튼이 칸 밖으로 나갔음 → 머리 줄 오른쪽 위에 띄워 둠 */
-${D} .mes_reasoning_actions { position: absolute !important; right: 30px; top: calc(100% + 39px); transform: none; margin: 0 !important; display: flex; gap: 4px; z-index: 1; }   /* 펼친 글 칸 안 오른쪽 위에 — 머리 줄 오른쪽 끝에 두면 가운데 제목과 떨어져 칸 밖에 붕 떠 보였음 */
+${D} .mes_reasoning_actions { position: absolute !important; right: 30px; top: calc(100% + 39px); transform: none; margin: 0 !important; display: flex; gap: 4px; z-index: 1; }   /* 펼친 글 칸 안 오른쪽 위에: 머리 줄 오른쪽 끝에 두면 가운데 제목과 떨어져 칸 밖에 붕 떠 보였음 */
 ${D}[open] .mes_reasoning { padding-right: 84px !important; }
-/* 접힌 동안엔 숨김 — 테마가 이 버튼들을 흐리게만 해 두는 경우, 접힌 머리 줄 옆에 흐린 아이콘이 떠 있었음 */
+/* 접힌 동안엔 숨김: 테마가 이 버튼들을 흐리게만 해 두는 경우, 접힌 머리 줄 옆에 흐린 아이콘이 떠 있었음 */
 ${D}:not([open]) .mes_reasoning_actions { display: none !important; }
 /* 펼쳤을 때 버튼: 테마가 흐림 효과 · 그림자를 걸어 뿌옇게 보였음 → 또렷하게, 평소엔 옅게, 올리면 진하게 */
 ${D} .mes_reasoning_actions .mes_button { filter: none !important; text-shadow: none !important; box-shadow: none !important; background: transparent !important; opacity: .45; font-size: .85em; padding: 2px 4px !important; margin: 0 !important; transition: opacity .15s; }
@@ -50,7 +50,7 @@ const ACCENT = 'var(--SmartThemeQuoteColor, currentColor)';
 const MONO = `ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
 // 모두 가운데 정렬(쓰는 테마들의 추론 칸이 머리 줄을 가운데에 둠). 펼친 추론 글은 둥근 옅은 칸.
 const center = (D) => `
-${D} > :is(summary, .etk-summary) { display: flex !important; justify-content: center; margin-right: 0 !important; }   /* 2026-12-09 '추론 아이콘이 가운데가 아닌 것 같은': 본체가 머리 줄을 오른쪽으로 30px 늘려 둬(style.css:441) 가운데가 15px 밀렸음 */
+${D} > :is(summary, .etk-summary) { display: flex !important; justify-content: center; margin-right: 0 !important; }   /* 추론 아이콘을 가운데로: 본체가 머리 줄을 오른쪽으로 30px 늘려 둬(style.css:441) 가운데가 15px 밀렸음 */
 ${D} .mes_reasoning_header_block { justify-content: center; width: auto; }`;
 const well = (D) => `
 ${D} .mes_reasoning { margin: 6px 0 0 !important; padding: 12px 16px !important; border-radius: 14px !important; background: color-mix(in srgb, currentColor 5%, transparent) !important; color: color-mix(in srgb, currentColor 70%, transparent) !important; }`;
@@ -75,7 +75,7 @@ ${D} .mes_reasoning_header_block::after { content: "+"; margin-left: 8px; font: 
 ${D}[open] .mes_reasoning_header_block::after { content: "−"; }
 ${D} .mes_reasoning { margin: 0 !important; padding: 10px 14px 12px !important; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent) !important; color: color-mix(in srgb, currentColor 72%, transparent) !important; }` },
     rule: { name: '가는 선', make: (D) => reset(D) + well(D) + `
-${D} > :is(summary, .etk-summary) { display: flex !important; justify-content: center; margin-right: 0 !important; }   /* 2026-12-09 '추론 아이콘이 가운데가 아닌 것 같은': 본체가 머리 줄을 오른쪽으로 30px 늘려 둬(style.css:441) 가운데가 15px 밀렸음 */
+${D} > :is(summary, .etk-summary) { display: flex !important; justify-content: center; margin-right: 0 !important; }   /* 추론 아이콘을 가운데로: 본체가 머리 줄을 오른쪽으로 30px 늘려 둬(style.css:441) 가운데가 15px 밀렸음 */
 ${D} .mes_reasoning_header_block { width: 100%; gap: 12px; }
 ${D} .mes_reasoning_header_block::before, ${D} .mes_reasoning_header_block::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, currentColor 14%, transparent); }
 ${D} .mes_reasoning_header { flex: none; gap: 7px; padding: 6px 0 !important; color: color-mix(in srgb, currentColor 45%, transparent) !important; font-size: .68em; font-weight: 600; letter-spacing: .24em; transition: color .16s; }
@@ -91,7 +91,7 @@ function applyRest() {
     const mine = placeGuarded('reasoning') || !(lastTheme && themeStyles(lastTheme));
     document.body.classList.toggle('etk-reasoning-tidy', mine);
     claimPlace('reasoning', mine);
-    if (mine) api?.rest?.(null); else api?.rest?.('same', { saw: '지금 테마가 추론 칸을 꾸미고 있었어요', who: theme(), back: "서버 플러그인의 'breeze 모양 먼저'에서 '추론 칸'을 켜면 breeze 모양을 써요." });   // 테마가 추론 칸을 바꿔서 쉬는 중
+    if (mine) api?.rest?.(null); else api?.rest?.('same', { saw: '지금 테마에 추론 칸 모양이 들어 있어요.', who: theme(), back: "서버 플러그인의 'breeze 모양 먼저'에서 '추론 모양'을 켜면 고른 모양으로 보여요." });   // 테마가 추론 칸을 바꿔서 쉬는 중
 }
 const pick = () => (STYLES[api?.options().look] ? api.options().look : 'star');
 

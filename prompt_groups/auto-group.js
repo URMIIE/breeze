@@ -9,7 +9,7 @@ export const LEAD_EMOJI = /^\s*((?:\p{Regional_Indicator}{2})|(?:\p{Extended_Pic
 // 3) 단계: 장식이 눈에 띄게 많은 구분선이 큰 구역, 적은 구분선은 그 안의 하위 구역. 글자가 같은 두 번째 구분선은 그 구역을 닫음
 const ST_MARKERS = new Set(['main', 'nsfw', 'jailbreak', 'chatHistory', 'worldInfoBefore', 'worldInfoAfter', 'dialogueExamples', 'charDescription', 'charPersonality', 'scenario', 'personaDescription', 'enhanceDefinitions']);
 const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
-// 글자 나누기(Intl.Segmenter)가 자동 그룹 계산 시간의 대부분이라 같은 글은 한 번만 나눔 (돌려줄 땐 복사본 — 받은 쪽이 뒤집어도 괜찮게)
+// 글자 나누기(Intl.Segmenter)가 자동 그룹 계산 시간의 대부분이라 같은 글은 한 번만 나눔 (돌려줄 땐 복사본, 받은 쪽이 뒤집어도 괜찮게)
 const graphemeCache = new Map();
 const graphemes = s => {
     s = String(s);
@@ -59,7 +59,7 @@ export function findHeaders(order, getPrompt) {
         if (t) byText.set(t, [...(byText.get(t) || []), id]);
     });
     byText.forEach(ids => {
-        // 뒤의 것(끝 표시)은 거의 비고(40자 미만) 앞의 것(구역 머리)도 짧으면(300자 미만) 짝 — ‘머리 + 같은 이름의 본문’은 짝이 아님
+        // 뒤의 것(끝 표시)은 거의 비고(40자 미만) 앞의 것(구역 머리)도 짧으면(300자 미만) 짝: ‘머리 + 같은 이름의 본문’은 짝이 아님
         const lens = ids.map(id => (headers.has(id) ? 0 : contentLen(getPrompt(id))));
         if (ids.length === 2 && ids.some(id => decoShape(getPrompt(id).name).deco > 0) && lens[1] < 40 && lens[0] < 300) ids.forEach(id => { headers.set(id, Math.max(1, decoShape(getPrompt(id).name).deco)); twins.add(id); });
     });
@@ -78,7 +78,7 @@ export function findHeaders(order, getPrompt) {
         const p = getPrompt(id);
         if (contentLen(p) === 0 && !graphemes(String(p.name || '')).some(g => isWordG(g) || isDecoG(g))) { headers.set(id, 0); headers.blank.add(id); }
     });
-    // 시작 · 끝 짝: ⤵ … ⤴, <tag> … </tag>, start/시작 … end/끝 — 짝이 맞는 것만
+    // 시작 · 끝 짝: ⤵ … ⤴, <tag> … </tag>, start/시작 … end/끝. 짝이 맞는 것만
     headers.pairs = new Map(); headers.depth = new Map();
     const stack = [], wrapped = [];
     // 앞뒤를 같은 장식으로 감싼 이름(★…★): 장식 두 개
@@ -100,7 +100,7 @@ export function findHeaders(order, getPrompt) {
         // (이미 구분선으로 보인 항목은 제 구역이 따로 있어서 빼고, 같은 말이 있는 것을 먼저)
         const w = wrapOf(n), same = x => wrapOf(getPrompt(x).name) === w;
         let m = w && contentLen(getPrompt(id)) < 40 ? wrapped.findLastIndex(x => same(x) && pairKey(getPrompt(x).name) === pairKey(n)) : -1;
-        // 말이 달라도(★설정★ … ★세계 끝★) 바로 위의 것이면 짝 — 그 사이에 다른 구분선이 있으면 아님
+        // 말이 달라도(★설정★ … ★세계 끝★) 바로 위의 것이면 짝: 그 사이에 다른 구분선이 있으면 아님
         if (m < 0 && w && contentLen(getPrompt(id)) < 40) {
             m = wrapped.findLastIndex(same);
             const ids = order.map(e => e.identifier), from = m >= 0 ? ids.indexOf(wrapped[m]) : -1;
@@ -231,7 +231,7 @@ function nameRuns(ids, nameOf, minInSection = 0) {
     return runs;
 }
 
-/** 묶음 계획: [{ name, members, children: [{ name, members }] }] — name 이 '' 이면 이름 없음 */
+/** 묶음 계획: [{ name, members, children: [{ name, members }] }]. name 이 '' 이면 이름 없음 */
 export function planAutoGroups(order, getPrompt) {
     const headers = findHeaders(order, getPrompt);
     // 이름 비교에선 {{char}} 같은 매크로를 뺌
@@ -360,7 +360,7 @@ function kinScore(a, b) {
     const words = t => graphemes(t).filter(isWordG).length;
     const cj = graphemes(a).some(isCJ);
     const raw = commonPrefix(a, b).replace(/[\s([{（【‘\-–—|｜:：·_/]+$/u, ''), pre = runName(raw), post = runName(commonSuffix([a, b])), key = labelKey(a);
-    // 한자는 띄어쓰기가 없어서 앞부분 뒤에 끊는 자리(기호 · 숫자 · 끝 · 다른 글자)가 있어야 함 — ‘设定|文风’ · ‘设定|角色’처럼 두 글자만 같고 바로 글자가 이어지면 아님
+    // 한자는 띄어쓰기가 없어서 앞부분 뒤에 끊는 자리(기호 · 숫자 · 끝 · 다른 글자)가 있어야 함: ‘设定|文风’ · ‘设定|角色’처럼 두 글자만 같고 바로 글자가 이어지면 아님
     const n = graphemes(raw).length;
     const edge = t => { const g = graphemes(t)[n], q = graphemes(t)[n - 1]; return !g || !isWordG(g) || /\p{N}/u.test(g) || isCJ(g) !== isCJ(q ?? ''); };
     // 띄어 쓰는 말(영어 · 한국어)은 낱말 두 개 이상이 같아야 (Anti-… · …Style 같은 한 낱말은 흔해서 아님)

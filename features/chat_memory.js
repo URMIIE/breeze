@@ -20,7 +20,7 @@ export async function start(api) {
             for (const st of stacks) { const found = await w.fromStack(st); if (w.isOther(found)) { who = found; break; } }
         } catch { /* 못 찾으면 모름 */ }
         if (resting) return;
-        api.rest('notice', { saw: `채팅을 열 때 그쪽도 프롬프트를 켜고 꺼서, 같은 프롬프트를 서로 다르게 맞췄어요: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` 외 ${names.length - 5}개` : ''}`, who, back: '그쪽에서 이 프롬프트를 채팅에 묶어 두지 않으면 이 알림이 없어져요.' });
+        api.rest('notice', { saw: `이 채팅에 기억해 둔 프롬프트 토글이 채팅을 열 때 다시 바뀌어요: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` 외 ${names.length - 5}개` : ''}.`, who });
     };
     if (!(await app.start(rest, onClash)) && app.otherRunning()) rest();
 }
@@ -30,7 +30,7 @@ export function stop() {
     resting = null;
 }
 
-export function options(box) {
-    if (resting) { box.innerHTML = `<small>${resting.saw}. ${resting.back}</small>`; return; }
+export function options(box, a) {
+    if (resting) { box.innerHTML = `<small>${a.restText(resting)}</small>`; return; }
     screen?.fillOptions(box);
 }

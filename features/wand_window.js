@@ -44,7 +44,7 @@ function headHtml() {
     const pin = S.o.pinned, row = S.o.dock.on;
     return '<span class="bw-hgroup">'
         + `<button type="button" class="bw-hbtn${pin ? ' bw-pin-on' : ''}" data-act="pin" aria-pressed="${pin}" aria-label="창 고정" title="창 고정"><i class="fa-solid fa-thumbtack"></i></button>`
-        + `<button type="button" class="bw-hbtn${row ? ' bw-pin-on' : ''}" data-act="dock" aria-pressed="${row}" aria-label="늘 떠 있는 줄" title="늘 떠 있는 줄"><i class="fa-solid fa-ellipsis"></i></button>`
+        + `<button type="button" class="bw-hbtn${row ? ' bw-pin-on' : ''}" data-act="dock" aria-pressed="${row}" aria-label="아이콘 줄 늘 띄우기" title="아이콘 줄 늘 띄우기"><i class="fa-solid fa-ellipsis"></i></button>`
         + '</span><span class="bw-grip"></span>'
         + '<button type="button" class="bw-hbtn bw-hend" data-act="edit" aria-label="꾸미기" title="꾸미기"><i class="fa-solid fa-sliders"></i></button>';
 }
@@ -346,26 +346,26 @@ function scanExisting() {
     if (!hit) return;
     let inner = hit;
     for (let c = [...inner.children].find(has); c; c = [...inner.children].find(has)) inner = c;
-    fromMarks(inner).then(who => notice('요술봉 메뉴 줄들을 담은 그쪽의 창이 이미 화면에 있어요(같이 켜면 메뉴가 두 번 꾸며져요)', who)).catch(() => { });
+    fromMarks(inner).then(who => notice('요술봉 메뉴를 보여 주는 창이 이미 있어요.', who)).catch(() => { });
 }
 function onWandDown(e) {
     if (wandNoticed || !e.target.closest?.('#extensionsMenuButton')) return;
     const names = readMenu().map(i => i.label).filter(Boolean);
     if (names.length < 3) return;
     const match = (n) => { const t = n.textContent || ''; return names.filter(l => t.includes(l)).length > 2; };
-    fromInsert(match, async () => { }, 500).then(who => notice('요술봉 버튼을 누르자 그쪽이 요술봉 메뉴 줄들을 담은 창을 띄웠어요', who)).catch(() => { });
+    fromInsert(match, async () => { }, 500).then(who => notice('요술봉 버튼을 누르면 메뉴 창이 하나 더 떠요.', who)).catch(() => { });
 }
 function onWandPre(e) {
     if (wandNoticed || !e.target.closest?.('#extensionsMenuButton')) return;
     wandReached = false;
     const seen = catchStop(e);
-    setTimeout(() => { if (!wandReached && seen.stack) fromStack(seen.stack).then(who => notice('요술봉 버튼을 누르는 것을 그쪽이 breeze보다 먼저 받아 갔어요', who)).catch(() => { }); }, 0);
+    setTimeout(() => { if (!wandReached && seen.stack) fromStack(seen.stack).then(who => notice('요술봉 버튼을 눌러도 breeze 창이 열리지 않아요.', who)).catch(() => { }); }, 0);
 }
 
 // ── 누르기 ──
 function activate(key, el) {
     const r = el?.querySelector('.bw-ic')?.getBoundingClientRect() || el?.getBoundingClientRect();
-    if (!press(key, r ? { left: r.left, top: r.top } : null)) return hint('이 줄을 지금 메뉴에서 찾지 못했어요.');
+    if (!press(key, r ? { left: r.left, top: r.top } : null)) return hint('이 항목이 지금 요술봉 메뉴에 없어요.');
     if (!S.o.pinned && S.open && !el?.closest('#bw_dock')) closeWin();
 }
 
@@ -374,7 +374,7 @@ function togglePin() {
     place().open = S.o.pinned && S.open;
     save();
     paintHead();
-    hint(S.o.pinned ? '창 고정: 아이콘이나 창 밖을 눌러도 창이 남아요' : '고정 풀림: 아이콘을 누르면 창이 닫혀요');
+    hint(S.o.pinned ? '창 고정: 아이콘이나 바깥을 눌러도 닫히지 않아요' : '고정 풀림: 아이콘이나 바깥을 누르면 닫혀요');
 }
 
 function toggleDockRow() {

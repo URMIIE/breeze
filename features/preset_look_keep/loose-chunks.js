@@ -7,7 +7,7 @@ import { usedFirst } from './guess.js';
 import { synthetic, escapeRe } from './foreign-blocks.js';
 
 // 메타 블록(보낼 때 지우는 태그)이 아닌 머리줄 · 상태창도 AI 가 앞 답 형식을 따라 쓰면 섞인다
-// (태그 없는 ◆1◆ 꼴 머리줄 · 『…』 줄 등 — 그 프리셋은 화면에서만 그리고 보낼 때 안 지움).
+// (태그 없는 ◆1◆ 꼴 머리줄 · 『…』 줄 등, 그 프리셋은 화면에서만 그리고 보낼 때 안 지움).
 // 답을 그리는 목록(만든 프리셋 · 전역 · 카드)이 건드리지 않은 자리에, 허용된 다른 프리셋의 ‘그리는’ 정규식
 // (바꿀 글이 긴 HTML)이 맞으면 그 덩어리만 그 정규식으로 미리 그려 끼운다.
 // 낱말 바꾸기 · 지우기 · 따옴표 색칠처럼 바꿀 글이 짧은 정규식, 매크로가 든 정규식, 본문 대부분을 감싸는 덩어리는 안 씀.
@@ -154,7 +154,7 @@ function looseCandidates(text, baseList, baseNameValue, depth, pos, used, lower)
 
 /** 기준 목록이 이미 맡은 자리(covered)와 전역 정규식이 통째로 지우는 자리(erased) */
 function claimedRanges(text, baseList, taken, lower) {
-    // 기준 목록이 아는 자리는 깊이 · 화면/보내기 상관없이 그쪽 몫 — 일부러 최근 몇 개에만 그리는 카드 정규식이
+    // 기준 목록이 아는 자리는 깊이 · 화면/보내기 상관없이 그쪽 몫: 일부러 최근 몇 개에만 그리는 카드 정규식이
     // 오래된 답에서 쉬는 걸 다른 프리셋이 대신 그리지 않게
     // 전역 정규식은 안 봄: 지금 전역 정규식(줄 앞 공백 빼기처럼 블록 안 몇 글자만 고치는 것까지)이 그 자리를 가져가
     // 예전 답의 프리셋 꾸밈이 빠졌음. 지금 정규식이 그때 그린 모양을 정하면 안 됨
@@ -165,7 +165,7 @@ function claimedRanges(text, baseList, taken, lower) {
         covered.push(...rangesOf(s, text));
     }
     // 다만 전역 정규식이 그 자리를 통째로 지우는 것(바꿀 글이 빈 정규식이 블록의 절반 넘게 맞음: 추론 블록 지우기 등)이면 지우려는 뜻이 분명하므로
-    // 다른 프리셋 꾸밈을 빌려 오지 않음 — 빌려 온 꾸밈이 먼저 돌아, 지워야 할 추론 블록이 다른 프리셋 모양의 상자로 그려졌음
+    // 다른 프리셋 꾸밈을 빌려 오지 않음: 빌려 온 꾸밈이 먼저 돌아, 지워야 할 추론 블록이 다른 프리셋 모양의 상자로 그려졌음
     const erased = [];
     for (const s of baseList ?? []) {
         if (!s || !globalIds.has(s.id) || s.disabled || s.promptOnly || !s.findRegex || String(s.replaceString ?? '').trim() || !Array.isArray(s.placement) || !s.placement.includes(AI_OUTPUT) || !mayMatch(s, text, lower)) continue;
@@ -206,7 +206,7 @@ export function looseRenders(text, baseList, baseNameValue, depth, taken, at) {
 
     let low = null;
     const lower = () => (low ??= text.toLowerCase());
-    // 먼저 다른 프리셋 그리는 정규식 중 이 글에 맞을 수 있는 것만 — 하나도 없으면 기준 목록도 안 돌림
+    // 먼저 다른 프리셋 그리는 정규식 중 이 글에 맞을 수 있는 것만: 하나도 없으면 기준 목록도 안 돌림
     const candidates = looseCandidates(text, baseList, baseNameValue, depth, pos, used, lower);
     if (!candidates.length) { if (looseCache.size > 200) looseCache.clear(); looseCache.set(key, []); return []; }
     const { covered, erased } = claimedRanges(text, baseList, taken, lower);

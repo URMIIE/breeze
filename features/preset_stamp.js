@@ -2,7 +2,7 @@
 // 하는 일은 ../lib/preset-stamp-core.js 에 있고, 여기는 설정 칸과 켜고 끄기만 맡는다.
 // 알림에 보일 것은 extension_settings.presetStamp.show(따로 깔아 쓰던 같은 확장과 같은 칸 · 같은 도장 기록이라 쓰던 설정 · 기록이 그대로 이어짐).
 // 같은 일을 하는 확장이 이름 누름에 알림을 띄우면(누른 뒤 붙는 알림의 주인으로 알아봄) 두 번 뜨지 않게 쉰다.
-// 옵션: separate(확장 칸에 따로 보이기 — 켜면 확장 칸에 ‘프리셋 스탬프’ 줄, 끄면 설정은 breeze 세부 설정에만), chip(이름 줄 '토글 +n −n', 처음엔 켜짐)
+// 옵션: separate(확장 칸에 따로 보이기, 켜면 확장 칸에 ‘프리셋 스탬프’ 줄, 끄면 설정은 breeze 세부 설정에만), chip(이름 줄 '토글 +n −n', 처음엔 켜짐)
 // 채팅 표시(이름 줄 표시, 메시지 버튼, 프리셋 스탬프 패널)는 ../preset_stamp/ 에. 따로 깔아 쓰는 확장에는 없는 breeze 쪽 화면이라 속 파일에 넣지 않음
 
 import { getGeneratingModel, getGeneratingApi, main_api, saveChatDebounced } from '../../../../../script.js';
@@ -83,7 +83,7 @@ function watchOther(e) {
         .then((who) => {
             if (!on || !isOther(who)) return;
             stop();
-            api.rest('same', { saw: '캐릭터 이름을 누르자 답 정보 알림이 하나 더 떴어요', who, back: '그쪽을 끄고 새로고침하면 breeze가 맡아요.' });
+            api.rest('same', { saw: '캐릭터 이름을 누르면 알림이 하나 더 떠요.', who, back: '{who}을 끄고 새로고침하면 다시 작동해요.' });
         })
         .catch(() => { })
         .finally(() => { watching = false; });

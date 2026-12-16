@@ -136,7 +136,7 @@
 .etk-ch-danger { color: var(--ch-red); }
 
 /* PC: 고른 뒤 버튼 줄은 위(전체, 반전 줄 자리). 아이콘과 글을 한 줄로 */
-.etk-ch:not(.etk-ch-sheet) .etk-ch-top { order: 0; }   /* 버튼들이 들어와 한 줄. 아래 선은 긋지 않음(2026-12-12 사용자 '머리줄에 선좀 넣지마') */
+.etk-ch:not(.etk-ch-sheet) .etk-ch-top { order: 0; }   /* 버튼들이 들어와 한 줄. 아래 선은 긋지 않음 */
 /* PC: 고른 뒤 버튼 줄은 제목 줄 안에서 제목 자리를 대신함(메일함처럼). 줄이 새로 생기지 않음 */
 .etk-ch:not(.etk-ch-sheet) .etk-ch-top .etk-ch-bar { order: 0; flex: 1; min-width: 0; height: auto; gap: 2px; padding: 0; box-shadow: none; }
 .etk-ch:not(.etk-ch-sheet) .etk-ch-top:has(.etk-ch-bar:not([hidden])) :is(.etk-ch-title, .etk-ch-count) { display: none; }
@@ -152,7 +152,7 @@
 
 /* 휴대폰: 가운데 뜨는 창(자리와 높이는 place) */
 .etk-ch.etk-ch-sheet { right: 12px; width: auto; }
-.etk-ch-sheet .etk-ch-list { padding: 4px 8px 18px 16px; }   /* 왼쪽만 더 안쪽: 오른쪽은 아이콘 자리 때문에 이미 더 비어 보임. 제목과 버튼 줄은 그대로(사용자) */
+.etk-ch-sheet .etk-ch-list { padding: 4px 8px 18px 16px; }   /* 왼쪽만 더 안쪽: 오른쪽은 아이콘 자리 때문에 이미 더 비어 보임. 제목과 버튼 줄은 그대로 */
 .etk-ch-sheet .etk-ch-list:has(~ .etk-ch-bar:not([hidden])) { margin-bottom: 0; }
 .etk-ch-sheet .etk-ch-row { gap: 12px; padding: 10px; }
 .etk-ch-sheet .etk-ch-pic { width: 36px; height: 36px; }

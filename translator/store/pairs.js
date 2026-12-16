@@ -43,7 +43,7 @@ function paragraphs(text, hold = []) {
  * @param {(name: string) => string} [nameOf] 이름을 적어 둘 표기로 바꾼다(같은 사람의 원문 이름과 한글 이름을 하나로)
  * @param {(piece: object) => any} [dependsOf] 보낸 조각마다 그 조각에 걸린 것(job/engine.js: 말한 사람 · 사람 줄 · 용어 줄의 지문). 주면 pieces 넷째 칸에 적는다
  * @param {RegExp[]} [hold] 번역에 보내지 않는 블록의 규칙. 찾는 쪽(locate)과 같은 덩이로 문단을 나누려고 준다
- *   (없이 나누면 보호한 블록에 빈 줄 없이 붙은 문단이 블록 속 문단 수만큼 쪼개져 적혀, 원문을 고친 뒤 그 번역을 못 찾았다. 2026-12-10)
+ *   (없이 나누면 보호한 블록에 빈 줄 없이 붙은 문단이 블록 속 문단 수만큼 쪼개져 적혀, 원문을 고친 뒤 그 번역을 못 찾았다)
  * @returns {{ v: 1, s: string, units: [number, number, string[], [string[], string[]]?][], pieces: [string, number, number, any?][], doubt?: number[] }}
  *   units: [원문 시작, 원문 끝, 번역 문단 지문들, [말한 사람들, 듣는 사람들(지금은 늘 빔), 사용자가 바로잡았으면 1]]. 넷째 칸은 누가 말했는지 아는 문단에만 있다(모델이 모른다고 한 대사는 '').
  *   보내지 않은 덩이(태그 줄 · 보호한 블록)는 시작이 -1(자리 맞추는 닻으로만 쓴다)
@@ -247,7 +247,7 @@ function pairGap(oldGap, newGap, give) {
 }
 
 /**
- * 원문을 고친 뒤에도 번역을 남긴다(사용자 결정: 원문을 고쳐도 번역은 그대로, 문단을 지우면 그 번역도 지운다).
+ * 원문을 고친 뒤에도 번역을 남긴다(원문을 고쳐도 번역은 그대로, 문단을 지우면 그 번역도 지운다).
  * 새 원문을 문단으로 자르고 옛 기록의 지문으로 옛 문단과 짝짓는다(자리로 맞추면 가운데 문단 하나만 지워도 뒤가 전부 어긋난다).
  *   글이 그대로인 문단 · 글이 바뀐 문단: 옛 번역 그대로. 바뀐 문단은 기록에 옛 원문 지문을 남겨, 다음 번역 때 그 문단만 다시 보낸다
  *   새로 더한 문단: 번역이 없어 원문 그대로 그 자리에 · 지운 문단: 그 번역도 뺀다
@@ -376,7 +376,7 @@ export function wholeRows(saved, source, translation, hold = []) {
 /**
  * 한꺼번에 보기에서 고른 줄들(ats: wholeRows 의 줄 번호)을 원문과 번역문에서 같이 지운다.
  * pairs: 지운 원문 자리에 걸친 줄만 뺀 짝 기록(나머지는 자리만 옮김). 저장하는 쪽이 이것과 새 원문 해시를 붙여 번역 옮겨 붙이기(carry)를 거치지 않는다
- *   (carry 는 지금 번역 안 하는 블록으로 보는 칸을 원문으로 채워, 번역해 둔 상태창 블록이 원문으로 돌아갔다. 2026-12-10 8001 江敛之). 기록이 없거나 못 맞추면 null
+ *   (carry 는 지금 번역 안 하는 블록으로 보는 칸을 원문으로 채워, 번역해 둔 상태창 블록이 원문으로 돌아갔다). 기록이 없거나 못 맞추면 null
  * @returns {{ translation: string, source: string, count: number, pairs: object | null }} count: 뺀 원문 문단 수
  */
 export function dropParagraphs(saved, source, translation, ats, hold = []) {

@@ -27,7 +27,7 @@ export function findApp() {
     return null;
 }
 
-// 같은 컴퓨터에서 도는 터널 · 대리 서버를 거쳐 온 요청은 주소가 127.0.0.1 로 보이지만 실제로는 먼 기기 — 그런 요청은 넘겨 준 표시(헤더)가 있거나 부른 주소가 localhost 가 아님
+// 같은 컴퓨터에서 도는 터널 · 대리 서버를 거쳐 온 요청은 주소가 127.0.0.1 로 보이지만 실제로는 먼 기기: 그런 요청은 넘겨 준 표시(헤더)가 있거나 부른 주소가 localhost 가 아님
 const FORWARDED = ['x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded', 'via', 'cf-connecting-ip'];
 const isSameMachine = (req) => {
     const a = req.socket?.remoteAddress || '';

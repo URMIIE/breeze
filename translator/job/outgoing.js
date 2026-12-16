@@ -99,7 +99,7 @@ export function createOutgoing(d) {
     function report(error) {
         if (error?.cancelled) { say.info(error.message); return; }
         console.warn('[번역] 내 글을 번역하지 못해 쓴 글 그대로 보내요:', error);
-        say.error(`내 글을 번역하지 못해 쓴 글 그대로 보냈어요. (${String(error?.message ?? error).slice(0, 120)})`);
+        say.error(`내 글을 번역하지 못해서 쓴 그대로 보냈어요. (${String(error?.message ?? error).slice(0, 120)})`);
     }
 
     /** MESSAGE_SENT 가 부른다. 끝날 때까지 실리태번이 기다린다 */

@@ -44,7 +44,7 @@ function lookOther(frame) {
     styledBy(frame, 'content-visibility', v => /^(hidden|auto)$/.test(v)).then(w => {
         // 실리태번 본체나 내장 확장(폴더 없음)은 실리태번 기본 동작이라 알리지 않음
         if (isCoreOrBuiltIn(w)) { noticed = false; return; }
-        api?.rest('notice', { saw: '그쪽이 이미 화면 밖 상태창을 그리지 않아서 가볍게 하고 있어요', who: w });
+        api?.rest('notice', { saw: '화면 밖 상태창은 이미 그리지 않고 있어요.', who: w });
     }).catch(() => { noticed = false; });
 }
 function onIntersect(entries) {

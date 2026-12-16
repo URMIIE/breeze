@@ -5,9 +5,10 @@
 // 정보 화면의 카드 편집 · 그룹 편집은 실리태번 편집 칸을 창 안으로 옮겨 띄운다(editor.js). 지금 채팅이 아닌 캐릭터의 카드 편집은 채팅을 그대로 두고 연다(peek.js).
 // 실리태번 목록 화면을 꾸민 것이 아니라 실리태번 자료를 읽어 창을 새로 그리고, 실제 일은 실리태번 함수 · 원래 버튼에 넘긴다(data.js).
 // 창이 닫혀 있는 동안은 감시 · 타이머가 없다: 자료는 창을 열 때와 창에서 무엇을 바꾼 뒤에만 읽는다.
-// 설정 칸(api.options()): place { wide | narrow: { x, y, w, h } }, layout(마지막에 고른 보기: 'shelf' 선반 · 'list' 목록 · 'grid' 격자)
+// 설정 칸(api.options()): place { wide | narrow: { x, y, w, h } }, layout(마지막에 고른 보기: 'shelf' 선반 · 'list' 목록 · 'grid' 격자),
+//   folderSort { [폴더 id]: { field, order } } (폴더에서 고른 정렬. 없는 폴더는 실리태번 정렬을 따라감)
 import { CSS } from '../character_shelf/style.js';
-import { headHtml, addMenuHtml, folderViewHtml } from '../character_shelf/view.js';
+import { headHtml, addMenuHtml, folderViewHtml, folderSortHtml } from '../character_shelf/view.js';
 import * as data from '../character_shelf/data.js';
 import * as tagWork from '../character_shelf/tags.js';
 import * as library from '../character_shelf/library.js';
@@ -28,7 +29,7 @@ import { restOnce } from '../lib/rest-once.js';
 const S = {
     api: null, o: null, win: null, head: null, body: null, editorBox: null, open: false,
     view: 'library', data: null, menu: null,
-    folderId: null, folderFrom: 'library', editing: false,
+    folderId: null, folderFrom: 'library', editing: false, sortOpen: false,
     lib: library.freshState(), info: null, manage: manage.freshState(), summaries: new Map(),
 };
 let style = null, backButton = null, opening = 0;
@@ -45,7 +46,7 @@ function onPress(e) {
     const me = press = { reached: false, kids: new Set(document.body.children), stops: stopsDuring(ev => ev.type === 'click' && !!ev.target?.closest?.('#unimportantYes'), 800) };
     setTimeout(() => {
         if (press !== me || me.reached || !me.stops.stack) return;
-        fromStack(me.stops.stack).then(who => rest('clash', '맨 위 캐릭터 버튼을 누르는 것을 그쪽이 breeze보다 먼저 받아 가요', who));
+        fromStack(me.stops.stack).then(who => rest('clash', '캐릭터 관리 버튼을 눌러도 breeze 창이 열리지 않아요.', who));
     }, 800);
 }
 // 우리 창을 연 뒤: 그 누름에서 body 에 새로 붙은, 보이는 남의 창
@@ -53,7 +54,7 @@ function checkOtherWindow(me) {
     setTimeout(() => {
         if (resting.on || !me) return;
         const fresh = [...document.body.children].find(el => !me.kids.has(el) && el !== S.win && !/^(bcs|etk)-/.test(el.id || '') && !/(^|\s)(bcs|etk)-/.test(String(el.className)) && el.id !== 'toast-container' && el.getClientRects().length > 0 && el.offsetWidth > 120 && el.offsetHeight > 120);
-        if (fresh) fromMarks(fresh).then(who => rest('same', '맨 위 캐릭터 버튼을 누르자 breeze 창과 함께 그쪽의 떠 있는 창도 열렸어요', who));
+        if (fresh) fromMarks(fresh).then(who => rest('same', '캐릭터 관리 버튼을 누르면 창이 하나 더 열려요.', who));
     }, 400);
 }
 const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -96,10 +97,52 @@ function folderNow() {
     return { folder: { ...folder, name: tag.name, type: tag.type }, tag };
 }
 
+/** 지운 폴더(태그)의 정렬 값은 창을 열 때 설정에서 뺌 */
+function dropGoneFolderSorts() {
+    const saved = S.o.folderSort;
+    if (!saved) return;
+    const ids = new Set(tagWork.allTags().map(t => t.id));
+    if (!ids.size) return;   // 태그를 아직 못 읽었으면 지우지 않음
+    const gone = Object.keys(saved).filter(id => !ids.has(id));
+    if (!gone.length) return;
+    for (const id of gone) delete saved[id];
+    S.api.save();
+}
+
+/** 폴더 정렬 버튼에 보일 것: 이 폴더에서 고른 것, 아직 없으면 실리태번 정렬 */
+function folderSortState() {
+    const own = data.sortIndex(S.o.folderSort?.[S.folderId]);
+    return { sort: own >= 0 ? own : data.currentSort(), sortOpen: S.sortOpen };
+}
+
 function paintFolder() {
     const now = folderNow();
     if (!now) { S.view = S.folderFrom; return render(); }
-    S.body.innerHTML = folderViewHtml(now.folder, now.tag, S.editing, Date.now());
+    const own = data.SORTS[data.sortIndex(S.o.folderSort?.[S.folderId])];
+    // 고른 적 없는 폴더는 실리태번이 줄 세운 차례 그대로
+    const items = own ? data.sortEntries(now.folder.items, own) : now.folder.items;
+    const top = S.body.querySelector('.bcs-shelf')?.scrollTop || 0;
+    S.body.innerHTML = folderViewHtml(now.folder, now.tag, S.editing, Date.now(), items, folderSortState(), data.SORTS);
+    S.body.querySelector('.bcs-shelf').scrollTop = top;
+}
+
+/** 정렬 목록 여닫기는 그 칸만 바꿈(화면을 통째로 다시 그리면 사진이 깜빡임) */
+function toggleFolderSort(open) {
+    S.sortOpen = open;
+    const box = S.body.querySelector('.bcs-folder-sort');
+    if (box) box.outerHTML = folderSortHtml(folderSortState(), data.SORTS);
+}
+
+function onFolderSort(act, el) {
+    if (act === 'sort-open') return toggleFolderSort(!S.sortOpen);
+    const { field, order } = data.SORTS[Number(el.dataset.i)];
+    S.o.folderSort ??= {};
+    S.o.folderSort[S.folderId] = { field, order };
+    S.api.save();
+    S.sortOpen = false;
+    // 바깥 목록에서 정렬을 고를 때처럼 다시 읽음(무작위를 다시 고르면 새로 섞임)
+    S.data = data.readAll();
+    render();
 }
 
 function render() {
@@ -153,7 +196,8 @@ function openWin({ current = false } = {}) {
     if (!S.win) build();
     editor.restore();
     S.data = data.readAll();
-    Object.assign(S, { menu: null, editing: false, folderId: null, lib: library.freshState(), info: null });
+    dropGoneFolderSorts();
+    Object.assign(S, { menu: null, editing: false, sortOpen: false, folderId: null, lib: library.freshState(), info: null });
     library.enter(S);
     S.summaries.clear();
     applyPlace(S.win, S.o);
@@ -190,7 +234,7 @@ function onCharacterButton(e) {
     if (press) press.reached = true;
     // ③ 우리가 막은 직후 스크립트가 버튼을 다시 누름(우리 '목록 창 열기' 버튼은 뺌)
     if (!e.isTrusted) {
-        if (!resting.on && !backClicking && Date.now() - blockedAt < 1000) fromScripted(e).then(who => rest('clash', 'breeze가 서랍 대신 창을 연 직후 그쪽이 캐릭터 버튼을 다시 눌러 서랍을 열어요', who)).catch(() => {});
+        if (!resting.on && !backClicking && Date.now() - blockedAt < 1000) fromScripted(e).then(who => rest('clash', 'breeze 창이 열리면 실리태번 캐릭터 관리 창도 같이 열려요.', who)).catch(() => {});
         return;
     }
     if (resting.on) return;
@@ -217,7 +261,7 @@ function goTo(key) {
 function openFolder(id) {
     if (S.view === 'library') library.keepScroll(S);
     S.folderFrom = S.view === 'folder' ? S.folderFrom : S.view;
-    Object.assign(S, { view: 'folder', folderId: id, editing: false, menu: null });
+    Object.assign(S, { view: 'folder', folderId: id, editing: false, sortOpen: false, menu: null });
     render();
 }
 
@@ -351,6 +395,7 @@ function onWinClick(e) {
     if (act === 'info') return info.open(S, H, el.dataset.key);
     if (act === 'folder') return openFolder(el.dataset.id);
     if (act === 'tag-color' || act === 'tag-kind') return onTagEdit(act, el);
+    if (S.view === 'folder' && (act === 'sort-open' || act === 'sort')) return onFolderSort(act, el);
     if (S.view === 'library') library.onClick(S, H, act, el);
     else if (S.view === 'info') info.onClick(S, H, act, el);
     else if (S.view === 'manage') manage.onClick(S, act, el);
@@ -387,6 +432,7 @@ function onWinKey(e) {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
     if (S.menu) return toggleAddMenu(false);
+    if (S.view === 'folder' && S.sortOpen) return toggleFolderSort(false);
     if (S.editing) { S.editing = false; return render(); }
     if (S.view === 'library' && library.onEscape(S)) return;
     if (S.view === 'info' && info.onEscape(S)) return;

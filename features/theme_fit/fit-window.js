@@ -19,15 +19,15 @@ function makeBar() {
     bar.innerHTML = `
         <span class="etk-tf-title" title="지금 테마에 맞추는 중이에요"><i class="fa-solid fa-wand-magic-sparkles"></i> <b class="etk-tf-name"></b></span>
         <div class="menu_button etk-tf-pickbtn" title="고르는 중이에요. 누르면 고르기를 멈춰요(Esc도 돼요)"><i class="fa-solid fa-crosshairs"></i> 고르는 중</div>
-        <div class="menu_button etk-tf-zapbtn" title="숨기기: 켜고 화면에서 누르는 곳마다 바로 숨겨요. 안 쓰는 설정 줄이나 버튼을 치울 때"><i class="fa-solid fa-eye-slash"></i><span class="etk-tf-lbl"> 숨기기</span></div>
+        <div class="menu_button etk-tf-zapbtn" title="숨기기: 켜 두면 누르는 곳마다 바로 숨겨져요. 안 쓰는 줄이나 버튼을 치울 때 써요"><i class="fa-solid fa-eye-slash"></i><span class="etk-tf-lbl"> 숨기기</span></div>
         <div class="etk-tf-hist">
-            <div class="menu_button etk-tf-first" title="처음으로: 맞추기를 처음 열었을 때의 모습으로 (앞으로 버튼으로 다시 적용할 수 있어요)"><i class="fa-solid fa-backward-step"></i></div>
+            <div class="menu_button etk-tf-first" title="처음으로: 맞추기를 열었을 때 모습으로 되돌려요. ↻ 버튼(앞으로)을 누르면 다시 적용돼요"><i class="fa-solid fa-backward-step"></i></div>
             <div class="menu_button etk-tf-undo" title="이전으로 (Cmd+Z)"><i class="fa-solid fa-rotate-left"></i></div>
             <div class="menu_button etk-tf-redo" title="앞으로 (Cmd+Shift+Z)"><i class="fa-solid fa-rotate-right"></i></div>
         </div>
-        <div class="menu_button etk-tf-snapbtn" title="자석: 켜면 옮길 때 가운데나 가장자리에 착 붙어요. 끄면 자유롭게(PC는 Alt를 누른 채 끌면 그동안만 자유롭게)"><i class="fa-solid fa-magnet"></i></div>
-        <div class="menu_button etk-tf-peekbtn" title="누르고 있는 동안 맞춤을 끄고 원래 테마로 보여요"><i class="fa-solid fa-eye"></i></div>
-        <div class="menu_button etk-tf-areabtn" title="레이아웃: 목록 줄 간격이나 사진 크기처럼 결과만 고르면 테마에 맞춰 바꿔요"><i class="fa-solid fa-table-columns"></i><span class="etk-tf-lbl"> 레이아웃</span></div>
+        <div class="menu_button etk-tf-snapbtn" title="자석: 옮길 때 가운데나 가장자리에 착 붙어요. 끄거나 Alt를 누른 채 드래그하면 자유롭게 옮길 수 있어요"><i class="fa-solid fa-magnet"></i></div>
+        <div class="menu_button etk-tf-peekbtn" title="누르고 있는 동안 원래 테마 모습이 보여요"><i class="fa-solid fa-eye"></i></div>
+        <div class="menu_button etk-tf-areabtn" title="레이아웃: 목록 줄 간격, 메시지 사이 간격, 사진 크기를 바꿀 수 있어요"><i class="fa-solid fa-table-columns"></i><span class="etk-tf-lbl"> 레이아웃</span></div>
         <div class="menu_button etk-tf-listbtn" title="이 테마에서 고친 것"><i class="fa-solid fa-list"></i> <span class="etk-tf-count">0</span></div>
         <div class="menu_button etk-tf-end" title="맞추기 끝">끝</div>`;
     return bar;
@@ -35,7 +35,7 @@ function makeBar() {
 /** 고른 칸 테두리(공간 띠 · 옮기기 · 폭 · 높이 손잡이) */
 function makeBox() {
     const box = Object.assign(document.createElement('div'), { className: 'etk-tf-box' });
-    box.innerHTML = '<div class="etk-tf-mar"></div><div class="etk-tf-pad"></div>' + ['mt', 'mr', 'mb', 'ml', 'pt', 'pr', 'pb', 'pl'].map(k => `<div class="etk-tf-band etk-tf-band-${k[0]}" data-k="${k}" title="끌어서 ${SIDE_PLAIN[k[1]]} 공간 바꾸기"></div>`).join('') + '<div class="etk-tf-h etk-tf-hmove" title="끌어서 옮기기 (나란히 놓인 것들 사이에선 순서가 바뀌어요. 겹쳐 놓기를 켜거나 Alt를 누른 채 끌면 다른 것 위로 자유롭게)"><i class="fa-solid fa-up-down-left-right"></i></div><div class="etk-tf-h etk-tf-hw" title="끌어서 폭 바꾸기"></div><div class="etk-tf-h etk-tf-hh" title="끌어서 높이 바꾸기"></div>';
+    box.innerHTML = '<div class="etk-tf-mar"></div><div class="etk-tf-pad"></div>' + ['mt', 'mr', 'mb', 'ml', 'pt', 'pr', 'pb', 'pl'].map(k => `<div class="etk-tf-band etk-tf-band-${k[0]}" data-k="${k}" title="드래그해서 ${SIDE_PLAIN[k[1]]} 공간 바꾸기"></div>`).join('') + '<div class="etk-tf-h etk-tf-hmove" title="드래그해서 옮기기 (나란히 놓인 것끼리는 순서가 바뀌어요. 겹쳐 놓기를 켜거나 Alt를 누른 채 드래그하면 자유롭게 옮길 수 있어요)"><i class="fa-solid fa-up-down-left-right"></i></div><div class="etk-tf-h etk-tf-hw" title="드래그해서 폭 바꾸기"></div><div class="etk-tf-h etk-tf-hh" title="드래그해서 높이 바꾸기"></div>';
     return box;
 }
 /** 막대 버튼들 */

@@ -1,4 +1,4 @@
-/* 채팅별 프리셋·토글 기억 — 프롬프트 목록 위 한 줄: [스위치] 이 채팅의 프리셋·토글 기억 */
+/* 채팅별 프리셋·토글 기억: 프롬프트 목록 위 한 줄: [스위치] 이 채팅의 프리셋·토글 기억 */
 .cpm-edit, .cpm-settings {
     --cpm-muted: color-mix(in srgb, var(--SmartThemeBodyColor) 58%, transparent);
     --cpm-line: color-mix(in srgb, var(--SmartThemeBodyColor) 16%, transparent);
@@ -49,7 +49,7 @@
 .cpm-bar { flex-wrap: wrap; }
 .cpm-default-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 4px 0 6px; }
 .cpm-default-kinds > span { width: 100%; opacity: .8; }
-/* 「이 채팅 기억」 글자가 한 글자씩 줄바꿈되지 않게 — 알약은 자리가 모자라면 다음 줄로 */
+/* '이 채팅 기억' 글자가 한 글자씩 줄바꿈되지 않게: 알약은 자리가 모자라면 다음 줄로 */
 .cpm-switch { flex: 0 0 auto; }
 .cpm-text { white-space: nowrap; }
 .cpm-kinds { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-start; min-width: 0; }
@@ -134,7 +134,7 @@
 /* 한국어 낱말이 줄 끝에서 쪼개지지 않게 */
 .cpm-bar, .cpm-edit, .cpm-settings { word-break: keep-all; overflow-wrap: anywhere; }
 
-/* ── 막대 다시: 작은 스위치 + 가벼운 칩(테두리 옅게, 고르면 옅은 바탕) + ⓘ 는 끝 ── */
+/* ── 막대 다시: 작은 스위치 + 가벼운 알약(테두리 옅게, 고르면 옅은 바탕) + ⓘ 는 끝 ── */
 .cpm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; margin: 4px 0 6px; }
 .cpm-bar .cpm-switch { flex: none; }
 .cpm-bar .cpm-track { width: 32px; height: 18px; border-radius: 9px; }
@@ -151,7 +151,7 @@
     background: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
 }
 .cpm-bar .cpm-kind:hover:not(:disabled) { color: var(--SmartThemeBodyColor); border-color: color-mix(in srgb, var(--SmartThemeBodyColor) 30%, transparent); }
-.cpm-bar .cpm-info-btn { flex: none; margin-left: 2px; width: 24px; height: 24px; font-size: .85em; border-radius: 6px; }  /* ⓘ 는 「이 채팅 기억」 바로 옆 */
+.cpm-bar .cpm-info-btn { flex: none; margin-left: 2px; width: 24px; height: 24px; font-size: .85em; border-radius: 6px; }  /* ⓘ 는 '이 채팅 기억' 바로 옆 */
 @media (pointer: coarse) { .cpm-bar .cpm-kind { padding: 4px 11px; } .cpm-bar .cpm-info-btn { width: 30px; height: 30px; } }
 /* ⓘ 창: 연결 · 다른 채팅에 적용 */
 .cpm-edit .cpm-conn { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 2px 0 6px; font-size: .92em; }
@@ -167,7 +167,7 @@
 .cpm-edit .cpm-edit-top .cpm-track::after { top: 2px; left: 2px; width: 14px; height: 14px; }
 .cpm-edit .cpm-edit-top .cpm-switch input:checked + .cpm-track::after { transform: translateX(14px); }
 .cpm-edit .cpm-edit-top .cpm-kinds { flex-wrap: wrap; gap: 4px; }
-/* 막대: 「이 채팅 기억」 글 + 칩까지 한 줄 — 좁으면 칩 줄만 옆으로 밀어 봄(스크롤바 숨김) */
+/* 막대: '이 채팅 기억' 글 + 알약까지 한 줄: 좁으면 알약 줄만 옆으로 밀어 봄(스크롤바 숨김) */
 .cpm-bar { flex-wrap: nowrap; }
 .cpm-bar .cpm-switch { gap: 6px; }
 .cpm-bar .cpm-text { position: static; width: auto; height: auto; clip: auto; overflow: visible; white-space: nowrap; font-size: .8em; color: var(--cpm-muted); }
@@ -187,11 +187,11 @@
 .cpm-edit .cpm-chats { user-select: none; -webkit-user-select: none; touch-action: pan-y; }
 .cpm-edit .cpm-chats label { cursor: pointer; }
 .cpm-edit .cpm-pick-hint { margin: 4px 0 6px; }
-/* 확장 설정 칸의 「지금 채팅」 막대 */
+/* 확장 설정 칸의 '지금 채팅' 막대 */
 .cpm-settings .cpm-here-wrap { margin: 6px 0 10px; padding: 8px 10px; border: 1px solid var(--cpm-line, color-mix(in srgb, var(--SmartThemeBodyColor) 14%, transparent)); border-radius: 8px; }
 .cpm-settings .cpm-here-title { display: block; margin-bottom: 4px; font-size: .8em; opacity: .7; }
 .cpm-settings .cpm-bar { margin: 0; }
-/* 확장 설정 칸 「지금 채팅」: 폭이 좁으면 칩이 다음 줄로(잘리지 않게) */
+/* 확장 설정 칸 '지금 채팅': 폭이 좁으면 알약이 다음 줄로(잘리지 않게) */
 .cpm-settings .cpm-bar { flex-wrap: wrap; row-gap: 6px; }
 .cpm-settings .cpm-bar .cpm-kinds { flex-wrap: wrap; overflow: visible; }
 .cpm-char-default { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 4px 0; }
@@ -229,26 +229,26 @@
 .cpm-bar.cpm-inpf { display: flex; align-items: center; flex: none; width: auto; min-height: 0; margin: 0; gap: 0; }
 .cpm-bar.cpm-inpf-switch { margin-right: auto; min-width: 0; }
 /* 도구 줄은 오른쪽 정렬이라 글꼴이 넓어 한 줄에 다 안 들어가면 넘친 만큼 왼쪽 밖으로 밀려남 →
-   우리가 들어간 줄은 왼쪽부터 놓고(도구 단추는 margin-right: auto 로 그대로 오른쪽 끝), 모자라면 「이 채팅 기억」 글자를 접음 */
+   우리가 들어간 줄은 왼쪽부터 놓고(도구 단추는 margin-right: auto 로 그대로 오른쪽 끝), 모자라면 '이 채팅 기억' 글자를 접음 */
 #completion_prompt_manager .pf-toolbar:has(> .cpm-inpf-switch) { justify-content: flex-start; }
 .cpm-bar.cpm-inpf-switch { flex: 0 1 auto; }
 .cpm-bar.cpm-inpf-switch .cpm-switch { flex: 0 1 auto; min-width: 0; }
 .cpm-bar.cpm-inpf-switch .cpm-text:not(.sr-only) { white-space: normal; }
 
-/* ⓘ 창은 높이를 고정 — 알약을 켜고 끄거나 칸을 펼쳐도 창이 커졌다 줄었다 움직이지 않게, 넘치는 내용은 창 안에서 스크롤 */
+/* ⓘ 창은 높이를 고정: 알약을 켜고 끄거나 칸을 펼쳐도 창이 커졌다 줄었다 움직이지 않게, 넘치는 내용은 창 안에서 스크롤 */
 .popup:has(.cpm-edit:not(.cpm-log)) { height: min(85dvh, 760px); min-height: 0; }
 .popup:has(.cpm-edit:not(.cpm-log)) .popup-body { height: 100%; min-height: 0; }
 .popup:has(.cpm-edit:not(.cpm-log)) .popup-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 
-/* 한 줄 막대의 「이 채팅 기억」: 한글 글자는 글자 칸 안에서 아래쪽에 그려져 스위치 · 아이콘보다 낮아 보임 → 글자 크기에 비례해 살짝 올림 */
+/* 한 줄 막대의 '이 채팅 기억': 한글 글자는 글자 칸 안에서 아래쪽에 그려져 스위치 · 아이콘보다 낮아 보임 → 글자 크기에 비례해 살짝 올림 */
 .cpm-bar .cpm-text { position: relative; top: -0.12em; }
 
-/* 채팅을 열며 맞춘 알림: 바뀐 것을 한 줄에 하나씩 — 왼쪽 이름 칸 · 오른쪽 값 칸, 값이 길면 그 줄 끝에서 … */
+/* 채팅을 열며 맞춘 알림: 바뀐 것을 한 줄에 하나씩. 왼쪽 이름 칸 · 오른쪽 값 칸, 값이 길면 그 줄 끝에서 … */
 .cpm-tn-head { display: flex; align-items: baseline; gap: 10px; }
 .cpm-tn-head span { flex: 1; min-width: 0; }
 .cpm-tn-head u { flex: none; white-space: nowrap; }
 .cpm-tn { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin-top: 6px; }
-/* 이름 칸은 굵게 하지 않고 옅게만 — 굵기가 없는 한글 글꼴에서 가짜 굵게가 어색했음. 글꼴 · 크기는 알림 글을 그대로 따름 */
+/* 이름 칸은 굵게 하지 않고 옅게만: 굵기가 없는 한글 글꼴에서 가짜 굵게가 어색했음. 글꼴 · 크기는 알림 글을 그대로 따름 */
 .cpm-tn .cpm-tn-k { opacity: .6; white-space: nowrap; }
 .cpm-tn .cpm-tn-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -324,7 +324,7 @@
 .cpm-pick-opt[aria-selected="true"] .cpm-pick-check { visibility: visible; }
 .cpm-pick-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (pointer: coarse) { .cpm-pick-btn { min-height: 40px; } .cpm-pick-opt { padding: 10px 10px 10px 9px; } }
-/* 폰 폭: 이름은 위, 고르기 칸은 아래 한 줄 전체 — 옆에 두면 칸이 좁아 이름이 많이 잘림 */
+/* 폰 폭: 이름은 위, 고르기 칸은 아래 한 줄 전체. 옆에 두면 칸이 좁아 이름이 많이 잘림 */
 @media (max-width: 600px) {
     .cpm-edit .cpm-conn.cpm-picks, .cpm-edit:has(.cpm-card) .cpm-conn.cpm-picks { grid-template-columns: minmax(0, 1fr); gap: 3px 0; }
     .cpm-edit .cpm-picks dd + dt { margin-top: 7px; }
@@ -332,7 +332,7 @@
 }
 /* 목록 안 이름은 두 줄까지 (긴 연결 프로필 이름이 폰에서 거의 다 잘리던 것), 단추는 한 줄 … */
 .cpm-pick-label { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-/* 「프롬프트」 제목 줄 안에 둘 때 */
+/* '프롬프트' 제목 줄 안에 둘 때 */
 #completion_prompt_manager .completion_prompt_manager_header > .cpm-bar.cpm-at-head { width: auto; flex: 0 1 auto; margin: -4px 12px -4px auto; min-height: 0; }
 #completion_prompt_manager .completion_prompt_manager_header:has(> .cpm-bar) { align-items: center; }
 #completion_prompt_manager .completion_prompt_manager_header:has(> .cpm-bar) > .pf-toolbar.pf-bar-head { margin-left: 0; }

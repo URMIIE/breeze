@@ -57,10 +57,10 @@ export async function translateText(text, { prompt, signal } = {}) {
 /** 번역하는 동안 지켜볼 것을 걸고, 그만둘 때 끊는 신호와 거두는 함수를 준다 */
 function watchInput(c, box) {
     const controller = new AbortController(), key = chatKey(c), mark = connectionNow(c, deps.layers), was = mark();
-    const edited = () => controller.abort(inputCancelled('입력창 글이 바뀌어 번역을 그만뒀어요.'));
+    const edited = () => controller.abort(inputCancelled('입력창 글이 바뀌어 번역을 멈췄어요.'));
     const check = () => {
-        if (chatKey(deps.context()) !== key) controller.abort(inputCancelled('채팅이 바뀌어 번역을 그만뒀어요.'));
-        else if (mark() !== was) controller.abort(inputCancelled('연결이나 모델이 바뀌어 번역을 그만뒀어요.'));
+        if (chatKey(deps.context()) !== key) controller.abort(inputCancelled('채팅이 바뀌어 번역을 멈췄어요.'));
+        else if (mark() !== was) controller.abort(inputCancelled('연결이나 모델이 바뀌어 번역을 멈췄어요.'));
     };
     box.addEventListener('input', edited);
     const timer = setInterval(check, CHECK_MS);
@@ -75,7 +75,7 @@ async function replaceBox(c, box) {
         const text = await translateText(original, { signal: watch.signal });
         watch.check();
         if (watch.signal.aborted) throw watch.signal.reason;
-        if (!box.isConnected || box.value !== original) throw inputCancelled('입력창 글이 바뀌어 번역을 그만뒀어요.');
+        if (!box.isConnected || box.value !== original) throw inputCancelled('입력창 글이 바뀌어 번역을 멈췄어요.');
         watch.stop();
         box.value = text;
         box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -101,7 +101,7 @@ export async function translateInput() {
     running = true;
     try {
         const out = await replaceBox(c, box);
-        deps.say.info('입력창에 쓴 글을 번역했어요. 확인하고 보내세요.');
+        deps.say.info('입력창에 쓴 글을 번역했어요. 확인하고 보내 주세요.');
         return out;
     } catch (error) {
         if (error?.cancelled) { deps.say.info(error.message); return null; }

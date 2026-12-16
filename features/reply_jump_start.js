@@ -1,14 +1,14 @@
 // 답이 끝나면 새 답의 첫머리가 화면에 오게.
 // 까닭: 실리태번은 답을 받는 동안(그리고 다 받은 뒤) 채팅을 맨 아래로 내린다. 긴 답은 끝부분만 보여서 첫머리까지 거슬러 올라가 읽어야 한다.
 // 하는 일: 답 받기(보내기, 다시 만들기, 스와이프)가 끝나면 새 답 메시지의 첫머리가 화면 위쪽에 오게 한 번 옮긴다.
-//          받는 동안 어디를 보고 있었든 옮긴다(사용자 2026-12-11 '다른메시지를 보고있어도 받은 메시지 처음부터 갈수있게'.
+//          받는 동안 어디를 보고 있었든 옮긴다(다른 메시지를 보고 있어도 받은 답 처음으로.
 //          전에는 맨 아래를 보고 있을 때만 옮기고, 화면 1/3 넘게 올려 읽는 중이면 그 자리에 뒀음).
 //          메시지가 통째로 보이거나, 멈춤을 눌렀거나, 고치는 칸이 열려 있으면 옮기지 않는다.
 //          받는 동안 사람이 채팅을 만지면 맨 아래로 맞추기(follow)만 멈추고, 맨 아래로 돌아오면 다시 맞춘다.
 // 답이 끝난 직후 실리태번 · 다른 코드가 맨 아래로 다시 내리면 잠깐 동안은 내릴 때마다 첫머리로 돌린다(사람이 만지거나 새로 보내면 그만).
 // 그 사이 스크립트가 앞 메시지를 지우면 메시지 번호가 당겨지므로, 답은 번호가 아니라 채팅 배열의 메시지 자체로 기억한다.
 // 답을 받는 동안 사람이 채팅을 만지지 않았으면 글이 바뀔 때마다 바로 맨 아래로 맞춘다(follow).
-//   까닭: 다른 확장(예: Name2Avatar)이 다음 화면 직전에 '맨 아래인가'를 재는데, 글이 막 늘어난 순간이라 아니라고 보고
+//   까닭: 다른 확장이 다음 화면 직전에 '맨 아래인가'를 재는데, 글이 막 늘어난 순간이라 아니라고 보고
 //   맨 위 메시지를 붙잡음 → 그 스크롤에 실리태번도 따라 내리기를 멈춰 화면이 앞 답에 남았다.
 //   글이 바뀐 즉시(MutationObserver, 다음 화면보다 먼저) 맨 아래로 두면 그 확장도 맨 아래로 보고 같이 내려간다.
 // 스크롤은 scrollTop 에 값을 넣는 것만 쓴다(부드러운 스크롤은 안 씀).
@@ -28,7 +28,7 @@ const TYPES = new Set(['normal', 'regenerate', 'swipe']);
 const AT_BOTTOM = 5;        // 실리태번이 '맨 아래'로 보는 거리(채팅 스크롤 처리와 같은 값)
 const HOLD_MS = 3000;
 // 지키는 동안 답 칸이 다시 그려지거나 자라면(답 끝 뒤 실리태번과 다른 확장이 칸을 늦게 다시 그림) 다시 맞추고 지키기를 HOLD_MS 늘림. 늘려도 이 한도까지
-// 까닭: 8000 문제 보고(2026-12-09, 자동사냥): 답 끝 직후 답 칸 높이가 171px(글 16000자)이라 '통째로 보임'으로 보고 안 옮김,
+// 까닭: 문제 보고에서 본 것: 답 끝 직후 답 칸 높이가 171px(글 16000자)이라 '통째로 보임'으로 보고 안 옮김,
 //   그 뒤 칸이 다시 그려져 길어졌는데(MESSAGE_RECEIVED 1.3초, 보낸 말 지운 뒤 다시 그림 1.1초) 3초 지키기가 끝나 맨 아래에 남았음
 const HOLD_MAX = 15000;       // 끝난 뒤 맨 아래로 다시 내리는 것을 되돌리는 한도. 스크립트 끝의 메시지 지우기가 내린 것이 끝난 뒤 0.95초(PC에서 잼, 휴대폰은 안 잼)
 const GESTURES = ['wheel', 'touchmove', 'pointerdown'];
@@ -61,7 +61,7 @@ function stopFollow() { follow?.disconnect(); follow = null; }
 function onStarted(type, _opts, dryRun) {
     if (dryRun || !TYPES.has(type)) return;
     // 중간 메시지 스와이프(실리태번이 지난 메시지를 다시 만드는 경우): 답이 맨 끝에 붙지 않으니 맨 아래 따라가기와 첫머리로 옮기기를 모두 안 함
-    //   까닭: 8000 문제 보고(2026-12-11) 본체의 '보던 자리 지키기'와 맨 아래 따라가기가 답 받는 2분 내내 화면을 오르내림.
+    //   까닭: 문제 보고에서 본 것: 본체의 '보던 자리 지키기'와 맨 아래 따라가기가 답 받는 2분 내내 화면을 오르내림.
     //   원래 실리태번에서는 스와이프 대상이 늘 마지막 메시지라 이 조건에 걸리지 않음
     // QR 책장이 중간 메시지의 QR 답을 다시 돌리는 중(그 답 받기는 normal 로 옴)도 같음: 화면은 qr_shelf/run.js 가 지킴
     if ((type === 'swipe' && getNextMessageId('swipe') !== api.ctx().chat.length - 1) || shelfState.midRerun) {
@@ -147,6 +147,7 @@ function jumpAndHold(message, why) {
     const begun = Date.now();
     const done = () => { const mes = mesOf(message); log(`지키기 끝(${((Date.now() - begun) / 1000).toFixed(1)}초): 첫머리 ${mes ? topOf(mes) : '?'}px, 맨 아래에서 ${gap()}px`); endHold(); };
     hold = { timer: setTimeout(done, HOLD_MS), onScroll, raf: 0, grow: null, size: null, sized: null };
+    shelfState.replyHold = message;
     chat.addEventListener('scroll', onScroll, { passive: true });
     // 칸이 다시 그려지거나 자람: 다음 화면에 한 번 다시 맞추고 지키기를 늘림(한도 HOLD_MAX)
     const recheck = () => {
@@ -247,13 +248,14 @@ function watchOthers(message) {
             return value instanceof Element ? (mes.contains(value) || value.contains(mes) ? startOf(mes) : NaN) : Number(value?.top);
         },
         close: (v, spot) => Math.abs(v - spot) < AT_BOTTOM + 1,
-        onSame: (who) => { resting.rest('same', { saw: '답이 끝난 뒤 채팅이 이미 새 답 첫머리로 옮겨져 있었어요', who }); endHold(); },
-        onClash: (who) => { resting.rest('clash', { saw: '답이 끝난 뒤 새 답 첫머리로 옮기는 동안 채팅이 다른 자리로 거듭 옮겨졌어요', who }); endHold(); },
+        onSame: (who) => { resting.rest('same', { saw: '답이 끝나면 화면이 이미 새 답 첫 줄로 올라가 있어요.', who }); endHold(); },
+        onClash: (who) => { resting.rest('clash', { saw: '답이 끝나고 첫 줄로 올라가는 동안 화면이 다른 곳으로 여러 번 스크롤돼요.', who }); endHold(); },
     });
 }
 
 function endHold() {
     watchWrites?.stop(); watchWrites = null;
+    shelfState.replyHold = null;
     if (!hold) return;
     clearTimeout(hold.timer);
     cancelAnimationFrame(hold.raf);
@@ -273,7 +275,7 @@ function onEnded() {
     if (!run) return;
     // 실리태번의 맨 아래 내리기는 다음 화면 직전에 돌므로 그 뒤에 옮김.
     // 멈춤을 누르면 끝 신호 바로 뒤에 멈춤 신호가 와서 armed 가 비므로 여기서 걸러짐
-    // 답 메시지는 끝 신호 때 바로 잡아 둠: 두 화면 뒤에 찾으면 그사이 QR 이 보낸 말을 지워 번호가 당겨져 못 찾았음(2026-12-09 자동사냥, 8001)
+    // 답 메시지는 끝 신호 때 바로 잡아 둠: 두 화면 뒤에 찾으면 그사이 QR 이 보낸 말을 지워 번호가 당겨져 못 찾았음
     const early = replyOf(run);
     requestAnimationFrame(() => requestAnimationFrame(() => {
         if (armed !== run) return log('답 끝: 안 옮김(그사이 멈춤, 새 요청)');
@@ -294,7 +296,7 @@ export function start(a) {
     ev.on('GENERATION_ENDED', onEnded);
     ev.on('GENERATION_STOPPED', disarm);
     ev.on('CHAT_CHANGED', onChatChanged);
-    // 메시지가 지워지면 본 개수도 줄임: QR 이 보낸 말을 지운 뒤 다시 붙는 답 칸이 '이미 본 번호'로 걸려 새 답으로 안 셌음(2026-12-09 자동사냥)
+    // 메시지가 지워지면 본 개수도 줄임: QR 이 보낸 말을 지운 뒤 다시 붙는 답 칸이 '이미 본 번호'로 걸려 새 답으로 안 셌음
     ev.on('MESSAGE_DELETED', () => { known = Math.min(known, api.ctx().chat.length); });
     ev.on('CHARACTER_MESSAGE_RENDERED', onRendered);
     known = a.ctx().chat?.length ?? 0;

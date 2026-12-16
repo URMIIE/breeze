@@ -65,14 +65,14 @@ export async function importFit(after) {
     try { raw = JSON.parse(await file.text()); } catch { /* 아래에서 알림 */ }
     if (raw?.kind !== 'breeze-theme-fit' || typeof raw.data !== 'object') return toastr.warning('테마 맞추기에서 내보낸 파일이 아니에요.', 'breeze');
     const data = cleanFit(raw.data), n = fitCount(data), now = themeName() || '기본 테마', from = okText(raw.theme);
-    if (!n) return toastr.warning('파일에 넣을 값이 없어요.', 'breeze');
+    if (!n) return toastr.warning('파일에 맞춘 값이 없어요.', 'breeze');
     const c = api.ctx();
-    const other = from && from !== now ? `<br>이 파일은 '${from}' 테마에서 맞춘 값이에요. 다른 테마에 넣으면 안 맞을 수 있어요.` : '';
-    const r = await c.callGenericPopup(`<h3>맞춘 값을 불러올까요?</h3>'${okText(now)}'에서 맞춘 값이 파일의 것(${n}개)으로 바뀌어요.${other}`, c.POPUP_TYPE.CONFIRM, '', { okButton: '불러오기', cancelButton: '취소' });
+    const other = from && from !== now ? `<br>이 파일은 '${from}' 테마에서 맞춘 값이에요. 다른 테마에 넣으면 맞지 않을 수 있어요.` : '';
+    const r = await c.callGenericPopup(`<h3>맞춘 값을 불러올까요?</h3>'${okText(now)}'에서 맞춘 값이 파일에 든 값(${n}개)으로 바뀌어요.${other}`, c.POPUP_TYPE.CONFIRM, '', { okButton: '불러오기', cancelButton: '취소' });
     if (r !== c.POPUP_RESULT.AFFIRMATIVE || !mode) return;
     remember();
     opts().themes[themeName()] = data;
     resetNoMes();
     tidy(); commit(); paintBar(); after?.();
-    toastr.success(`맞춘 값 ${n}개를 넣었어요. 막대의 되돌리기로 취소할 수 있어요.`, 'breeze');
+    toastr.success(`맞춘 값 ${n}개를 넣었어요. ↺ 버튼(이전으로)을 누르면 되돌릴 수 있어요.`, 'breeze');
 }

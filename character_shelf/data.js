@@ -10,7 +10,7 @@ import { favsToHotswap } from '../../../../RossAscends-mods.js';
 import { power_user } from '../../../../power-user.js';
 import { FILTER_TYPES } from '../../../../filters.js';
 import { tag_map, tags, TAG_FOLDER_TYPES, compareTagsForSort } from '../../../../tags.js';
-import { timestampToMoment } from '../../../../utils.js';
+import { timestampToMoment, sortMoments } from '../../../../utils.js';
 import { CharacterContextMenu } from '../../../../BulkEditOverlay.js';
 import { spokenLine, noteLine } from './line.js';
 import { chatCharacterId } from './peek.js';
@@ -39,7 +39,7 @@ function characterEntry(character, index) {
     const picture = hasPicture(character.avatar);
     return {
         key: `c:${character.avatar}`, type: 'character', id: index, tagKey: character.avatar, name: character.name || '',
-        fav: isFav(character), last: Number(character.date_last_chat) || 0, size: Number(character.chat_size) || 0,
+        fav: isFav(character), last: Number(character.date_last_chat) || 0, size: Number(character.chat_size) || 0, luck: Math.random(),
         faces: picture ? [thumb(character.avatar)] : [],
         // 정보 화면의 큰 사진은 원본: 썸네일(기본 96×144)을 300px 넘게 키우면 뭉개졌음
         photo: picture ? [`characters/${encodeURIComponent(character.avatar)}`] : [],
@@ -50,7 +50,7 @@ function groupEntry(group) {
     const faces = groupFaces(group);
     return {
         key: `g:${group.id}`, type: 'group', id: group.id, tagKey: String(group.id), name: group.name || '',
-        fav: isFav(group), last: Number(group.date_last_chat) || 0, size: Number(group.chat_size) || 0,
+        fav: isFav(group), last: Number(group.date_last_chat) || 0, size: Number(group.chat_size) || 0, luck: Math.random(),
         faces, photo: faces,
     };
 }
@@ -107,7 +107,7 @@ export function shelfOf({ all }) {
         favs: all.filter(e => e.fav),
         rails: [
             { title: '최근에 이야기한', items: recent },
-            { title: '한동안 안 연', items: chatted.filter(e => !shown.has(e)).sort((a, b) => a.last - b.last).slice(0, RAIL_SIZE) },
+            { title: '한동안 열지 않은', items: chatted.filter(e => !shown.has(e)).sort((a, b) => a.last - b.last).slice(0, RAIL_SIZE) },
             { title: '대화가 많은', items: all.filter(e => e.size > 0).sort((a, b) => b.size - a.size).slice(0, RAIL_SIZE) },
         ],
     };
@@ -120,14 +120,14 @@ export const tagIdsOf = (entry) => tag_map[entry.tagKey] || [];
 export const SORTS = [
     { field: 'name', order: 'asc', label: '가나다순' },
     { field: 'name', order: 'desc', label: '가나다 역순' },
-    { field: 'create_date', order: 'desc', label: '최근에 만든' },
+    { field: 'create_date', order: 'desc', label: '최근 만든 순' },
     { field: 'create_date', order: 'asc', label: '오래전에 만든' },
     { field: 'fav', order: 'desc', label: '즐겨찾기 먼저' },
-    { field: 'date_last_chat', order: 'desc', label: '최근 대화' },
-    { field: 'chat_size', order: 'desc', label: '대화 많은' },
-    { field: 'chat_size', order: 'asc', label: '대화 적은' },
-    { field: 'data_size', order: 'desc', label: '토큰 많은' },
-    { field: 'data_size', order: 'asc', label: '토큰 적은' },
+    { field: 'date_last_chat', order: 'desc', label: '최근 대화순' },
+    { field: 'chat_size', order: 'desc', label: '대화 많은 순' },
+    { field: 'chat_size', order: 'asc', label: '대화 적은 순' },
+    { field: 'data_size', order: 'desc', label: '토큰 많은 순' },
+    { field: 'data_size', order: 'asc', label: '토큰 적은 순' },
     { field: 'name', order: 'random', label: '무작위' },
 ];
 export const currentSort = () => SORTS.findIndex(s => s.field === power_user.sort_field && s.order === power_user.sort_order);
@@ -141,6 +141,35 @@ export function setSort(index) {
     option.selected = true;
     $(select).trigger('change');
     return true;
+}
+
+// ── 폴더 안 정렬: 폴더마다 따로 고른 것. 실리태번 정렬은 건드리지 않음 ──
+
+/** 저장해 둔 { field, order } 가 SORTS 의 몇째인지. 고른 적 없거나 모르는 값이면 -1 */
+export const sortIndex = (saved) => SORTS.findIndex(s => s.field === saved?.field && s.order === saved?.order);
+
+/** 실리태번이 정렬하기 전의 차례(캐릭터 배열, 그 뒤 그룹 배열): 값이 같은 것끼리의 앞뒤가 바깥 목록 정렬에 끌려가지 않게 */
+
+/** 값 하나를 오름차순으로 견줌(실리태번 power-user.js compareFunc 와 같은 규칙) */
+function compareField(field, a, b) {
+    if (field === 'create_date') return sortMoments(timestampToMoment(b.create_date), timestampToMoment(a.create_date));
+    if (field === 'fav') return Number(isFav(a)) - Number(isFav(b));
+    const x = a[field], y = b[field];
+    return typeof x == 'string' ? x.localeCompare(y) : x - y;
+}
+
+/** 그 정렬로 줄 세운 새 목록. 무작위는 자료를 읽을 때 뽑아 둔 값 차례라 화면을 다시 그려도 그대로 */
+export function sortEntries(entries, { field, order }) {
+    if (order === 'random') return [...entries].sort((a, b) => a.luck - b.luck);
+    const way = order === 'asc' ? 1 : -1;
+    // 그룹 차례와 자료는 줄 세우기 전에 한 번만 찾아 둠(견줄 때마다 groups 를 다시 훑지 않게)
+    const groupAt = new Map(groups.map((g, i) => [g.id, i]));
+    const rows = entries.map(e => (e.type === 'group'
+        ? { e, rank: characters.length + (groupAt.get(e.id) ?? -1), item: groups[groupAt.get(e.id)] ?? {} }
+        : { e, rank: e.id, item: characters[e.id] ?? {} }));
+    return rows.sort((a, b) => a.rank - b.rank)
+        .sort((a, b) => way * compareField(field, a.item, b.item))
+        .map(r => r.e);
 }
 
 // ── 고르기(실리태번 목록에서 누른 것과 같게) ──
@@ -468,7 +497,7 @@ export async function toPersona(ids) {
 export async function deleteCharacters(ids) {
     const overlay = characterGroupOverlay;
     if (overlay.selectedCharacters.length) {
-        toastr.info('실리태번 캐릭터 목록에서 고르는 중인 것이 있어요. 그쪽 고르기를 끝낸 뒤 지워 주세요.');
+        toastr.info('실리태번 캐릭터 목록에서 선택 중인 캐릭터가 있어요. 선택을 끝낸 뒤에 지워 주세요.');
         return false;
     }
     overlay.selectedCharacters.push(...ids);

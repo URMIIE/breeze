@@ -32,7 +32,7 @@ const context = () => SillyTavern.getContext();
 const RECT_KEY = 'breeze.translator.settingsRect', SMALL_RECT_KEY = 'breeze.translator.panelRect';
 const STYLES = ['common', 'frame', 'inline', 'prompts', 'settings', 'more', 'terms', 'person', 'status', 'batch', 'redo', 'open'];   // common 이 먼저: 화면별 파일이 그 위에 제 배치를 얹는다
 const SCREEN_FILES = ['settings', 'more', 'terms', 'fill', 'person', 'status'];   // 불릴 때 registerScreen 을 부르는 화면 파일
-const PC_SIZE = { w: 800, h: 640 };   // PC 창 기본 크기(왼쪽 칸 286). 812x723 에서 줄임(2026-12-13 사용자). 두 칸은 폭 600 이상(frame.js SPLIT_MIN). 옮기거나 늘린 적이 있으면 저장된 크기가 먼저라, 기본값은 제목 줄을 두 번 눌러야 보임
+const PC_SIZE = { w: 800, h: 640 };   // PC 창 기본 크기(왼쪽 칸 286). 812x723 에서 줄임. 두 칸은 폭 600 이상(frame.js SPLIT_MIN). 옮기거나 늘린 적이 있으면 저장된 크기가 먼저라, 기본값은 제목 줄을 두 번 눌러야 보임
 const PHONE_HEIGHT_KEY = 'breeze.translator.settingsPhoneHeight';   // 번역 설정 판을 휴대폰에서 끌어 정한 높이(px)
 const PHONE_LOW = 150;   // 내용이 짧은 판(다시 번역, 채팅 전부 번역)을 휴대폰에서 낮게 띄울 때의 위 끝(px)
 
@@ -215,7 +215,7 @@ function renderScreen(id, args, box, wide, setHead) {
     if (!screen?.render) { box.append(div('note', '이 화면을 불러오지 못했어요. 새로고침한 뒤 다시 열어 주세요.')); return {}; }
     try { return handleOf(screen.render(box, screenApi(id, args, wide, setHead))); } catch (error) {
         console.warn('[번역] 화면을 그리지 못했어요', id, error);
-        box.append(div('note', '이 화면을 그리지 못했어요.'));
+        box.append(div('note', '이 화면을 여는 중에 문제가 생겼어요.'));
         return {};
     }
 }
@@ -330,7 +330,7 @@ async function batchPage(onCancel) {
 function undoRow(redo, refresh) {
     const state = redo.undoState();
     if (!state) return null;
-    const label = state === 'undo' ? '앞 번역으로 되돌리기' : '새 번역으로 다시 바꾸기';
+    const label = state === 'undo' ? '이전 번역으로 되돌리기' : '새 번역으로 다시 바꾸기';
     return button('btr-open-undo', label, async () => { await redo.undo(); refresh(); });
 }
 
@@ -390,7 +390,7 @@ async function redoPage(message, picked, again = null) {
                 onWho: async (ats, who) => { await redo.onWho(ats, who); handle.refresh(); },
                 onGo: choice => {
                     close();
-                    if (choice.status?.length) screen.askPicked(at, choice.status).catch(error => { console.warn('[번역] 상태창 글을 번역하지 못했어요', error); notice('상태창 글을 번역하지 못했어요', 'error'); });
+                    if (choice.status?.length) screen.askPicked(at, choice.status).catch(error => { console.warn('[번역] 상태창 글을 번역하지 못했어요', error); notice('상태창 글을 번역하지 못했어요.', 'error'); });
                     if (choice.whole || choice.ats.length) redo.go(choice);
                 },
             });

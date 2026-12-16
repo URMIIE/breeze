@@ -36,7 +36,7 @@ function addKeptBar(mesEl) {
     at.before(kb);
     placeInGrid(mesEl, kb, text);
 }
-// 2026-12-09 사용자 'qr 뭐 썼는지 보이는 건 추론 칸이 있든 없든 항상 그 위치(추론 칸이 없을 때 있던 위치)': 본문 앞에 넣으면
+// 쓴 QR 표시는 추론 칸이 있든 없든 늘 같은 자리(추론 칸이 없을 때의 자리): 본문 앞에 넣으면
 // 추론 칸이 있을 때 그 아래로 밀렸음 → 추론 칸 앞(이름 바로 아래). 격자 테마는 본문 줄 번호로 자리를 잡으므로 그대로 본문 앞
 function keptAnchor(mesEl, text) {
     if (gridRow(mesEl, text)) return text;
@@ -65,7 +65,7 @@ function placeInGrid(mesEl, kb, text) {
     kb.style.gridRow = String(row);
     text.style.gridRow = String(row + 1);
 }
-// 메시지가 채팅에 붙는 그 순간(화면에 나가기 전) QR 줄도 같이 붙임 — 채팅을 열고 1초 넘게 지나 붙으면 그때 메시지가 한 줄만큼 밀려 덜컥였음
+// 메시지가 채팅에 붙는 그 순간(화면에 나가기 전) QR 줄도 같이 붙임: 채팅을 열고 1초 넘게 지나 붙으면 그때 메시지가 한 줄만큼 밀려 덜컥였음
 function resetGridRows() {
     gridRowOf.clear();
     // 먼저 모두 풀고 나서 다시 놓음(풀고 재고를 번갈아 하면 잴 때마다 스타일 계산)

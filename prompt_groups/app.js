@@ -46,7 +46,7 @@ let barGuests = [];
 function cleanup(container) {
     restoreRows(container);
     container.querySelectorAll('li.etk-pg-clone').forEach(el => { el.classList.remove('etk-pg-clone'); delete el.dataset.etkPgId; });
-    // 다른 확장이 우리 도구 줄에 넣어 둔 것은 챙겨 두었다가 새 줄에 같은 자리(앞 · 뒤)로 옮겨 담음 — 새 줄을 만든 직후 그 확장이 다시 넣기 전에 자리를 재면
+    // 다른 확장이 우리 도구 줄에 넣어 둔 것은 챙겨 두었다가 새 줄에 같은 자리(앞 · 뒤)로 옮겨 담음: 새 줄을 만든 직후 그 확장이 다시 넣기 전에 자리를 재면
     // 그 폭이 빠진 채 재여 아래 줄을 끌어올려 겹쳤음
     const oldBar = container.querySelector('.etk-pg-toolbar');
     if (oldBar) {
@@ -196,7 +196,7 @@ function placeGroups(list, rows, rowById, pos, groups) {
     const anchor = document.createElement('li');
     anchor.className = 'etk-pg-anchor';
     if (custom) (rows[0] ?? list.firstChild)?.before?.(anchor);
-    const top = document.createComment('pf');   // 항목이 없는 그룹 자리(목록 맨 위) — rows[0] 은 그룹 안으로 옮겨질 수 있음
+    const top = document.createComment('pf');   // 항목이 없는 그룹 자리(목록 맨 위): rows[0] 은 그룹 안으로 옮겨질 수 있음
     rows[0].before(top);
     topGroups.forEach(g => {
         const items = tree.allItems(g).filter(id => rowById.has(id)).sort((a, b) => pos.get(a) - pos.get(b));
@@ -204,7 +204,7 @@ function placeGroups(list, rows, rowById, pos, groups) {
         const spot = !custom && items.length ? document.createComment('pf') : null;
         if (spot) rowById.get(items[0]).before(spot);
         const groupLi = buildGroup(g, ctx, 0);
-        // 그룹 칸은 첫 항목 자리에 — buildGroup 이 진짜 줄을 그룹 안으로 옮기므로 자리를 먼저 잡아 둠
+        // 그룹 칸은 첫 항목 자리에: buildGroup 이 진짜 줄을 그룹 안으로 옮기므로 자리를 먼저 잡아 둠
         if (custom) anchor.before(groupLi);
         else if (spot) spot.replaceWith(groupLi);
         else {
@@ -230,7 +230,7 @@ function setSortable(list, enabled) {
 //   줄 위·아래 반쪽: 그 줄 앞·뒤에 놓음(그 줄과 같은 그룹이 됨) / 그룹 머리 위쪽: 그룹 앞(그룹 밖) / 그룹 머리 아래쪽: 그룹 안(펼쳐져 있으면 맨 앞, 접혀 있으면 맨 뒤).
 //   놓으면 프롬프트 관리자 순서(prompt_order)를 직접 고쳐 저장하고 다시 그린다. 원래 순서 보기에서는 실리태번 정렬을 그대로 쓴다.
 const ROW_VISIBLE = ROW_SEL;
-// 이름(누르면 내용 보기)도 잡고 끌 수 있음 — 6px 넘게 움직여야 끌기라서 그냥 누르면 원래대로 내용 보기
+// 이름(누르면 내용 보기)도 잡고 끌 수 있음: 6px 넘게 움직여야 끌기라서 그냥 누르면 원래대로 내용 보기
 const NO_DRAG = '.prompt-manager-toggle-action, .prompt-manager-edit-action, .prompt-manager-detach-action, input, select, textarea, a:not(.prompt-manager-inspect-action), .etk-pg-btn';
 let drag = null;          // { id, startX, startY, started, ghost, line, target, pointerId }
 let suppressClick = false;
@@ -243,7 +243,7 @@ function setupFreeDrag(list) {
     list.dataset.etkPgFree = '1';
     list.addEventListener('pointerdown', e => {
         if (!live || settings().view === 'original' || e.button !== 0) return;
-        // 그룹 머리를 끌면 그룹째 옮김 (마우스) — 터치는 그룹 메뉴의 위로/아래로
+        // 그룹 머리를 끌면 그룹째 옮김 (마우스): 터치는 그룹 메뉴의 위로/아래로
         const head = e.target.closest?.('.etk-pg-group-head');
         if (head && list.contains(head)) {
             if (e.pointerType !== 'mouse' || e.target.closest('.etk-pg-btn')) return;
@@ -253,7 +253,7 @@ function setupFreeDrag(list) {
         }
         const row = e.target.closest?.(ROW_VISIBLE);
         if (!row || !list.contains(row) || e.target.closest(NO_DRAG)) return;
-        // 터치는 손잡이(☰)로만 — 목록 스크롤과 안 겹치게
+        // 터치는 손잡이(☰)로만: 목록 스크롤과 안 겹치게
         if (e.pointerType !== 'mouse' && !e.target.closest('.drag-handle')) return;
         drag = { id: idOfRow(row), row, startX: e.clientX, startY: e.clientY, started: false, pointerId: e.pointerId };
     });
@@ -284,7 +284,7 @@ function onDragMove(e) {
         drag.ghost = ghost;
         drag.line = line;
         drag.row.classList.add('etk-pg-drag-source');
-        // 목록 맨 끝(그룹 밖)에 놓는 칸 — 맨 끝이 그룹이어도 그 그룹 밖 마지막에 넣을 수 있게
+        // 목록 맨 끝(그룹 밖)에 놓는 칸: 맨 끝이 그룹이어도 그 그룹 밖 마지막에 넣을 수 있게
         const end = document.createElement('li');
         end.className = 'etk-pg-end-zone';
         end.textContent = tr`Drop here for the very end (outside groups)`;
@@ -487,7 +487,7 @@ function dropGroup(gid, target) {
     return moveGroup(g, refId, before, parentId);
 }
 
-/** 그룹 안 토글 전체를 한 덩어리로 기준 항목 앞/뒤에 옮김 (떨어져 있던 토글은 한곳에 모임 — 먼저 물어봄) */
+/** 그룹 안 토글 전체를 한 덩어리로 기준 항목 앞/뒤에 옮김 (떨어져 있던 토글은 한곳에 모임, 먼저 물어봄) */
 async function moveGroup(g, refId, before, parentId) {
     const pm = promptManager;
     if (!pm?.activeCharacter) return;
@@ -522,7 +522,7 @@ async function moveGroup(g, refId, before, parentId) {
 }
 
 /** 그룹 메뉴의 위로/아래로: 화면에서 바로 위·아래에 보이는 항목(토글이나 그룹)과 자리를 바꿈 */
-/** 내가 정한 순서: 그룹 목록(배열) 순서·상위만 바꿈 — 실제 프롬프트 순서는 그대로 */
+/** 내가 정한 순서: 그룹 목록(배열) 순서·상위만 바꿈. 실제 프롬프트 순서는 그대로 */
 function placeInArray(g, beforeGroup, parentId) {
     const data = presetData();
     data.groups = data.groups.filter(x => x !== g);
@@ -616,7 +616,7 @@ function renderToolbar(list, groups) {
             ${groups.length ? ib('etk-pg-view', 'fa-list-ol', view === 'original' ? tr`Show with groups` : tr`Show without groups`, `aria-pressed="${view === 'original'}"`) : ''}
             ${groups.length ? ib('etk-pg-fold' + (view === 'original' ? ' etk-pg-ib-gone' : ''), anyOpen ? 'fa-angles-up' : 'fa-angles-down', anyOpen ? tr`Collapse all` : tr`Expand all`, view === 'original' ? 'aria-hidden="true" tabindex="-1"' : '') : ''}
             ${ib('etk-pg-tools', 'fa-ellipsis', tr`Import / export groups`)}`;
-        // 전체 그룹 편집은 여기 한 곳 (새 그룹은 편집기 안 ‘+ 그룹 만들기’로) — 그룹이 하나도 없으면 빈 새 그룹을 만들어 둔 채로
+        // 전체 그룹 편집은 여기 한 곳 (새 그룹은 편집기 안 ‘+ 그룹 만들기’로): 그룹이 하나도 없으면 빈 새 그룹을 만들어 둔 채로
         bar.querySelector('.etk-pg-edit').addEventListener('click', () => (presetData().groups.length ? openGroupEditor({}) : createGroup(null)));
         bar.querySelector('.etk-pg-auto')?.addEventListener('click', autoGroup);
         bar.querySelector('.etk-pg-tools').addEventListener('click', ev => openToolsMenu(ev.currentTarget));
@@ -643,7 +643,7 @@ function renderToolbar(list, groups) {
 // ‘자동’이면 다른 확장이 우리 줄을 자꾸 치울 때(같은 자리를 서로 차지하려 할 때) 다음 자리로 비켜 감.
 const BAR_SPOTS = ['top', 'head', 'side', 'bottom'];   // side = 다른 확장 줄과 나란히 (예전 'under' 는 side 로)
 const BAR_SPOT_KEY = 'promptFolders.barSpot.v1';
-const ownRemoved = new WeakSet();   // 우리가 치운 도구 줄 — 다툼으로 세지 않음
+const ownRemoved = new WeakSet();   // 우리가 치운 도구 줄: 다툼으로 세지 않음
 let barKicks = [], barMoves = [], barQuietUntil = 0, sideFrame = 0;
 function autoSpot() {
     try { const s = localStorage.getItem(BAR_SPOT_KEY); if (BAR_SPOTS.includes(s)) return s; } catch { /* 없으면 기본 */ }
@@ -678,17 +678,17 @@ function placeBar(bar, list) {
 }
 /**
  * 목록 위 · ‘총 토큰’ 줄 아래 자리에서 바로 다음에 다른 확장 줄(어떤 확장이든)이 있으면,
- * 우리 줄은 오른쪽에 그대로 두고 그 줄을 왼쪽 빈자리로 끌어올려 한 줄처럼 보이게 함 — 자리(DOM)는 안 바꿈.
+ * 우리 줄은 오른쪽에 그대로 두고 그 줄을 왼쪽 빈자리로 끌어올려 한 줄처럼 보이게 함: 자리(DOM)는 안 바꿈.
  * 그 줄이 남은 폭보다 넓으면 그 안에서 줄바꿈되고, 아주 좁으면(120px 아래) 원래대로 위아래.
  */
-// 마지막으로 잰 이웃 줄 — 이웃이 그대로면(목록을 다시 그리거나 그룹을 접었을 뿐) 다시 재지 않음.
+// 마지막으로 잰 이웃 줄: 이웃이 그대로면(목록을 다시 그리거나 그룹을 접었을 뿐) 다시 재지 않음.
 // 자리 재기는 화면 배치를 강제로 다시 계산해서, 목록이 바뀔 때마다 재면 다시 그리기 한 번에 수십 ms 였음. 크기가 바뀌면 ResizeObserver 가 force 로 부름
 let sideLast = null;
 function sideBySide(bar, force = false) {
     if (!bar?.isConnected) return;
     const next = bar.nextElementSibling, wrap = bar.parentElement;
     // 도구 줄은 다시 그릴 때마다 새로 만들어지므로 견주는 건 자리(부모 · 이웃 · 자리 설정)만, 잰 결과(side)는 새 줄에 그대로 입힘
-    // 줄 안 항목 수도 견줌 — 다른 확장이 뒤늦게 우리 줄에 버튼을 넣으면 폭이 달라지므로 다시 잼
+    // 줄 안 항목 수도 견줌: 다른 확장이 뒤늦게 우리 줄에 버튼을 넣으면 폭이 달라지므로 다시 잼
     if (!force && sideLast && sideLast.wrap === wrap && sideLast.next === next && sideLast.count === bar.childElementCount && sideLast.spot === bar.classList.contains('etk-pg-bar-sidespot')) {
         if (bar.classList.contains('etk-pg-bar-side') !== sideLast.side) bar.classList.toggle('etk-pg-bar-side', sideLast.side);
         return;
@@ -712,11 +712,11 @@ function sideBySide(bar, force = false) {
     sideLast.side = side;
     if (bar.classList.contains('etk-pg-bar-side') !== side) bar.classList.toggle('etk-pg-bar-side', side);
 }
-/** 목록 칸이 바뀐 기록에서: 다른 확장이 우리 도구 줄을 치우면 다시 놓음 — 3초 안에 3번째면 다툼으로 보고 (자동일 때) 다음 자리로 */
+/** 목록 칸이 바뀐 기록에서: 다른 확장이 우리 도구 줄을 치우면 다시 놓음. 3초 안에 3번째면 다툼으로 보고 (자동일 때) 다음 자리로 */
 function guardBar(records) {
-    // 자리 재기는 한 화면(프레임)에 한 번만 — 바뀔 때마다 바로 재면 채팅을 열 때 프롬프트 목록을 다시 그리는 동안 레이아웃을 수십 번 다시 계산함(0.17초)
+    // 자리 재기는 한 화면(프레임)에 한 번만: 바뀔 때마다 바로 재면 채팅을 열 때 프롬프트 목록을 다시 그리는 동안 레이아웃을 수십 번 다시 계산함(0.17초)
     if (!sideFrame) sideFrame = requestAnimationFrame(() => { sideFrame = 0; sideBySide(document.querySelector(`#${CONTAINER_ID} .etk-pg-toolbar`)); });
-    if (document.querySelector(`#${CONTAINER_ID} .etk-pg-toolbar`)) return;   // 있으면 치운 게 아님 — 목록을 다시 그릴 때 생기는 기록 수천 개를 훑지 않게
+    if (document.querySelector(`#${CONTAINER_ID} .etk-pg-toolbar`)) return;   // 있으면 치운 게 아님: 목록을 다시 그릴 때 생기는 기록 수천 개를 훑지 않게
     const kicked = records.some(r => [...r.removedNodes].some(n => n.nodeType === 1 && n.classList?.contains('etk-pg-toolbar') && !ownRemoved.has(n) && !n.isConnected));
     if (!kicked) return;
     const now = Date.now();
@@ -733,7 +733,7 @@ function guardBar(records) {
             try { localStorage.setItem(BAR_SPOT_KEY, next); } catch { /* 이번 화면에서만 */ }
             toastr.info(tr`Another extension kept taking the toolbar's spot, so it moved to: ${spotLabel(next)}`, tr`Prompt Folders`);
         } else {
-            // 자리를 다 옮겨 봐도(또는 자리를 직접 정했는데) 계속 치우면 1분 쉼 — 서로 끝없이 다시 놓지 않게
+            // 자리를 다 옮겨 봐도(또는 자리를 직접 정했는데) 계속 치우면 1분 쉼: 서로 끝없이 다시 놓지 않게
             barQuietUntil = now + 60000;
             return;
         }
@@ -772,7 +772,7 @@ function headState(g, items, rowById, pos) {
 function paintHead(head, g, items, rowById, pos, tree) {
     const { enabledCount, allOn, tokens, range } = headState(g, items, rowById, pos);
     const subCount = tree.childrenOf(g).length;
-    // 바뀐 것만 씀 — 같은 값을 다시 써도 화면 다시 계산 · 다른 확장의 감시가 돌아서 (토글 하나에 머리 35개를 다 쓰면 0.2초 넘게 걸렸음)
+    // 바뀐 것만 씀: 같은 값을 다시 써도 화면 다시 계산 · 다른 확장의 감시가 돌아서 (토글 하나에 머리 35개를 다 쓰면 0.2초 넘게 걸렸음)
     const cls = (el, c, v) => { if (el.classList.contains(c) !== v) el.classList.toggle(c, v); };
     const attr = (el, k, v) => { if (el.getAttribute(k) !== v) el.setAttribute(k, v); };
     cls(head, 'etk-pg-all-off', !!items.length && !enabledCount);   // 다 꺼진 그룹은 꺼진 토글 줄처럼 흐리게
@@ -792,7 +792,7 @@ function paintHead(head, g, items, rowById, pos, tree) {
     }
 }
 
-/** 줄과 그룹 머리를 지금 켬/끔 상태로 — 목록을 다시 그리지 않음 */
+/** 줄과 그룹 머리를 지금 켬/끔 상태로: 목록을 다시 그리지 않음 */
 function paintStates() {
     const list = document.getElementById(LIST_ID);
     if (!list || !promptManager?.activeCharacter) return;
@@ -809,7 +809,7 @@ function paintStates() {
     if (!heads.length) return;
     const rows = [...list.querySelectorAll(ROW_SEL)];
     const rowById = new Map(rows.map(r => [r.dataset.pmIdentifier, r]));
-    // 실제 자리는 실리태번 순서로 — 줄이 그룹 칸 안으로 옮겨져 있어 화면 순서는 실제 순서와 다를 수 있음
+    // 실제 자리는 실리태번 순서로: 줄이 그룹 칸 안으로 옮겨져 있어 화면 순서는 실제 순서와 다를 수 있음
     const pos = new Map(currentOrder().filter(e => rowById.has(e.identifier)).map((e, i) => [e.identifier, i + 1]));
     const groups = presetData().groups, tree = makeTree(groups);
     heads.forEach(head => {
@@ -833,12 +833,12 @@ function commitToggles(ids = []) {
     document.getElementById(CONTAINER_ID)?.append(mark);
     mark.remove();
     clearTimeout(tokenTimer); if (tokenIdle) window.cancelIdleCallback?.(tokenIdle);
-    // 토큰 세기는 실리태번 시험 생성을 통째로 돌려(긴 채팅이면 0.5초 넘게 멈춤) — 누르기를 마친 뒤, 브라우저가 한가할 때(스크롤 중이 아닐 때) 한 번
+    // 토큰 세기는 실리태번 시험 생성을 통째로 돌려(긴 채팅이면 0.5초 넘게 멈춤): 누르기를 마친 뒤, 브라우저가 한가할 때(스크롤 중이 아닐 때) 한 번
     tokenTimer = setTimeout(() => { tokenIdle = window.requestIdleCallback ? requestIdleCallback(() => { tokenIdle = 0; recountTokens(); }, { timeout: 2000 }) : (recountTokens(), 0); }, 800);
     rememberOn();
 }
 
-/** 토큰 수만 다시 세어 숫자만 고침 (생성 중이면 실리태번에 맡김 — 끝난 뒤 알아서 다시 그림) */
+/** 토큰 수만 다시 세어 숫자만 고침 (생성 중이면 실리태번에 맡김, 끝난 뒤 알아서 다시 그림) */
 async function recountTokens() {
     const pm = promptManager;
     if (!pm?.activeCharacter) return;
@@ -951,7 +951,7 @@ function bindGroupHeadButtons(head, g, items, exclusive, range) {
     one.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExclusive(g, !g.exclusive); } });
 }
 
-/** 그룹 칸 안: 직접 넣은 항목과 하위 그룹을 실제 위치 순서대로 (접힌 그룹도 그려 두고 CSS 로 숨김 — 검색이 다시 그리지 않고 펼칠 수 있게) */
+/** 그룹 칸 안: 직접 넣은 항목과 하위 그룹을 실제 위치 순서대로 (접힌 그룹도 그려 두고 CSS 로 숨김, 검색이 다시 그리지 않고 펼칠 수 있게) */
 function fillGroupBody(body, g, ctx, depth) {
     const { rowById, pos, tree } = ctx;
     const entries = [];
@@ -965,7 +965,7 @@ function fillGroupBody(body, g, ctx, depth) {
 }
 
 function animateGroup(li, body, head, open) {
-    // 움직임 없이 바로 열고 닫음(사용자: 움직이는 게 더 거슬림) — 목록 전체를 다시 그리지 않는 것만 남김
+    // 움직임 없이 바로 열고 닫음(움직임이 더 거슬려서): 목록 전체를 다시 그리지 않는 것만 남김
     head.setAttribute('aria-expanded', String(open));
     const caret = head.querySelector('.etk-pg-caret');
     caret?.classList.toggle('fa-chevron-down', open);
@@ -1036,7 +1036,7 @@ function makeMenu(cls = '') {
 }
 
 // ---------------- 그룹 세트 ----------------
-// 그룹마다 켤 토글 묶음(세트)을 이름 붙여 여러 개 저장 — 그룹 스위치를 켜면 고른 세트만 켜짐, 세트를 바꾸면 그 그룹 안만 그 세트로.
+// 그룹마다 켤 토글 묶음(세트)을 이름 붙여 여러 개 저장: 그룹 스위치를 켜면 고른 세트만 켜짐, 세트를 바꾸면 그 그룹 안만 그 세트로.
 // 프리셋 전체 상태를 저장하는 방식은 그룹 밖 토글(채팅마다 다른 언어 등)이 하나라도 다르면 맞지 않아서, 그룹 안에서만 다룸.
 // 저장: g.sets = [{ id, name, ids }], g.activeSet = 고른 세트 id(없으면 전부 켬). 그룹 정보라 프리셋 파일에도 같이 들어감
 const groupSets = g => (Array.isArray(g.sets) ? g.sets : []);
@@ -1060,7 +1060,7 @@ function applySet(g, set, items = null) {
     commitToggles();
 }
 
-/** 세트 고르기 — 그룹에 켜진 게 있으면 바로 그 세트로 바꾸고, 다 꺼져 있으면 다음에 켤 때 쓰게 고르기만 */
+/** 세트 고르기: 그룹에 켜진 게 있으면 바로 그 세트로 바꾸고, 다 꺼져 있으면 다음에 켤 때 쓰게 고르기만 */
 function chooseSet(g, set) {
     g.activeSet = set?.id;
     if (!set) delete g.activeSet;
@@ -1158,7 +1158,7 @@ function placeMenu(menu, anchor) {
     const r = anchor.getBoundingClientRect();
     const mw = menu.offsetWidth, mh = menu.offsetHeight;
     const x = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw));
-    // 단추 바로 아래, 안 들어가면 바로 위 — 둘 다 모자라면 넓은 쪽에 붙이고 메뉴 안에서 스크롤 (화면 맨 위로 튀지 않게)
+    // 단추 바로 아래, 안 들어가면 바로 위: 둘 다 모자라면 넓은 쪽에 붙이고 메뉴 안에서 스크롤 (화면 맨 위로 튀지 않게)
     const below = window.innerHeight - r.bottom - 12, above = r.top - 12;
     const down = mh <= below || (mh > above && below >= above);
     if (mh > (down ? below : above)) { menu.style.maxHeight = (down ? below : above) + 'px'; menu.style.overflowY = 'auto'; }
@@ -1202,7 +1202,7 @@ async function autoGroup() {
     return openGroupEditor({ auto: true });
 }
 
-/** 이 프리셋의 그룹을 모두 풀기 (토글은 그대로) — 알림에서 되돌리기 */
+/** 이 프리셋의 그룹을 모두 풀기 (토글은 그대로): 알림에서 되돌리기 */
 async function ungroupAll() {
     const data = presetData();
     if (!data.groups.length) return;
@@ -1216,7 +1216,7 @@ async function ungroupAll() {
 }
 
 function exportGroups() {
-    // 토글 이름도 같이 — 프리셋 새 버전에서 id 가 바뀌어도 이름으로 찾게
+    // 토글 이름도 같이: 프리셋 새 버전에서 id 가 바뀌어도 이름으로 찾게
     const names = Object.fromEntries((promptManager?.serviceSettings?.prompts || []).map(p => [p.identifier, p.name || '']));
     const data = { type: 'prompt-folders', version: 2, preset: presetKey(), groups: presetData().groups, names };
     const safe = presetKey().replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80);
@@ -1306,7 +1306,7 @@ function renderOffer(list) {
     list.before(box);
 }
 
-/** 다른 프리셋(예: 예전 버전)의 그룹을 지금 프리셋으로 — 이름이 비슷한 프리셋이 먼저 */
+/** 다른 프리셋(예: 예전 버전)의 그룹을 지금 프리셋으로. 이름이 비슷한 프리셋이 먼저 */
 async function importFromPreset() {
     const here = presetKey();
     const stem = presetStem;
@@ -1364,7 +1364,7 @@ function pickColor(g, anchor) {
     placeMenu(menu, anchor);
 }
 
-/** 진짜 줄을 그룹 안으로 옮김 — 복사본을 두면 숨긴 원래 줄을 테마가 다시 보이게 할 때 목록이 두 번 나오고,
+/** 진짜 줄을 그룹 안으로 옮김: 복사본을 두면 숨긴 원래 줄을 테마가 다시 보이게 할 때 목록이 두 번 나오고,
  *  다른 확장이 줄에 붙인 표시 · 단추도 복사본엔 없었음. 실제 순서(prompt_order)는 그대로, 화면 배치만 바뀜(restoreRows 가 되돌림) */
 function takeRow(row) {
     row.classList.add('etk-pg-clone');
@@ -1378,7 +1378,7 @@ function takeRow(row) {
 // 그룹(하위 포함) 안에서 토글 하나를 켜면 나머지는 자동으로 끔. 언어·시점처럼 ‘택1’인 묶음용.
 
 
-/** 지금 켜짐 상태를 기억 — 다음에 목록을 다시 그릴 때 ‘밖에서 새로 켠 것’을 가려내려고 */
+/** 지금 켜짐 상태를 기억: 다음에 목록을 다시 그릴 때 ‘밖에서 새로 켠 것’을 가려내려고 */
 let lastOn = null;
 function rememberOn() { lastOn = { key: presetKey(), map: liveOn() }; }
 
@@ -1448,7 +1448,7 @@ function setExclusive(g, on) {
 function restoreSnap(snap) {
     if (presetKey() !== snap.key) return toastr.warning(tr`The preset has changed, so this can't be undone.`, tr`Prompt Folders`);
     const pm = promptManager;
-    // 켬/끔만 바뀐 경우(그룹 스위치 · 택1 · 토글)는 토글 누를 때와 같은 길로 그 자리에서만 되돌림 — 목록 전체를 다시 그리면 되돌리기가 스위치를 다시 누르는 것보다 느렸음
+    // 켬/끔만 바뀐 경우(그룹 스위치 · 택1 · 토글)는 토글 누를 때와 같은 길로 그 자리에서만 되돌림: 목록 전체를 다시 그리면 되돌리기가 스위치를 다시 누르는 것보다 느렸음
     const cur = currentOrder();
     if (snap.order && cur.length === snap.order.length && cur.every((x, i) => x.identifier === snap.order[i].identifier)
         && JSON.stringify(snap.groups) === JSON.stringify(presetData().groups)) {
@@ -1469,14 +1469,14 @@ function restoreSnap(snap) {
     toastr.info(tr`Undone.`, tr`Prompt Folders`);
 }
 
-/** 바꾼 뒤 알림 — 누르면 snap 으로 되돌림 */
+/** 바꾼 뒤 알림: 누르면 snap 으로 되돌림 */
 function offerRestore(snap, message) {
     // 알림 띄우기가 테마 · 확장에 따라 0.1~0.3초 걸려서, 바뀐 화면을 먼저 그린 다음에 띄움
     const show = () => toastr.success(`${escapeHtml(message)} <u>${escapeHtml(tr`Undo`)}</u>`, tr`Prompt Folders`, {
         escapeHtml: false, timeOut: 10000, extendedTimeOut: 4000,
         onclick: () => restoreSnap(snap),
     });
-    // (화면을 안 그리는 때 — 숨긴 탭 등 — 에도 뜨게 0.2초 뒤 한 번 더 시도, 알림은 한 번만)
+    // (화면을 안 그리는 때(숨긴 탭 등)에도 뜨게 0.2초 뒤 한 번 더 시도, 알림은 한 번만)
     let shown = false;
     const once = () => { if (!shown) { shown = true; show(); } };
     requestAnimationFrame(() => setTimeout(once, 0));
@@ -1508,7 +1508,7 @@ function toggleAll(ids, target) {
     commitToggles();
 }
 
-/** 택1 그룹에서 켜진 게 여럿이면 하나만 남김 — 바깥 그룹부터(안 그룹은 바깥에서 남긴 것을 따름) */
+/** 택1 그룹에서 켜진 게 여럿이면 하나만 남김: 바깥 그룹부터(안 그룹은 바깥에서 남긴 것을 따름) */
 function keepOnePerExclusive(touched, before) {
     const data = presetData(), tree = makeTree(data.groups);
     const order = currentOrder();
@@ -1529,7 +1529,7 @@ function createGroup(parentId = null) {
     return openGroupEditor({ addNew: true, newParent: parentId });
 }
 
-// ‘이 그룹 편집’: 큰 그룹 편집기를 그 그룹(과 안의 그룹)만 보이게 줄여서 — 생김새 · 다루는 법이 같음
+// ‘이 그룹 편집’: 큰 그룹 편집기를 그 그룹(과 안의 그룹)만 보이게 줄여서. 생김새 · 다루는 법이 같음
 function startEditing(g) {
     return openGroupEditor({ focusId: g.id, scopeId: g.id });
 }
@@ -1553,10 +1553,10 @@ function scheduleApply() {
     applyTimer = setTimeout(() => { apply(); syncRowMetrics(true); }, 30);
 }
 
-/** 그룹 머리 줄 높이를 테마의 프롬프트 줄(한 줄짜리) 높이에 맞춤 — 테마마다 31~51px 로 달라서 고정 34px 이면 튀었음 */
+/** 그룹 머리 줄 높이를 테마의 프롬프트 줄(한 줄짜리) 높이에 맞춤: 테마마다 31~51px 로 달라서 고정 34px 이면 튀었음 */
 const rowWatched = new WeakSet();
 let rowTimer = null;
-// 마지막으로 잰 줄 모양(목록에 건 --etk-pg-* 값) — 목록을 다시 그릴 때마다 처음부터 재면(강제 배치 계산 · :has 검색) 채팅을 열 때 매번 수십 ms.
+// 마지막으로 잰 줄 모양(목록에 건 --etk-pg-* 값): 목록을 다시 그릴 때마다 처음부터 재면(강제 배치 계산 · :has 검색) 채팅을 열 때 매번 수십 ms.
 // 테마 · 폭이 바뀌면 그쪽 신호가 다시 재므로, 다시 그리기만 했을 땐 잰 값을 그대로 씀
 let rowLookCache = null, rowLookSig = '';
 // 줄 모양을 바꿀 수 있는 것: 테마 CSS 글 · <html> 의 테마 변수(색 · 글꼴 · 크기). 채팅을 열 때도 <html> style 이 바뀌는데(배경 등) 그건 줄 모양과 상관없음
@@ -1566,7 +1566,7 @@ function lookSig() {
     const vars = [...st].filter(k => /^--(SmartTheme|main|font|blur|shadow)|font/i.test(k)).map(k => k + ':' + st.getPropertyValue(k)).join(';');
     return css.length + '|' + css.slice(0, 200) + css.slice(-200) + '|' + vars;
 }
-// 잰 값은 브라우저 저장소에도 둠 — 메모리에만 두면 새로고침할 때마다 창을 처음 열며 화면 전체 계산을 한 번 치렀음.
+// 잰 값은 브라우저 저장소에도 둠: 메모리에만 두면 새로고침할 때마다 창을 처음 열며 화면 전체 계산을 한 번 치렀음.
 // 휴대폰 폭에선 테마가 줄 모양을 따로 정할 수 있어서 폭 구분도 같이 맞춤
 const LOOK_KEY = 'promptFolders.rowLook.breeze.v2';   // 잰 값을 고르는 기준이 예전 저장분과 달라(안 보이는 토글 값을 뺌) 열쇠를 따로 둔다
 const storedSig = () => lookSig() + '|' + (window.innerWidth <= 1000 ? 'narrow' : 'wide');
@@ -1595,7 +1595,7 @@ function syncRowMetrics(reuse = false) {
     // 테마를 바꿀 때 프롬프트 창이 닫혀 있으면 잴 줄이 없음 → 목록이 보이거나 크기가 바뀌면 다시 잼 (실리태번이 목록을 새로 만들 수 있어 목록마다 한 번 붙임)
     if (window.ResizeObserver && !rowWatched.has(list)) {
         rowWatched.add(list);
-        // 폭이 바뀔 때(테마 · 패널 크기)만 다시 잼 — 그룹을 열고 닫아 높이만 바뀔 때 다시 재면
+        // 폭이 바뀔 때(테마 · 패널 크기)만 다시 잼: 그룹을 열고 닫아 높이만 바뀔 때 다시 재면
         // 새로 보이는 줄 때문에 값이 1px 오가며 위 그룹 머리들이 한 박자 늦게 움직였음(‘뚜둑’)
         let lastW = -1, first = true;
         new ResizeObserver(([e]) => {
@@ -1603,7 +1603,7 @@ function syncRowMetrics(reuse = false) {
             // 처음 붙일 때 오는 신호: 실리태번이 목록을 새로 만든 것뿐이면(잰 값이 있으면) 다시 재지 않음
             if (first) { first = false; if (reuse && rowLookCache) { lastW = w; return; } }
             if (w === lastW && list.style.getPropertyValue('--etk-pg-row-h')) return;
-            // 닫혀 있던 창이 열린 것(폭 0 → 생김)은 크기가 바뀐 게 아님 — 잰 값(저장해 둔 것 포함)이 지금 테마와 맞으면 그대로 씀
+            // 닫혀 있던 창이 열린 것(폭 0 → 생김)은 크기가 바뀐 게 아님: 잰 값(저장해 둔 것 포함)이 지금 테마와 맞으면 그대로 씀
             if (lastW <= 0 && w > 0) {
                 loadStoredLook();
                 if (rowLookCache && lookSig() === rowLookSig) { lastW = w; syncRowMetrics(true); return; }
@@ -1643,10 +1643,10 @@ function syncRowMetrics(reuse = false) {
     saveStoredLook();
 }
 
-// 테마가 프롬프트 줄을 상자(테두리 · 바탕 · 둥근 모서리)로 그리면 그룹 머리도 같은 상자로 — 안쪽 줄만 테마를 따르고 그룹 머리는 맨글로 보였음
+// 테마가 프롬프트 줄을 상자(테두리 · 바탕 · 둥근 모서리)로 그리면 그룹 머리도 같은 상자로: 안쪽 줄만 테마를 따르고 그룹 머리는 맨글로 보였음
 function syncRowLook(list) {
-    // 켜진 줄만 칠하는 테마(켜짐 표시)도 있어서, 켜진 줄 · 꺼진 줄에 같이 있는 모양만 따름 — 그룹 머리가 ‘켜진 토글’처럼 보이지 않게
-    // 보이는 줄이 없으면(그룹이 다 접힘) 접힌 그룹 안 줄로 — 숨겨져 있어도 테마 색 · 테두리 값은 같음
+    // 켜진 줄만 칠하는 테마(켜짐 표시)도 있어서, 켜진 줄 · 꺼진 줄에 같이 있는 모양만 따름: 그룹 머리가 ‘켜진 토글’처럼 보이지 않게
+    // 보이는 줄이 없으면(그룹이 다 접힘) 접힌 그룹 안 줄로: 숨겨져 있어도 테마 색 · 테두리 값은 같음
     const pick = (q) => {
         // 마우스가 올라간 줄은 ‘올림’ 색이라 빼고 잼
         const rows = [...list.querySelectorAll('li.completion_prompt_manager_prompt:not(.completion_prompt_manager_list_head)' + q)].filter(e => !e.matches(':hover, :focus-within'));
@@ -1661,7 +1661,7 @@ function syncRowLook(list) {
     const boxed = parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none' && !clear(c.borderTopColor)
         && parseFloat(d.borderTopWidth) > 0 && d.borderTopStyle !== 'none';   // 테두리는 켜짐 · 꺼짐 둘 다 있으면(선 모양은 달라도) 켜진 줄 모양으로
     const filled = !clear(c.backgroundColor) && c.backgroundColor === d.backgroundColor;
-    // 읽기를 모두 끝낸 뒤 바뀐 값만 한 번에 씀 — 읽기 · 쓰기를 번갈아 하면 쓸 때마다 화면 배치를 처음부터 다시 계산해서
+    // 읽기를 모두 끝낸 뒤 바뀐 값만 한 번에 씀: 읽기 · 쓰기를 번갈아 하면 쓸 때마다 화면 배치를 처음부터 다시 계산해서
     // 긴 채팅이 열려 있을 때 토글 하나 누를 때마다 1초 넘게 멈췄음
     const vals = new Map();
     const set = (k, v) => vals.set(k, v);
@@ -1670,7 +1670,7 @@ function syncRowLook(list) {
     set('--etk-pg-row-bg', filled ? c.backgroundColor : null);
     set('--etk-pg-row-shadow', (boxed || filled) && c.boxShadow !== 'none' ? c.boxShadow : null);
     set('--etk-pg-row-gap', boxed || filled ? c.marginBottom : null);
-    // 그룹 스위치 · ⋮ 도 그 테마의 토글 줄 아이콘(스위치 · 연필)과 같은 색 · 옅기 · 크기 · 그림자로 — 그룹 아이콘만 진하고 또렷했음
+    // 그룹 스위치 · ⋮ 도 그 테마의 토글 줄 아이콘(스위치 · 연필)과 같은 색 · 옅기 · 크기 · 그림자로: 그룹 아이콘만 진하고 또렷했음
     // 고정 자리(마커) 줄엔 스위치 · 연필이 없어서, 그 아이콘이 있는 줄에서 잼
     const icon = (state, sel, key) => {
         const e = pick(state + ':has(' + sel + ')')?.querySelector(sel);
@@ -1684,8 +1684,8 @@ function syncRowLook(list) {
     icon(':not(.completion_prompt_manager_prompt_disabled)', '.prompt-manager-toggle-action', 'tg-on');
     icon('.completion_prompt_manager_prompt_disabled', '.prompt-manager-toggle-action', 'tg-off');
     icon('', '.prompt-manager-edit-action', 'ic');
-    // 꺼진 토글 줄의 흐림(이름 색 · 줄 · 이름 칸 옅기) — 다 꺼진 그룹 머리에 같은 흐림
-    // 테마가 꺼진 줄을 켜진 줄과 다르게(흐리게) 그릴 때만 — 같으면 그룹도 그대로
+    // 꺼진 토글 줄의 흐림(이름 색 · 줄 · 이름 칸 옅기): 다 꺼진 그룹 머리에 같은 흐림
+    // 테마가 꺼진 줄을 켜진 줄과 다르게(흐리게) 그릴 때만: 같으면 그룹도 그대로
     const look = (row) => {
         const name = row?.querySelector('.completion_prompt_manager_prompt_name .prompt-manager-inspect-action');
         const block = row?.querySelector('.completion_prompt_manager_prompt_name');

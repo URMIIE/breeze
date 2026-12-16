@@ -13,12 +13,12 @@ import { renderCache } from './foreign-blocks.js';
 // 여럿이 맞으면 태그 모음이 토글과 가장 비슷한 것, 그래도 같으면(같은 꼴의 다른 모양) 목록에서 앞의 것. 끄는 쪽은 건드리지 않음(예전 답 모양 유지).
 const TAG_SET_RE = /<\\?\/?([A-Za-z_][\w-]*|[\u4e00-\u9fff]{1,8})/g;
 const tagSet = (text) => new Set([...String(text ?? '').matchAll(TAG_SET_RE)].map(m => m[1]).filter(t => !COMMON_TAGS.has(t.toLowerCase())));
-/** 이 정규식이 꾸밈 자리 대부분(절반 넘게)을 차지하나 — 그 블록을 통째로 지우거나 그리는 것만 ‘이미 맡음’으로 봄.
+/** 이 정규식이 꾸밈 자리 대부분(절반 넘게)을 차지하나: 그 블록을 통째로 지우거나 그리는 것만 ‘이미 맡음’으로 봄.
  *  주석 지우기 · 표 구분선 지우기처럼 안쪽 일부만 건드리는 정규식은 아님 */
 const covers = (rs, lookRanges) => rs.some(r => lookRanges.some(l => Math.min(r.end, l.end) - Math.max(r.start, l.start) >= (l.end - l.start) / 2));
 function pairFor(content, scripts, others = [], declined = new Set()) {
     const text = String(content ?? '');
-    if (!text.trim()) return null;   // 꼴은 태그만이 아님(`:::이름 |…` 같은 줄 꼴) — 맞는지는 정규식으로만 봄
+    if (!text.trim()) return null;   // 꼴은 태그만이 아님(`:::이름 |…` 같은 줄 꼴): 맞는지는 정규식으로만 봄
     let low = null;
     const lower = () => (low ??= text.toLowerCase());
     const ranged = (s) => (s?.findRegex && Array.isArray(s.placement) && s.placement.includes(AI_OUTPUT) && (s.markdownOnly || !s.promptOnly) && mayMatch(s, text, lower)) ? rangesOf(s, text) : [];
@@ -26,7 +26,7 @@ function pairFor(content, scripts, others = [], declined = new Set()) {
     for (const s of scripts) { if (!isLook(s)) continue; const rs = ranged(s); if (rs.length) looks.push([s, rs]); }
     if (!looks.length) return null;
     const lookRanges = looks.flatMap(([, rs]) => rs);
-    // 그 자리를 이미 맡은 켜진 정규식(프리셋 · 전역 · 카드 — 지우는 것 포함)이 있으면 그대로: 일부러 숨겨 둔 블록(추론 등)을 꾸밈으로 바꾸지 않게
+    // 그 자리를 이미 맡은 켜진 정규식(프리셋 · 전역 · 카드, 지우는 것 포함)이 있으면 그대로: 일부러 숨겨 둔 블록(추론 등)을 꾸밈으로 바꾸지 않게
     for (const s of [...scripts, ...others]) { if (!s || s.disabled) continue; const rs = ranged(s); if (rs.length && covers(rs, lookRanges)) return null; }
     const hits = looks.map(([s]) => s).filter(s => s.disabled && !declined.has(s.id));
     if (!hits.length) return null;
@@ -42,7 +42,7 @@ function pairStore() { try { return JSON.parse(localStorage.getItem(PAIR_STORE) 
 function savePairStore(v) { try { localStorage.setItem(PAIR_STORE, JSON.stringify(v)); } catch { /* 저장 못 함 */ } }
 let pairing = false, pairSig = '';
 export const resetPairSig = () => { pairSig = ''; };
-// 토글을 눌러 껐을 때 짝 꾸밈도 끄려고, 프리셋마다 지난번에 켜져 있던 토글을 기억(이 탭에서만 — 새로고침 뒤 첫 번엔 아무것도 안 끔)
+// 토글을 눌러 껐을 때 짝 꾸밈도 끄려고, 프리셋마다 지난번에 켜져 있던 토글을 기억(이 탭에서만, 새로고침 뒤 첫 번엔 아무것도 안 끔)
 const lastEnabled = new Map();
 const fits = (s, text) => { let low = null; return mayMatch(s, text, () => (low ??= text.toLowerCase())) && rangesOf(s, text).length > 0; };
 /** 화면의 최근 답 가운데 꾸밈 기록이 없는 것(기록 있는 답은 꺼진 꾸밈도 답마다 켜서 그림) */
@@ -120,8 +120,8 @@ async function applyChanges(pm, scripts, turned, dropped) {
     for (const [list, off] of [[turned, false], [dropped, true]]) for (const [, s] of list) { const box = document.querySelector(`#saved_preset_scripts [id="${CSS.escape(s.id)}"] .disable_regex`); if (box) box.checked = off; }
     renderCache.clear(); looseCache.clear();
     const say = (list) => list.map(([p, s]) => `${esc(p)} → ${esc(s.scriptName)}`).join('<br>');
-    if (turned.length) toastr.info(say(turned), '짝 꾸밈 정규식도 켰어요', { escapeHtml: false, timeOut: 6000 });
-    if (dropped.length) toastr.info(say(dropped), '짝 꾸밈 정규식도 껐어요', { escapeHtml: false, timeOut: 6000 });
+    if (turned.length) toastr.info(say(turned), '토글과 짝인 정규식도 켰어요', { escapeHtml: false, timeOut: 6000 });
+    if (dropped.length) toastr.info(say(dropped), '토글과 짝인 정규식도 껐어요', { escapeHtml: false, timeOut: 6000 });
 }
 
 export async function pairLooks(fromClick = false) {

@@ -19,7 +19,7 @@ export const hasMore = (f) => (isServer(f) ? (!!f.hasOptions || !!stateOf(f)) &&
 export const sheet = () => matchMedia('(max-width: 700px)').matches;
 // PC(아래에서 올라오는 창이 아니고, 넓힐 자리가 있을 때): 창을 넓게 열어 왼쪽에 화면 그림, 오른쪽에 목록
 export const NARROW_W = 460;
-export const WIDE_W = 780;   // 900 이면 설명 글 끝에서 스위치까지 183~259px 비었음(2026-12-13 사용자 '기능이랑 토글이랑 너무 떨어져있어서', '기본 화면 폭 크기 자체를 줄이고')
+export const WIDE_W = 780;   // 900 이면 설명 글 끝에서 스위치까지 183~259px 비었음
 export const wide = () => !sheet() && innerWidth - 16 >= 760;
 
 export const newBadge = (on) => (on ? '<span class="etk-new-badge" title="새 기능">N</span>' : '');
@@ -98,17 +98,17 @@ function serverNote() {
     if (serverData === undefined) return '';
     if (!serverData) return '설치하는 법';
     const { restart, newer } = serverNews(serverData);
-    if (restart) return '서버를 다시 켜야 바뀐 게 적용돼요';
+    if (restart) return '서버를 다시 켜면 바뀐 것이 적용돼요';
     if (newer) return '새 버전이 있어요';
     if (!serverData.paused) return '작동 중';
     return settings().paused?.length ? '잠시 꺼 뒀어요' : '꺼 뒀어요';
 }
-// 맨 아래 줄들: 전부 잠시 끄기, 문제 보고, 업데이트 내역, 서버 플러그인(2026-12-13 사용자 '전부끄기가 제일 위로, 서버플러그인 제일 아래').
-//   서버 플러그인은 다른 화면으로 넘어가지 않고 줄 아래에 펼침(사용자 '다른창으로 가지말고 아래에 열리게해'). 펼친 칸은 줄의 형제: 줄 안에 두면 칸 안을 누를 때 줄이 접힘
+// 맨 아래 줄들: 전부 잠시 끄기, 문제 보고, 업데이트 내역, 서버 플러그인(전부 잠시 끄기가 맨 위, 서버 플러그인이 맨 아래).
+//   서버 플러그인은 다른 화면으로 넘어가지 않고 줄 아래에 펼침. 펼친 칸은 줄의 형제: 줄 안에 두면 칸 안을 누를 때 줄이 접힘
 const SRV = 'nav:server';
-// 그 자리에서 펼쳐 둔 것들(기능 id, 서버 플러그인은 SRV). 여럿을 같이 열어 둘 수 있음(2026-12-13 사용자 '설정은 동시에 열어도 상관없게'). 메뉴를 옮기면 다 접음
+// 그 자리에서 펼쳐 둔 것들(기능 id, 서버 플러그인은 SRV). 여럿을 같이 열어 둘 수 있음. 메뉴를 옮기면 다 접음
 const opened = new Set();
-// 방금 누른 스위치(id → { on, at, timer }). 기능을 켜고 끄는 일과 목록 다시 그리기가 화면을 붙잡아 스위치가 버벅거렸음(2026-12-13 사용자 '토글 애니메이션이 여전히 버벅거리는데')
+// 방금 누른 스위치(id → { on, at, timer }). 기능을 켜고 끄는 일과 목록 다시 그리기가 화면을 붙잡아 스위치가 버벅거렸음
 //   → 스위치가 다 움직인 뒤(MOVE_MS)에 그 일을 함. 그사이 다른 일로 목록을 다시 그려도 누른 모습과 움직임이 이어짐(style.css .etk-move)
 const pending = new Map(), MOVE_MS = 300;
 let fresh = null;   // 방금 펼친 것(다음에 그릴 때 한 번만 부드럽게 열림)
@@ -117,7 +117,7 @@ function navHtml() {
     const row = (act, icon, name, note, isNew, cv = 'chevron-right', more = '') => `<div class="etk-f etk-nav" role="button" tabindex="0" data-act="${act}"${more}>${ic(icon, 'etk-ri')}<div class="etk-rt"><div class="etk-rn"><b>${esc(name)}</b>${newBadge(isNew)}</div>${note ? `<div class="etk-rd">${esc(note)}</div>` : ''}</div><span class="etk-go">${ic(cv, 'etk-cv')}</span></div>`;
     return `<div class="etk-sec etk-navs">
         <div class="etk-f etk-nav-pause">${ic('pause', 'etk-ri')}<div class="etk-rt"><div class="etk-rn"><b>전부 잠시 끄기</b></div><div class="etk-rd">문제가 breeze 때문인지 볼 때</div></div>${switchHtml(paused, '전부 잠시 끄기', false, 'etk-pause-check')}</div>
-        ${row('report', 'bug', '문제 보고', reportOn() ? '기록 중이에요' : '문제를 기록해서 복사해 보낼 수 있어요')}${row('log', 'clock-rotate-left', '업데이트 내역')}${row('server', 'server', '서버 플러그인', serverNote(), serverHasNews(), open ? 'chevron-up' : 'chevron-down', ` data-id="${SRV}" aria-expanded="${open}"`)}
+        ${row('report', 'bug', '문제 보고', reportOn() ? '기록 중이에요' : '문제가 생기는 순간을 기록해서 보낼 수 있어요')}${row('log', 'clock-rotate-left', '업데이트 내역')}${row('server', 'server', '서버 플러그인', serverNote(), serverHasNews(), open ? 'chevron-up' : 'chevron-down', ` data-id="${SRV}" aria-expanded="${open}"`)}
         ${open ? '<div class="etk-srv-open"><div class="etk-server">확인하고 있어요</div></div>' : ''}</div>`;
 }
 // 찾기: 메뉴 대신 결과만, 줄마다 이름 아래 어느 자리 것인지
@@ -336,7 +336,7 @@ function onCheck(box) {
     pending.set(f.id, { on: box.checked, at: performance.now(), timer: setTimeout(() => applyCheck(f), MOVE_MS) });
     paintCheck(f, box.closest('.etk-f'));
 }
-// 누르는 순간 이름의 회색, 숫자, '모두 끄기' 글, 화면 그림의 마법봉, 쉬는 중 표시를 같이 바꿈(2026-12-13 사용자 '기능 이름회색으로바뀌는게너무느려', '그거까지 똑같이 해야지').
+// 누르는 순간 이름의 회색, 숫자, '모두 끄기' 글, 화면 그림의 마법봉, 쉬는 중 표시를 같이 바꿈(늦게 바뀌어 느려 보이지 않게).
 //   누른 스위치는 움직이는 중이라 건드리지 않음
 function paintCheck(f, row) {
     const root = dialog(), main = root.querySelector('.etk-main'), next = document.createElement('template');
@@ -356,7 +356,7 @@ async function applyCheck(f) {
     pending.delete(f.id);
     if (on === isOn(f)) return rerenderList();   // 눌렀다가 바로 되돌림(끌 때 걷은 세부 설정을 다시 그림)
     if (isServer(f)) return setServerNames(serverOf(f).names, on);   // 답이 오면 setServer 가 목록을 다시 그림
-    if (!(await setEnabled(f.id, on))) toastr.info(`‘${f.name}’은(는) 새로고침해야 완전히 꺼져요.`, 'breeze');
+    if (!(await setEnabled(f.id, on))) toastr.info(`‘${f.name}’ 기능은 새로고침해야 완전히 꺼져요.`, 'breeze');
 }
 // '모두 켜기'나 '전부 잠시 끄기'를 누르면 기다리던 것부터 먼저 함(나중에 되살아나지 않게)
 const flushPending = () => { for (const id of [...pending.keys()]) applyCheck(ALL.find(x => x.id === id)); };
@@ -430,7 +430,7 @@ function buildDialog() {
         <div class="etk-favbox"></div>
         <div class="etk-places" role="tablist"></div>
         <div class="etk-two"><div class="etk-map" role="tablist"></div><div class="etk-main"></div></div>
-        <div class="etk-rz etk-rz-w" data-rz="w"></div><div class="etk-rz etk-rz-e" data-rz="e"></div><div class="etk-rz etk-rz-s" data-rz="s"></div><div class="etk-rz etk-rz-sw" data-rz="sw"></div><div class="etk-rz etk-rz-se" data-rz="se" title="끌어서 창 크기 바꾸기"></div>
+        <div class="etk-rz etk-rz-w" data-rz="w"></div><div class="etk-rz etk-rz-e" data-rz="e"></div><div class="etk-rz etk-rz-s" data-rz="s"></div><div class="etk-rz etk-rz-sw" data-rz="sw"></div><div class="etk-rz etk-rz-se" data-rz="se" title="드래그해서 창 크기 바꾸기"></div>
     </div>`;
     document.body.append(root);
     return root;
@@ -471,7 +471,7 @@ function wireDialog(root) {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         const el = e.target.closest('.etk-st-btn, .etk-use, [data-place], .etk-fi, .etk-fm, .etk-fstar, .etk-rs, .etk-all, .etk-nav, .etk-close');
         if (!el || e.target !== el) return;
-        // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
+        // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘)
         e.preventDefault(); e.stopPropagation();
         el.click();
     });

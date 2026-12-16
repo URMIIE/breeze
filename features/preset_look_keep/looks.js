@@ -25,7 +25,7 @@ export function looksOf(text, scripts, depth) {
 }
 /** 적어 둔 꾸밈을 켜서 제자리에 두고, 그보다 앞에 있던 다른 꾸밈은 마지막 적어 둔 꾸밈 뒤로 미룬 목록, 바꿀 게 없으면 null.
  *  적어 둔 꾸밈을 통째로 앞당기면 그 앞의 지우기 정규식(추론 칸 지우기 등)보다 먼저 돌아,
- *  지워질 글 안의 같은 표시부터 잡아 칸이 부서졌음 — 지우기 순서는 그대로 두고 꾸밈끼리만 순서를 바꿈. */
+ *  지워질 글 안의 같은 표시부터 잡아 칸이 부서졌음: 지우기 순서는 그대로 두고 꾸밈끼리만 순서를 바꿈. */
 export function withLooks(i, list) {
     const ids = i === null || i === undefined ? null : messageAt(i)?.extra?.[LOOKS_KEY];
     if (!Array.isArray(ids) || !ids.length || !Array.isArray(list)) return null;

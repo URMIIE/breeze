@@ -95,7 +95,7 @@ export function start(c, a) {
     listen(eventTypes.CHAT_CHANGED, () => { view.close(); addButtons(); paintSoon(); });
     const chat = document.getElementById('chat');
     chat?.addEventListener('click', onChatClick, true);
-    // 옛 메시지를 더 불러오면(위로 굴림) 새로 붙은 메시지에도
+    // 옛 메시지를 더 불러오면(위로 스크롤) 새로 붙은 메시지에도
     observer = new MutationObserver((records) => {
         for (const r of records) r.addedNodes.forEach(n => { if (n.nodeType === 1 && n.classList.contains('mes')) paintLater(n); });
     });

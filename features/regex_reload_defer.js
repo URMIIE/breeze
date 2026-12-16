@@ -46,7 +46,7 @@ function onToggle(e) {
     const at = Date.now();
     setTimeout(() => {
         if (resting.on || calledAt >= at || !on) return;
-        resting.rest('same', { saw: '정규식 칸에서 켜고 끈 뒤 채팅 다시 불러오기가 이미 미뤄져 있었어요', who: rival });
+        resting.rest('same', { saw: '정규식을 켜거나 꺼도 채팅을 바로 다시 불러오지 않아요.', who: rival });
     }, 1000);
 }
 
@@ -153,7 +153,7 @@ export function start(a) {
     if (typeof reloadChatMutex?.callback !== 'function') throw new Error('실리태번의 채팅 다시 불러오기 장치를 찾지 못했어요');
     on = true;
     claims = claimsFor(a);
-    const place = claims.fn(reloadChatMutex, 'callback', { saw: '그쪽도 채팅을 다시 불러오는 방식을 바꾸고 있어요' });
+    const place = claims.fn(reloadChatMutex, 'callback', { saw: '채팅을 다시 불러오는 방식이 이미 바뀌어 있어요.' });
     const w = wrap = wrapMethod(reloadChatMutex, 'callback', (prev) => deferringReload(prev, () => w.active()));
     place.hook(w);
     for (const type of INPUT_EVENTS) document.addEventListener(type, onInput, true);

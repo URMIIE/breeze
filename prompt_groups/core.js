@@ -13,7 +13,7 @@ const KEY = 'promptFolders';
 export const CONTAINER_ID = 'completion_prompt_manager';
 export const LIST_ID = 'completion_prompt_manager_list';
 export const ROW_SEL = 'li.completion_prompt_manager_prompt[data-pm-identifier]';
-// 큰 묶음(최상위 그룹)마다 다른 색, 하위 그룹은 큰 묶음 색을 물려받음 — 서로 잘 구별되는 진한 색
+// 큰 묶음(최상위 그룹)마다 다른 색, 하위 그룹은 큰 묶음 색을 물려받음: 서로 잘 구별되는 진한 색
 export const COLORS = ['#7b8cde', '#d9788a', '#4fae94', '#d99a55', '#a47fd1', '#4a9fc9', '#b9a23a', '#c46f5e', '#5f9e6e', '#8c93a3'];
 
 export const LOG = '[Breeze] 프롬프트 토글 그룹';
@@ -46,7 +46,7 @@ export function presetKey() {
     return oai_settings?.preset_settings_openai || 'Default';
 }
 
-// ‘그룹을 프리셋 파일에도 저장’이 켜져 있으면 그룹은 프리셋 파일에만 두고 settings.json 에는 쓰지 않음 —
+// ‘그룹을 프리셋 파일에도 저장’이 켜져 있으면 그룹은 프리셋 파일에만 두고 settings.json 에는 쓰지 않음:
 // 같은 그룹을 두 곳에 두면 서로 어긋나는 일이 생기고, settings 를 저장할 때마다(테마 · 토글) 그 사본까지 통째로 보냈음.
 // 메모리에선 settings().presets 를 그대로 쓰되, 파일과 같은 항목은 ‘안 보이는 칸’(enumerable: false)으로 둬서 JSON 저장에서 빠지게 함
 export function setPersist(k, keep) {
@@ -57,7 +57,7 @@ export function setPersist(k, keep) {
 }
 export const presetKeys = () => Object.getOwnPropertyNames(settings().presets);
 const withoutFolds = groups => JSON.stringify((groups || []).map(({ collapsed, ...g }) => g));
-// 프리셋 이름 → 프리셋(실리태번 목록) — 이름마다 getCompletionPresetByName 을 부르면 그때마다 목록을 다시 훑어서, 프리셋이 많으면 켤 때 수십 ms
+// 프리셋 이름 → 프리셋(실리태번 목록): 이름마다 getCompletionPresetByName 을 부르면 그때마다 목록을 다시 훑어서, 프리셋이 많으면 켤 때 수십 ms
 export function presetIndex() {
     try {
         const { presets, preset_names } = getPresetManager('openai')?.getPresetList() || {};
@@ -74,16 +74,16 @@ export function presetData() {
     // (비어 있는 항목이 남아 있으면 같은 이름의 새 판 파일에 든 그룹을 못 읽었음)
     if (!s.presets[k]?.groups?.length) {
         const shared = readPresetGroups();
-        // 항목을 새 객체로 바꿔 끼우지 않음 — 편집기가 열린 동안 다시 불리면 편집기가 쥔 옛 객체가 설정에서 떨어져 만든 그룹이 저장되지 않았음
+        // 항목을 새 객체로 바꿔 끼우지 않음: 편집기가 열린 동안 다시 불리면 편집기가 쥔 옛 객체가 설정에서 떨어져 만든 그룹이 저장되지 않았음
         const fresh = !Object.getOwnPropertyDescriptor(s.presets, k);
         (s.presets[k] ||= {}).groups = shared?.length ? structuredClone(shared) : [];
-        if (fresh && s.syncPreset) setPersist(k, false);   // 파일에서 읽은 것 — settings 에 다시 쓰지 않음
+        if (fresh && s.syncPreset) setPersist(k, false);   // 파일에서 읽은 것: settings 에 다시 쓰지 않음
     }
     applyFolds(k, s.presets[k]);
     return s.presets[k];
 }
 
-// 접고 펼친 상태는 브라우저 저장소에 바로 적고 실리태번 설정 저장은 부르지 않음 —
+// 접고 펼친 상태는 브라우저 저장소에 바로 적고 실리태번 설정 저장은 부르지 않음:
 // 설정 파일이 크면 저장 한 번에 화면이 0.1초 넘게 멈춰서 열고 닫을 때마다 ‘뚝’ 끊겼음.
 // 메모리의 g.collapsed 도 같이 바꾸므로 다음에 다른 이유로 설정이 저장될 때 함께 들어감.
 const FOLD_KEY = 'promptFolders.collapsed.v1';
@@ -183,13 +183,13 @@ export function newId() {
 
 export function groupColor(g, i, tree) {
     if (g.color) return g.color;
-    // 하위 그룹은 이모지와 상관없이 상위 그룹 색(직접 고른 색만 예외) — 2026-11-04 사용자
+    // 하위 그룹은 이모지와 상관없이 상위 그룹 색(직접 고른 색만 예외)
     const parent = tree?.parentOf(g);
     if (parent) return groupColor(parent, tree.indexOf(parent), tree);
     const fromEmoji = emojiColor(g.name);
     if (fromEmoji) return fromEmoji;
     if (tree) {
-        // 큰 묶음은 이모지 색, 없으면 팔레트 색 — 한 번 정하면 그룹에 적어 둬서(slot) 순서가 바뀌어도 안 밀림
+        // 큰 묶음은 이모지 색, 없으면 팔레트 색: 한 번 정하면 그룹에 적어 둬서(slot) 순서가 바뀌어도 안 밀림
         if (!Number.isInteger(g.slot)) assignSlot(g, tree);
         return COLORS[g.slot % COLORS.length];
     }
@@ -209,7 +209,7 @@ function assignSlot(g, tree) {
 
 // ---------------- 렌더링 ----------------
 
-/** 그룹 안으로 옮겨 둔 진짜 줄을 실제 순서대로 목록에 되돌림 — 그룹 칸을 지우면 그 안의 줄도 같이 지워지므로 먼저 */
+/** 그룹 안으로 옮겨 둔 진짜 줄을 실제 순서대로 목록에 되돌림: 그룹 칸을 지우면 그 안의 줄도 같이 지워지므로 먼저 */
 /** 이 프리셋 · 지금 캐릭터의 실제 프롬프트 순서(prompt_order). 캐릭터가 없으면 빈 목록(실리태번도 그렇게 돌려줌) */
 export const currentOrder = () => promptManager?.getPromptOrderForCharacter(promptManager.activeCharacter) || [];
 /** 실제 프롬프트 순서를 order 로 바꿔 저장 */

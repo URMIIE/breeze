@@ -16,7 +16,7 @@ export function buildRoot() {
     if (!form || !sendForm) return;
     const root = el(`<div id="qrs_root" data-bl-native-ext-colors>
         <div id="qrs_drawer" class="qrs-hidden" aria-hidden="true"></div>
-        <div id="qrs_handle" title="QR 책장 (탭해서 열기)"><span class="qrs-pill"></span></div>
+        <div id="qrs_handle" title="QR 책장 (눌러서 열기)"><span class="qrs-pill"></span></div>
         <div id="qrs_favstrip"></div>
     </div>`);
     form.insertBefore(root, sendForm);
@@ -158,7 +158,7 @@ export function closeDrawer() {
 }
 let drawerParkTimer = null;
 
-// 다시 열 때 이어서 보기: 닫는 순간 한 번만 적고(굴릴 때마다 저장하지 않음), 열 때 같은 탭 · 같은 검색어면 그 자리로
+// 다시 열 때 이어서 보기: 닫는 순간 한 번만 적고(스크롤할 때마다 저장하지 않음), 열 때 같은 탭 · 같은 검색어면 그 자리로
 function rememberListScroll(d) {
     const top = Math.round(d.querySelector('.qrs-list')?.scrollTop ?? 0);
     const s = S();
@@ -231,7 +231,7 @@ function openTabOrderSheet() {
     const tabs = orderTabs(allTabDefs(), true);
     const sheet = shelfHooks.openSheet(`
       <div class="qrs-detail-name">탭 순서</div>
-      <div class="qrs-help">화살표로 순서를 바꾸고, 눈 버튼으로 안 쓰는 탭을 숨길 수 있어요. 비어 있는 탭은 원래 안 보여요.</div>
+      <div class="qrs-help">화살표로 순서를 바꾸고, 눈 버튼으로 안 쓰는 탭을 숨길 수 있어요. 즐겨찾기, 최근처럼 카테고리가 아닌 탭은 비어 있으면 보이지 않아요.</div>
       <div class="qrs-order-list">${tabs.map((t, i) => {
         const hidden = s.hiddenTabs.includes(t.id) && t.id !== 'all';
         return `<div class="qrs-order-row ${hidden ? 'qrs-dim' : ''}" data-id="${esc(t.id)}">
@@ -335,13 +335,13 @@ export function renderDrawer() {
         <div class="qrs-search"><i class="fa-solid fa-magnifying-glass"></i>
           <input type="search" placeholder="QR 검색 (이름, 설명, 세트)" value="${esc(shelfState.searchText)}"></div>
         <button class="qrs-icon-btn qrs-target ${getTarget() ? 'on' : ''}" title="QR 대상: ${esc(getTarget() || cardName() || '봇카드')} (눌러서 바꾸기)"><i class="fa-solid fa-masks-theater"></i>${getTarget() ? '<span class="qrs-dot"></span>' : ''}<span class="qrs-btn-name">대상</span></button>
-        <button class="qrs-icon-btn qrs-sendmode ${s.sendMode ? 'on' : ''}" title="${s.sendMode ? 'send 모드: /send + /trigger로 실행 중 (눌러서 gen으로)' : 'gen 모드: 원래대로 실행 중 (눌러서 send로)'}"><i class="fa-solid ${s.sendMode ? 'fa-paper-plane' : 'fa-bolt'}"></i><span class="qrs-btn-name">${s.sendMode ? 'send' : 'gen'}</span></button>
+        <button class="qrs-icon-btn qrs-sendmode ${s.sendMode ? 'on' : ''}" title="${s.sendMode ? 'send 모드: /gen을 /send와 /trigger로 바꿔서 실행해요 (누르면 gen 모드로 바뀌어요)' : 'gen 모드: QR을 원래대로 실행해요 (누르면 send 모드로 바뀌어요)'}"><i class="fa-solid ${s.sendMode ? 'fa-paper-plane' : 'fa-bolt'}"></i><span class="qrs-btn-name">${s.sendMode ? 'send' : 'gen'}</span></button>
         <button class="qrs-icon-btn" data-act="archive" title="QR 기록 (이 채팅에서 쓴 QR 답)"><i class="fa-solid fa-box-archive"></i><span class="qrs-btn-name">기록</span></button>
         <button class="qrs-icon-btn ${shelfState.editMode ? 'on' : ''}" data-act="editmode" title="${shelfState.editMode ? '고치기 끝내기' : 'QR 고치기'}"><i class="fa-solid fa-pen"></i><span class="qrs-btn-name">고치기</span></button>
         <button class="qrs-icon-btn ${shelfState.adding ? 'on' : ''}" data-act="manage" title="${shelfState.adding ? '넣기 끝내기' : 'QR 넣기'}"><i class="fa-solid fa-folder-plus"></i><span class="qrs-btn-name">넣기</span></button>
         <button class="qrs-icon-btn" data-act="settings" title="정리와 설정"><i class="fa-solid fa-gear"></i><span class="qrs-btn-name">설정</span></button>
       </div>
-      ${shelfState.editMode ? '<div class="qrs-banner"><span>고칠 QR을 누르세요.</span><button class="qrs-mini" data-act="endedit">끝내기</button></div>' : ''}
+      ${shelfState.editMode ? '<div class="qrs-banner"><span>고칠 QR을 눌러 주세요.</span><button class="qrs-mini" data-act="endedit">끝내기</button></div>' : ''}
       ${shelfState.adding ? managePanelHtml() : ''}
       ${unorganized ? `<div class="qrs-banner"><span>아직 정리 안 된 QR <b>${unorganized}</b>개</span><button class="qrs-mini" data-act="organize"><i class="fa-solid fa-wand-magic-sparkles"></i> 한방 정리</button></div>` : ''}
       <div class="qrs-tabs">${pickButtonHtml()}${tabs.map(t => `<button class="qrs-tab ${(t.id === shelfState.currentTab || (curGroup && t.id === `grp:${curGroup}`)) && !shelfState.searchText ? 'on' : ''}" data-tab="${esc(t.id)}">${esc(t.label)}</button>`).join('')}<button class="qrs-tab qrs-tab-edit" data-act="taborder" title="탭 순서 바꾸기"><i class="fa-solid fa-arrow-down-up-across-line"></i></button></div>
@@ -357,7 +357,7 @@ export function renderDrawer() {
         searchTimer = setTimeout(() => { if (input.isConnected) renderList(d, items); }, SEARCH_WAIT_MS);
     });
     bindListTouch(d.querySelector('.qrs-list'));
-    d.querySelector('.qrs-sendmode').addEventListener('click', () => { s.sendMode = !s.sendMode; save(); renderDrawer(); toastr.info(s.sendMode ? 'send 모드: /gen QR을 /send + /trigger로 보내요.' : 'gen 모드: 원래대로 실행해요.'); });
+    d.querySelector('.qrs-sendmode').addEventListener('click', () => { s.sendMode = !s.sendMode; save(); renderDrawer(); toastr.info(s.sendMode ? 'send 모드: QR 내용을 내 메시지로 보내서 답을 받아요. 그 메시지는 답이 오면 지워져요.' : 'gen 모드: QR 내용을 내 메시지로 보내지 않고 답만 받아요.'); });
     d.querySelector('.qrs-target').addEventListener('click', shelfHooks.openTargetSheet);
     d.querySelector('[data-act="archive"]').addEventListener('click', () => { closeDrawer(); void shelfHooks.openPanel(); });
     d.querySelector('[data-act="settings"]').addEventListener('click', shelfHooks.openSettingsSheet);
@@ -394,8 +394,8 @@ const PICK_TEXT = {
     view: '보기',
     empty: '뽑을 QR이 없어요.',
     exclude: '제외',
-    excludeHelp: '체크를 끈 카테고리는 뽑지 않아요. 책장 목록에는 그대로 보여요.',
-    allExcluded: '제외한 카테고리뿐이에요.',
+    excludeHelp: '체크를 푼 카테고리에서는 뽑지 않아요. 책장 목록에는 그대로 보여요.',
+    allExcluded: '체크한 카테고리에 뽑을 QR이 없어요.',
 };
 /** 고치기가 켜져 있으면 카드를 눌러도 실행되지 않으므로 주사위를 두지 않음 */
 function pickButtonHtml() {
@@ -745,7 +745,7 @@ function viewSheetHtml({ s, set, qr, key, meta, fav, info, curAv, cats, source, 
         </div>
       </div>
       <div class="qrs-view-body">
-      <div class="qrs-detail-desc">${esc(displayText(meta.desc) || note || '아직 설명이 없어요. 설정에서 한방 정리를 돌려 보세요.')}</div>
+      <div class="qrs-detail-desc">${esc(displayText(meta.desc) || note || '아직 설명이 없어요. 설정의 한방 정리로 만들 수 있어요.')}</div>
       <div class="qrs-view-src">${sourceRow}</div>
       <div class="qrs-src-edit qrs-hidden" style="display:none">
         <label>주소 <input class="qrs-in" data-f="src" type="url" placeholder="https://" value="${esc(meta.src ?? source.src ?? '')}"></label>
@@ -828,21 +828,21 @@ function bindViewActions(sheet, { item, s, key, meta, set, qr, curAv }) {
             if (src) { next.src = src; next.srcName = v('srcName'); } else { delete next.src; delete next.srcName; }
             s.meta[key] = next;
             save(); openView(item);
-            toastr.success(src ? '출처를 저장했어요.' : '책장에 넣은 출처를 지웠어요.');
+            toastr.success(src ? '출처를 저장했어요.' : '직접 넣은 출처를 지웠어요.');
         }
         if (act === 'delqr') { sheet.remove(); shelfHooks.deleteQr(item); }
         if (act === 'hideqr') {
             s.hiddenQrs = [...new Set([...(s.hiddenQrs ?? []), key])];
             save(); sheet.remove(); renderDrawer(); renderFavStrip();
-            toastr.success(`'${qr.label}'을(를) 책장에서 뺐어요. 설정의 책장에서 뺀 항목에서 다시 넣을 수 있어요.`);
+            toastr.success(`'${qr.label}' QR을 책장에서 뺐어요. 설정의 '책장에서 뺀 항목'에서 다시 넣을 수 있어요.`);
         }
         if (act === 'hideset') {
             const sample = esc(set.qrList.slice(0, 8).map(q => q.label).join(' '));
-            const ok = await ctx().Popup.show.confirm(`'${esc(set.name)}' 세트를 통째로 책장에서 뺄까요?`, `이 세트 안의 QR ${set.qrList.length}개가 책장에서 안 보여요: ${sample}${set.qrList.length > 8 ? ' …' : ''}<br>다른 세트의 QR은 그대로 보여요. 원래 QR도 지워지지 않아요.`);
+            const ok = await ctx().Popup.show.confirm(`'${esc(set.name)}' 세트를 통째로 책장에서 뺄까요?`, `이 세트의 QR ${set.qrList.length}개가 책장에서 빠져요: ${sample}${set.qrList.length > 8 ? ' …' : ''}<br>다른 세트의 QR은 그대로 보여요. QR이 지워지지는 않아요.`);
             if (!ok) return;
             s.hiddenSets = [...new Set([...(s.hiddenSets ?? []), set.name])];
             save(); sheet.remove(); renderDrawer(); renderFavStrip();
-            toastr.success(`'${set.name}' 세트를 책장에서 뺐어요.`);
+            toastr.success(`'${set.name}' 세트를 책장에서 뺐어요. 설정의 '책장에서 뺀 항목'에서 다시 넣을 수 있어요.`);
         }
         if (act === 'savemeta') {
             const v = f => sheet.querySelector(`[data-f="${f}"]`).value;
@@ -1079,7 +1079,7 @@ export function panelHeight(panel, kind, room) {
 }
 /**
  * PC: 위 가장자리(centered 면 아래 가장자리도)를 끌어 높이를 바꾼다. 가운데 놓인 창은 위 · 아래가 같이 움직여 끈 만큼의 두 배.
- * 끌 자리를 따로 두지 않고 창 안에서 가장자리 몇 px 에 누른 것만 받는다(글을 고르거나 굴리는 것과 겹치지 않게)
+ * 끌 자리를 따로 두지 않고 창 안에서 가장자리 몇 px 에 누른 것만 받는다(글을 고르거나 스크롤하는 것과 겹치지 않게)
  */
 export function edgeHeight(panel, size, { centered = false } = {}) {
     if (matchMedia(PHONE).matches) return;

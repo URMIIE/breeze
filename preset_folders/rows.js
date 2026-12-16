@@ -1,11 +1,11 @@
 // 프리셋 폴더: 칸 밑 목록의 줄 그리기와 놓기 처리(놓기는 자세히 보기 창도 씀).
-// 폴더 하나가 얇은 테두리 카드 하나(2026-12-09 사용자가 시안 2번을 고름): 머리는 바탕 없이 폴더 아이콘, 펼치면 카드 안에 프리셋 줄.
+// 폴더 하나가 얇은 테두리 카드 하나: 머리는 바탕 없이 폴더 아이콘, 펼치면 카드 안에 프리셋 줄.
 // 폴더는 머리와 안쪽 줄을 한 덩어리(.etk-pf-fold)로 감싼다: 두 단에서 펼친 폴더는 한 줄 전체, 접힌 폴더는 반 칸이 되게.
 import { esc } from '../lib/util.js';
 import { foldVersions } from './core.js';
 import * as M from './model.js';
 
-/** 즐겨찾기 표시: 점 대신 밝은 노란 별(2026-12-09 사용자 '즐겨찾기는 밝은 노란 별로') */
+/** 즐겨찾기 표시: 점 대신 밝은 노란 별 */
 export const FAV_MARK = '<i class="fa-solid fa-star etk-pf-favmark" aria-hidden="true"></i>';
 const NOTE_ICON = '<i class="fa-solid fa-note-sticky etk-pf-noteicon" aria-label="메모 있음"></i>';
 /** 프리셋 줄의 메모 표시: 누르면 자세히 보기 창에서 그 프리셋을 펼쳐 메모를 보여 줌 */
@@ -13,7 +13,7 @@ const NOTE_BUTTON = '<button type="button" class="etk-pf-noteicon etk-pf-notebtn
 /** 폴더 아이콘(직접 정한 색이면 그 색, 아니면 회색). kind: ' etk-pf-dot-none'(폴더 밖: 빈 폴더 선), open: 펼친 폴더 */
 export const dot = (color, kind = '', open = false) => `<i class="${kind ? 'fa-regular' : 'fa-solid'} fa-folder${open ? '-open' : ''} etk-pf-dot${kind}"${color ? ` style="--pf-color:${esc(color)}"` : ''} aria-hidden="true"></i>`;
 /** 폴더 아이콘 바로 뒤 이름에 그 폴더 색을 넘겨 둔다(etk-pf-tinted). 설정의 '폴더 아이콘 쓰지 않기'(body.etk-pf-noicon)일 때
- * 아이콘은 숨고 이름 글자가 그 색으로 보임(2026-12-09 사용자 '폴더아이콘 쓰지않는 기능도', '폴더아이콘은 설정에서'). 그린 뒤 부름 */
+ * 아이콘은 숨고 이름 글자가 그 색으로 보임(폴더 아이콘을 안 쓰는 설정). 그린 뒤 부름 */
 export function tintNames(root) {
     for (const d of root?.querySelectorAll('.etk-pf-dot:not(.etk-pf-dot-none)') || []) {
         const n = d.nextSibling;

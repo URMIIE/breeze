@@ -16,7 +16,7 @@ import { wireToggleList } from './editor-toggles.js';
 const apply = () => appHooks.apply();
 const offerRestore = (snap, message) => appHooks.offerRestore(snap, message);
 
-/** 이름 앞의 이모지 · 기호(국기 · 변형 선택자 · ZWJ 포함)와 그 뒤 공백을 뗌 — 다 떼면 비는 이름은 그대로 */
+/** 이름 앞의 이모지 · 기호(국기 · 변형 선택자 · ZWJ 포함)와 그 뒤 공백을 뗌: 다 떼면 비는 이름은 그대로 */
 function plainName(name) {
     const out = String(name || '').replace(/^(?:[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}][\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*)+\s*/u, '').trim();
     return out || String(name || '');
@@ -24,7 +24,7 @@ function plainName(name) {
 
 /**
  * 자동 그룹 계획(큰 그룹 → 작은 그룹, 최대 2단) → 편집기 초안 { groups, into }.
- * free 면 지금 그룹은 두고 그룹 없는 토글만 — 먼저 지금 그룹에 넣을 수 있는 것은 넣고(into: 토글 → 그룹 id) 남은 것만 새 그룹으로.
+ * free 면 지금 그룹은 두고 그룹 없는 토글만: 먼저 지금 그룹에 넣을 수 있는 것은 넣고(into: 토글 → 그룹 id) 남은 것만 새 그룹으로.
  * aiInto 가 있으면(AI 가 고른 기존 그룹) 그대로 씀
  */
 function planToDraft(plan, mode, existing, nameOf, { order = [], dividers, aiInto = null } = {}) {
@@ -64,10 +64,10 @@ function planToDraft(plan, mode, existing, nameOf, { order = [], dividers, aiInt
 }
 
 /**
- * 그룹 편집기 (한 창): 왼쪽 그룹 목록(최대 2단 — 이름 고치기 · 하위 그룹 · 택1 · 지우기), 오른쪽 토글 목록(여러 개 골라 한 번에 넣기 · 빼기).
+ * 그룹 편집기 (한 창): 왼쪽 그룹 목록(최대 2단, 이름 고치기 · 하위 그룹 · 택1 · 지우기), 오른쪽 토글 목록(여러 개 골라 한 번에 넣기 · 빼기).
  * 그룹 만들기 · 그룹 편집 · 안에 새 그룹 · 자동으로 그룹 만들기가 모두 이 창을 씀. 저장(만들기)을 눌러야 반영, 반영 뒤 알림에서 되돌리기.
  */
-/** 편집기 높이를 창 안에 들어오게 줄임 — 확인 · 취소 단추가 창 몸통(.popup-body, 테마가 넘치면 숨김으로 둠) · 창 · 화면 아래 끝 안에 있게 */
+/** 편집기 높이를 창 안에 들어오게 줄임: 확인 · 취소 단추가 창 몸통(.popup-body, 테마가 넘치면 숨김으로 둠) · 창 · 화면 아래 끝 안에 있게 */
 function fitEditorHeight(root) {
     const popup = root.closest('.popup');
     const body = popup?.querySelector('.popup-body');
@@ -390,7 +390,7 @@ function applyInnerOrder(ed) {
 /** 그룹 순서를 바꿨으면 실제 프롬프트 순서에서도 그룹 덩어리 차례를 */
 function applyGroupOrder(ed) {
     // 그룹 순서를 바꿨으면: ‘내가 정한 순서’ 배치는 배열 순서만, ‘실제 순서’ 배치는 프롬프트 순서에서도 그룹 덩어리 차례를 바꿈
-    // (그룹이 아닌 토글 자리는 그대로 두고, 그룹들이 있던 자리에 새 차례대로 채움 — 하위 그룹도 같은 방식)
+    // (그룹이 아닌 토글 자리는 그대로 두고, 그룹들이 있던 자리에 새 차례대로 채움, 하위 그룹도 같은 방식)
     if (ed.reordered && !isCustomLayout()) {
         const tf = makeTree(ed.draft);
         const arrange = (seq, gs) => {
@@ -467,7 +467,7 @@ export async function openGroupEditor({ focusId = null, addNew = false, newParen
 
     ed.plan = auto ? planAutoGroups(rawOrder, getPrompt) : [];
     ed.mode = data.groups.length ? 'free' : 'all';
-    // 가져오기: 고른 곳의 그룹을 이 프리셋에 맞춘 결과로 시작 — 어떻게 맞췄는지 토글마다 표시
+    // 가져오기: 고른 곳의 그룹을 이 프리셋에 맞춘 결과로 시작. 어떻게 맞췄는지 토글마다 표시
     const imp = ed.imp = sources?.length ? sources : null;
     ed.impSrc = imp?.[0]; ed.impRes = null;
     // 기본 제공 그룹을 맨 위에, 같은 프리셋의 다른 버전(이름에서 버전 숫자만 다름)을 그다음에 따로 묶음

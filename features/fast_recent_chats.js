@@ -15,7 +15,7 @@ let fetchHook = null, on = false, fresh = null, api = null, sawHome = false, fir
 // 다른 쪽이 같은 일을 하는지: ① 실리태번 홈 화면이 목록을 처음 물을 때 화면에 이미 최근 채팅이 그려져 있거나
 // ② 홈 화면에 최근 채팅이 그려졌는데 그 요청이 우리를 거치지 않았으면(다른 쪽이 먼저 답함) 쉬는 중 표시
 const ROWS = '.recentChat';
-const REST_INFO = (saw) => ({ saw, who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 켤 때부터 breeze가 맡아요.' });
+const REST_INFO = (saw) => ({ saw, who: { kind: 'unknown' }, back: '비슷한 기능이 있는 확장을 끄거나 테마를 바꾼 뒤 새로고침하면 다시 작동해요.' });
 
 const read = () => readStoreText(STORE);
 const write = (text) => writeStoreText(STORE, text);
@@ -37,18 +37,18 @@ export function start(a) {
     claims = claimsFor(a);
     clearTimeout(watchTimer);
     watchTimer = setTimeout(() => {
-        if (on && !sawHome && !api.ctx().getCurrentChatId?.() && document.querySelector(ROWS)) api.rest('same', REST_INFO('홈 화면에 최근 채팅이 그려졌는데, 그 목록을 그쪽이 먼저 받아 와서 breeze를 거치지 않았어요'));
+        if (on && !sawHome && !api.ctx().getCurrentChatId?.() && document.querySelector(ROWS)) api.rest('same', REST_INFO('홈 화면의 최근 채팅 목록을 이미 따로 불러오고 있어요.'));
     }, 8000);
     if (fetchHook?.active()) return;
     const hook = wrapMethod(window, 'fetch', (orig) => async function (input, init) {
         const url = typeof input === 'string' ? input : input?.url || '';
         if (!hook.active() || !on || !url.includes(PATH) || urlPath(url) !== PATH || !calledByCore(['welcome-screen.js'])) return orig.apply(this, arguments);   // 주소를 떼어 보기 전에 글자로 먼저 거름
-        // 방금 뒤에서 받아 둔 진짜 목록이 있으면(다시 그리는 중) 그걸 줌 — 요청을 또 보내지 않음
+        // 방금 뒤에서 받아 둔 진짜 목록이 있으면(다시 그리는 중) 그걸 줌: 요청을 또 보내지 않음
         if (fresh !== null) { const text = fresh; fresh = null; return reply(text); }
         sawHome = true;
         if (firstCall) {
             firstCall = false;
-            if (document.querySelector(ROWS)) { api?.rest('same', REST_INFO('실리태번이 최근 채팅 목록을 받기도 전에 홈 화면에 목록이 이미 그려져 있었어요')); return orig.apply(this, arguments); }
+            if (document.querySelector(ROWS)) { api?.rest('same', REST_INFO('홈 화면에 최근 채팅 목록이 이미 나와 있어요.')); return orig.apply(this, arguments); }
             claims ? claims.clear() : api?.rest(null);   // 장부가 띄운 겹침은 남김
         }
         const cached = read();
@@ -69,7 +69,7 @@ export function start(a) {
         return reply(cached);
     });
     fetchHook = hook;
-    claims.route([PATH], { saw: '그쪽이 홈 화면의 최근 채팅 목록을 직접 받아 와서 breeze를 거치지 않아요' }).hook(hook);
+    claims.route([PATH], { saw: '홈 화면의 최근 채팅 목록을 이미 따로 불러오고 있어요.' }).hook(hook);
 }
 
 // 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다(false: 새로고침해야 완전히 꺼짐)

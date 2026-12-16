@@ -2,7 +2,7 @@
 // PC 와 휴대폰 모두 떠 있는 창(위 줄을 끌어 옮기고 오른쪽 아래 모서리로 크기). 자리와 크기는 둘을 따로 기억한다.
 // 창이 열려 있고 탭이 보일 때만 1초마다 지금 탭의 새 줄을 서버 플러그인에 묻는다. 받은 줄은 창을 닫아도 기능을 끌 때까지 남는다.
 // 줄 글은 textContent 로만 넣는다(기록에 HTML 이 섞여 있어도 그리지 않게). 서버 창 줄의 ANSI 색은 테마 색 번호(etk-tl-c0..15)로 바꾼다.
-// 줄은 .etk-tl-log 의 그림자 영역(shadow root)에 넣는다: 페이지에 :has( 규칙이 많으면(8001 에서 497개) 1만 줄 옆에 20줄만 붙여도
+// 줄은 .etk-tl-log 의 그림자 영역(shadow root)에 넣는다: 페이지에 :has( 규칙이 많으면(497개에서 잼) 1만 줄 옆에 20줄만 붙여도
 //   0.4초씩 스타일을 다시 셈. 그림자 영역 안은 바깥 규칙이 안 닿아 12ms. 줄 꾸밈은 LINE_CSS 하나로 그 안에 붙인다(색 변수는 창에서 이어받음).
 import { dragWith, fit, bucket } from '../lib/window-drag.js';
 import { pluginPost, pluginStatus } from '../lib/plugin-api.js';
@@ -21,15 +21,15 @@ const NEAR_BOTTOM = 24;     // 이만큼 안이면 맨 아래로 봄(새 줄을 
 const SERVER = 'srv';
 
 const ERRORS = {
-    path: '전체 경로를 넣어 주세요. 홈 폴더는 ~ 로 쓸 수 있어요.',
-    ext: '끝이 .log 나 .txt 인 파일만 열 수 있어요.',
+    path: '파일의 전체 경로를 적어 주세요. 홈 폴더는 ~로 적을 수 있어요.',
+    ext: '.log나 .txt로 끝나는 파일만 열 수 있어요.',
     missing: '파일을 찾을 수 없어요.',
     admin: '관리자 계정에서만 볼 수 있어요.',
-    paused: '서버 기능을 잠시 꺼 둬서 기록을 가져오지 않아요.',
-    noplugin: '서버 플러그인을 설치해야 볼 수 있어요. breeze 설정의 서버 플러그인 화면에서 설치할 수 있어요.',
-    restart: '새 서버 플러그인을 받아 두었어요. 실리태번 서버를 다시 켜면 볼 수 있어요.',
-    oldplugin: '지금 서버 플러그인에는 이 기능이 없어요. 서버 플러그인 화면에서 업데이트하면 볼 수 있어요.',
-    net: '서버에 닿지 못했어요. 다시 닿으면 이어서 받아요.',
+    paused: '서버 플러그인을 꺼 둬서 기록을 볼 수 없어요.',
+    noplugin: '서버 플러그인을 설치해야 볼 수 있어요. 설치하는 법은 breeze 설정의 서버 플러그인에 나와 있어요.',
+    restart: '서버 플러그인의 새 버전을 받아 두었어요. 실리태번 서버를 다시 켜면 볼 수 있어요.',
+    oldplugin: '서버 플러그인이 예전 버전이라 볼 수 없어요. breeze 설정의 서버 플러그인에서 업데이트해 주세요.',
+    net: '서버에 연결하지 못했어요. 다시 연결되면 이어서 보여 줘요.',
 };
 
 let api = null;
@@ -174,7 +174,7 @@ function renderNotice() {
     } else if (st.loaded && !st.lines.length) {
         box.hidden = false;
         box.className = 'etk-tl-notice';
-        box.innerHTML = `<i class="fa-solid fa-terminal" aria-hidden="true"></i><span>${current === SERVER ? '아직 기록이 없어요. 서버 플러그인이 켜진 뒤 서버 창에 찍힌 줄부터 보여요.' : '아직 기록이 없어요. 파일에 줄이 붙으면 여기에 보여요.'}</span>`;
+        box.innerHTML = `<i class="fa-solid fa-terminal" aria-hidden="true"></i><span>${current === SERVER ? '아직 기록이 없어요. 서버 플러그인이 켜진 뒤 서버 창에 찍힌 줄부터 나와요.' : '아직 기록이 없어요. 파일에 새 줄이 생기면 여기에 나와요.'}</span>`;
     } else if (!st.loaded) {
         box.hidden = false;
         box.className = 'etk-tl-notice';
@@ -240,7 +240,7 @@ async function fetchServer(st) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { error: data.error || (res.status === 404 ? await whyMissing() : 'net') };
     const added = [];
-    if (st.boot && data.boot !== st.boot) added.push({ s: '서버를 다시 켰어요', m: true });
+    if (st.boot && data.boot !== st.boot) added.push({ s: '서버가 다시 켜졌어요', m: true });
     st.boot = data.boot;
     st.since = data.last;
     for (const l of data.lines || []) added.push({ s: l.s, e: l.e });
@@ -253,8 +253,8 @@ async function fetchFile(st, tab) {
     if (!res.ok) return { error: data.error || (res.status === 404 ? await whyMissing() : 'net') };
     if (data.error) { st.pos = undefined; st.ino = undefined; return { error: data.error }; }
     const added = [];
-    if (st.loaded && data.fresh && st.pos !== undefined) added.push({ s: '파일이 새로 쓰여서 끝부분부터 다시 읽었어요', m: true });
-    else if (st.loaded && data.skipped) added.push({ s: '안 보는 사이 많이 늘어서 앞부분은 건너뛰었어요', m: true });
+    if (st.loaded && data.fresh && st.pos !== undefined) added.push({ s: '기록 파일이 바뀌어서 끝부분부터 다시 불러왔어요', m: true });
+    else if (st.loaded && data.skipped) added.push({ s: '그사이 기록이 많이 늘어서 앞부분은 건너뛰었어요', m: true });
     st.pos = data.pos;
     st.ino = data.ino;
     for (const s of data.lines || []) added.push({ s });
@@ -325,7 +325,7 @@ function setFindOpen(open) {
 // ── 창 틀
 function place() {
     if (!win) return;
-    // 폰도 PC 처럼 떠 있는 창(2026-12-12 사용자 '아래에서올라오는거말고 pc처럼 새로운창으로'). 자리와 크기는 폰과 PC 를 따로 기억
+    // 폰도 PC 처럼 떠 있는 창. 자리와 크기는 폰과 PC 를 따로 기억
     const narrow = bucket() === 'narrow';
     const s = savedPos();
     const w = s.w || (narrow ? innerWidth - 16 : Math.min(760, innerWidth - 48));

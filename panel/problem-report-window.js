@@ -17,10 +17,10 @@ function reportTime(ms) {
 }
 function reportStatus() {
     const st = reportMod.recordingState();
-    if (st.on) return `기록 중 ${reportTime(st.ms)}, 신호 ${st.count}개`;
+    if (st.on) return `기록 중 ${reportTime(st.ms)}, ${st.count}건`;
     if (reportCopied === 'done') return '복사했어요. 그대로 붙여 넣어 보내 주세요';
-    if (st.has) return `기록 ${reportTime(st.ms)}, 신호 ${st.count}개. 복사해서 보내 주세요`;
-    return '기록 시작을 누르고 문제가 다시 생기게 한 뒤 복사해 주세요';
+    if (st.has) return `${reportTime(st.ms)} 동안 ${st.count}건을 기록했어요. 복사해서 보내 주세요`;
+    return '‘기록 시작’을 누르고 문제를 다시 일으킨 뒤 ‘복사’를 눌러 주세요';
 }
 const reportBox = () => document.getElementById('breeze_report');
 function paintReport() {
@@ -37,12 +37,12 @@ function paintReport() {
         </div>
         ${reportFolded ? '' : `<div class="bzr-body">
             <div class="bzr-status">${esc(reportStatus())}</div>
-            <div class="bzr-desc">채팅 내용과 이름은 담지 않아요. 새로고침하면 기록이 사라져요</div>
+            <div class="bzr-desc">채팅 내용과 이름은 기록하지 않아요. 새로고침하면 기록이 사라져요</div>
             <div class="bzr-row">
                 <div class="menu_button bzr-rec interactable" tabindex="0"><i class="fa-solid fa-${st.on ? 'stop' : 'circle'}"></i>${st.on ? '기록 끝' : '기록 시작'}</div>
                 <div class="menu_button bzr-copy interactable" tabindex="0"${st.has ? '' : ' disabled'}><i class="fa-solid fa-copy"></i>복사</div>
             </div>
-            ${failed ? '<div class="bzr-desc bzr-fail">복사가 안 됐어요. 아래 글을 길게 눌러 전체 선택한 뒤 복사해 주세요</div><textarea class="text_pole bzr-text" readonly></textarea>' : ''}
+            ${failed ? '<div class="bzr-desc bzr-fail">복사하지 못했어요. 아래 글을 전체 선택해서 직접 복사해 주세요</div><textarea class="text_pole bzr-text" readonly></textarea>' : ''}
         </div>`}`;
     const area = box.querySelector('.bzr-text');
     if (area) { area.value = failed; area.focus({ preventScroll: true }); area.select(); }
@@ -90,7 +90,7 @@ export async function openReport() {
             if (e.key !== 'Enter' && e.key !== ' ') return;
             const el = e.target.closest('.bzr-btn, .menu_button');
             if (!el || e.target !== el) return;
-            // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
+            // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘)
             e.preventDefault(); e.stopPropagation();
             el.click();
         });

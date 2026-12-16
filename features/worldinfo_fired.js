@@ -111,7 +111,7 @@ const rivalsOf = () => (rivalsAsk ??= listenersOf(ctx().eventTypes.WORLD_INFO_AC
 function checkRival(id) {
     if (resting.on) return;
     rivalInNameLine(id, rivalsOf).then((who) => {
-        if (!who || !resting.rest('same', { saw: '이름 줄에 답마다 들어간 월드인포가 이미 보였어요', who })) return;
+        if (!who || !resting.rest('same', { saw: '이름 줄에 그 답에 들어간 월드인포가 이미 나와 있어요.', who })) return;
         document.querySelectorAll('.etk-wif-chip').forEach(x => x.remove());
         pop.close();
     }).catch(() => {});
@@ -200,7 +200,7 @@ export function start(a) {
     // 예전 답 찾기(월드인포 목록을 다 훑음)는 채팅을 다 연 뒤 한가할 때(늦어도 3초)
     ev.on('ITEMIZED_PROMPTS_LOADED', () => idle(queueOld, { timeout: 3000, fallbackMs: 300 }));   // 이 실리태번 판에 없는 신호면 넘김
     document.getElementById('chat')?.addEventListener('click', onChatClick, true);
-    // 옛 메시지를 더 불러오면(위로 굴림) 새로 붙은 메시지에도
+    // 옛 메시지를 더 불러오면(위로 스크롤) 새로 붙은 메시지에도
     observer = new MutationObserver(ms => { let more = false; for (const m of ms) m.addedNodes.forEach(n => { if (n.nodeType === 1 && n.classList.contains('mes')) { paint(n); const id = Number(n.getAttribute('mesid')); if (Number.isInteger(id)) { restoreQueue.push(id); more = true; } } }); if (more) restoreOld(); });
     const chat = document.getElementById('chat'); if (chat) observer.observe(chat, { childList: true });
     paintAll();

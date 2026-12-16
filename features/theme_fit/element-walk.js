@@ -19,7 +19,7 @@ export function spaceHint(el, cs) {
     const pad = Math.round((parseFloat(kc.paddingTop) || 0) + (parseFloat(kc.paddingBottom) || 0)), mar = Math.round((parseFloat(kc.marginTop) || 0) + (parseFloat(kc.marginBottom) || 0));
     if (pad < 6 && mar < 6) return null;
     const what = pad >= mar ? `안쪽 여백(위아래 ${pad}px)` : `바깥 여백(위아래 ${mar}px)`;
-    return { kid: k, text: `이 부분엔 여백이 없어요. 사이 공간은 안에 있는 ${kids.length}개의 ${what}에서 생겨요.`, button: '안에 있는 것 모두 고르기' };
+    return { kid: k, text: `이 부분엔 여백이 없어요. 사이 공간은 안에 있는 것 ${kids.length}개의 ${what}에서 생겨요.`, button: '안에 있는 것 모두 고르기' };
 }
 // 'rgb(1, 2, 3)' · 'rgba(…)' → '#010203'(색 고르기 칸은 #rrggbb 만 받음). 투명이면 대신 fallback
 export function hexOf(v, fallback = '#000000') {

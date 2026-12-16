@@ -1,4 +1,4 @@
-// breeze — 설정 창과 기능 불러오기. 기능 코드는 features/ 아래 파일마다 하나씩.
+// breeze: 설정 창과 기능 불러오기. 기능 코드는 features/ 아래 파일마다 하나씩.
 import { saveUserFile } from './lib/files.js';
 import { FEATURES, PLACES, SERVER_FEATURES } from './features.js';
 import { onThemeCss } from './lib/theme-css.js';
@@ -21,7 +21,7 @@ const loading = new Map();   // id → 불러오는 중에 아직 켜 둘 것인
 
 function ctx() { return SillyTavern.getContext(); }
 
-// 이름을 바꾸기 전(everyday-toolkit) 설정 · 브라우저 저장을 한 번 옮김 — 켜 둔 기능 · 세부 설정 · 읽던 자리가 그대로 남게
+// 이름을 바꾸기 전(everyday-toolkit) 설정 · 브라우저 저장을 한 번 옮김: 켜 둔 기능 · 세부 설정 · 읽던 자리가 그대로 남게
 const OLD_KEY = 'everydayToolkit';
 try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -90,10 +90,12 @@ function save() {
 // 서버 플러그인이 있어야 다 되는 기능은 api.rest('server', { saw, short }): saw = 세부 화면 안내, short = 목록 줄 설명 대신 쓸 글
 // api.rest('notice', …)는 이제 그 기능을 멈추고 '쉬는 중'으로 보임(stepAside). 'notice' 상태 그대로 남는 것은 서버 기능의 탭 그림뿐(lib/server-overlap.js)
 // api.note(글, 누가): 쉬지 않고 계속 하면서, 그 기능의 설정 칸 안에만 한 줄 적음(목록에는 표시 없음). 글 속 {who}는 상대 이름으로 바뀜. 빈 글이면 지움.
-//   사용자가 정한 것이 안 먹은 것처럼 보이는 경우에만 씀(꺼낸 버튼이 안 보임, 맞춘 값이 안 먹음, 두 번 번역됨). 할 일이 없으면 아무것도 알리지 않음(2026-12-15 사용자 '알리기만하는 기능은 왜알리는거야?')
+//   사용자가 정한 것이 안 먹은 것처럼 보이는 경우에만 씀(꺼낸 버튼이 안 보임, 맞춘 값이 안 먹음, 두 번 번역됨). 할 일이 없으면 아무것도 알리지 않음
 const STATE_PILL = { same: '쉬는 중', part: '일부 쉼', clash: '물러남', notice: '겹침', error: '오류' };
-const STATE_HEAD = { same: '쉬는 중: 같은 일을 이미 하는 쪽이 있어서 breeze는 쉬어요', part: '일부 쉼: 겹치는 부분만 같은 일을 하는 쪽에 맡기고 나머지는 breeze가 해요', clash: '물러남: 같은 자리를 바꾸는 쪽과 부딪쳐서 breeze가 손을 뗐어요', notice: '겹침: breeze는 계속 하지만 같은 일을 하는 쪽이 또 있어요', error: '오류가 나서 멈췄어요. 껐다 켜거나 새로고침해 주세요.' };
-const STATE_BACK = { same: '그쪽을 끄면 breeze가 다시 맡아요.', part: '그쪽을 끄면 새로고침 뒤에 breeze가 다시 맡아요.', clash: '그쪽을 끄고 새로고침하면 breeze가 다시 해요.', notice: '그쪽을 끄고 새로고침하면 이 알림이 없어져요.' };
+const STATE_HEAD = { same: '쉬는 중: 같은 일을 이미 하는 쪽이 있어서 breeze는 쉬어요.', part: '일부 쉼: 겹치는 부분만 같은 일을 하는 쪽에 맡기고 나머지는 breeze가 해요.', clash: '물러남: 비슷한 기능과 충돌해서 breeze는 이 기능을 멈췄어요.', notice: '겹침: 같은 것을 바꾸는 기능이 또 있어서 breeze가 바꾼 것이 대신 보여요.', error: '오류가 나서 멈췄어요. 껐다 켜거나 새로고침해 주세요.' };
+const STATE_BACK = { same: '{who}을 끄고 새로고침하면 다시 작동해요.', part: '{who}을 끄고 새로고침하면 겹치는 부분도 breeze가 해요.', clash: '{who}을 끄고 새로고침하면 다시 작동해요.', notice: '{who}을 끄고 새로고침하면 이 알림이 없어져요.' };
+// 상대 이름을 끝내 못 찾았을 때: 이름이 들어갈 셋째 줄({who})은 통째로 이 글로. 이름 없이도 말이 되는 줄은 그대로
+const BACK_NO_NAME = '비슷한 기능이 있는 확장을 끄거나 테마를 바꾼 뒤 새로고침하면 다시 작동해요.';
 const featureState = new Map();   // id → 'same' | 'part' | 'clash' | 'notice' | 'error'
 const featureInfo = new Map();    // id → { saw, who, back }
 function setState(id, st, info) {
@@ -115,28 +117,45 @@ function setState(id, st, info) {
 const shownState = (id) => (id.startsWith('srv:') || settings().enabled[id] ? featureState.get(id) : null);
 // 누가 하는지 알 때의 머리글. 이름 뒤에는 받침에 따라 바뀌지 않는 조사(도, 에)만 붙임
 const STATE_HEAD_WHO = {
-    same: (w) => `쉬는 중: ${w}도 같은 일을 해서 breeze는 쉬어요`,
-    part: (w) => `일부 쉼: 겹치는 부분만 ${w}에 맡기고 나머지는 breeze가 해요`,
-    clash: (w) => `물러남: ${w}도 같은 자리를 바꿔서 breeze가 손을 뗐어요`,
-    notice: (w) => `겹침: breeze는 계속 하지만 ${w}도 같은 일을 해요`,
+    same: (w) => `쉬는 중: ${w}도 같은 일을 해서 breeze는 쉬어요.`,
+    part: (w) => `일부 쉼: 겹치는 부분만 ${w}에 맡기고 나머지는 breeze가 해요.`,
+    clash: (w) => `물러남: ${w}도 켜져 있으면 충돌해서 breeze는 이 기능을 멈췄어요.`,
+    notice: (w) => `겹침: ${w}도 같은 것을 바꿔서 breeze가 계속 되돌리고 있어요.`,
 };
-// 기능이 넘긴 글 속의 '그쪽'을 상대 종류에 맞는 말로 바꿈(2026-12-13 사용자: '그쪽'은 말이 거칠게 들림). 테마만 받침이 없어 조사를 고침
+// 기능이 넘긴 글 속의 상대를 상대 종류에 맞는 말로 바꿈. 테마만 받침이 없어 조사를 고침
+//   {who}: 상대 이름. '그 확장': 상대가 테마나 실리태번 자체면 '이 테마', '실리태번'으로
+//   '그쪽': 서버가 보내 준 글처럼 예전 꼴로 남은 글('그쪽'은 말이 거칠게 들림)
 const THEM = { ext: '이 확장', theme: '이 테마', core: '실리태번' };
 const OFF_WAY = { theme: '다른 테마로 바꾸면', core: '실리태번 설정에서 그 기능을 끄면' };
 const VOWEL_JOSA = { 이: '가', 을: '를', 은: '는', 과: '와' };
+const nameKnown = (w) => (w?.kind === 'ext' && !!w.name) || w?.kind === 'theme' || w?.kind === 'core';
 function callThem(text, w) {
-    const word = THEM[w?.kind] || '그 확장', vowel = w?.kind === 'theme';
-    // 테마와 실리태번 자체는 '끄는' 것이 아님 → 끄라는 말을 그 종류에 맞는 할 일로(2026-12-13 사용자)
-    const off = OFF_WAY[w?.kind];
-    if (off) text = String(text).replace(/그쪽을 끄(고 새로고침하면|면)/g, off);
-    return String(text).replace(/그쪽(이|을|은|과)?/g, (m, j) => word + (j ? (vowel ? VOWEL_JOSA[j] : j) : ''));
+    const kind = w?.kind, vowel = kind === 'theme';
+    const josa = (j) => (j ? (vowel ? VOWEL_JOSA[j] || j : j) : '');
+    let out = String(text);
+    // 테마와 실리태번 자체는 '끄는' 것이 아님 → 끄라는 말을 그 종류에 맞는 할 일로
+    const off = OFF_WAY[kind];
+    if (off) out = out.replace(/(?:\{who\}을|그 확장을|그쪽을) 끄(?:고 새로고침하면|면)/g, off);
+    if (kind === 'theme' || kind === 'core') out = out.replace(/그 확장(이|을|은|과)?/g, (m, j) => THEM[kind] + josa(j));
+    out = out.replace(/그쪽(이|을|은|과)?/g, (m, j) => (THEM[kind] || '그 확장') + josa(j));
+    return out.replace(/\{who\}/g, () => whoText(w));
 }
+// 셋째 줄(되돌리는 법): 이름이 들어갈 줄인데 이름을 못 찾았으면 정해 둔 글로
+const backText = (text, w) => (String(text).includes('{who}') && !nameKnown(w) ? BACK_NO_NAME : callThem(text, w));
+// 상대 이름: 셋째 줄은 'X' 확장 꼴(받침과 상관없이 '{who}을'이 맞게). 머리글은 확장 'X' 꼴. 못 찾았으면 빈 글
 function whoText(w) {
-    if (!w) return '';
-    if (w.kind === 'ext') return `확장 '${w.name}'`;
+    if (!nameKnown(w)) return '';
+    if (w.kind === 'ext') return `'${w.name}' 확장`;
     if (w.kind === 'theme') return w.name ? `지금 테마 '${w.name}'` : '지금 테마';
-    if (w.kind === 'core') return '실리태번 자체';
-    return '이름을 찾지 못한 다른 확장';
+    return '실리태번 자체';
+}
+const headWho = (w) => (w?.kind === 'ext' && w.name ? `확장 '${w.name}'` : whoText(w));
+// 세 줄 모두 끝에 마침표. 글 끝에 이미 있으면 그대로
+const withDot = (s) => (/[.?!]$/.test(s) ? s : `${s}.`);
+// 본 것, 되돌리는 법 두 줄(이름과 마침표를 채운 글). 상태 알림과 기능의 세부 설정 칸이 같이 씀
+function restLines(info, st) {
+    const back = info.back || STATE_BACK[st];
+    return { saw: info.saw ? withDot(callThem(info.saw, info.who)) : '', back: back ? withDot(backText(back, info.who)) : '' };
 }
 function pillHtml(id) { const st = shownState(id); return st && STATE_PILL[st] ? `<span class="etk-pill etk-state-${st}">${STATE_PILL[st]}</span>` : ''; }
 function stateHtml(id) {
@@ -150,17 +169,18 @@ function stateHtml(id) {
     }
     if (st === 'error') return `<div class="etk-card-state etk-state-error"><b>${esc(STATE_HEAD.error)}</b></div>`;
     if (st === 'server') return `<div class="etk-card-state etk-state-server"><i class="fa-solid fa-plug"></i><span>${esc(info.saw || '')}</span><span class="menu_button etk-go-server" tabindex="0">서버 플러그인 설치하는 법</span></div>`;
-    // 글 꼴: '누가' 줄에서 이름을 밝히고, 아래 줄들은 그 상대를 '그쪽'이라고 부름(2026-12-13 사용자: 누가가 이미 있는데 밑에서 '다른 확장'이라고 모르는 것처럼 쓰지 말 것)
-    // 세 줄: 머리글(누가까지) / 본 것 / 되돌리는 법. '누가' 줄을 따로 두면 네 줄이 됨(2026-12-13 사용자 '4줄이 되어서 별로야')
-    const who = whoText(info.who), head = who ? STATE_HEAD_WHO[st](who) : STATE_HEAD[st];
-    const lines = [info.saw && `본 것: ${esc(callThem(info.saw, info.who))}`, esc(callThem(info.back || STATE_BACK[st], info.who))].filter(Boolean);
+    // 글 꼴: '누가' 줄에서 이름을 밝히고, 아래 줄들은 그 상대를 '그쪽'이라고 부름('누가'에서 이미 밝혔으니 밑에서 '다른 확장'이라고 모르는 것처럼 쓰지 않음)
+    // 세 줄: 머리글(누가까지) / 본 것 / 되돌리는 법. '누가' 줄을 따로 두면 네 줄이 됨
+    const who = headWho(info.who), head = who ? STATE_HEAD_WHO[st](who) : STATE_HEAD[st];
+    const { saw, back } = restLines(info, st);
+    const lines = [saw && `본 것: ${esc(saw)}`, back && esc(back)].filter(Boolean);
     return `<div class="etk-card-state etk-state-${st}"><b>${esc(head)}</b>${lines.map(l => `<div>${l}</div>`).join('')}</div>`;
 }
 const featureNote = new Map();   // id → 설정 칸에 적을 한 줄
 const featureNoteHtml = (id) => (featureNote.has(id) ? `<div class="etk-card-state etk-state-notice">${esc(featureNote.get(id))}</div>` : '');
 function setNote(id, text, who) {
     if (text && !running.has(id)) return;   // 끈 뒤에 늦게 끝난 확인
-    const line = text ? String(text).replace('{who}', () => whoText(who)) : '';
+    const line = text ? String(text).replace('{who}', () => whoText(who) || '이름을 찾지 못한 다른 확장') : '';
     if ((featureNote.get(id) || '') === line) return;
     if (line) featureNote.set(id, line); else featureNote.delete(id);
     paintState(id);
@@ -190,6 +210,13 @@ function makeApi(id) {
             setState(id, kind || null, kind ? info : null);
         },
         note(text, who) { setNote(id, text, who); },
+        // 쉬는 동안 세부 설정 칸에 적을 글(본 것과 되돌리는 법, 상태 알림과 같은 이름과 마침표, html 로 씀).
+        // 알린 글(api.rest)이 있으면 그것을, 없으면 fallback 을 씀. only === 'back' 이면 되돌리는 법만
+        restText(fallback, only) {
+            const info = featureInfo.get(id) || fallback || {};
+            const { saw, back } = restLines(info, featureState.get(id));
+            return esc((only === 'back' ? [back] : [saw, back]).filter(Boolean).join(' '));
+        },
         // 지금 알림 상태(lib/claims.js 가 더 센 알림을 약한 것으로 덮지 않게 봄)
         stateNow() { return featureState.get(id) || null; },
         // 생성 직전 프롬프트 채팅을 손볼 처리 등록(manifest 의 generate_interceptor 가 켜진 기능 것만 차례로 부름)
@@ -206,11 +233,11 @@ globalThis.breezeGenerateInterceptor = async function (chat, contextSize, abort,
     }
 };
 
-// 겹치면 알아서 쉰다(2026-12-13 사용자 '겹침은 우리 모토에 맞지않잖아 겹치면 알아서 쉬어야지', '방해받는 옵션은 대체 왜 있는거야 그냥 쉬면 될걸').
+// 겹치면 알아서 쉰다(따로 고르는 옵션 없이).
 // 전에는 기능이 'notice'로 알리면 계속 돌면서 '겹침'만 보였음. 이제는 그 기능을 멈추고 '쉬는 중'으로 보임.
 // 멈추면 겹침을 살피던 것도 같이 멈춰서, 상대를 끄고 새로고침해야 다시 맡음. 스위치를 껐다 켜도 다시 살핌
 const steppedAside = new Set();
-const ASIDE_BACK = '그쪽을 끄고 새로고침하면 breeze가 다시 맡아요.';
+const ASIDE_BACK = '{who}을 끄고 새로고침하면 다시 작동해요.';
 function stepAside(id, info) {
     steppedAside.add(id);
     setState(id, 'same', { ...info, back: ASIDE_BACK });
@@ -224,7 +251,7 @@ function stepAside(id, info) {
     }, 0);
 }
 
-// 떠 있는 창들은 나중에 열거나 누른 것이 위(2026-12-13 사용자 '누른순서대로 위에 열리게', '터미널기록도 설정창 위에 떠야지').
+// 떠 있는 창들은 나중에 열거나 누른 것이 위(터미널 기록도 설정 창 위에 뜸).
 // 전에는 창마다 정해 둔 z-index 대로라 설정 창이 요술봉 메뉴와 터미널 기록 창을 늘 덮었음.
 // 창이 body 에 붙을 때와 창 안을 누를 때 그 창을 맨 위 번호로 올림. 요술봉 메뉴는 늘 붙어 있다가 버튼으로 뜨므로 버튼을 누를 때 올림
 const WINDOWS = '#etk_dialog, #bw_win, #extensionsMenu, #etk-terminal-log, #etk-chat-history, #bcs_win, #etk-preset-stamp-window, #breeze_report, .etk-pf-win, .etk-pf-panel';
@@ -467,7 +494,7 @@ async function togglePause() {
         save();
         const reload = await setManyEnabled(ids, false);
         const server = !serverOff && await pauseServer(true);
-        if (reload || server) toastr.info([server ? '서버 플러그인 기능은 새로고침해야 꺼져요.' : '', reload ? `${reload}개도 새로고침해야 완전히 꺼져요.` : '', '나머지는 새로고침 없이 바로 꺼졌어요.'].filter(Boolean).join(' '), 'breeze', { timeOut: 9000 });
+        if (reload || server) toastr.info([server ? '서버 플러그인 기능은 새로고침해야 꺼져요.' : '', reload ? `기능 ${reload}개는 새로고침해야 완전히 꺼져요.` : '', '나머지는 바로 꺼졌어요.'].filter(Boolean).join(' '), 'breeze', { timeOut: 9000 });
     }
     renderDialog();
 }
@@ -504,7 +531,7 @@ async function setBundle(name, on, list) {
     const needsReload = (await setManyEnabled(members.filter(m => !isServer(m) && isOn(m) !== on).map(m => m.id), on)) > 0;
     const srv = members.filter(m => isServer(m) && isOn(m) !== on);
     if (srv.length) await setServerNames(srv.flatMap(m => serverOf(m).names), on);
-    if (needsReload) toastr.info(`‘${name}’은(는) 새로고침해야 완전히 꺼져요.`, 'breeze');
+    if (needsReload) toastr.info(`‘${name}’에 새로고침해야 완전히 꺼지는 기능이 있어요.`, 'breeze');
     renderDialog();   // 바뀐 기능이 없었어도 줄 모양(체크 · '일부만 켜짐')을 지금 상태로
 }
 

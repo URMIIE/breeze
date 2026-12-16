@@ -99,7 +99,7 @@ export function mountShow(api) {
 
     /** 고친 번역을 붙인다. 열어 둔 사이 메시지나 스와이프가 바뀌었으면 붙이지 않는다 */
     async function save(id, guard, shape) {
-        if (!guard.valid()) { notice('그 사이 메시지가 바뀌어서 저장하지 않았어요.', 'warning'); closeEdit(); return; }
+        if (!guard.valid()) { notice('그사이 메시지가 바뀌어서 저장하지 못했어요.', 'warning'); closeEdit(); return; }
         if (shape.same) { closeEdit(); return; }
         const c = api.context(), message = guard.target();
         const before = translationOf(message);

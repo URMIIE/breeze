@@ -28,7 +28,7 @@ import { claimsFor } from '../lib/claims.js';
 const SOLO_PATH = '/api/chats/get';
 const GROUP_PATH = '/api/chats/group/get';
 const CORE_FILES = ['script.js', 'group-chats.js'];
-const RESTORED_TEXT = '채팅을 다시 불러오지 못해서, 불러오기 전 채팅으로 되돌렸어요.';   // 화면 글(임시)
+const RESTORED_TEXT = '채팅을 다시 불러오지 못해서 원래 채팅으로 되돌렸어요.';   // 화면 글(임시)
 
 let on = false, api = null, claims = null;
 const resting = restOnce(() => api);
@@ -100,7 +100,7 @@ async function guardedFetch(origFetch, self, args) {
     const got = {};
     const maker = await fromMadeResponse(() => origFetch.apply(self, args), got);
     if (isOther(maker)) {
-        resting.rest('same', { saw: '채팅 다시 불러오기가 실패한 뒤 채팅이 이미 되살려져 있었어요', who: maker });
+        resting.rest('same', { saw: '채팅을 다시 불러오지 못해도 채팅이 그대로 남아 있어요.', who: maker });
         if (got.error) throw got.error;
         return got.res;
     }
@@ -135,7 +135,7 @@ export function start(a) {
     if (typeof reloadChatMutex?.callback !== 'function') throw new Error('실리태번의 채팅 다시 불러오기 장치를 찾지 못했어요');
     on = true;
     claims = claimsFor(a);
-    const place = claims.fn(reloadChatMutex, 'callback', { saw: '그쪽도 채팅을 다시 불러오는 방식을 바꾸고 있어요' });
+    const place = claims.fn(reloadChatMutex, 'callback', { saw: '채팅을 다시 불러오는 방식이 이미 바뀌어 있어요.' });
     if (!fetchHook?.active()) {
         const hook = wrapMethod(window, 'fetch', (orig) => function (...args) {
             return hook.active() ? guardedFetch(orig, this, args) : orig.apply(this, args);

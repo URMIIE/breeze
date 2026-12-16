@@ -284,7 +284,7 @@ function bodyHtml(api) {
     // 이미 넣어 둔 것이 있으면 빈 첫 모습 대신 지금 있는 수와, 새로 나온 것만 더 찾는다는 것을 보인다
     const view = api.layers.view(), have = view.people.length + view.names.length;
     // 수는 저장해 둔 것만 센다(첫 화면 '나온 사람들'은 아직 저장하지 않은 새 이름까지 보여 수가 다르다)
-    const idle = have ? `지금 저장된 사람은 ${view.people.length}명, 용어는 ${view.names.length}개예요. 빈 칸과 새로 나온 것만 더 찾아요.` : '고른 재료에서 한 번에 찾아요.';
+    const idle = have ? `지금 저장된 사람은 ${view.people.length}명, 용어는 ${view.names.length}개예요. 비어 있는 곳과 새로 나온 것만 더 찾아요.` : '고른 재료에서 사람과 용어를 한 번에 찾아요.';
     const said = { stopped: '멈췄어요. 넣은 것은 없어요.', error: job.error, idle }[job.step];
     return `<div class="fnote"><span>${esc(said)}</span></div>${partsHtml(context, view)}${startButton('채우기')}`;
 }

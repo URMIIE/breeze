@@ -1,6 +1,6 @@
 // 겹침: 다른 쪽이 먼저 알림을 걸러 막거나 CSS 로 숨기면 쉼(lib/rest-once.js restIfOther, 아래 겹침 감지)
 // 자꾸 뜨는 알림 숨기기.
-// 알림이 뜰 때마다 최근 것 60개까지 기억해 두었다가(메모리에만 — 새로고침하면 비워짐), 설정 창에서 ‘최근에 뜬 알림’ 목록으로 보여 준다.
+// 알림이 뜰 때마다 최근 것 60개까지 기억해 두었다가(메모리에만, 새로고침하면 비워짐), 설정 창에서 ‘최근에 뜬 알림’ 목록으로 보여 준다.
 // 거기서 숨기기를 누르면 그 알림의 제목(없으면 내용 앞부분)을 차단 글귀로 적어 두고, 제목이나 내용에 그 글귀가 든 알림은 띄우지 않는다.
 // 숫자는 빼고 견준다: 걸린 시간, 개수처럼 숫자만 바뀌는 알림도 한 번 숨기면 다 숨는다.
 // 실리태번이 화면 언어로 번역해 띄우는 알림도 걸리게, 차단 글귀의 번역문도 같이 견준다.
@@ -24,7 +24,7 @@ const restSame = (saw, who) => resting.restIfOther('same', { saw, who });
 function checkHidden(el) {
     setTimeout(() => {
         if (resting.on || !el?.isConnected || getComputedStyle(el).display !== 'none' || el.style.display === 'none') return;
-        styledBy(el, 'display', v => v === 'none').then(who => restSame('뜬 알림을 그쪽이 바로 숨겨요. 그쪽도 알림을 거르고 있어요', who)).catch(() => {});
+        styledBy(el, 'display', v => v === 'none').then(who => restSame('숨기도록 고르지 않은 알림도 숨겨져요.', who)).catch(() => {});
     }, 400);
 }
 
@@ -39,7 +39,7 @@ const plain = (v) => {
     return parts.join(' ').replace(/\s+/g, ' ').trim();
 };
 const phrases = () => (api.options().phrases ??= []);
-// 실리태번은 알림을 영어 원문으로 받아 화면 언어로 바꿔 띄워서, 적어 둔 글귀가 영어일 수 있음 — 목록에는 화면 언어로 보여 줌
+// 실리태번은 알림을 영어 원문으로 받아 화면 언어로 바꿔 띄워서, 적어 둔 글귀가 영어일 수 있음: 목록에는 화면 언어로 보여 줌
 const inUiLang = (text) => { try { const tr = api.ctx().t([text]); return tr && tr !== text ? tr : text; } catch { return text; } };
 
 // 목록에 보일 첫 줄: 줄바꿈 · 칸이 나뉜 곳에서 끊어 맨 앞 줄만(여러 줄 알림의 오류 내용 · 안내가 한 줄로 길게 이어졌음). 숨기는 기준은 그대로 전체 글
@@ -55,10 +55,10 @@ const firstLine = (v) => {
     return parts.join(' ').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
 };
 
-// 숨길 글귀: 제목이 있으면 ‘제목 + 내용 첫 줄’ 두 조각(줄바꿈으로 이음) — 제목만 적으면 제목이 같은 다른 알림(다른 오류 내용)까지 숨었음
+// 숨길 글귀: 제목이 있으면 ‘제목 + 내용 첫 줄’ 두 조각(줄바꿈으로 이음). 제목만 적으면 제목이 같은 다른 알림(다른 오류 내용)까지 숨었음
 const phraseOf = (title, line, message = '') => (title ? `${title}\n${String(line || '').slice(0, 60)}`.trim() : String(message).slice(0, 40));
 // 숫자만 다른 알림은 같은 알림으로 봄: 견줄 때 숫자(3, 1.25, 12:30 같은 묶음)를 # 하나로 바꿔서
-// 까닭: 2026-12-09 사용자 '같은 종류 알림은 다 숨기게, 블루레몬에이드의 로딩시간 알려주는거 숨겨도 매번 시간이 달라서 매번 떠'
+// 까닭: 걸린 시간처럼 매번 글이 달라지는 알림은 한 번 숨겨도 다시 떠서, 같은 종류 알림을 통째로 숨기게
 const shape = (s) => String(s ?? '').replace(/\d+(?:[.,:]\d+)*/g, '#');
 const samePhrase = (a, b) => shape(a) === shape(b);
 const addPhrase = (p) => { if (!phrases().some(x => samePhrase(x, p))) phrases().push(p); };
@@ -86,11 +86,11 @@ export function start(a) {
         const w = wrapMethod(toastr, kind, (orig) => function (message, title, options) {
             if (!w.active() || resting.on) return orig.apply(this, arguments);   // 꺼진 채 남아 있거나 쉬는 동안은 그냥 지나가게
             const tt = plain(title), mm = plain(message);
-            // 숨긴 알림도 빈 알림 묶음을 돌려줌 — 아무것도 안 돌려주면 그 알림을 지우려고 부르는 toastr.clear(알림)이 toastr.clear() 가 되어 떠 있는 알림을 전부 지웠음
+            // 숨긴 알림도 빈 알림 묶음을 돌려줌: 아무것도 안 돌려주면 그 알림을 지우려고 부르는 toastr.clear(알림)이 toastr.clear() 가 되어 떠 있는 알림을 전부 지웠음
             if (blocked(tt, mm)) return $();
             remember(kind, tt, mm, firstLine(message));
             const $t = orig.apply(this, arguments);
-            if (!$t || !$t[0]) fromSource(orig).then(who => restSame('breeze가 막지 않은 알림을 그쪽이 먼저 걸러서 띄우지 않았어요', who)).catch(() => {});
+            if (!$t || !$t[0]) fromSource(orig).then(who => restSame('숨기도록 고르지 않은 알림이 뜨기 전에 막혀요.', who)).catch(() => {});
             else checkHidden($t[0]);
             addHideButton($t, tt, mm, firstLine(message));
             return $t;
@@ -99,7 +99,7 @@ export function start(a) {
     }
 }
 
-// 알림창 오른쪽 아래 작은 ‘숨기기’ — 설정 창을 열어 그 알림이 다시 뜨길 기다리지 않고, 뜬 그 자리에서 다음부터 안 뜨게
+// 알림창 오른쪽 아래 작은 ‘숨기기’: 설정 창을 열어 그 알림이 다시 뜨길 기다리지 않고, 뜬 그 자리에서 다음부터 안 뜨게
 function addHideButton($t, tt, mm, line) {
     const el = $t?.[0];
     if (!el || el.querySelector('.etk-toast-hide') || api.options().toastButton === false) return;   // 숨길 알림이 더 없으면 설정에서 버튼을 끌 수 있음
@@ -107,7 +107,7 @@ function addHideButton($t, tt, mm, line) {
     if (!phrase) return;
     const btn = document.createElement('div');
     btn.className = 'etk-toast-hide fa-solid fa-eye-slash';
-    btn.title = '이 알림 다음부터 안 띄우기';
+    btn.title = '다음부터 이 알림 숨기기';
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
         addPhrase(phrase);
@@ -138,10 +138,10 @@ export function options(box, a) {
     api ??= a;
     const render = () => {
         if (!box.isConnected) { redraw = null; return; }
-        box.innerHTML = '<label class="checkbox_label"><input type="checkbox" class="etk-toast-btn-on"><span>알림에 숨기기 버튼 띄우기</span></label><div class="etk-sub">최근에 뜬 알림</div><small>알림 오른쪽 아래 눈 모양이나 여기서 ‘숨기기’를 누르면 다음부터 안 떠요.</small><div class="etk-toast-recent"></div><div class="etk-sub">숨긴 알림</div><div class="etk-toast-hidden"></div>';
+        box.innerHTML = '<label class="checkbox_label"><input type="checkbox" class="etk-toast-btn-on"><span>알림에 숨기기 버튼 띄우기</span></label><div class="etk-sub">최근에 뜬 알림</div><small>알림 오른쪽 아래 눈 모양이나 여기서 ‘숨기기’를 누르면 다음부터 뜨지 않아요.</small><div class="etk-toast-recent"></div><div class="etk-sub">숨긴 알림</div><div class="etk-toast-hidden"></div>';
         const rec = box.querySelector('.etk-toast-recent');
         const shown = recent.filter(r => !blocked(r.title, r.message));
-        if (!shown.length) rec.innerHTML = '<div class="etk-empty-line">아직 없어요. 알림이 뜬 뒤 다시 열면 보여요.</div>';
+        if (!shown.length) rec.innerHTML = '<div class="etk-empty-line">아직 뜬 알림이 없어요. 알림이 뜨면 여기에 나와요.</div>';
         for (const r of shown) {
             const row = document.createElement('div');
             row.className = 'etk-flex etk-toast-row';
@@ -165,7 +165,7 @@ export function options(box, a) {
             row.querySelector('span').textContent = shownPhrase(p);
             row.querySelector('.menu_button').addEventListener('click', () => {
                 phrases().splice(i, 1); a.save();
-                // 다시 보이게 한 알림은 위 ‘최근에 뜬 알림’에 바로 올려 둠 — 마음이 바뀌면 그 알림이 다시 뜰 때까지 기다리지 않고 바로 숨길 수 있게
+                // 다시 보이게 한 알림은 위 ‘최근에 뜬 알림’에 바로 올려 둠: 마음이 바뀌면 그 알림이 다시 뜰 때까지 기다리지 않고 바로 숨길 수 있게
                 if (!recent.some(r => samePhrase(phraseOf(r.title, r.line ?? r.message, r.message), p))) { const [title, line = ''] = p.split('\n'); recent.unshift({ key: shape(`${p}\n`), kind: 'info', title: line ? title : '', message: line || title, line: line || title, count: 0, at: Date.now() }); }
                 render();
             });

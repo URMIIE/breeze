@@ -1,7 +1,7 @@
 // 프리셋 폴더: 채팅 완성 프리셋 칸을 누르면 폴더로 묶인 목록이 칸 밑에 펼쳐지고, 칸 옆 폴더 버튼은 자세히 보기 창을 연다.
 // 본체는 ../preset_folders/(core 계산, model 저장값, list 칸 밑 목록, detail 자세히 보기 창, drag 줄 끌기, rows 줄 그리기).
 // 이름 바꾸기와 휴지통은 서버 플러그인(preset-files.mjs)이 한다.
-// 따로 깔린 프롬 정리함(ST-Prompt-Box)이 켜져 있으면 같은 칸을 둘이 다루므로 이쪽이 쉰다. 그 확장의 자료는 처음 켤 때 한 번 가져온다.
+// 같은 일을 하는 다른 확장이 켜져 있으면 같은 칸을 둘이 다루므로 이쪽이 쉰다. 그 확장의 자료는 처음 켤 때 한 번 가져온다.
 // 옵션: view, two, fold, noIcon(폴더 아이콘 쓰지 않기), noColor(폴더 색 쓰지 않기) 와 폴더 자료(model.js 맨 위 주석)
 import { iconPicker, pickedIcon } from '../lib/icon-pick.js';
 import * as qp from '../lib/quick-place.js';
@@ -12,9 +12,9 @@ const STYLE_ID = 'etk-pf-style';
 let api = null, M = null, list = null, detail = null, quick = null, wanted = false, barOn = true;
 
 const REST_INFO = Object.freeze({
-    saw: '따로 깔린 프롬 정리함 확장이 켜져 있었어요',
+    saw: '따로 설치한 프롬 정리함 확장이 켜져 있어요.',
     who: { kind: 'ext', name: '프롬 정리함' },
-    back: '프롬 정리함을 끄고 새로고침하면 breeze가 폴더와 메모를 가져와 이어서 맡아요.',
+    back: '프롬 정리함을 끄고 새로고침하면 폴더와 메모를 그대로 이어서 쓸 수 있어요.',
 });
 const promptBoxOn = () => !!document.getElementById('prompt-box-button');
 // 폴더 아이콘 쓰지 않기(옵션 noIcon, 기본 꺼짐): body 표시 하나로 목록과 자세히 보기 창 모두
@@ -57,7 +57,7 @@ export async function start(a) {
         if (noted || !api) return;
         noted = true;
         list?.quietOther?.();
-        api.rest('notice', { saw: '프리셋 칸을 누르자 그쪽의 프리셋 목록 창도 같이 떴어요', who: { kind: 'unknown' }, whoLater: () => import('../lib/who.js').then(w => w.fromMarks(el)), back: '그쪽의 프리셋 목록 기능을 끄면 이 알림이 없어져요.' });
+        api.rest('notice', { saw: '프리셋 목록을 누르면 프리셋 목록 창이 하나 더 떠요.', who: { kind: 'unknown' }, whoLater: () => import('../lib/who.js').then(w => w.fromMarks(el)) });
     };
     list.start({ detail: (o) => detail.open(o), other });
     addButton();
@@ -107,13 +107,13 @@ export function options(box, a) {
     const nocolor = box.querySelector('.etk-pf-opt-nocolor');
     nocolor.checked = o.noColor !== true;
     nocolor.addEventListener('change', () => { o.noColor = !nocolor.checked; api.save(); if (wanted) setNoColor(o.noColor); });
-    // 입력창 버튼 넣기빼기(2026-12-09 사용자 '프리셋폴더도 입력창에 넣기빼기 옵션'), 기본 켜짐
+    // 입력창 버튼 넣기빼기, 기본 켜짐
     const qk = box.querySelector('.etk-pf-opt-quick');
     qk.checked = o.quick !== false;
     qk.addEventListener('change', () => { o.quick = qk.checked; api.save(); if (!quick || !wanted) return; if (qk.checked && barOn) quick.mount(); else quick.unmount(); });
     // 버튼 자리(연결 프로필 목록 설정 창과 같은 칸). 입력창 버튼 줄일 때만 '버튼 두기' 칸이 보임
     qk.closest('label').before(qp.placeOptions(document.createDocumentFragment(), api, 'preset', (v) => { qk.closest('label').hidden = v !== 'bar'; }));
-    // 버튼 아이콘 고르기(2026-12-09 사용자 '버튼 아이콘'). 자세히 보기 버튼 줄 앞에 넣음
+    // 버튼 아이콘 고르기. 자세히 보기 버튼 줄 앞에 넣음
     import('../preset_folders/quick.js').then(({ ICONS }) => {
         const row = iconPicker(box, { label: '버튼 아이콘', groups: ICONS, value: o.icon, buttonId: 'etk-pf-quick', slot: '.dm-compact--button', onPick: (v) => { o.icon = v; api.save(); quick?.setIcon(v); qp.refresh(); } });
         qk.closest('label').after(row);

@@ -34,7 +34,7 @@ export function useListHtml(ctx) {
     const naming = ctx.state.naming
         ? `<div class="btr-uses-new"><div class="lab">이름</div><input type="text" class="input" data-uname enterkeyhint="done" aria-label="이름">
 <div class="lab">내용</div><textarea class="input btr-prompts-text btr-uses-text" data-unew-text spellcheck="false" aria-label="내용">${esc(ctx.current())}</textarea>
-<div class="acts"><button type="button" class="go line sm" data-uact="cancel">그만두기</button><button type="button" class="go sm" data-uact="make">추가</button></div></div>`
+<div class="acts"><button type="button" class="go line sm" data-uact="cancel">취소</button><button type="button" class="go sm" data-uact="make">추가</button></div></div>`
         : `<span class="add" data-uact="name" role="button" tabindex="0">${SV('plus')}${ADD_NAME[ctx.use] ?? '새로 추가'}</span>`;
     return `<div class="btr-uses-box" data-uses="${esc(ctx.use)}">${list}${naming}</div>`;
 }
@@ -89,7 +89,7 @@ export function useListKey(event, ctx) {
 function pickRow(id, ctx) {
     const p = P.promptsFor(ctx.es, ctx.layers, ctx.use).find(each => each.id === id);
     if (!p) return;
-    if (P.keepUnsaved(ctx.es, ctx.layers, ctx.use, ctx.current())) ctx.notice?.('칸에 있던 글은 목록에 남겨 뒀어요.');
+    if (P.keepUnsaved(ctx.es, ctx.layers, ctx.use, ctx.current())) ctx.notice?.('원래 있던 글은 목록에 남겨 뒀어요.');
     ctx.pick(p.text);
 }
 

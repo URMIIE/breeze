@@ -1,7 +1,7 @@
 // QR 을 돌리는 동안 채팅이 위로 튀었다 내려오는 것 막기.
 // 답을 받는 동안 다른 확장(백그라운드 답장 등)이 채팅 맨 아래에 실시간 카드를 그리다가, 받기가 끝나면 카드를 지우고
 // 조금 뒤(/sendas 등) 진짜 메시지가 붙음. 그 사이 채팅이 카드 높이만큼 짧아져 화면이 앞 메시지까지 올라갔다가,
-// 메시지가 붙으면 실리태번이 맨 아래로 내렸음(8001 에서 잼: 카드 지움 → 0.9초 뒤 새 메시지).
+// 메시지가 붙으면 실리태번이 맨 아래로 내렸음(잰 값: 카드 지움 → 0.9초 뒤 새 메시지).
 // 맨 아래를 보던 중에 채팅 안 무엇이 지워져 크게 짧아지면, 그 높이만큼 빈칸을 맨 끝에 잠깐 두고 자리를 그대로 둠.
 // 새 메시지가 붙으면(같은 화면 그리기 전에) 빈칸을 걷고, 안 붙으면 GAP_MS 뒤 걷음. 누가 지웠는지는 안 봄(동작만)
 const AT_BOTTOM = 40;      // 맨 아래로 볼 거리(px)
@@ -54,9 +54,9 @@ function onChange(records) {
     }
     if (answers >= holds) return;
     // 지우기만 한 것(받기가 끝나 카드를 치움)만 봄: 받는 동안 카드를 바꿔 그리는 것은 요소를 지우고 붙이기를 같이 함.
-    // 글자 칸만 붙은 것은 셈(다른 확장이 같은 순간 채팅 안 개수 글자를 바꿈, ST-QuickActions 에서 봄)
+    // 글자 칸만 붙은 것은 셈(다른 확장이 같은 순간 채팅 안 개수 글자를 바꿈)
     // 그리고 맨 아래에서 지운 것만: 새 메시지를 붙일 때 실리태번이 맨 위 옛 메시지를 걷는 것(보이는 메시지 수 상한)도 '지우기만'이라
-    // 빈칸을 둬서 화면이 빈칸으로 넘어갔음(자동사냥에서 봄). 지운 자리 뒤에 메시지가 남아 있으면 위에서 지운 것
+    // 빈칸을 둬서 화면이 빈칸으로 넘어갔음. 지운 자리 뒤에 메시지가 남아 있으면 위에서 지운 것
     // 안쪽 요소에서 지운 것은 그것을 품은 채팅 칸 바로 밑 요소의 자리로 봄
     const mesAfter = (r) => {
         let from = r.nextSibling;
@@ -67,7 +67,7 @@ function onChange(records) {
     // 같은 때 위에서 메시지를 걷었으면(그 안쪽 변화가 같이 와도) 빈칸을 두지 않음
     if (records.some(r => r.target === chat && [...r.removedNodes].some(n => n.nodeType === 1) && mesAfter(r))) return note();
     const pureRemove = records.some(r => r.removedNodes.length && !mesAfter(r)) && !records.some(r => [...r.addedNodes].some(n => n.nodeType === 1));
-    if (!pureRemove) return note();   // 카드가 자라는 동안에도 높이를 따라 적음(굴림 신호가 없을 수 있음)
+    if (!pureRemove) return note();   // 카드가 자라는 동안에도 높이를 따라 적음(스크롤 신호가 없을 수 있음)
     const drop = lastHeight - chat.scrollHeight;
     const wasBottom = lastHeight - lastTop - chat.clientHeight < AT_BOTTOM;
     if (drop < MIN_DROP || !wasBottom) return note();

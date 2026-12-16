@@ -77,7 +77,7 @@ function onReceivedFirst(id) {
     if (!r) { if (!shelfState.busy && ctx().chat.some(x => x?.extra?.[SENT_KEY])) scheduleSettle(SETTLE_ORPHAN_MS); return; }
     const m = ctx().chat[idx];
     if (!m || m.is_user) return;
-    // 받는 순간 어느 QR 답인지 적어 둠 — 실행이 끝난 뒤 표시(markRun)가 어떤 이유로 빠져도 이름이 남게
+    // 받는 순간 어느 QR 답인지 적어 둠: 실행이 끝난 뒤 표시(markRun)가 어떤 이유로 빠져도 이름이 남게
     if (!m.extra?.qrShelf) tagFor(m, r);
     if (r.aside && S().hideFromMemory) applyHiddenFlags(m, true);
 }
@@ -88,7 +88,7 @@ function onSentFirst(id) {
     const sm = ctx().chat[Number(id)];
     if (rr?.sent && sm?.is_user && ctx().getCurrentChatId() === rr.chatId) {
         rr.sent.push(sm); sm._qrsSent = true;
-        // 채팅 파일에도 적어 둠 — 답이 오기 전에 채팅을 닫아(답이 백그라운드로 넘어가) 이 실행이 끊겨도
+        // 채팅 파일에도 적어 둠: 답이 오기 전에 채팅을 닫아(답이 백그라운드로 넘어가) 이 실행이 끊겨도
         // 다시 열었을 때 어느 QR 이 올린 메시지인지 알 수 있게(settleSent)
         const it = rr.item;
         sm.extra ??= {};
@@ -137,7 +137,7 @@ export async function init() {
     const ok = await waitForQuickReply();
     if (!ok) {
         console.warn(LOG, 'Quick Reply API not found');
-        toastr.warning('기본 Quick Reply 확장이 꺼져 있으면 동작하지 않아요.', 'QR 책장');
+        toastr.warning('Quick Reply 확장을 찾지 못했어요. 꺼져 있으면 켠 뒤 새로고침해 주세요.', 'QR 책장');
         return;
     }
     buildRoot();

@@ -199,7 +199,7 @@ function tonesHtml(state, others, wide, heard = '', speech = '', fill = '') {
 <button type="button" class="pdel${tone.to || tone.how ? '' : ' off'}" data-tone-del="${i}" aria-label="${esc(targetLabel(tone.to))} 말투 지우기">${SV('x')}</button></div>`).join('') + heard;
     const pick = state.picking ? `<div class="btns pto">${others.map(name => `<button type="button" class="go sm line" data-to="${esc(name)}">${esc(name)}</button>`).join('')}</div>` : '';
     const add = others.length ? `<button type="button" class="add" data-act="to-add" aria-expanded="${state.picking}">${SV('plus')}상대 더하기</button>` : '';
-    const note = tones.filter(t => t.to).length > 1 ? '따로 적은 상대가 먼저예요.' : '원문에서 사이가 달라지면 적은 말투보다 원문을 따라요.';
+    const note = tones.filter(t => t.to).length > 1 ? '\'누구에게나\'보다 상대를 정한 말투가 먼저 쓰여요.' : '원문에서 두 사람 사이가 달라지면 적어 둔 말투 대신 원문을 따라요.';
     return `<div class="lab two2 ptone"><span>${icon('comment-dots', 'lic')} 말투</span><span>누구에게 → 어떤 말투</span></div>${rows}${add}${pick}${fill}
 ${wide ? '' : `<div class="note">${note}</div>`}${speech}`;
 }
@@ -227,7 +227,7 @@ function tailHtml(draft, person, wide) {
         if (other.paras) redo = `${wide ? '' : '저장하고 '}${esc(other.texts)} 문단 ${other.paras}개 재번역`;
     } else if (person.lines) redo = `${wide ? '' : '저장하고 '}${esc(draft.name || draft.src)} 대사 ${person.lines}개 재번역`;
     return `<div class="btns ptail"><button type="button" class="go sm solid" data-act="save">${person.isNew ? '이 표기로 저장' : '저장'}</button>${redo ? `<button type="button" class="go sm line" data-act="redo">${redo}</button>` : ''}</div>
-<button type="button" class="quiet" data-act="remove">${person.isNew ? '이름이 아니에요, 목록에서 빼기' : '이 사람 지우기'}</button>`;
+<button type="button" class="quiet" data-act="remove">${person.isNew ? '이름이 아니면 목록에서 빼기' : '이 사람 지우기'}</button>`;
 }
 
 // ── 자료 ──
@@ -324,7 +324,7 @@ function render(box, api, args = api.args) {
             if (state.filling !== mine) return;      // 멈춘 뒤에 온 답은 버린다
             const filled = saveFilled(found);
             mergeTones(state.draft.tones, found);    // 화면의 적던 값도 같은 규칙으로(적어 둔 칸은 그대로)
-            notice(filled ? `말투 ${filled}줄을 채워서 저장했어요.` : '새로 채울 말투가 없어요. 적혀 있는 칸은 그대로 뒀어요.');
+            notice(filled ? `말투 ${filled}줄을 채워서 저장했어요.` : '새로 채울 말투가 없어요. 이미 적혀 있는 말투는 그대로 뒀어요.');
         } catch (error) {
             if (state.filling === mine && !mine.signal.aborted) notice(error?.message || '말투를 찾지 못했어요.', 'warning');
         } finally {
@@ -456,8 +456,8 @@ function render(box, api, args = api.args) {
             if (!save()) return;
             notice('저장했어요.');
             if (api.back) api.back();
-            else if (state.draft.multi) root.innerHTML = '<div class="note">카드 이름을 나온 사람들에서 뺐어요. 첫 화면의 되돌리기로 다시 넣을 수 있어요.</div>';   // 목록에서 빠진 사람의 화면에 머물지 않는다
-            else if (state.person.isNew && state.savedAs == null) root.innerHTML = '<div class="note">사람이 아닌 이름으로 저장했어요. 첫 화면의 용어집에서 볼 수 있어요.</div>';
+            else if (state.draft.multi) root.innerHTML = '<div class="note">캐릭터 카드 이름을 나온 사람들에서 뺐어요. 목록 아래 \'되돌리기\'로 다시 넣을 수 있어요.</div>';   // 목록에서 빠진 사람의 화면에 머물지 않는다
+            else if (state.person.isNew && state.savedAs == null) root.innerHTML = '<div class="note">사람이 아닌 이름으로 저장했어요. 용어집에서 볼 수 있어요.</div>';
             else { if (state.person.isNew) id = state.savedAs; load(); paint(); }   // 새 이름은 저장된 사람의 id 로 다시 읽는다(옛 id 로 읽으면 빈 화면이 된다)
         },
         // 다시 번역 판은 틀이 연다(요청은 그 판에서 눌렀을 때만 나간다)

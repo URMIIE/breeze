@@ -30,7 +30,7 @@ export function dress(root, records, { skip, frames = [], seen = new WeakMap(), 
         if (frame) {
             const dict = new Map(frame.fixed.map(p => [keyOf(p), records.strings.get(p)]).filter(([, v]) => v));
             // 틀의 고정 부분을 실제로 바꿨을 때만 이 줄을 끝낸다. 바꾼 것이 없으면 아래 길로 넘긴다:
-            //   구멍이 큰 틀(「$1的$2」)의 식은 아무 줄에나 맞아서, 여기서 끝내면 상관없는 줄이 번역 대상에서 통째로 빠진다
+            //   구멍이 큰 틀('$1的$2')의 식은 아무 줄에나 맞아서, 여기서 끝내면 상관없는 줄이 번역 대상에서 통째로 빠진다
             if (putFixed(line, dict, frame.fixed)) { mark(line); count++; continue; }
         }
         // 문자열 길: 조각마다

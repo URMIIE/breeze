@@ -1,5 +1,5 @@
 import { koMatch } from '../lib/ko-match.js';
-// ‘확장 관리’ 창(.extensions_info) 맨 위에 검색칸 — 이름 · 폴더 이름 · 설명 글자로 거름(NFC · 대소문자 무시).
+// ‘확장 관리’ 창(.extensions_info) 맨 위에 검색칸: 이름 · 폴더 이름 · 설명 글자로 거름(NFC · 대소문자 무시).
 // 맥 파일 이름에서 온 글자는 자모가 나뉜(NFD) 꼴이라 그대로 비교하면 완성형 검색어와 안 맞는다.
 const norm = s => String(s || '').normalize('NFC').toLowerCase();
 let observer = null, api = null;
@@ -8,7 +8,7 @@ const otherSearch = (root) => [...root.querySelectorAll('input[type="search"], i
 
 function add(root) {
     if (root.querySelector('.etk-ext-search')) return;
-    if (otherSearch(root)) { api?.rest('same', { saw: '확장 관리 창 위쪽에 그쪽의 검색칸이 이미 있었어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 확장 관리 창을 열 때 breeze가 맡아요.' }); return; }
+    if (otherSearch(root)) { api?.rest('same', { saw: '확장 관리 창 위쪽에 검색칸이 이미 있어요.', who: { kind: 'unknown' }, back: '비슷한 기능이 있는 확장을 끄거나 테마를 바꾼 뒤 새로고침하면 다시 작동해요.' }); return; }
     api?.rest(null);
     const box = document.createElement('div');
     box.className = 'etk-ext-search';
@@ -21,7 +21,7 @@ function add(root) {
     const textOf = b => { let x = texts.get(b); if (x === undefined) texts.set(b, x = norm(`${b.dataset.name} ${b.textContent}`)); return x; };
     input.addEventListener('input', () => {
         const q = norm(input.value).trim();
-        // 거르는 동안은 창 높이를 처음 높이로 묶어 둠 — 줄이 줄면 창이 줄며 위치가 움직임
+        // 거르는 동안은 창 높이를 처음 높이로 묶어 둠: 줄이 줄면 창이 줄며 위치가 움직임
         if (q && !root.dataset.etkHold) { root.style.minHeight = `${root.getBoundingClientRect().height}px`; root.dataset.etkHold = '1'; }
         else if (!q && root.dataset.etkHold) { root.style.minHeight = ''; delete root.dataset.etkHold; }
         let shown = 0, total = 0;
@@ -41,7 +41,7 @@ function onInside(list) {
     for (const m of list) for (const n of m.addedNodes) {
         if (n.nodeType !== 1) continue;
         const host = n.closest?.('.extensions_info');
-        if (host && host.querySelector('.etk-ext-search') && !n.closest('.etk-ext-search') && otherSearch(host)) { host.querySelector('.etk-ext-search').remove(); api?.rest('same', { saw: '확장 관리 창 위쪽에 그쪽의 검색칸이 이미 있었어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 확장 관리 창을 열 때 breeze가 맡아요.' }); continue; }
+        if (host && host.querySelector('.etk-ext-search') && !n.closest('.etk-ext-search') && otherSearch(host)) { host.querySelector('.etk-ext-search').remove(); api?.rest('same', { saw: '확장 관리 창 위쪽에 검색칸이 이미 있어요.', who: { kind: 'unknown' }, back: '비슷한 기능이 있는 확장을 끄거나 테마를 바꾼 뒤 새로고침하면 다시 작동해요.' }); continue; }
         if (n.matches('.extensions_info')) add(n);
         else if (n.firstElementChild) n.querySelectorAll('.extensions_info').forEach(add);
     }

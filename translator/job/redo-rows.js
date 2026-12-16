@@ -5,7 +5,7 @@
 // 문단 수도 다르면 고를 문단을 내놓지 않는다: 일부만 갈아 끼우다 엉뚱한 문단을 바꿀 수 있다(글 전체만 된다).
 
 import { split } from '../core/split.js';
-import { labelOf, resolve, ID_MARK, shownOf } from '../core/people.js';
+import { labelOf, labeled, needsMarks, resolve, ID_MARK, shownOf } from '../core/people.js';
 import { fold, plain, occurs } from '../core/find.js';
 import { match } from '../store/pairs.js';
 import { withoutHeld } from '../rules/hold.js';
@@ -23,18 +23,25 @@ export function paragraphs(text, hold = []) {
 
 const QUOTE = /["“”„‟「」『』«»]/;
 const STARTS = /^\s*(?:[^"“”„‟「」『』«»\n]{1,40}[|:：]\s*)?["“„「『«]/;
-const KEY_LINE = /^\s*"[^"\n]{1,40}"\s*[:：]/;
+// 줄머리의 이름표 자리(따옴표 앞, 구분자까지)에 온 것이 이름이 아닌 줄: 번호 매긴 설명, 코드 글자, 괄호가 든 글
+const NOT_NAMED = /^\s*(?:\d+[.)]|[-*#]\s)[^"“”\n]*[|:：]|^[^"“”|:：\n]*[`[\]][^"“”\n]*[|:：]/;
+// 제목 줄, JSON 자료 줄("이름": 값, 앞에 괄호가 붙은 것까지)
+const HEADING = /^\s*#{1,6}\s/;
+// 낱말을 따옴표로 인용하며 시작한 서술: 따옴표 안이 문장 부호로 끝나지 않고 바로 뒤에 글자가 붙는다("…"던 사람, “叮”的一声). "가자"라고 말했다 꼴은 대사다
+const CITED = /^\s*["“][^"“”\n]*[\p{L}\p{N}]["”](?!이?라고|이?라며|이?라는 말|하고|하며|고 )\p{L}/u;
+const KEY_LINE = /^[\s[{,]*"[^"\n]{1,40}"\s*[:：]/;
 const letters = text => (text.match(/[\p{L}\p{N}]/gu) || []).length;
 
 /**
  * 대사 문단인가. 따옴표가 한 글자라도 있으면 대사로 치면 따옴표로 낱말을 인용한 설명 덩이나 "이름": "값" 꼴의 자료 줄까지 올라왔다.
+ * 이 때문에 빼는 것: 제목 줄, JSON 자료 줄, 번호 매긴 설명, 낱말을 인용하며 시작한 서술(재번역 창에서 '누구 말인지 모름'이 붙었다).
  * 대사로 보는 것: 줄이 따옴표로 시작하거나(앞에 짧은 이름표 `이름 | ` · `이름: ` 는 됨), 따옴표 안의 글이 문단 글자의 30% 이상.
  */
 function isSaid(text) {
-    const lines = String(text ?? '').replace(/<[^>]*>/g, '').split('\n').filter(line => !KEY_LINE.test(line));
+    const lines = String(text ?? '').replace(/<[^>]*>/g, '').split('\n').filter(line => !KEY_LINE.test(line) && !HEADING.test(line));
     const body = lines.join('\n');
     if (!QUOTE.test(body)) return false;
-    if (lines.some(line => STARTS.test(line))) return true;
+    if (lines.some(line => STARTS.test(line) && !NOT_NAMED.test(line) && !CITED.test(line))) return true;
     const quoted = [...body.matchAll(/["“„「『«]([^"“”„‟「」『』«»\n]+)["”‟」』»]/g)].reduce((sum, m) => sum + letters(m[1]), 0);
     return quoted > 0 && quoted >= letters(body) * 0.3;
 }
@@ -107,6 +114,20 @@ function untranslated(found, ctx) {
     return out;
 }
 
+/** 대사가 들 수 있는 글인가: 이름표나 따옴표(작은따옴표로 쓴 대사까지)가 있나 */
+const mayBeSaid = text => labeled(text).length > 0 || needsMarks([text]) || /['‘]/.test(text);
+
+/**
+ * 그 문단에서 말한 사람의 이름들. 차례: 사용자가 바로잡은 사람 → 원문의 이름표(이름 | "대사") → 기록.
+ * 기록에는 이름표와 다른 사람이 같이 저장된 것이 있다(run/translate.js 가 사람 목록을 밀린 채 보내던 때의 번역).
+ * 이름표 없는 대사 줄이 섞인 문단은 이름표만으로 다 알 수 없어 기록을 쓴다
+ */
+function saidBy(info, body) {
+    const names = (info?.[0] || []).filter(Boolean);
+    const labels = info?.[2] || needsMarks([body]) ? [] : labeled(body);
+    return labels.length ? labels : names;
+}
+
 /** 기록으로 짝을 찾은 문단들. 번역 없이 원문 그대로 남은 문단도 고를 수 있게 넣는다(unit -1, 다시 번역하면 짝이 생긴다) */
 function fromRecord(saved, found, ctx) {
     const paraUnit = [];
@@ -120,11 +141,13 @@ function fromRecord(saved, found, ctx) {
             const sent = [withoutHeld(src.body, ctx.hold), withoutHeld(part.body, ctx.hold)];
             return { at, unit: -1, part, src, said: countsAsSaid(sent), who: [], fixed: false, doubt: false, lead: sent[0].trim(), text: sent[1].trim() };
         }
-        const src = found.source[s], info = saved.units[unit][3];
+        const src = found.source[s];
         const sent = [withoutHeld(src.body, ctx.hold), withoutHeld(part.body, ctx.hold)];
-        const fixed = Boolean(info?.[2]), names = (info?.[0] || []).filter(Boolean);
+        // 대사가 들 수 없는 문단(원문에도 번역에도 이름표와 따옴표가 없음)에 적힌 사람은 쓰지 않는다: 사람 목록이 밀려 나가던 때 서술에도 이름이 적혔다
+        const told = saved.units[unit][3], info = told?.[2] || sent.some(mayBeSaid) ? told : undefined;
+        const fixed = Boolean(info?.[2]), names = saidBy(info, sent[0]);
         const label = names.length === 1 && !fixed ? labelOf(sent[1].split('\n').find(l => l.trim()) || '') : '';
-        const who = names.map(name => (fixed ? name : shownName(name, ctx.people, label)));
+        const who = [...new Set(names.map(name => (fixed ? name : shownName(name, ctx.people, label))))];
         return { at, unit, part, src, said: countsAsSaid(sent, Boolean(info)), who, fixed, doubt: Boolean(saved.doubt?.includes(unit)), lead: sent[0].trim(), text: sent[1].trim() };
     }).filter(Boolean);
 }

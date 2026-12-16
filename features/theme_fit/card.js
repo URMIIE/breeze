@@ -132,7 +132,7 @@ function drawCardHtml(card, el, { t, r, cs, img, own, wide, space, clipped, floa
         ${alike > 1 ? `<div class="etk-tf-alike"><span class="etk-tf-chip interactable ${mode.group === el ? '' : 'etk-on'}" data-g="0">이 부분만</span><span class="etk-tf-chip interactable ${mode.group === el ? 'etk-on' : ''}" data-g="1">같은 모양 ${alike}곳 모두</span></div>` : ''}
         ${same > 1 ? `<div class="etk-tf-same">${el.closest('#chat .mes') ? '모든 메시지의 같은 자리에 적용' : `같은 부분 ${same}곳에 함께 적용`}</div>` : ''}
 
-        <div class="etk-tf-sec">크기와 공간 <small>화면에서 고른 부분의 띠나 손잡이를 끌어도 돼요</small></div>
+        <div class="etk-tf-sec">크기와 공간 <small>화면에서 고른 부분의 띠나 손잡이를 드래그해도 돼요</small></div>
         ${wide ? `<div class="etk-tf-wide"></div>` : ''}
         ${list ? `<div class="etk-tf-row etk-tf-dense" title="이 목록에서 되풀이되는 줄들의 위아래 공간을 한꺼번에 줄이거나 늘려요"><span>목록 촘촘하게</span><small>촘촘</small><input type="range" min="-16" max="24" step="1" value="0"><small>넉넉</small></div>` : ''}
         ${spaceRow('v', '위아래 공간', sp.pt + sp.pb + sp.mt + sp.mb)}
@@ -142,9 +142,9 @@ function drawCardHtml(card, el, { t, r, cs, img, own, wide, space, clipped, floa
         </details>
         <div class="etk-tf-row"><span>크기</span>${wide ? '' : `<span class="etk-tf-auto interactable ${own.width === 'auto' ? 'etk-on' : ''}" data-auto="width" title="폭을 안의 내용에 맞춰요(다시 누르면 원래대로)">폭 내용에 맞추기</span>`}<span class="etk-tf-auto interactable ${own.height === 'auto' ? 'etk-on' : ''}" data-auto="height" title="높이를 안의 내용에 맞춰요(다시 누르면 원래대로)">높이 내용에 맞추기</span>${own.height == null && parseFloat(cs.minHeight) > 0 ? `<small class="etk-tf-minh" title="이 부분은 이 높이보다 작아지지 않게 정해져 있어요. 위아래 공간을 줄이면 같이 낮아져요">최소 ${Math.round(parseFloat(own.minH ?? cs.minHeight))}px</small>` : ''}</div>
 
-        <div class="etk-tf-sec">자리 <small>위쪽 손잡이(<i class="fa-solid fa-up-down-left-right"></i>)를 끌어 옮길 수 있어요. 나란히 놓인 것들 사이에선 순서가 바뀌어요</small></div>
+        <div class="etk-tf-sec">자리 <small>위쪽 손잡이(<i class="fa-solid fa-up-down-left-right"></i>)를 드래그해서 옮길 수 있어요. 나란히 놓인 것들 사이에선 순서가 바뀌어요</small></div>
         ${room >= 2 || ptOwn.place ? `<div class="etk-tf-row"><div class="etk-tf-seg" data-k="place"><span class="interactable ${ptOwn.place === 'center' ? 'etk-on' : ''}" data-v="center" title="감싸는 부분 안에서 가운데로(다시 누르면 원래대로)"><i class="fa-solid fa-align-center"></i> 가운데 놓기</span></div></div>` : ''}
-        <label class="etk-tf-check" title="켜면 손잡이로 끌 때 다른 것들 사이에 끼우지 않고, 다른 것 위로 겹쳐 자유롭게 옮겨요(모든 부분 공통)"><input type="checkbox" data-o="freeMove" ${opts().freeMove ? 'checked' : ''}> 겹쳐 놓기</label>
+        <label class="etk-tf-check" title="켜면 손잡이를 드래그할 때 다른 것들 사이에 끼우지 않고, 다른 것 위로 겹쳐 자유롭게 옮겨요(모든 부분 공통)"><input type="checkbox" data-o="freeMove" ${opts().freeMove ? 'checked' : ''}> 겹쳐 놓기</label>
         ${floating ? `<label class="etk-tf-check" title="테마가 다른 것 위에 띄워 둔 부분이에요. 켜면 다른 것들 사이로 들어가서, 위에 뭐가 끼어들어도 밀려나 겹치지 않아요"><input type="checkbox" data-flag="unfloat" ${own.unfloat ? 'checked' : ''}> 겹치지 않게 놓기</label>` : ''}
         ${flex ? range('gap', '안에 있는 것끼리 간격', px(cs.rowGap || cs.gap), 0, Math.max(40, px(cs.rowGap || cs.gap) * 2), 1, (v) => `${v}px`) : ''}
 
@@ -159,7 +159,7 @@ function drawCardHtml(card, el, { t, r, cs, img, own, wide, space, clipped, floa
         <div class="etk-tf-acts">
             <div class="menu_button" data-how="hide" title="이 부분을 화면에서 숨겨요"><i class="fa-solid fa-eye-slash"></i> 숨기기</div>
             <div class="menu_button" data-how="pass" title="이 부분은 그대로 보이고, 누르면 그 뒤에 가려진 것이 눌려요(버튼을 덮고 있을 때)">뒤에 있는 것 누르기</div>
-            <div class="menu_button etk-tf-copy" title="이 부분에 해 둔 조절을 고른 테마에도 똑같이 넣어요"><i class="fa-solid fa-layer-group"></i> 다른 테마에도</div>
+            <div class="menu_button etk-tf-copy" title="이 부분에서 고친 내용을 다른 테마에도 똑같이 적용해요"><i class="fa-solid fa-layer-group"></i> 다른 테마에도</div>
         </div>
         <details class="etk-tf-more"><summary>더 보기 (투명도, 전체 배율, 줄 간격, 정확한 크기)</summary>
             ${range('opacity', '투명도', Number(cs.opacity), 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)}
@@ -281,7 +281,7 @@ function attachCard(card, el, { r, own, wide, list, path, ptOwn, space, whatText
                 tidyTheme(n);
             }
             commit(); paintBar();
-            toastr.success(themes.length ? `테마 ${themes.length}개에 이 부분 조절을 넣었어요.` : '다른 테마에서 이 부분 조절을 뺐어요.', 'breeze');
+            toastr.success(themes.length ? `테마 ${themes.length}개에 이 부분에서 고친 내용을 적용했어요.` : '이 부분에서 고친 내용을 다른 테마에서 뺐어요.', 'breeze');
         });
     });
     for (const row of card.querySelectorAll('.etk-tf-color')) {

@@ -40,8 +40,8 @@ const KOREAN_TARGET = /(?:to|into)\s+korean|한국어로|한글로/i;
 
 const refusedError = message => Object.assign(new Error(message), { refused: true });
 
-/** 문단 번호가 어긋난 답이 와서 붙이지 않았을 때의 진행 표시 글(run/translate.js dropRound). 글은 사용자가 고른다: 여기 한 곳만 바꾸면 된다 */
-export const SHIFTED_NOTE = '답의 문단 순서가 어긋나 붙이지 않았어요';
+/** 문단 번호가 어긋난 답이 와서 붙이지 않았을 때의 진행 표시 글(run/translate.js dropRound). 글은 여기 한 곳에서 바꾼다 */
+export const SHIFTED_NOTE = '받은 번역의 문단 순서가 맞지 않아 쓰지 않았어요';
 
 // 기억을 넘겨받지 못했을 때(시험) 쓰는 메모리 기억. 멈춘 뒤 남은 부분만 다시 보내려면 받은 문단을 어딘가 적어 둬야 한다
 let spare = null;

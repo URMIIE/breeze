@@ -7,7 +7,7 @@
 // 받은 새 문단이 한국어가 아니고 번역기가 켜져 있으면 받자마자 번역해 보이고(translator/app.js translateDraft, 그대로인 문단은 지금 번역을 씀),
 //   넣을 때 그 번역을 그대로 붙인다(다시 번역하지 않음). 번역을 받지 못했으면 넣은 뒤 번역기가 바뀐 문단만 다시 번역한다.
 // 요청은 태번 헬퍼로 보낸다(paragraph_regen/request.js). 원래 스와이프는 그대로 둔다.
-// 새 스와이프의 답 정보(모델, api, 프리셋 스탬프)는 이번 요청의 것으로 적고, 알 수 없는 토큰 수는 뺀다. 추론(reasoning)은 원래 답 것 그대로(사용자 결정 2026-12-12).
+// 새 스와이프의 답 정보(모델, api, 프리셋 스탬프)는 이번 요청의 것으로 적고, 알 수 없는 토큰 수는 뺀다. 추론(reasoning)은 원래 답 것 그대로.
 // 옵션 열쇠: profile(연결 프로필 id 또는 'in_use'), preset(프리셋 이름 또는 'in_use'), translateProfile(번역 연결 프로필 id, ''면 번역기 설정대로), selButton(글을 드래그하면 버튼 띄우기, 기본 켬)
 // 겹침: 없음(메시지 메뉴에 버튼 하나와 떠 있는 창 하나만 더함. 고른 문단만 다시 받아 새 스와이프로 넣는 확장은 아직 알려진 것이 없음, 스와이프 여러 개에서 문단을 골라 합치는 확장과는 하는 일이 다름)
 
@@ -209,9 +209,9 @@ function rowHtml(row) {
     let body;
     if (cand && on && fresh !== undefined) {
         const tr = cand.tr;
-        const newKo = tr?.state === 'busy' ? '번역하고 있어요.' : tr?.state === 'done' ? (tr.ko.get(row.n) || '') : tr?.state === 'failed' ? '번역을 받지 못했어요. 넣으면 번역기가 다시 번역해요.' : '';
+        const newKo = tr?.state === 'busy' ? '번역하는 중이에요.' : tr?.state === 'done' ? (tr.ko.get(row.n) || '') : tr?.state === 'failed' ? '번역을 받지 못했어요. \'넣기\'를 누르면 다시 번역해요.' : '';
         body = `<div class="${ROOT}-old">${esc(row.src.trim())}${koLine(row.ko)}</div><div class="${ROOT}-new">${esc(fresh)}${koLine(newKo)}</div>`;
-    } else if (cand && on && cand.asked.has(row.n)) body = `${esc(row.src.trim())}${koLine(row.ko)}<div class="${ROOT}-miss">이 문단은 받지 못했어요. 다시 받기를 눌러 주세요.</div>`;
+    } else if (cand && on && cand.asked.has(row.n)) body = `${esc(row.src.trim())}${koLine(row.ko)}<div class="${ROOT}-miss">이 문단은 받지 못했어요. '다시 받기'를 눌러 주세요.</div>`;
     else body = esc(row.src.trim()) + koLine(row.ko);
     const keep = cand && !on ? ' keep' : '';
     return `<div class="${ROOT}-row${on ? ' on' : ''}" data-act="row" data-n="${row.n}" role="checkbox" aria-checked="${on}" tabindex="0">
@@ -244,13 +244,13 @@ function paint() {
     if (!got) html += `<input type="text" class="${ROOT}-ask" data-act="ask" placeholder="더 바라는 점 (적지 않아도 괜찮아요)" value="${esc(open.guidance)}" ${busy ? 'disabled' : ''}>`;
     const count = open.picked.size;
     if (!got) {
-        html += `<div class="${ROOT}-foot"><div class="${ROOT}-note">문단 ${count}/${open.rows.length} 고름</div><div class="${ROOT}-btns">${busy
+        html += `<div class="${ROOT}-foot"><div class="${ROOT}-note">문단 ${count}/${open.rows.length} 선택</div><div class="${ROOT}-btns">${busy
             ? `<button type="button" class="${ROOT}-btn" data-act="stop"><i class="fa-solid fa-stop ${ROOT}-ic"></i>멈추기</button>`
             : `<button type="button" class="${ROOT}-btn main" data-act="go" ${count ? '' : 'disabled'}><i class="fa-solid fa-rotate ${ROOT}-ic"></i>재생성</button>`}</div></div>`;
     } else {
         const cand = open.cands[open.at];
         const usable = [...open.picked].some(n => cand.texts.has(n)) && cand.tr?.state !== 'busy';
-        html += `<div class="${ROOT}-foot"><div class="${ROOT}-cand"><button type="button" class="${ROOT}-ar" data-act="prev" ${open.at > 0 && !busy ? '' : 'disabled'} title="앞 후보"><i class="fa-solid fa-chevron-left ${ROOT}-ic"></i></button><b>${open.at + 1}/${open.cands.length}</b><button type="button" class="${ROOT}-ar" data-act="next" ${open.at < open.cands.length - 1 && !busy ? '' : 'disabled'} title="다음 후보"><i class="fa-solid fa-chevron-right ${ROOT}-ic"></i></button></div><div class="${ROOT}-btns">${busy
+        html += `<div class="${ROOT}-foot"><div class="${ROOT}-cand"><button type="button" class="${ROOT}-ar" data-act="prev" ${open.at > 0 && !busy ? '' : 'disabled'} title="이전 후보"><i class="fa-solid fa-chevron-left ${ROOT}-ic"></i></button><b>${open.at + 1}/${open.cands.length}</b><button type="button" class="${ROOT}-ar" data-act="next" ${open.at < open.cands.length - 1 && !busy ? '' : 'disabled'} title="다음 후보"><i class="fa-solid fa-chevron-right ${ROOT}-ic"></i></button></div><div class="${ROOT}-btns">${busy
             ? `<button type="button" class="${ROOT}-btn" data-act="stop"><i class="fa-solid fa-stop ${ROOT}-ic"></i>멈추기</button>`
             : `<button type="button" class="${ROOT}-btn" data-act="go" ${count ? '' : 'disabled'}><i class="fa-solid fa-rotate ${ROOT}-ic"></i>다시 받기</button><button type="button" class="${ROOT}-btn main" data-act="apply" ${usable ? '' : 'disabled'}>넣기</button>`}</div></div>`;
     }
@@ -433,7 +433,7 @@ async function regenerate() {
         });
         if (state.busy?.stopped || open !== state) return;
         const texts = req.parseAnswer(answer.text, picked);
-        if (!texts.size) { state.error = '받은 글에서 고른 문단을 찾지 못했어요. 다시 받아 주세요.'; return; }
+        if (!texts.size) { state.error = '받은 답에서 고른 문단을 찾지 못했어요. 다시 받아 주세요.'; return; }
         cand = { texts, asked: picked, meta: answer.meta, tr: null };
         state.cands.push(cand);
         state.at = state.cands.length - 1;
@@ -550,7 +550,7 @@ async function applyPicked() {
 
 // ── 옵션 ──
 
-// 세부 설정: 설정 창 안에 그려짐. 고르는 목록은 줄 아래에 펼치고(창의 연결, 프리셋 줄과 같은 꼴), 켜고 끄는 것은 다른 기능의 세부 설정처럼 왼쪽 체크칸(설정 창의 .etk-tick 모양. 체크칸에 etk-check 클래스를 붙이면 설정 창이 기능 자체를 끄는 스위치로 받으니 붙이지 않음, 사용자가 스위치 대신 고름 2026-12-13)
+// 세부 설정: 설정 창 안에 그려짐. 고르는 목록은 줄 아래에 펼치고(창의 연결, 프리셋 줄과 같은 꼴), 켜고 끄는 것은 다른 기능의 세부 설정처럼 왼쪽 체크칸(설정 창의 .etk-tick 모양. 체크칸에 etk-check 클래스를 붙이면 설정 창이 기능 자체를 끄는 스위치로 받으니 붙이지 않음)
 export function options(box, a) {
     const o = a.options();
     o.translateProfile ??= '';

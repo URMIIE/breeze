@@ -1,5 +1,5 @@
 import { fromSheet, theme } from '../lib/who.js';
-// 로딩 화면 바꾸기 — 실리태번을 켤 때 뜨는 로딩 화면의 배경색 · 배경 그림 · 로고 · 문구를 바꾼다.
+// 로딩 화면 바꾸기: 실리태번을 켤 때 뜨는 로딩 화면의 배경색 · 배경 그림 · 로고 · 문구를 바꾼다.
 // 로딩 화면은 확장이 불러와지기 전에 지나가므로 확장 코드로는 못 바꾼다. 그래서 고른 내용을 CSS 로 만들어 사용자 파일
 // (user/files/breeze-splash.css)로 저장해 두고, 실리태번이 가장 먼저 읽는 사용자 CSS(css/user.css)가 그 파일을 읽게 한다.
 // css/user.css 에 읽기 줄을 넣는 건 짝 서버 플러그인이 하고, 플러그인이 없으면 넣을 줄을 안내한다.
@@ -15,7 +15,7 @@ const FILE = 'breeze-splash.css';
 const IMPORT_LINE = `@import url("/user/files/${FILE}");`;
 const THEME_SPLASH = /(#preloader|\.splash-screen|\.splash-message)[^{}]*\{/;
 const ON = 'html:not(.etk-theme-splash)';
-// 기본 로딩 화면 — 고양이. 고양이 그림 · 글꼴은 공유해도 되는 사용권으로 풀린 것을 확장 폴더(assets/loading)에 넣어 씀
+// 기본 로딩 화면: 고양이. 고양이 그림 · 글꼴은 공유해도 되는 사용권으로 풀린 것을 확장 폴더(assets/loading)에 넣어 씀
 // (출처 · 사용권은 assets/loading/SOURCES.md). 바깥에서 받아 오는 것 없음. 실리태번 로고 · 이름은 넣지 않음.
 // 로딩 화면 파일은 확장보다 먼저 읽히므로 그림 주소는 확장 폴더의 절대 주소로 적음.
 // 확장 폴더 이름은 설치한 주소에 따라 달라지므로(저장소 이름) 이 파일 자리에서 찾음
@@ -36,7 +36,7 @@ const SYSTEM = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 const LOOKS = {
     // 고양이: 둥근 작은 창 안을 도트 고양이가 걷고 발밑 땅이 뒤로 흘러감, 창 안 하늘(낮 구름 흐름 · 밤 달과 별 깜박임)은 로고 그림 자리에 그림.
     // 아래 줄 오른쪽 걸음 수는 1초마다 하나씩 올라감(실제 지난 초와 같게). 땅은 #load-spinner 를 빌려 씀(톱니 회전을 끄고 배경으로)
-    // 창틀은 실리태번 로딩 팝업(.popup)에 입힘 — 미리보기 틀에도 같은 팝업 껍데기를 둠
+    // 창틀은 실리태번 로딩 팝업(.popup)에 입힘: 미리보기 틀에도 같은 팝업 껍데기를 둠
     cat: { name: '고양이(낮)', note: '밝은 창 안을 걷는 고양이', css: `${BASE}
 @font-face{font-family:"breeze-mono";src:url("${ASSET}JetBrainsMono-Italic.woff2") format("woff2");font-style:italic;font-weight:500;font-display:block}
 ${ON} #preloader{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),radial-gradient(ellipse 55% 50% at 50% 50%,var(--etk-glow,rgba(255,255,255,.75)),transparent 70%),radial-gradient(circle,rgba(40,34,24,.11) 1px,transparent 1.2px) 0 0/18px 18px,#e8e5df!important;color:#24221f!important}
@@ -94,15 +94,15 @@ ${ON} #loader.splash-screen::after{content:"STEPS " counter(etk-steps)!important
 let off = null, otherSplash = false, themeSplash = false, ignoreTheme = false, otherSheet = null;
 // 내 로딩 화면을 쓰는 테마 이름 목록(테마마다 정함)
 const ownHere = (o) => (o?.ownThemes || []).includes(appliedTheme());
-// 테마(또는 다른 확장)에 로딩 화면이 있으면 쉼 — ‘테마 로딩 화면 무시’를 켜면 늘 이 화면
+// 테마(또는 다른 확장)에 로딩 화면이 있으면 쉼: ‘테마 로딩 화면 무시’를 켜면 늘 이 화면
 const applyThemeClass = () => {
     const resting = !ignoreTheme && (themeSplash || otherSplash);
     document.documentElement.classList.toggle('etk-theme-splash', resting);
     muteThemeSplash();
-    const back = "세부 설정의 '지금 테마에서 내가 고른 로딩 화면 쓰기'를 켜면 breeze 화면을 써요.";
+    const back = "세부 설정에서 '지금 테마'에 체크하면 내가 고른 로딩 화면이 떠요.";
     apiRef?.rest?.(resting ? 'same' : null, themeSplash
-        ? { saw: '지금 테마에 로딩 화면이 들어 있었어요', who: theme(), back }
-        : { saw: '로딩 화면이 이미 바뀌어 있었어요', who: otherSheet ? fromSheet(otherSheet) : { kind: 'unknown' }, back });
+        ? { saw: '지금 테마에 로딩 화면이 들어 있어요.', who: theme(), back }
+        : { saw: '로딩 화면이 이미 바뀌어 있어요.', who: otherSheet ? fromSheet(otherSheet) : { kind: 'unknown' }, back });
 };
 
 // 내 로딩 화면을 쓰기로 했으면 테마 · 다른 확장 CSS 의 로딩 화면 규칙을 끔: 안 끄면 테마가 문구 자리를 옮기고 그 뒤 장식(::after)을 글자로 바꿔
@@ -133,7 +133,7 @@ function muteThemeSplash() {
 const cssUrl = (u) => `url("${String(u).replace(/["\\\n]/g, '')}")`;
 const cssText = (t) => `"${String(t).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, ' ')}"`;
 
-// 직접 쓴 CSS: 화면 규칙은 html:not(.etk-theme-splash) 로 시작해 우선순위가 높아서, 사용자가 #loader … 로 적으면 !important 를 붙여도 졌음 —
+// 직접 쓴 CSS: 화면 규칙은 html:not(.etk-theme-splash) 로 시작해 우선순위가 높아서, 사용자가 #loader … 로 적으면 !important 를 붙여도 졌음:
 // 선택자마다 같은 앞머리를 붙여 같은 무게로 만들고 뒤에 둠. :root · html 로 시작하면 그 자리에 붙임(앞에 덧붙이면 html 안의 html 이 되어 안 맞았음),
 // @media · @supports 안은 안쪽까지, @font-face · @keyframes 같은 @ 규칙은 그대로
 function splitTop(css) {
@@ -191,7 +191,7 @@ function buildOne(o) {
     const over = !bare && look !== LOOKS.plain;   // 고른 화면 위에 덧입히는 중
     if (o.bgColor) {
         // 덧입힐 때는 바탕색만 바꾸고 화면의 무늬 · 결 · 빛은 그대로(바탕 전체와 창(팝업)까지 지우면 그림 창이 사라지고 글만 붕 떠 보임)
-        // 화면 가운데 빛(--etk-glow 를 쓰는 화면)은 고른 색을 조금 밝힌 색으로 — 하얀 빛이 어두운 바탕 위에 둥둥 떠 보였음
+        // 화면 가운데 빛(--etk-glow 를 쓰는 화면)은 고른 색을 조금 밝힌 색으로: 하얀 빛이 어두운 바탕 위에 둥둥 떠 보였음
         if (over) out.push(`${ON} #preloader { background-color: ${o.bgColor} !important; --etk-glow: color-mix(in srgb, ${o.bgColor} 80%, white 20%); }`);
         else out.push(`${ON} #preloader { background: ${o.bgColor} !important; backdrop-filter: none !important; }`, `${ON} .popup:has(#loader.splash-screen) { background: transparent !important; box-shadow: none !important; }`);
         // 팝업 뒷막은 칠하지 않고 투명하게: 뒷막을 같은 색으로 칠하면 팝업이 뜨는 순간 #preloader 와 그 위 테두리 · 구석 글(::before · ::after)을 덮어 사라졌음
@@ -217,7 +217,7 @@ function buildOne(o) {
         else out.push(`${ON} #loader.splash-screen .splash-message::before { content: ${cssText(o.message.trim())} !important; width: auto !important; height: auto !important; font: 700 20px/1.3 system-ui, sans-serif; }`);
     }
     if (o.messageCss?.trim()) {
-        // 문구(모양마다 문구 칸의 ::before)에 적은 선언 그대로 — 모양 규칙이 !important 라 각 선언에 !important 를 붙임
+        // 문구(모양마다 문구 칸의 ::before)에 적은 선언 그대로: 모양 규칙이 !important 라 각 선언에 !important 를 붙임
         const decl = String(o.messageCss).replace(/[{}<]/g, '').split(';').map(d => d.trim()).filter(d => d.includes(':')).map(d => /!important$/i.test(d) ? d : `${d} !important`).join('; ');
         if (decl) out.push(`${ON} #loader.splash-screen .splash-message::before { ${decl}; }`);
     }
@@ -249,7 +249,7 @@ async function linked() {
 }
 
 // 스타일시트를 한 번 훑음(@import 로 읽은 것까지). 다른 출처라 못 여는 시트는 건너뜀
-// staticOnly: css/user.css 로 함께 읽히는 것만(실리태번이 켜지는 순간부터 있는 것) — 확장이 나중에 붙이는 스타일은 켜지는 순간엔 없어서 섞이지 않음
+// staticOnly: css/user.css 로 함께 읽히는 것만(실리태번이 켜지는 순간부터 있는 것). 확장이 나중에 붙이는 스타일은 켜지는 순간엔 없어서 섞이지 않음
 // 규칙이 지금 화면에 실제로 먹는지: 그 규칙의 선택자에서 #preloader 를 몰래 붙인 빈 칸으로 바꿔 맞춰 봄.
 // (다른 확장이 '자기 테마를 켰을 때만'(body 에 클래스가 있을 때만) 로딩 화면을 바꾸는 규칙도 있는데, 규칙이 있다는 것만 보고 쉬었더니
 //  그 테마를 꺼 둔 사람도 로딩 도중 이 화면이 꺼져 실리태번 기본 화면이 보였음)
@@ -284,10 +284,10 @@ function findOtherSplash(staticOnly = false) {
 // 실리태번이 켜지는 순간엔 html 표시(etk-theme-splash)를 붙일 수 없어서 두 로딩 화면이 한 화면에 섞임:
 // 지난번 켰을 때 본 결과를 파일에 적어 두고 다음 켤 때부터 쉼. 테마 CSS 는 실리태번이 켜지는 중에 붙어서 이 판단에 넣지 않음
 const REST = '/* breeze 로딩 화면: 다른 확장의 로딩 화면이 있어 쉼 */';
-// 테마에 로딩 화면이 있으면 그 로딩 화면 CSS 만 골라 이 파일에 적어 둠 — 새로고침 첫 화면부터 테마 로딩 화면이 떠서,
+// 테마에 로딩 화면이 있으면 그 로딩 화면 CSS 만 골라 이 파일에 적어 둠: 새로고침 첫 화면부터 테마 로딩 화면이 떠서,
 // 이 화면을 먼저 띄웠다가 테마 CSS 가 붙은 뒤 바꾸던(뚝 끊기던) 순간이 없어짐. 테마 CSS 가 붙어도 같은 규칙이라 그대로.
 // 고르는 것: 로딩 화면 규칙(#preloader · #loader · splash · 로딩 팝업), 거기 쓰이는 @font-face · @keyframes · @import · @property,
-// :root · html · body 의 변수 선언(변수만 — 다른 꾸밈은 안 가져옴), 그래도 비는 변수는 지금 화면에서 읽은 값으로.
+// :root · html · body 의 변수 선언(변수만, 다른 꾸밈은 안 가져옴), 그래도 비는 변수는 지금 화면에서 읽은 값으로.
 let lastThemeCss = '';
 // 선언 나누기: 따옴표 · 괄호 안의 ; 는 건너뜀(그림을 글로 넣은 변수 값 url("data:…;base64,…")을 ; 로 잘라 파일이 그 뒤로 통째로 깨졌음)
 function splitDecls(body) {
@@ -303,7 +303,7 @@ function splitDecls(body) {
     if (cur.trim()) out.push(cur.trim());
     return out;
 }
-const SPLASH_SEL = /#preloader|#loader|#load-spinner|splash|\.popup:has\(/;   // 톱니(#load-spinner)만 따로 꾸민 규칙도 — 빠지면 테마 CSS 가 붙기 전까지 실리태번 기본 톱니가 보였음
+const SPLASH_SEL = /#preloader|#loader|#load-spinner|splash|\.popup:has\(/;   // 톱니(#load-spinner)만 따로 꾸민 규칙도: 빠지면 테마 CSS 가 붙기 전까지 실리태번 기본 톱니가 보였음
 function pickThemeSplash(css) {
     const used = new Set(), have = new Set(), imports = [], varBlocks = [];
     const pick = (text) => splitTop(text.replace(/\/\*[\s\S]*?\*\//g, '')).map(part => {
@@ -313,7 +313,7 @@ function pickThemeSplash(css) {
         if (/^@(media|supports|container|layer)\b/i.test(head)) { const inner = pick(body).trim(); return inner ? `${head} {\n${inner}\n}` : ''; }
         if (/^@(font-face|keyframes|-webkit-keyframes|property)\b/i.test(head)) return part;
         if (head.startsWith('@')) return '';
-        if (SPLASH_SEL.test(head)) { for (const m of body.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(m[1]); return `${prefixSelectors(head)} {${body}}`; }   // 앞머리를 붙여 실리태번 기본 로딩 CSS(이 파일보다 뒤에 읽힘)를 이기게 — 안 붙이면 같은 무게라 뒤에 읽힌 기본 화면이 이겼음
+        if (SPLASH_SEL.test(head)) { for (const m of body.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(m[1]); return `${prefixSelectors(head)} {${body}}`; }   // 앞머리를 붙여 실리태번 기본 로딩 CSS(이 파일보다 뒤에 읽힘)를 이기게: 안 붙이면 같은 무게라 뒤에 읽힌 기본 화면이 이겼음
         if (/^(:root|html|body)(\s*,\s*(:root|html|body))*$/i.test(head)) {
             // 변수는 일단 모아 두고, 로딩 화면이 실제로 쓰는 것만 끝에 넣음(그림을 글로 넣은 변수까지 다 넣으면 파일이 수백 KB)
             const vars = splitDecls(body).filter(d => d.startsWith('--'));
@@ -385,7 +385,7 @@ async function syncFile(o = apiRef?.options()) {
 export function start(api) {
     apiRef = api;
     ignoreTheme = ownHere(api.options());
-    // 테마가 바뀌면(로딩 화면이 있는지 · 그 모양이 달라지면) 파일도 다시 씀 — 한가할 때 한 번
+    // 테마가 바뀌면(로딩 화면이 있는지 · 그 모양이 달라지면) 파일도 다시 씀: 한가할 때 한 번
     let syncT = 0;
     off = onThemeCss(({ css }) => {
         const own = ownHere(api.options());
@@ -403,7 +403,7 @@ export function start(api) {
     }, { fallbackMs: 0 });
 }
 
-// 끄면 파일을 빈 것으로 — 다음에 켤 때 로딩 화면이 원래대로
+// 끄면 파일을 빈 것으로: 다음에 켤 때 로딩 화면이 원래대로
 export async function stop() {
     off?.(); off = null;
     document.documentElement.classList.remove('etk-theme-splash');
@@ -414,13 +414,13 @@ export async function stop() {
 // 미리보기: 설정 칸 안의 작은 화면(iframe)에 실리태번 로딩 화면과 같은 틀 + 실리태번 로딩 CSS + 지금 값으로 만든 CSS 를 넣어 그림.
 // 화면 전체를 덮지 않고, 값을 바꿀 때마다 바로 다시 그림.
 function previewHtml(o, still = false) {
-    // still: 화면 줄의 작은 그림 — 움직임을 꺼서 세트가 많아도 칸이 버벅이지 않게(큰 미리보기 · 전체 화면은 그대로 움직임)
+    // still: 화면 줄의 작은 그림. 움직임을 꺼서 세트가 많아도 칸이 버벅이지 않게(큰 미리보기 · 전체 화면은 그대로 움직임)
     const css = hoistImports(buildOne(o)).replace(/<\/style/gi, '') + (still ? '\n*, *::before, *::after { animation: none !important; transition: none !important; }' : '');
     return `<!doctype html><html><head><base href="${location.origin}/"><link rel="stylesheet" href="css/loader.css"><link rel="stylesheet" href="css/fontawesome.min.css"><link rel="stylesheet" href="css/solid.min.css">
         <style>:root { --SmartThemeBlurTintColor: ${getComputedStyle(document.body).getPropertyValue('--SmartThemeBlurTintColor') || '#222'}; --SmartThemeBodyColor: ${getComputedStyle(document.body).getPropertyValue('--SmartThemeBodyColor') || '#ddd'}; --animation-duration-2x: .2s; }
         html, body { margin: 0; height: 100%; overflow: hidden; font-family: sans-serif; } #preloader { position: absolute; width: 100%; height: 100%; }
         #loader.splash-screen { position: absolute; inset: 0; }
-        .popup { position: absolute; inset: 0; margin: auto; z-index: 2147483647; }   /* 실리태번은 로딩 칸을 팝업(dialog, 맨 위 층) 안에 띄움 — 창틀을 팝업에 입히는 모양도 미리보기에 보이게. #preloader 가 z-index 가 높아 그 위로 올림 */
+        .popup { position: absolute; inset: 0; margin: auto; z-index: 2147483647; }   /* 실리태번은 로딩 칸을 팝업(dialog, 맨 위 층) 안에 띄움: 창틀을 팝업에 입히는 모양도 미리보기에 보이게. #preloader 가 z-index 가 높아 그 위로 올림 */
         </style><style id="etk-preview-css">${css}</style></head><body><div id="preloader"></div><div class="popup"><div id="loader" class="splash-screen"><img class="splash-logo" src="img/logo.png" alt=""><h2 class="splash-message">SillyTavern</h2><div id="load-spinner" class="fa-solid fa-gear fa-spin fa-2x"></div></div></div></body></html>`;
 }
 
@@ -456,10 +456,10 @@ export function options(box, api) {
         <div class="etk-sub">내 세트</div>
         <div class="etk-flex etk-splash-setrow"><input class="text_pole etk-set-name" placeholder="세트 이름"><div class="menu_button etk-set-add" title="지금 고른 화면과 꾸미기를 이름 붙여 세트로 저장"><i class="fa-solid fa-plus"></i>지금 화면을 세트로 추가</div></div>
         </details>
-        <div class="etk-flex etk-splash-bottom"><div class="menu_button etk-splash-save" title="고른 화면과 꾸미기를 로딩 화면 파일에 저장해요"><i class="fa-solid fa-check"></i>로딩 화면에 적용</div><small class="etk-splash-hint">다음 새로고침부터 이 화면이 떠요</small></div>
+        <div class="etk-flex etk-splash-bottom"><div class="menu_button etk-splash-save" title="고른 화면과 꾸민 내용을 저장해요"><i class="fa-solid fa-check"></i>로딩 화면에 적용</div><small class="etk-splash-hint">다음 새로고침부터 이 화면이 떠요</small></div>
         <small class="etk-splash-state"></small>`;
     // 모양 칸마다 그 모양을 실제 화면 크기로 그려 작게 보여 줌(고른 색 · 문구 · 그림은 빼고 모양만)
-    // 화면 칸 작은 그림은 보일 때만 그림 — 세트가 많으면(100개) 미리보기 창 100개를 한꺼번에 띄워 설정 칸이 몇 초씩 멈췄음
+    // 화면 칸 작은 그림은 보일 때만 그림: 세트가 많으면(100개) 미리보기 창 100개를 한꺼번에 띄워 설정 칸이 몇 초씩 멈췄음
     const thumbs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { const fr = e.target; thumbs.unobserve(fr); fr.srcdoc = fr._etkHtml(); } }, { rootMargin: '120px' });
     const lazyThumb = (fr, make) => { fr._etkHtml = make; fr.removeAttribute('srcdoc'); thumbs.observe(fr); };
     for (const el of box.querySelectorAll('.etk-splash-look[data-look]')) lazyThumb(el.querySelector('iframe'), () => previewHtml({ look: el.dataset.look }, true));
@@ -488,13 +488,13 @@ export function options(box, api) {
         const input = box.querySelector('.etk-set-name');
         const name = input.value.trim() || `세트 ${o.sets.length + 1}`;
         o.sets.push({ id: Date.now().toString(36), name, ...pickSet(o) });
-        input.value = ''; api.save(); drawSets(); toastr.success(`‘${name}’ 세트를 화면 줄에 추가했어요`);
+        input.value = ''; api.save(); drawSets(); toastr.success(`‘${name}’ 세트를 추가했어요`);
     });
     sets.addEventListener('click', e => {
         const el = e.target.closest('[data-set]'); if (!el) return;
         const i = o.sets.findIndex(x => x.id === el.dataset.set); if (i < 0) return;
         if (e.target.closest('.etk-set-del')) {
-            // 엑스가 작아 실수로 눌러 세트(그림 · CSS 포함)를 잃었음 — 한 번 묻고 지움
+            // 엑스가 작아 실수로 눌러 세트(그림 · CSS 포함)를 잃었음: 한 번 묻고 지움
             const c = api.ctx(), id = o.sets[i].id, nm = String(o.sets[i].name).replace(/[<>&]/g, '');
             c.callGenericPopup(`<h3>‘${nm}’ 세트를 지울까요?</h3>지우면 되돌릴 수 없어요.`, c.POPUP_TYPE.CONFIRM, '', { okButton: '지우기', cancelButton: '그대로 두기' }).then(r => {
                 if (r !== c.POPUP_RESULT.AFFIRMATIVE) return;
@@ -522,7 +522,7 @@ export function options(box, api) {
         if (data?.kind !== 'breeze-loading') return toastr.warning('breeze 로딩 화면 파일이 아니에요.', 'breeze');
         const c = api.ctx();
         const n = Array.isArray(data.sets) ? data.sets.length : 0;
-        const r = await c.callGenericPopup(`<h3>로딩 화면을 불러올까요?</h3>지금 고른 로딩 화면이 파일의 것으로 바뀌고, 내 세트 ${n}개가 더해져요.`, c.POPUP_TYPE.CONFIRM, '', { okButton: '불러오기', cancelButton: '취소' });
+        const r = await c.callGenericPopup(`<h3>로딩 화면을 불러올까요?</h3>지금 고른 로딩 화면이 파일에 든 화면으로 바뀌고, 내 세트 ${n}개가 추가돼요.`, c.POPUP_TYPE.CONFIRM, '', { okButton: '불러오기', cancelButton: '취소' });
         if (r !== c.POPUP_RESULT.AFFIRMATIVE) return;
         try { data = await restoreFiles(data, { fresh: true }); } catch (e) { console.error('[Breeze] 로딩 화면 파일 올리기', e); return toastr.error('그림이나 글꼴 파일을 올리지 못했어요.', 'breeze'); }
         for (const k of SET_KEYS) delete o[k];
@@ -535,7 +535,7 @@ export function options(box, api) {
         o.hiddenLooks = Array.isArray(data.hiddenLooks) ? data.hiddenLooks.filter(k => LOOKS[k]) : o.hiddenLooks;
         ignoreTheme = ownHere(o); applyThemeClass();
         api.save(); drawLooks(); drawSets(); show(); redraw();
-        toastr.success('불러왔어요. ‘로딩 화면에 적용’을 누르면 다음 새로고침부터 떠요.', 'breeze');
+        toastr.success('불러왔어요. ‘로딩 화면에 적용’을 누르면 다음 새로고침부터 이 화면이 떠요.', 'breeze');
     });
     const state = box.querySelector('.etk-splash-state');
     const show = () => {
@@ -591,14 +591,14 @@ export function options(box, api) {
         const look = e.target.closest('.etk-splash-look[data-look]');   // 내 세트 칸도 같은 모양 칸이라, data-look 이 있는 것만(없으면 모양이 비워졌음)
         if (look && e.target.closest('.etk-look-del')) {
             const c = api.ctx(), k = look.dataset.look, nm = String(LOOKS[k]?.name || k).replace(/[<>&]/g, '');
-            const r = await c.callGenericPopup(`<h3>‘${nm}’ 보기를 목록에서 지울까요?</h3>지우면 되돌릴 수 없어요.`, c.POPUP_TYPE.CONFIRM, '', { okButton: '지우기', cancelButton: '그대로 두기' });
+            const r = await c.callGenericPopup(`<h3>‘${nm}’ 화면을 목록에서 지울까요?</h3>지우면 되돌릴 수 없어요.`, c.POPUP_TYPE.CONFIRM, '', { okButton: '지우기', cancelButton: '그대로 두기' });
             if (r !== c.POPUP_RESULT.AFFIRMATIVE) return;
             if (!o.hiddenLooks.includes(k)) o.hiddenLooks.push(k);
             api.save(); drawLooks(); drawSets();
             return;
         }
         if (look) {
-            // 세트를 불러온 뒤 모양을 누르면 세트의 그림 · CSS 가 남아 모양이 안 바뀌어 보였음 — 지금 꾸밈이 세트 그대로면 비우고 모양만
+            // 세트를 불러온 뒤 모양을 누르면 세트의 그림 · CSS 가 남아 모양이 안 바뀌어 보였음: 지금 꾸밈이 세트 그대로면 비우고 모양만
             const mine = (x) => JSON.stringify(Object.entries(pickSet(x)).filter(([k]) => k !== 'look').sort());
             if ((o.sets || []).some(x => mine(x) === mine(o))) for (const k of SET_KEYS) delete o[k];
             o.look = o.look === look.dataset.look ? 'plain' : look.dataset.look; show(); redraw(); return;
@@ -612,8 +612,8 @@ export function options(box, api) {
         const isFont = pick.dataset.pick === 'fontFile';
         const file = await pickFile(isFont ? '.woff2,.woff,.ttf,.otf' : 'image/*,.gif');
         if (!file) return;
-        if (file.size > 8 * 1024 * 1024) return toastr.warning(isFont ? '8MB가 넘는 글꼴은 로딩이 늦어져요. woff2처럼 작은 파일을 골라 주세요.' : '8MB가 넘는 그림이나 GIF는 로딩이 늦어져요. 더 작은 파일을 골라 주세요.');
-        try { o[pick.dataset.pick] = await saveUserFile(`breeze-splash-${pick.dataset.pick}-${Date.now().toString(36)}.${extOf(file)}`, file)   /* 고를 때마다 새 이름 — 같은 이름에 덮으면 먼저 저장해 둔 세트의 그림까지 바뀌었음 */; show(); } catch (err) { toastr.error(String(err.message || err)); }
+        if (file.size > 8 * 1024 * 1024) return toastr.warning(isFont ? '8MB가 넘는 글꼴은 쓸 수 없어요. woff2처럼 작은 파일을 골라 주세요.' : '8MB가 넘는 그림이나 GIF는 쓸 수 없어요. 더 작은 파일을 골라 주세요.');
+        try { o[pick.dataset.pick] = await saveUserFile(`breeze-splash-${pick.dataset.pick}-${Date.now().toString(36)}.${extOf(file)}`, file)   /* 고를 때마다 새 이름: 같은 이름에 덮으면 먼저 저장해 둔 세트의 그림까지 바뀌었음 */; show(); } catch (err) { toastr.error(String(err.message || err)); }
     });
     // 전체 화면 미리보기: 화면 전체에 실제 크기로 띄우고, 누르거나 Esc 로 닫음(세로 화면은 휴대폰 크기를 화면 높이에 맞춰 가운데)
     box.addEventListener('click', e => {
@@ -631,16 +631,16 @@ export function options(box, api) {
         wrap.addEventListener('click', done); addEventListener('keydown', key, true);
     }, true);
     const frame = box.querySelector('.etk-splash-frame');
-    // 실제 화면 크기(지금 창 크기)로 그린 뒤 칸 너비에 맞게 줄여 보여 줌 — 작은 칸에 바로 그리면 로고 · 글자가 화면 비율과 달라짐
+    // 실제 화면 크기(지금 창 크기)로 그린 뒤 칸 너비에 맞게 줄여 보여 줌: 작은 칸에 바로 그리면 로고 · 글자가 화면 비율과 달라짐
     const view = box.querySelector('.etk-splash-view');
     const fit = () => {
-        // 큰 미리보기는 늘 가로 화면(옆 휴대폰 칸이 세로를 보여 줌) — 휴대폰에서 열어도 가로로
-        if (!view.clientWidth) return;   // 접힌 칸 안에서 그려질 때는 폭이 0 — 펼쳐져 크기가 생기면 아래 크기 감시가 다시 부름
+        // 큰 미리보기는 늘 가로 화면(옆 휴대폰 칸이 세로를 보여 줌): 휴대폰에서 열어도 가로로
+        if (!view.clientWidth) return;   // 접힌 칸 안에서 그려질 때는 폭이 0: 펼쳐져 크기가 생기면 아래 크기 감시가 다시 부름
         const w = Math.max(1280, innerWidth, innerHeight * 1.6), h = Math.round(w / 1.6), k = view.clientWidth / w;
         Object.assign(frame.style, { width: `${w}px`, height: `${h}px`, transform: `scale(${k})` });
         view.style.height = `${Math.round(h * k)}px`;
         // 옆 휴대폰 칸: 글과 고르기 칸을 뺀 나머지 높이를 써서 아래 끝을 큰 미리보기와 맞추고, 폭은 휴대폰 비율(390:844)로.
-        //   최소 높이를 120px 로 두었더니 좁은 창에서 아래로 튀어나왔음(2026-12-13 사용자 'pc에서는 여기 높이가 맞지가않아', 배치는 그대로 두고 아래 끝만 맞추기로 고름)
+        //   최소 높이를 120px 로 두었더니 좁은 창에서 아래로 튀어나왔음(배치는 그대로 두고 아래 끝만 맞춤)
         const thumb = portraitFrame.parentElement, stacked = thumb.parentElement.offsetTop > view.offsetTop + 10;   // 좁은 화면: 위아래로 쌓이면 높이 맞춤 없이 넉넉히
         const ph = stacked ? 320 : Math.max(60, Math.round(h * k) - thumb.offsetTop + thumb.parentElement.offsetTop), pw = Math.round(ph * 390 / 844);
         Object.assign(thumb.style, { height: `${ph}px`, width: `${pw}px` });
@@ -668,7 +668,7 @@ export function options(box, api) {
         api.save();
         try {
             await saveUserFile(FILE, fileText(o));
-            if (!ownHere(o) && staticSplash) toastr.info('다른 확장의 로딩 화면이 있어서 그쪽이 떠요. 내 화면을 쓰려면 ‘세부 설정’의 ‘지금 테마에서 내가 고른 로딩 화면 쓰기’를 켜 주세요.');
+            if (!ownHere(o) && staticSplash) toastr.info('로딩 화면을 바꾸는 확장이 또 있어서 그 화면이 떠요. 내 화면을 쓰려면 세부 설정에서 \'지금 테마\'에 체크해 주세요.');
             else toastr.success('적용했어요. 다음 새로고침부터 이 로딩 화면이 떠요.');
         } catch (e) { toastr.error(String(e.message || e)); }
         showState();

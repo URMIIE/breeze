@@ -7,7 +7,7 @@ import { mesElement, foldPending, cutIndices, tagSource, setHidden, applyHiddenF
 import { connectionProfiles } from './organize.js';
 import { holdGap } from './gap-hold.js';
 import { waitLine } from './wait-line.js';
-// 본체를 통째로 가져옴: setGenerationCutoff 는 예솔 실리태번(중간 메시지 스와이프)에만 있어서 이름으로 가져오면 다른 실리태번에서 파일이 안 열림
+// 본체를 통째로 가져옴: setGenerationCutoff 는 고친 실리태번(중간 메시지 스와이프)에만 있어서 이름으로 가져오면 다른 실리태번에서 파일이 안 열림
 import * as script from '../../../../../script.js';
 
 // 슬래시 명령 없는 평문 QR 은 코어가 입력칸에 넣고 보내기 버튼을 누른 뒤 기다리지 않음 → 실행이 답보다 먼저 끝나
@@ -64,7 +64,7 @@ async function switchToQrProfile() {
     if (now === target) return null;
     if (now === NO_PROFILE) {
         // nothing saved to return to, so switching would leave the chat on the QR profile
-        toastr.warning('지금 연결이 프로필로 저장돼 있지 않아서, 원래 연결로 실행했어요. 채팅용 연결도 프로필로 저장해 주세요.', '', { timeOut: 8000 });
+        toastr.warning('지금 연결이 프로필로 저장되어 있지 않아서 QR 실행용 연결로 바꾸지 않았어요. 지금 연결을 프로필로 저장해 주세요.', '', { timeOut: 8000 });
         return null;
     }
     return (await switchProfileByName(target)) ? now : null;
@@ -110,7 +110,7 @@ function armQrInputHelpers() {
 export async function runQr(item, opts = {}) {
     const { set, qr, key } = item;
     const intoBox = opts.intoBox ?? null;
-    if (shelfState.busy) { toastr.info('앞의 QR이 아직 실행 중이에요.'); return; }
+    if (shelfState.busy) { toastr.info('먼저 실행한 QR이 아직 끝나지 않았어요.'); return; }
     if (!String(qr.message ?? '').trim()) {
         if (qr.contextList?.some(l => l.set)) { shelfHooks.openSubmenu(item); return; }
         toastr.info('이 QR은 내용이 비어 있어요.');
@@ -122,7 +122,7 @@ export async function runQr(item, opts = {}) {
     const chatId = c.getCurrentChatId();
     const start = c.chat.length;
     shelfState.busy = true;
-    // opts.asSwipeOf: 그 QR 답에서 오른쪽으로 넘겨 다시 돌림 — 결과는 그 메시지의 새 스와이프로(absorbAsSwipe)
+    // opts.asSwipeOf: 그 QR 답에서 오른쪽으로 넘겨 다시 돌림. 결과는 그 메시지의 새 스와이프로(absorbAsSwipe)
     const swipeOf = opts.asSwipeOf ?? null;
     // 다시 돌릴 답이 마지막 메시지가 아니면 그 번호(아니면 -1)
     const cutAt = swipeOf && c.chat.indexOf(swipeOf) < c.chat.length - 1 ? c.chat.indexOf(swipeOf) : -1;
@@ -132,7 +132,7 @@ export async function runQr(item, opts = {}) {
     shelfState.curRun = { run: newRunId(), item, aside: shelfState.runAside, chatId, start, ctrl: null, inputs: [], sent: [], replay: opts.replay?.length ? [...opts.replay] : null };
     // 다시 쓰는 동안 옛 답은 프롬프트에서 빼 둠(새 답이 옛 답을 보고 쓰지 않게)
     const swipeHide = swipeOf && !swipeOf.is_system ? swipeOf : null;
-    // 표시(qrsRerunHide)를 같이 적어 둠 — 숨긴 채로 저장된 뒤 채팅이 닫히면 다음에 열 때 되돌림(healRerunHide)
+    // 표시(qrsRerunHide)를 같이 적어 둠: 숨긴 채로 저장된 뒤 채팅이 닫히면 다음에 열 때 되돌림(healRerunHide)
     // 화면의 유령 표시는 붙이지 않음(받는 동안 그 칸에 새 답이 흘러 들어오니 숨긴 것처럼 보이면 안 됨)
     if (swipeHide) { swipeHide.is_system = true; (swipeHide.extra ??= {}).qrsRerunHide = true; }
     // 받는 동안 옛 답 칸을 실리태번 스와이프처럼: 새로 생기는 메시지는 숨기고 그 글을 이 칸에 옮겨 그림
@@ -173,7 +173,7 @@ export async function runQr(item, opts = {}) {
         armQrInputHelpers();
         watchInputs(); // 입력 도우미가 /input 을 다시 감쌌을 수 있어 우리 것을 맨 바깥에 다시 씌움
         watchCommands();
-        // 기다리는 줄은 처음 보낼 때만(2026-12-09 사용자 '스와이프할땐 보냈어요 같은게 안뜨면', 목적이 처음 보낼 때 보냈는지 긴가민가한 것)
+        // 기다리는 줄은 처음 보낼 때만(처음 보낼 때 보냈는지 알 수 있게 하려는 것)
         const gapRelease = holdGap(), endWait = swipeOf ? () => {} : waitLine(qr.label);   // 받기가 끝나 다른 쪽 실시간 카드가 지워질 때 화면이 위로 튀지 않게(gap-hold.js), 답 칸이 생기기 전까지 기다리는 줄(wait-line.js)
         releaseGap = () => { endWait(); gapRelease(); };
         // 중간 메시지: QR 안의 생성과 매크로가 그 메시지 앞 대화만 보게(본체에 그 기능이 있을 때만)
@@ -288,24 +288,24 @@ async function releasedScripts() {
     } catch { return 0; }
 }
 
-/** QR 이 /send 로 채팅에 올린 내 메시지(지시 · 넣은 말)를 답이 온 뒤 지움 — /gen 으로 돌린 것처럼 내 메시지가 안 남게.
+/** QR 이 /send 로 채팅에 올린 내 메시지(지시 · 넣은 말)를 답이 온 뒤 지움: /gen 으로 돌린 것처럼 내 메시지가 안 남게.
  *  답이 하나도 안 왔으면(오류 · 중단) 남겨 둠. 실행 중 올라온 내 메시지만, 지금 채팅에 그대로 있을 때만. */
 async function dropSentMessages(r) {
     const sent = r?.sent;
     if (!sent?.length || ctx().getCurrentChatId() !== r.chatId) return;
     const chat = ctx().chat;
-    // 받다 만 답(채팅을 닫아 백그라운드로 넘어간 것)은 아직 답이 아님 — 다 온 뒤 settleSent 가 정리
+    // 받다 만 답(채팅을 닫아 백그라운드로 넘어간 것)은 아직 답이 아님: 다 온 뒤 settleSent 가 정리
     const real = m => m && !m.is_user && !stillComing(m) && String(m.mes ?? '').trim();
     const has = () => chat.some(m => real(m) && m.extra?.qrShelf?.run === r.run)
         || (r.start != null && chat.slice(r.start).some(m => real(m) && !m.is_system));
     let answered = has();
-    // 답 자리는 생겼는데 글이 아직 안 채워진 순간일 수 있음(받자마자 스크립트가 먼저 끝남) — 잠깐 기다려 봄
+    // 답 자리는 생겼는데 글이 아직 안 채워진 순간일 수 있음(받자마자 스크립트가 먼저 끝남): 잠깐 기다려 봄
     for (let k = 0; !answered && k < 12 && chat.some(m => m && !m.is_user && m.extra?.qrShelf?.run === r.run); k++) {
         await new Promise(res => setTimeout(res, 250));
         answered = has();
     }
     if (!answered) {
-        // 답이 안 왔으면 내 메시지를 다시 보이게 남김. 뒤에서 오는 답도 없으면(오류 · 정지) 표시도 뗌 —
+        // 답이 안 왔으면 내 메시지를 다시 보이게 남김. 뒤에서 오는 답도 없으면(오류 · 정지) 표시도 뗌:
         // 남겨 두면 나중에 그 메시지 바로 뒤에 온 다른 답에 이 QR 이름이 붙음
         const coming = chat.some(stillComing) || await bgJobComing();
         for (const m of sent) {
@@ -335,7 +335,7 @@ export function healRerunHide() {
 }
 
 export const SENT_KEY = 'qrShelfSent';   // QR 이 /send 로 올린 내 메시지에 적는 표시(어느 QR 실행인지)
-/** 답을 받는 중에 채팅을 닫으면 다른 확장이 요청을 이어받아 나중에 채움 — 그 받다 만 답 · 빈 자리 표시 */
+/** 답을 받는 중에 채팅을 닫으면 다른 확장이 요청을 이어받아 나중에 채움: 그 받다 만 답 · 빈 자리 표시 */
 export const stillComing = m => !!(m?.extra?.bg_reply || m?.swipe_info?.[m.swipe_id ?? 0]?.extra?.bg_reply) || String(m?.mes ?? '').trim() === '...';
 
 let settleTimer = null, settling = false;
@@ -390,7 +390,7 @@ async function settleSent() {
         }
         const doomed = cut.map(i => chat[i]);
         if (cut.length) await cutIndices(cut);   // /cut 이 채팅을 저장함(붙인 표시도 같이)
-        if (doomed.some(m => ctx().chat.includes(m))) toastr.warning('답에 QR 이름은 붙였지만 QR이 올린 내 메시지를 지우지 못했어요.', 'QR 책장');
+        if (doomed.some(m => ctx().chat.includes(m))) toastr.warning('QR이 올린 내 메시지를 지우지 못했어요.', 'QR 책장');
     } catch (e) {
         console.error(LOG, 'settle', e);
         toastr.warning(`QR 답 뒷정리를 끝내지 못했어요: ${e?.message ?? e}`, 'QR 책장');
@@ -445,7 +445,7 @@ export function tagFor(m, r) {
     tagSource(m, { set: it.set.name, label: it.qr.label });
 }
 /** 답을 만드는 명령이 끝났을 때: 그 명령이 도는 동안 채팅에 생긴 글 가운데 아직 표시 없는 것을 그 실행 것으로 적음
- *  (받음 신호를 안 내는 명령 — 안내 글 · 메모 — 이 만든 것까지). */
+ *  (받음 신호를 안 내는 명령(안내 글, 메모)이 만든 것까지). */
 function claimProduced(ctrl, from, chatId) {
     const r = runOfCtrl(ctrl);
     if (!r || r.chatId !== chatId || ctx().getCurrentChatId() !== chatId) return;
@@ -629,7 +629,7 @@ async function startSwipeView(target, start) {
         const nodes = newNodes();
         const counter = t.querySelector('.swipes-counter');
         if (counter) { if (counter.textContent !== counterText) counter.textContent = counterText; if (counter.hidden) counter.hidden = false; }
-        // ST-QuickActions 의 아래쪽 넘기기 칸 개수(그 확장은 채팅 마지막 메시지 것만 고쳐서, 숨긴 새 메시지 쪽을 고침)
+        // 다른 확장이 그리는 아래쪽 넘기기 칸 개수(그 확장은 채팅 마지막 메시지 것만 고쳐서, 숨긴 새 메시지 쪽을 고침)
         const qa = t.querySelector('.stqa_footer_count');
         if (qa && qa.textContent !== `${total}/${total}`) qa.textContent = `${total}/${total}`;
         const src = [...nodes].reverse().find(n => n.getAttribute('is_user') !== 'true' && n.getAttribute('is_system') !== 'true') ?? null;
@@ -702,17 +702,17 @@ export async function absorbAsSwipe(target, start, run) {
     const chat = c.chat;
     if (!chat.includes(target)) return false;
     const produced = chat.slice(start);
-    // 받다 만 답(채팅을 닫아 뒤로 넘어간 것)은 건드리지 않음 — 다 오면 settleSent 가 새 메시지로 정리
+    // 받다 만 답(채팅을 닫아 뒤로 넘어간 것)은 건드리지 않음: 다 오면 settleSent 가 새 메시지로 정리
     const answer = [...produced].reverse().find(m => m && !m.is_user && !stillComing(m) && String(m.mes ?? '').trim());
     if (!answer || produced.some(stillComing)) {
-        if (!produced.some(stillComing)) toastr.warning('QR이 새 답을 만들지 않았어요.', 'QR 책장');
+        if (!produced.some(stillComing)) toastr.warning('QR을 다시 실행했는데 새 답이 오지 않았어요.', 'QR 책장');
         shelfHooks.decorateChat();
         return false;
     }
     const old = target.extra?.qrShelf ?? {};
     const ex = structuredClone(answer.extra ?? {});
     delete ex.lm_qr;
-    // 다른 확장이 같은 QR 답 표시를 붙였으면 떼어 냄 — 다음 스와이프도 여기서(넣은 말 · 백그라운드 답장 기다리기까지) 받게
+    // 다른 확장이 같은 QR 답 표시를 붙였으면 떼어 냄: 다음 스와이프도 여기서(넣은 말 · 백그라운드 답장 기다리기까지) 받게
     delete ex.stqa_qr;
     ex.qrShelf = { ...old, run: run?.run || old.run, ts: Date.now() };
     delete ex.qrShelf.instr;
@@ -775,7 +775,7 @@ async function markRun(start, item, force = false, runId = null, opt = {}) {
         const m = c.chat[i];
         if (!m) continue;
         if (opt.onlyOwn && m.extra?.qrShelf?.run !== run) continue;
-        // hidden by us while the QR was running — 받는 순간 적은 표시(extra, 채팅을 다시 불러와도 남음)도 우리 것
+        // hidden by us while the QR was running: 받는 순간 적은 표시(extra, 채팅을 다시 불러와도 남음)도 우리 것
         const ownHidden = m._qrsHidden || m.extra?.qrShelf?.run === run;
         if (m.is_system && !ownHidden && !s.archiveSystem) continue;
         m.extra ??= {};

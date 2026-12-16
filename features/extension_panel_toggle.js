@@ -26,8 +26,33 @@ export async function pair(units) {
     const c = await load(), off = new Set(offList());
     const list = c.extensionNames.filter(n => loadedNow(n, off)).map(n => ({ name: n, folder: bare(n), display: displayOf(n) }));
     matchInto(pairs, units, list);
+    markSubRows(units);
 }
-export const nameOf = (u) => pairs.get(u.key) || '';
+
+// 한 확장이 칸을 여럿 만들었으면 스위치는 대표 줄 하나에만: 어느 줄을 눌러도 확장 전체가 꺼져서, 하위 기능 줄 이름과 꺼지는 것이 달랐음.
+// 대표 줄 = 이름이 그 확장 이름(manifest display_name)과 같은 줄, 없으면 그 확장이 가장 먼저 만든 칸(서버 플러그인이 적은 차례)
+const subRows = new Set();   // 스위치를 안 붙일 목록 줄 key
+const norm = (s) => String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const orderOf = (el) => globalThis[Symbol.for('breeze.slotOrderOf')]?.(el) ?? Infinity;
+function markSubRows(units) {
+    subRows.clear();
+    const groups = new Map();
+    for (const u of units) {
+        const n = pairs.get(u.key);
+        if (!n) continue;
+        if (!groups.has(n)) groups.set(n, []);
+        groups.get(n).push(u);
+    }
+    for (const [n, list] of groups) {
+        if (list.length < 2) continue;
+        const want = norm(displayOf(n));
+        const main = list.find(u => norm(u.title) === want) || list.reduce((a, b) => (orderOf(b.holder) < orderOf(a.holder) ? b : a));
+        for (const u of list) if (u !== main) subRows.add(u.key);
+    }
+}
+export const nameOf = (u) => (subRows.has(u.key) ? '' : pairs.get(u.key) || '');
+// 줄이 속한 확장(하위 칸 줄도): 꺼 둔 확장의 줄을 흐리게 할 때
+export const ownerOf = (u) => pairs.get(u.key) || '';
 
 // 쉬는 확장: 꺼진 것 + 이번에 켠 것(새로고침 전까진 여기 남겨 켬 표시). 화면 이름 가나다순
 export function resting() {
@@ -59,4 +84,4 @@ export async function toggle(name) {
     } finally { busy = false; }
 }
 
-export function reset() { pairs.clear(); }
+export function reset() { pairs.clear(); subRows.clear(); }

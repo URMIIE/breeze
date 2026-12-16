@@ -25,7 +25,7 @@ import { profileSender } from '../send/profile.js';
 export const MATERIAL_MAX = 120000;
 // 번역된 대사 짝의 몫(글자). 잰 근거 없이 정한 값이다(재료 전체의 10분의 1)
 export const LINES_MAX = 12000;
-// 채우기에서 한 사람에게 싣는 대사(문단 수). 사용자가 정한 '사람별로 몇 개만': 나머지는 캐릭터 카드, 페르소나, 월드인포에서 찾게 한다.
+// 채우기에서 한 사람에게 싣는 대사(문단 수). 사람별로 몇 개만: 나머지는 캐릭터 카드, 페르소나, 월드인포에서 찾게 한다.
 // 8 은 한 번에 보내는 양이 많다는 사용자 말로 4 로 줄였다(말투는 대사 몇 줄이면 보인다)
 export const LINES_PER_PERSON = 4;
 
@@ -535,7 +535,9 @@ export async function sortedEntries() {
  * row.over 에 든 칸('ko' · 'gender' · 'style' · 'to:접은 상대 이름')만 있던 값을 모델 값(row.alts)으로 덮어쓴다.
  */
 function personFrom(row, have, idOf) {
-    const base = have ? { id: have.id, names: [...have.names], ko: have.ko || '', gender: have.gender || '', style: have.style || '', to: (have.to || []).map(t => ({ ...t })) }
+    // 있던 사람은 통째로 이어받는다: 칸을 골라 옮기면 말투 이어 가기(carry)와 넣은 그림(face)이 빠졌다
+    const { place, places, ...kept } = have ?? {};
+    const base = have ? { ...kept, names: [...have.names], ko: have.ko || '', gender: have.gender || '', style: have.style || '', to: (have.to || []).map(t => ({ ...t })) }
         : { id: fold(row.fills.names[0] ?? row.src), names: [], ko: '', gender: '', style: '', to: [] };
     base.names.push(...row.fills.names.filter(n => !base.names.some(x => fold(x) === fold(n))));
     for (const key of ['ko', 'gender', 'style']) if (!base[key]) base[key] = row.fills[key] || '';
@@ -587,7 +589,7 @@ export function apply(layers, context, rows, { place = 'card', stamp } = {}) {
 /**
  * 옛 번역기가 번역하면서 모아 둔 이름 후보(옛 번역 확장의 설정 칸.glossary_suggest, 읽기만).
  * 옛 화면과 같은 것만: 확실하다고 표시됐거나 서로 다른 답 둘에서 나온 이름, 옛 화면에서 '다시 안 보기'로 뺀 이름은 빼고.
- * 이미 사람이나 번역어로 있는 이름, 새 번역기에서 '이름이 아니에요'로 뺀 이름도 뺀다.
+ * 이미 사람이나 번역어로 있는 이름, 새 번역기에서 '이름이 아니면 목록에서 빼기'로 뺀 이름도 뺀다.
  * @returns {{ src: string, dst: string, everywhere: boolean }[]} everywhere: 모든 캐릭터에 보이던 이름(페르소나 이름)
  */
 export function oldSuggestions(context, view) {

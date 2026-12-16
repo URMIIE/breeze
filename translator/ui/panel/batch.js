@@ -68,7 +68,7 @@ function paintAll(root, state, api) {
             el('div', { class: 'btr-batch-kvs' }, summaryRows(data)),
             el('div', { class: 'btr-batch-lab', text: '어디부터' }),
             el('div', { class: 'btr-batch-seg', role: 'group', 'aria-label': '어디부터' }, fromButton(state, 'first', '처음 답부터'), fromButton(state, 'last', '최근 답부터')),
-            el('div', { class: 'btr-batch-note', text: '다른 채팅으로 가도 계속되고, 돌아오면 번역이 붙어 있어요.' })),
+            el('div', { class: 'btr-batch-note', text: '다른 채팅으로 가도 번역은 계속되고, 돌아오면 번역되어 있어요.' })),
         el('div', { class: 'btr-batch-foot' },
             button('btr-batch-go is-line', 'cancel', {}, '취소'),
             button('btr-batch-go', 'start', {}, '번역 시작', el('small', { text: requestText(num(data.freshRequests)) }))));
@@ -80,7 +80,7 @@ function summaryRows(data) {
     const using = [data.prompt, data.model].filter(Boolean).join(', ');
     return [
         kv('새로 번역', `${num(data.fresh)}개 `, el('span', { class: requests > MANY ? 'is-many' : null, text: `(${requestText(requests)})` })),
-        kv('전에 번역한 글이라 바로 붙임', `${num(data.reuse)}개 (요청 없음)`),
+        kv('전에 번역한 글 그대로 쓰기', `${num(data.reuse)}개 (요청 없음)`),
         kv('프롬프트와 모델', using),
     ];
 }

@@ -103,8 +103,8 @@ export function homePeople(context, view) {
  * 한글 표기가 이미 적힌 사람도 본다: 번역이 그 사람을 표기의 일부(성 없이 이름만 등)로 적으면 같은 사람이 새 이름으로 한 번 더 떴다
  */
 function ownersOf(context, rows, fresh) {
-    const known = rows.filter(row => row.src).map(row => ({ id: row.id, names: [row.src, ...row.alts] }));
-    const spellings = fresh.map(([, entry]) => entry.name).filter(name => /[가-힣]/.test(name));
+    const known = rows.filter(row => row.src).map(row => ({ id: row.id, names: [row.src, ...row.alts], ko: row.name }));
+    const spellings = fresh.map(([, entry]) => entry.name);
     const sourceOf = m => context.substituteParams?.(m.mes, context.name1, m.name) ?? m.mes;
     return spellingOwners(context.chat, known, spellings, sourceOf);
 }
@@ -116,21 +116,26 @@ function ownersOf(context, rows, fresh) {
 function joinSpelling(row, entry) {
     const before = row.guessLines ?? 0;
     row.lines += entry.lines;
-    // 한글 표기가 이미 정해진 사람은 대사 수만 합친다(정한 표기를 후보로 바꾸지 않는다)
-    if (row.name && !row.guess) return;
+    // 한글 표기가 이미 정해진 사람과, 한글이 없는 이름(원문 표기)은 대사 수만 합친다(한글 이름 칸의 후보가 아니다)
+    if ((row.name && !row.guess) || !/[가-힣]/.test(entry.name)) return;
     if (!row.guess || entry.lines > before) Object.assign(row, { name: entry.name, guess: true, guessLines: entry.lines });
 }
 
-/** 사람 화면에서 넘어온 것 → 저장할 사람(core/people.js 꼴) */
+/**
+ * 사람 화면에서 넘어온 것 → 저장할 사람(core/people.js 꼴).
+ * cleared: 적혀 있던 말투를 비운 칸('style' 누구에게나, 'to' 상대별). 아래 쓰는 곳의 말투가 그 빈 칸을 다시 채우지 않게 한다(store/layers.js mergeInto)
+ */
 export function personFrom(draft, before, people) {
     const names = [draft.src, ...draft.alts].map(s => String(s ?? '').trim()).filter(Boolean);
     const ko = String(draft.name ?? '').trim();
     const idOf = name => people.find(p => p.ko === name || (p.names || []).includes(name))?.id ?? name;
+    const style = draft.tones.find(t => !t.to)?.how ?? '', to = draft.tones.filter(t => t.to).map(t => ({ who: idOf(t.to), style: t.how }));
+    const emptied = (key, now) => !now.length && (before?.[key]?.length > 0 || before?.cleared?.includes(key));
+    const cleared = [['style', style], ['to', to]].filter(([key, now]) => emptied(key, now)).map(([key]) => key);
     return {
         id: before?.id && !String(before.id).startsWith('new:') ? before.id : fold(names[0] || ko),
         names, ko, gender: before?.gender ?? '',
-        style: draft.tones.find(t => !t.to)?.how ?? '',
-        to: draft.tones.filter(t => t.to).map(t => ({ who: idOf(t.to), style: t.how })),
+        style, to, ...(cleared.length ? { cleared } : {}),
     };
 }
 

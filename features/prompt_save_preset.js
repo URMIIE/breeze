@@ -97,7 +97,7 @@ function watchSave(name) {
                 const bottom = urls[urls.length - 1] || '';
                 if (!/\/scripts\/extensions\/third-party\//.test(bottom) || bottom.startsWith(OWN_ROOT)) return under.apply(this, arguments);
                 outerCaller(stack).then(who => {
-                    if (isThirdParty(who)) api?.rest('notice', { saw: `프롬프트 저장 버튼을 누른 직후 그쪽이 프리셋 '${name}' 파일을 저장했어요`, who });
+                    if (isThirdParty(who)) api?.rest('notice', { saw: `프롬프트 저장 버튼을 누르면 프리셋 '${name}' 파일도 바로 저장돼요.`, who });
                 }).catch(() => { });
             }
         } catch { /* 감시가 실패해도 요청은 그대로 */ }

@@ -46,7 +46,7 @@ export function toggleArea() {
                     <small>메시지와 메시지 사이 빈 곳을 바꿔요. 테마마다 간격을 만드는 곳이 달라서, 눈에 보이는 간격을 재서 맞춰요.</small></div>
                 <div class="etk-tf-row etk-tf-mg-slide"><span>세세하게</span><input type="range" min="${-Math.max(a.mgV0 ?? 60, 20)}" max="80" step="1" value="${a.mg ?? 0}"><b>${a.mg == null ? '테마대로' : `${a.mg > 0 ? '+' : ''}${a.mg}px`}</b></div>
                 ${mgMsg ? `<small class="etk-tf-av-msg">${mgMsg}</small>` : ''}
-                ${!a.av && !avatarMes() ? `<div class="etk-tf-area-row"><span>사진 크기</span><small>이 테마는 메시지에 프로필 사진을 보여 주지 않아요. 채팅을 열었는데도 이렇게 나오면 이 테마에선 사진 크기를 바꿀 수 없어요.</small></div>` : `<div class="etk-tf-area-row"><span>사진 크기</span><div class="etk-tf-seg" data-a="av">${[['small', '작게'], ['', '테마대로'], ['big', '크게']].map(([v, l]) => `<span class="interactable ${(v === '' ? !a.av : a.av && a.av === avPreset(v)) ? 'etk-on' : ''}" data-v="${v}">${l}</span>`).join('')}</div>
+                ${!a.av && !avatarMes() ? `<div class="etk-tf-area-row"><span>사진 크기</span><small>프로필 사진이 보이는 메시지가 없어요. 채팅을 연 뒤에도 그대로면 이 테마에선 사진 크기를 바꿀 수 없어요.</small></div>` : `<div class="etk-tf-area-row"><span>사진 크기</span><div class="etk-tf-seg" data-a="av">${[['small', '작게'], ['', '테마대로'], ['big', '크게']].map(([v, l]) => `<span class="interactable ${(v === '' ? !a.av : a.av && a.av === avPreset(v)) ? 'etk-on' : ''}" data-v="${v}">${l}</span>`).join('')}</div>
                     <small>메시지의 프로필 사진 크기를 바꿔요. 테마에 맞는 방법을 찾아 바꾸고, 사진이 이름이나 글을 덮으면 비켜 놓아요.</small></div>
                 <div class="etk-tf-row etk-tf-av-slide"><span>세세하게</span><input type="range" min="24" max="${Math.min(800, Math.max(400, Math.round((a.avW0 ?? avNow()) * 2)))}" step="2" value="${a.av ?? avNow()}"><b>${a.av ? `${a.av}px` : '테마대로'}</b></div>
                 ${avMsg ? `<small class="etk-tf-av-msg" data-why="${avWhy}">${avMsg}</small>` : ''}`}
@@ -85,7 +85,7 @@ export function toggleArea() {
             const ar = themeOpt().area;
             if (r.ok && ar?.mg != null) { ar.mgX = {}; await fitGap(ar.mg); }
             avWhy = r.ok ? '' : r.why;
-            avMsg = r.ok ? '' : r.why === 'nomes' ? '채팅에 프로필 사진이 보이는 메시지가 있을 때 맞출 수 있어요.' : '이 테마에선 사진 크기를 자동으로 맞추지 못해 그대로 뒀어요. 하나씩 손보기로 직접 고쳐 보세요.';
+            avMsg = r.ok ? '' : r.why === 'nomes' ? '채팅에 프로필 사진이 보이는 메시지가 있을 때 맞출 수 있어요.' : '이 테마에선 사진 크기를 자동으로 맞추지 못해 그대로 뒀어요. \'하나씩 손보기\'에서 직접 고칠 수 있어요.';
             tidy(); commit(); paintBar(); draw();
         };
         const setMg = async (d) => {

@@ -94,11 +94,15 @@ function pairedParagraphs(chat, sourceOf) {
     return out;
 }
 
-/** 한 사람과 한 한글 이름의 겹침 { share, both } */
-function overlap(pairs, sourceNames, spelling) {
+const HANGUL = /[가-힣]/;
+/** 번역문에서 찾을 그 사람의 한글 이름(표기와, 한글로 적힌 이름). 한 글자는 다른 낱말 속에도 들어 있어 뺀다 */
+const koreanNamesOf = person => [person.ko, ...(person.names ?? [])].filter(name => name && HANGUL.test(name) && name.trim().length > 1);
+
+/** 원문 이름들과 한글 이름들의 겹침 { share, both } */
+function overlap(pairs, sourceNames, koreanNames) {
     let both = 0, either = 0;
     for (const [src, out] of pairs) {
-        const x = sourceNames.some(name => occurs(src, name, { strict: true })), y = occurs(out, spelling, { strict: true });
+        const x = sourceNames.some(name => occurs(src, name, { strict: true })), y = koreanNames.some(name => occurs(out, name, { strict: true }));
         if (x && y) both++;
         if (x || y) either++;
     }
@@ -106,26 +110,30 @@ function overlap(pairs, sourceNames, spelling) {
 }
 
 /**
- * 번역에 나온 한글 이름 가운데, 한글 표기가 빈 사람의 표기로 볼 근거가 있는 것.
+ * 번역 기록에 나온 이름 가운데, 목록에 있는 사람의 표기로 볼 근거가 있는 것.
+ * 한글 이름은 그 사람의 원문 이름과, 한글이 없는 이름(원문 표기)은 그 사람의 한글 이름과 견준다:
+ * 캐릭터 이름이 한글인데 원문은 한자나 영어인 채팅에서는 원문 이름이 '새 이름'으로 따로 섰다.
  * @param {object[]} chat 실리태번 채팅 배열
- * @param {{ id: string, names?: string[] }[]} people 후보(한글 표기가 빈 사람)
- * @param {string[]} spellings 볼 한글 이름
+ * @param {{ id: string, names?: string[], ko?: string }[]} people 후보
+ * @param {string[]} spellings 볼 이름
  * @param {(message: object) => string} sourceOf 그 답을 번역할 때 엔진에 준 원문(매크로를 푼 글)
- * @returns {Map<string, string>} 접은 한글 이름 → 사람 id
+ * @returns {Map<string, string>} 접은 이름 → 사람 id
  */
 export function spellingOwners(chat, people, spellings, sourceOf) {
-    if (!people.length || !spellings.length) return new Map();
-    return ownersFromPairs(pairedParagraphs(chat, sourceOf), people, spellings);
+    const someKorean = people.some(person => koreanNamesOf(person).length), worth = spellings.filter(name => HANGUL.test(name) || someKorean);
+    if (!people.length || !worth.length) return new Map();
+    return ownersFromPairs(pairedParagraphs(chat, sourceOf), people, worth);
 }
 
 /**
- * 문단 짝(접은 원문, 접은 번역)들로 본 한글 이름의 주인(spellingOwners 의 속. 짝을 다른 데서 얻은 시험도 쓴다).
- * @param {[string, string][]} pairs  @returns {Map<string, string>} 접은 한글 이름 → 사람 id
+ * 문단 짝(접은 원문, 접은 번역)들로 본 이름의 주인(spellingOwners 의 속. 짝을 다른 데서 얻은 시험도 쓴다).
+ * @param {[string, string][]} pairs  @returns {Map<string, string>} 접은 이름 → 사람 id
  */
 export function ownersFromPairs(pairs, people, spellings) {
     const out = new Map();
     for (const spelling of spellings) {
-        const scored = people.map(person => ({ id: person.id, ...overlap(pairs, sourceNamesOf(person), spelling) })).sort((a, b) => b.share - a.share);
+        const korean = HANGUL.test(spelling), asSource = korean ? [] : sourceNamesOf({ names: [spelling] });
+        const scored = people.map(person => ({ id: person.id, ...(korean ? overlap(pairs, sourceNamesOf(person), [spelling]) : overlap(pairs, asSource, koreanNamesOf(person))) })).sort((a, b) => b.share - a.share);
         const [best, next] = scored;
         if (best.both >= LINK_MIN_BOTH && best.share >= LINK_SHARE && best.share >= (next?.share ?? 0) * LINK_LEAD) out.set(fold(spelling), best.id);
     }

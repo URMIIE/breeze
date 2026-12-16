@@ -18,7 +18,7 @@ let chip = null, menu = null, timer = 0, watcher = null, found = new Set(), acti
 const origins = new WeakMap();
 const OWN_PART = ':translator';   // breeze 안의 번역 기능이 띄운 버튼(확장 폴더 이름이 될 수 없는 글자로)
 // breeze 의 플로팅 버튼(메시지 버튼과 그 목록, 프리셋 폴더, 연결 프로필): 글을 고르지 않아도 늘 떠 있는 것이라 모으지 않음.
-// 글을 고른 동안 자리나 상태가 바뀌면 새로 뜬 버튼으로 보고 known 에 적어, 그 뒤로 늘 투명했음(2026-12-14 사용자 8000)
+// 글을 고른 동안 자리나 상태가 바뀌면 새로 뜬 버튼으로 보고 known 에 적어, 그 뒤로 늘 투명했음
 const OWN_FLOATS = '#etk-fmb, #etk-fmb-menu, .etk-qp-float';
 const isOwnFloat = (line) => /^#etk-(fmb|qp-float)\b|^div\.etk-qp-float\b/.test(line);
 const OWN_REGEN = ':paragraph_regen', REGEN_ID = 'etk-prg-selbtn';   // breeze 문단 재생성이 고른 글 끝에 띄우는 버튼(features/paragraph_regen.js PICK)
@@ -67,7 +67,7 @@ const known = () => (api.options().known ??= []);
 const skipped = () => {
     const o = api.options();
     o.skip ??= [];
-    // 예전 판에서 ✕ 로 지운 버튼은 목록에서만 사라지고 기억(info)에는 남아 있음 — 한 번 ‘원래 자리에 두는 버튼’으로 되살림
+    // 예전 판에서 ✕ 로 지운 버튼은 목록에서만 사라지고 기억(info)에는 남아 있음: 한 번 ‘원래 자리에 두는 버튼’으로 되살림
     if (!o.skipFromInfo) {
         o.skipFromInfo = true;
         for (const sel of Object.keys(o.info || {})) if (!(o.known || []).some(l => selectorOf(l) === sel) && !o.skip.includes(sel)) o.skip.push(sel);
@@ -75,7 +75,7 @@ const skipped = () => {
     return o.skip;
 };
 const isSkipped = (el) => skipped().some(x => { try { return el.matches(x); } catch { return false; } });
-// 아예 숨긴 버튼: ⋯ 메뉴에도 원래 자리에도 안 보임(CSS 로 감춤 — 그 확장 코드는 그대로 돎)
+// 아예 숨긴 버튼: ⋯ 메뉴에도 원래 자리에도 안 보임(CSS 로 감춤, 그 확장 코드는 그대로 돎)
 const gone = () => (api.options().gone ??= []);
 const isGone = (el) => gone().some(x => { try { return el.matches(x); } catch { return false; } });
 // 기억한 줄은 ‘요소 이름’ 또는 ‘요소 이름 = 메뉴에 보일 이름’
@@ -186,10 +186,10 @@ function shownRect(el) {
 function isPopup(el) {
     const r = shownRect(el);
     if (!r || r.width > innerWidth * 0.8) return false;
-    // 버튼 줄만 모은다 — 결과 카드 · 설명 창처럼 글이 많거나 키 큰 것은 그 확장이 보여 주려는 내용이라 숨기면 안 됨
+    // 버튼 줄만 모은다: 결과 카드 · 설명 창처럼 글이 많거나 키 큰 것은 그 확장이 보여 주려는 내용이라 숨기면 안 됨
     if (r.height > 140 || (el.textContent || '').trim().length > 80) return false;
     if (el.matches(clickable) || el.querySelector(clickable)) return true;
-    // 버튼을 div 로 만들고 손가락 모양(cursor: pointer)만 준 확장도 있음 — 안쪽 몇 개만 보고 판단
+    // 버튼을 div 로 만들고 손가락 모양(cursor: pointer)만 준 확장도 있음. 안쪽 몇 개만 보고 판단
     return [...el.querySelectorAll('*')].slice(0, 40).some(c => getComputedStyle(c).cursor === 'pointer');
 }
 
@@ -225,7 +225,7 @@ function lookOther(records) {
     who.then(w => {
         // 실리태번 본체나 내장 확장 요소(폴더 없음)는 실리태번 기본 동작이라 알리지 않음
         if (isCoreOrBuiltIn(w)) { noticed = false; return; }
-        api?.rest('notice', { saw: '글을 고르자 떠 있는 버튼들이 이미 하나로 모여 있었어요', who: w });
+        api?.rest('notice', { saw: '글을 드래그하면 뜨는 버튼들이 이미 하나로 모여 있어요.', who: w });
     }).catch(() => { noticed = false; });
 }
 
@@ -233,7 +233,7 @@ function watchStart() {
     if (watcher) return;
     hookInsert();
     found = new Set();
-    // 이미 아는 버튼(모은 것 · 원래 자리에 두는 것)이 뜨는 순간 ⋯ 도 같은 화면 그리기에 띄움 — 시간을 재서 띄우면 그 버튼보다 늦게 떴음
+    // 이미 아는 버튼(모은 것 · 원래 자리에 두는 것)이 뜨는 순간 ⋯ 도 같은 화면 그리기에 띄움: 시간을 재서 띄우면 그 버튼보다 늦게 떴음
     const familiar = (el) => !String(el.className || '').includes(OURS) && (isSkipped(el) || known().some(l => { try { return el.matches(selectorOf(l)); } catch { return false; } }));
     watcher = new MutationObserver(records => {
         if (!noticed) lookOther(records);
@@ -249,7 +249,7 @@ function watchStart() {
             let tries = 0;
             const step = () => {
                 soon = 0;
-                // 굴리는 동안(reshow)은 띄우지 않음: 숨김 표시를 떼는 것도 이 감시에 잡혀서, 굴릴 때마다 ⋯ 가 치워졌다 바로 다시 떴음
+                // 스크롤하는 동안(reshow)은 띄우지 않음: 숨김 표시를 떼는 것도 이 감시에 잡혀서, 스크롤할 때마다 ⋯ 가 치워졌다 바로 다시 떴음
                 if (!active || menu || reshow || !pickedRange()) return;
                 if (!skipped().length || skippedShown() || ++tries > 30) { showChip(); return; }
                 soon = requestAnimationFrame(step);
@@ -318,7 +318,7 @@ function placeNear(el, rect) {
     el.style.top = `${top}px`;
 }
 
-// ‘원래 자리에 두는 버튼’은 그 확장이 고른 글 끝에 그대로 띄워서 ⋯ 와 같은 자리에 겹쳤음 — 겹치면 ⋯ 를 그 버튼 옆(자리가 없으면 아래)으로 비킴.
+// ‘원래 자리에 두는 버튼’은 그 확장이 고른 글 끝에 그대로 띄워서 ⋯ 와 같은 자리에 겹쳤음: 겹치면 ⋯ 를 그 버튼 옆(자리가 없으면 아래)으로 비킴.
 // 그 버튼이 ⋯ 보다 조금 늦게 뜨기도 해서 잠깐 뒤에 두 번 더 봄
 function dodge() {
     if (!chip?.isConnected) return;
@@ -381,7 +381,7 @@ const isColorRow = (buttons) => new Set(buttons.map(solidBg).filter(Boolean)).si
 // 떠 있는 창의 버튼을 이름 있는 것(한 줄씩)과 글 없는 것(한 줄에 모음)으로 가름. 메뉴를 그릴 때와 이름을 기억할 때 같은 판단을 쓰게 한곳에 둠
 function sortButtons(pop) {
     const buttons = pressables(pop);
-    // 글자 없이 바탕색만 다른 동그라미(색 고르기)는 이름(title)이 붙어 있어도 한 줄에 모음 — 색마다 한 줄씩 나오면 메뉴가 길어졌음
+    // 글자 없이 바탕색만 다른 동그라미(색 고르기)는 이름(title)이 붙어 있어도 한 줄에 모음: 색마다 한 줄씩 나오면 메뉴가 길어졌음
     const bare = buttons.filter(b => !(b.textContent || '').trim() && solidBg(b));
     const colorRow = isColorRow(bare) ? new Set(bare) : new Set();
     const named = [], dots = [];
@@ -432,7 +432,7 @@ function openMenu() {
             menu.append(row);
         }
     }
-    if (!menu.children.length) menu.innerHTML = `<div class="${OURS}-empty">모은 버튼이 지금 화면에 없어요. 글을 다시 고르면 나와요.</div>`;
+    if (!menu.children.length) menu.innerHTML = `<div class="${OURS}-empty">모은 버튼이 지금 화면에 없어요. 글을 다시 드래그하면 나와요.</div>`;
     document.body.append(menu);
     // 메뉴는 ⋯ 버튼과 왼쪽 끝을 맞춤(가운데 맞춤이면 메뉴가 버튼 왼쪽으로 삐져나와 어긋나 보였음)
     placeNear(menu, chip.getBoundingClientRect());
@@ -503,7 +503,7 @@ function onSelection() {
     watchStart();
     clearTimeout(timer);
     // 먼저 금방 한 번(이미 떠 있는 버튼이 있으면 ⋯ 를 바로 띄움: 늘 0.4초를 기다리면 늦게 뜸), 늦게 뜨는 버튼(0.3초쯤)을 위해 한 번 더
-    // ‘원래 자리에 두는 버튼’이 있으면 그 버튼이 뜰 때까지 ⋯ 를 미룸(그 버튼이 붙는 순간 감시 콜백이 같이 띄움) — 먼저 띄우면 ⋯ 만 덩그러니 떴다가 그 버튼이 뒤따라 떴음.
+    // ‘원래 자리에 두는 버튼’이 있으면 그 버튼이 뜰 때까지 ⋯ 를 미룸(그 버튼이 붙는 순간 감시 콜백이 같이 띄움): 먼저 띄우면 ⋯ 만 덩그러니 떴다가 그 버튼이 뒤따라 떴음.
     // 그 버튼이 이번엔 안 뜨는 경우를 위해 0.4초 뒤에는 그냥 띄움
     timer = setTimeout(() => {
         if (!active || menu) return;
@@ -526,8 +526,8 @@ function onSelection() {
 function onPointerDown(e) {
     if (menu && !menu.contains(e.target) && !chip?.contains(e.target)) { menu.remove(); menu = null; }
 }
-// 채팅을 굴리는 동안은 ⋯ 를 치우고, 멈추면 같은 고른 글 끝에 다시 띄움(전에는 치우기만 해서 고른 글을 바꾸기 전엔 다시 안 떴음).
-// 멈춘 때: scrollend 신호. 그 신호가 없는 브라우저는 굴림 신호 없이 화면이 두 번 그려진 때
+// 채팅을 스크롤하는 동안은 ⋯ 를 치우고, 멈추면 같은 고른 글 끝에 다시 띄움(전에는 치우기만 해서 고른 글을 바꾸기 전엔 다시 안 떴음).
+// 멈춘 때: scrollend 신호. 그 신호가 없는 브라우저는 스크롤 신호 없이 화면이 두 번 그려진 때
 const hasScrollEnd = 'onscrollend' in window;
 let reshow = false, quietFrames = 0, quietRaf = 0;
 function onScroll() {
@@ -544,7 +544,7 @@ function quietStep() {
 function onScrollEnd() {
     if (!reshow || !active) return;
     const got = pickedRange();
-    // 고른 글이 채팅 칸 밖으로 굴러 나갔으면 다시 들어와 멈출 때까지 그대로 둠
+    // 고른 글이 채팅 칸 밖으로 스크롤되어 나갔으면 다시 들어와 멈출 때까지 그대로 둠
     if (got && !inChatView(got.range)) return;
     reshow = false;
     if (got && !menu) showChip();
@@ -655,8 +655,8 @@ export function options(box, a) {
         const fromEl = row.querySelector('.etk-known-from');
         // 낸 확장 빈칸: 글을 고르는 동안 그 버튼이나 안의 것이 붙는 걸 못 본 경우(고르기 전부터 화면에 붙어 있던 버튼) → 다시 골라도 알 길이 없으니 그렇게 말함.
         //   아직 한 번도 적힌 적 없는 줄만 글을 고르면 찾아본다고 안내
-        const noFrom = info()[sel] ? '어느 확장의 버튼인지 알 수 없어요' : '글을 한 번 고르면 어느 확장의 버튼인지 찾아봐요';
-        fromEl.textContent = meta.from === OWN_PART ? 'breeze 번역' : meta.from === OWN_REGEN ? 'breeze 문단 재생성' : meta.from ? `${meta.from} 확장` : does ? noFrom : '지금 이 버튼을 띄우는 확장이 없어서(꺼졌거나 지워짐) 무슨 버튼인지 알 수 없어요. 필요 없으면 지워도 돼요';
+        const noFrom = info()[sel] ? '어느 확장의 버튼인지 알 수 없어요' : '글을 한 번 드래그하면 어느 확장의 버튼인지 나와요';
+        fromEl.textContent = meta.from === OWN_PART ? 'breeze 번역' : meta.from === OWN_REGEN ? 'breeze 문단 재생성' : meta.from ? `${meta.from} 확장` : does ? noFrom : '이 버튼을 만든 확장이 꺼졌거나 지워졌어요. 필요 없으면 이 줄은 지워도 돼요';
         row.dataset.orphan = does ? '' : '1';
         if (meta.from && meta.from !== OWN_PART && meta.from !== OWN_REGEN) extensionName(meta.from).then(n => { fromEl.textContent = `${n} 확장`; });
     };
@@ -715,15 +715,15 @@ export function options(box, a) {
     // 그리기: 세 칸(모은 버튼 · 원래 자리 · 숨김)
     const draw = (named) => {
         const tops = [...box.querySelectorAll('.etk-known-list')].map(l => l.scrollTop);   // 다시 그려도 보던 자리 그대로
-        box.innerHTML = `<div class="etk-sub">⋯ 메뉴에 모은 버튼</div><small>글을 고르면 ⋯ 하나만 뜨고, 누르면 아래 버튼들이 이 순서로 나와요.</small>${guide(o, named.includes(true))}`;
+        box.innerHTML = `<div class="etk-sub">⋯ 메뉴에 모은 버튼</div><small>글을 드래그하면 ⋯ 하나만 뜨고, 누르면 아래 버튼들이 이 순서로 나와요.</small>${guide(o, named.includes(true))}`;
         o.known.forEach((line, i) => listEl().append(knownRow(line, i, named)));
-        if (!o.known.length) box.insertAdjacentHTML('beforeend', '<small>아직 없어요. 채팅 글을 한 번 고르면 여기에 채워져요.</small>');
+        if (!o.known.length) box.insertAdjacentHTML('beforeend', '<small>모은 버튼이 아직 없어요. 채팅 글을 한 번 드래그하면 여기에 채워져요.</small>');
         if (o.skip.length) {
             box.insertAdjacentHTML('beforeend', '<div class="etk-sub etk-skip-head">원래 자리에 두는 버튼</div><small>⋯ 메뉴로 모으지 않아서, 그 확장이 띄우는 자리에 따로 떠요.</small>');
             o.skip.forEach((sel, i) => listEl().append(skipRow(sel, i)));
         }
         if (o.gone.length) {
-            box.insertAdjacentHTML('beforeend', '<div class="etk-sub etk-skip-head">숨긴 버튼</div><small>글을 골라도 어디에도 안 떠요.</small>');
+            box.insertAdjacentHTML('beforeend', '<div class="etk-sub etk-skip-head">숨긴 버튼</div><small>글을 드래그해도 어디에도 뜨지 않아요.</small>');
             o.gone.forEach((sel, i) => listEl().append(goneRow(sel, i)));
         }
         box.querySelectorAll('.etk-known-list').forEach((l, k) => { l.scrollTop = tops[k] || 0; });

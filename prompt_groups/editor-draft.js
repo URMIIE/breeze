@@ -13,7 +13,7 @@ export function attachDraftModel(ed) {
     const groupOf = id => ed.draft.find(g => g.members.includes(id)) || null;
     const depthOf = g => (tree().parentOf(g) ? 1 : 0);
     const firstAt = g => Math.min(1e9, ...tree().allItems(g).map(id => ed.at.get(id) ?? 1e9));
-    // 그룹 순서: 처음엔 그룹 안 토글의 실제 위치 순 — 끌거나 위아래 단추로 바꾸면 그때부터 draft 배열 순서를 따름
+    // 그룹 순서: 처음엔 그룹 안 토글의 실제 위치 순. 끌거나 위아래 단추로 바꾸면 그때부터 draft 배열 순서를 따름
     const bySpot = (a, b) => ed.reordered ? ed.draft.indexOf(a) - ed.draft.indexOf(b) : (firstAt(a) - firstAt(b) || ed.draft.indexOf(a) - ed.draft.indexOf(b));
     const sibsOf = g => { const t = tree(), p = t.parentOf(g); return ed.draft.filter(x => t.parentOf(x) === p).sort(bySpot); };
     // 처음 순서를 바꿀 때: 지금 보이는 차례대로 draft 를 다시 늘어놓음 (그 뒤로는 배열 순서 = 보이는 순서)

@@ -1,6 +1,6 @@
 // 프로필 사진은 보일 때 불러오기.
 // 캐릭터 목록 · 페르소나 목록 · 즐겨찾기 줄은 화면에 안 보이는 줄의 사진까지 한꺼번에 불러와, 목록이 길면 열 때 요청이 몰린다.
-// 목록에 새로 붙는 사진 중 화면 밖인 것은 주소를 잠깐 떼어 두었다가, 굴려서 가까이 오면 붙인다.
+// 목록에 새로 붙는 사진 중 화면 밖인 것은 주소를 잠깐 떼어 두었다가, 스크롤해서 가까이 오면 붙인다.
 // 다른 확장 · 테마가 이미 늦게 불러오게 해 둔 사진(loading="lazy" 이거나 주소가 비어 있음)은 건드리지 않는다.
 import { fromMarks } from '../lib/who.js';
 const LISTS = ['#rm_print_characters_block', '#user_avatar_block', '#rm_group_members', '#rm_group_add_members', '#HotSwapWrapper', '#persona_connections_list'];
@@ -15,23 +15,23 @@ function report() {
     if (clashed) return;
     const others = [...listState].filter(([, v]) => v === 'others').map(([k]) => LIST_NAMES[k] || k);
     const ours = [...listState.values()].some(v => v === 'ours');
-    const back = /^data:/.test(otherSample?.getAttribute('src') || '') ? PLACEHOLDER_BACK : '그쪽을 끄면 다음에 목록을 열 때 breeze가 맡아요.';
+    const back = /^data:/.test(otherSample?.getAttribute('src') || '') ? PLACEHOLDER_BACK : '{who}을 끄고 새로고침하면 다시 작동해요.';
     if (!others.length) api?.rest(null);
-    else if (!ours) api?.rest('same', { saw: '프로필 사진이 이미 보일 때 불러오게 되어 있었어요', who: { kind: 'unknown' }, whoLater, back });
-    else api?.rest('part', { saw: `${others.join(', ')}의 사진은 그쪽이 이미 보일 때 불러오고 있어서 그 목록만 맡겼어요`, who: { kind: 'unknown' }, whoLater, back });
+    else if (!ours) api?.rest('same', { saw: '이미 프로필 사진을 화면에 보일 때만 불러오고 있어요.', who: { kind: 'unknown' }, whoLater, back });
+    else api?.rest('part', { saw: `${others.join(', ')}에서는 이미 사진을 화면에 보일 때만 불러오고 있어서 그대로 둬요.`, who: { kind: 'unknown' }, whoLater, back });
 }
 // 사진 주소 대신 글자로 적은 그림(data:)을 먼저 넣어 두는 것 = 자리만 잡아 두고 나중에 진짜 사진을 붙이는 늦게 불러오기
 const placeholder = (src) => /^data:/.test(src || '');
-const PLACEHOLDER_BACK = '그쪽의 프로필 사진 늦게 불러오기 기능을 끄면 다음에 목록을 열 때 breeze가 맡아요(그쪽 설정 이름: 头像缩略图懒加载, 프로필 사진 미리보기 늦게 불러오기).';
+const PLACEHOLDER_BACK = '{who}에서 \'头像缩略图懒加载\'(프로필 사진 늦게 불러오기)를 끄고 새로고침하면 다시 작동해요.';
 
 // 부딪침 점검(기다리지 않고 그때그때): 우리가 주소를 떼어 둔 사진에 다른 쪽이 주소를 다시 넣었거나, 붙인 주소가 깨진 주소면
-// 다른 확장도 같은 사진의 주소를 만지는 것 — 떼어 둔 사진을 전부 돌려놓고 이 기능은 쉼(둘이 겹치면 사진이 안 뜸)
+// 다른 확장도 같은 사진의 주소를 만지는 것: 떼어 둔 사진을 전부 돌려놓고 이 기능은 쉼(둘이 겹치면 사진이 안 뜸)
 // 다시 넣은 주소가 자리만 잡는 빈 그림이면 그쪽도 늦게 불러오는 중이라 같은 일: 물러남이 아니라 쉬는 중으로 알림
 function clash(img) {
     if (clashed) return;
     clashed = true;
-    if (placeholder(img?.getAttribute('src'))) api?.rest('same', { saw: 'breeze가 잠깐 비워 둔 사진 자리에 그쪽이 빈 그림을 넣었어요', who: fromMarks(img), back: PLACEHOLDER_BACK });
-    else api?.rest('clash', { saw: 'breeze가 잠깐 비워 둔 사진을 그쪽이 다시 채웠어요', who: { kind: 'unknown' } });
+    if (placeholder(img?.getAttribute('src'))) api?.rest('same', { saw: 'breeze가 나중에 불러오려고 비워 둔 사진 자리에 빈 그림이 들어가요.', who: fromMarks(img), back: PLACEHOLDER_BACK });
+    else api?.rest('clash', { saw: 'breeze가 나중에 불러오려고 비워 둔 사진이 바로 다시 채워져요.', who: { kind: 'unknown' } });
     viewer?.disconnect();
     document.querySelectorAll(`img[${HOLD}]`).forEach(restore);
 }
@@ -46,8 +46,8 @@ function restore(img) {
     img.src = src;
 }
 
-// 자리를 다 잰 뒤에 한꺼번에 떼어 냄 — 하나씩 재고 떼면 뗄 때마다 화면 계산을 다시 해서 목록이 길면 수백 ms 멈췄음
-// 같은 사진이 여러 변화 기록에 겹쳐 두 번 들어오면, 두 번째에서 이미 떼어 둔(빈) 주소를 'null' 로 덮어써 사진이 영영 안 떴음 — 한 번씩만, 떼기 직전에 다시 확인
+// 자리를 다 잰 뒤에 한꺼번에 떼어 냄: 하나씩 재고 떼면 뗄 때마다 화면 계산을 다시 해서 목록이 길면 수백 ms 멈췄음
+// 같은 사진이 여러 변화 기록에 겹쳐 두 번 들어오면, 두 번째에서 이미 떼어 둔(빈) 주소를 'null' 로 덮어써 사진이 영영 안 떴음: 한 번씩만, 떼기 직전에 다시 확인
 function holdAll(imgs, sel) {
     if (clashed) return;
     const far = [];
@@ -86,7 +86,7 @@ export function start(a) {
         const list = document.querySelector(sel);
         if (!list) continue;
         const mo = new MutationObserver(records => {
-            // 읽기(자리 재기)를 한데 모아 한 번에 — 줄마다 재고 고치면 줄마다 화면 계산을 다시 함
+            // 읽기(자리 재기)를 한데 모아 한 번에: 줄마다 재고 고치면 줄마다 화면 계산을 다시 함
             const imgs = [];
             for (const r of records) {
                 // 우리가 떼어 둔 사진의 주소를 다른 쪽이 바꿈 → 부딪침

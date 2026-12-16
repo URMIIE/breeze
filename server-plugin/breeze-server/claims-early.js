@@ -5,6 +5,11 @@
 //    떼면 같이 지우고, 칸이 없어지면 기록도 같이 사라진다(WeakMap).
 // ② 맨 아래 fetch: breeze 가 맡은 주소(watch 로 적은 것)의 요청이 breeze 를 거치지 않고 내려왔는지. breeze 감싸개가 요청을 받을 때
 //    표(ticket)를 하나 두고, 여기서 하나 쓴다. 표 없이 내려온 요청만 호출 기록을 남겨 알린다. 적은 주소가 없으면 하는 일 없음.
+// ③ 확장 칸의 주인: 실리태번은 확장 설정 칸(#extensions_settings, #extensions_settings2)에 들어온 칸이 어느 확장 것인지 남기지 않는다.
+//    칸이 들어오는 순간의 호출 기록에서 /scripts/extensions/<폴더>/ 파일을 찾아 그 칸에 확장 이름을 적는다(처음 넣은 쪽만).
+//    이미 페이지에 있던 것을 옮겨 넣은 것은 새로 만든 칸이 아니라 적지 않는다(칸 순서를 바꾸는 확장이 주인으로 적혔음).
+//    실리태번 기본 확장은 index.html 에 미리 있는 빈 자리(#regex_container 등) 안에 칸을 넣어서, 칸 자리 바로 아래 자리에 들어올 때도 그 자리에 적는다.
+//    칸을 JS 글로 만들든 HTML 파일을 받아 만들든 넣는 코드는 그 확장 것이라 같다. 호출 기록은 칸 자리에 새 칸이 들어올 때만 읽는다.
 (() => {
     if (globalThis[Symbol.for('breeze.listenersOf')] || typeof EventTarget === 'undefined') return;
     const P = EventTarget.prototype, add = P.addEventListener, remove = P.removeEventListener;
@@ -76,4 +81,62 @@
             stop() { for (const p of paths) { const s = watchers.get(p); s?.delete(w); if (s && !s.size) watchers.delete(p); } },
         };
     };
+})();
+
+(() => {
+    const KEY = Symbol.for('breeze.slotOwnerOf');
+    if (globalThis[KEY] || typeof Element === 'undefined') return;
+    const SLOTS = new Set(['extensions_settings', 'extensions_settings2']);
+    const owners = new WeakMap();   // 칸 → 확장 이름(third-party/<폴더> 또는 기본 확장 <폴더>)
+    const order = new WeakMap();    // 칸 → 적은 차례(한 확장이 칸을 여럿 만들었을 때 먼저 만든 칸을 가리려고)
+    let count = 0;
+    const note = (el, who) => { owners.set(el, who); order.set(el, ++count); };
+    const FILE = /\/scripts\/extensions\/((?:third-party\/)?[^/?#:]+)\//;
+    // 가장 안쪽(칸을 넣은 코드에 가까운) 확장 파일. 못 찾으면 ''
+    function ownerNow() {
+        const limit = Error.stackTraceLimit;
+        Error.stackTraceLimit = 60;
+        const stack = new Error().stack || '';
+        Error.stackTraceLimit = limit;
+        for (const line of stack.split('\n')) {
+            const m = line.match(FILE);
+            if (m) { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }
+        }
+        return '';
+    }
+    const isSlot = (el) => !!el && el.nodeType === 1 && SLOTS.has(el.id);
+    // 칸 자리, 또는 칸 자리 바로 아래 아직 주인 모르는 자리에 무엇을 넣는 함수를 감싼다
+    function watch(proto, name) {
+        const base = proto[name];
+        if (typeof base !== 'function') return;
+        proto[name] = function (...args) {
+            const slot = isSlot(this);
+            if (!slot && !(isSlot(this.parentNode) && !owners.has(this))) return base.apply(this, args);
+            const had = slot ? new Set(this.children) : null;
+            const moved = args.some(a => a instanceof Node && a.isConnected);   // 옮겨 넣기(새로 만든 칸이 아님)
+            const out = base.apply(this, args);
+            if (moved) return out;
+            try {
+                if (!slot) {
+                    const who = ownerNow();
+                    if (who) note(this, who);
+                    return out;
+                }
+                let who = null;
+                for (const el of this.children) {
+                    if (had.has(el) || owners.has(el)) continue;
+                    who ??= ownerNow();
+                    if (who) note(el, who);
+                }
+            } catch { /* 적지 못해도 칸은 그대로 들어감 */ }
+            return out;
+        };
+    }
+    watch(Node.prototype, 'appendChild');
+    watch(Node.prototype, 'insertBefore');
+    for (const name of ['append', 'prepend', 'insertAdjacentHTML', 'insertAdjacentElement']) watch(Element.prototype, name);
+    /** 확장 칸 자리의 칸 하나를 넣은 확장 이름. 모르면 '' */
+    globalThis[KEY] = (el) => owners.get(el) || '';
+    /** 그 칸을 적은 차례(작을수록 먼저 만든 칸). 모르면 Infinity */
+    globalThis[Symbol.for('breeze.slotOrderOf')] = (el) => order.get(el) ?? Infinity;
 })();

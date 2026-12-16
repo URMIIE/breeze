@@ -24,7 +24,7 @@ export function refreshLauncher() {
         ${open ? `<div class="etk-options etk-quick-options" data-quick-options="${f.id}"></div>` : ''}`;
     }).join('');
     const kept = new Map([...root.querySelectorAll('[data-quick-options]')].map(el => [el.dataset.quickOptions, el]));
-    root.querySelector('.etk-quick').innerHTML = rows || '<small class="etk-quick-empty">자주 쓰는 기능은 설정 창에서 ☆ 를 눌러 여기에 꺼내 두기</small>';
+    root.querySelector('.etk-quick').innerHTML = rows || '<small class="etk-quick-empty">설정 창에서 ☆를 누르면 자주 쓰는 기능을 여기에 꺼내 둘 수 있어요</small>';
     // 펼친 세부 설정은 이 칸 안에 바로 그림(설정 창을 열지 않고 고치기). 이미 그려 둔 칸은 그대로 다시 끼움
     for (const box of root.querySelectorAll('[data-quick-options]')) {
         const id = box.dataset.quickOptions, mod = running.get(id), old = kept.get(id);
@@ -82,7 +82,7 @@ function wireLauncher(root) {
         if (e.target.closest('.etk-wand-self')) return void toggleWand(WAND_SELF);
         const row = e.target.closest('.etk-quick-row');
         if (!row || e.target.type !== 'checkbox') return;
-        if (!(await setEnabled(row.dataset.id, e.target.checked))) toastr.info(`‘${FEATURES.find(f => f.id === row.dataset.id)?.name}’은(는) 새로고침해야 완전히 꺼져요.`, 'breeze');
+        if (!(await setEnabled(row.dataset.id, e.target.checked))) toastr.info(`‘${FEATURES.find(f => f.id === row.dataset.id)?.name}’ 기능은 새로고침해야 완전히 꺼져요.`, 'breeze');
     });
     root.addEventListener('click', (e) => {
         const more = e.target.closest('.etk-quick-more');

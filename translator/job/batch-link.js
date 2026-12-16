@@ -19,7 +19,7 @@ import { holdLeaving } from '../send/held.js';
  * @param {() => boolean} deps.resumeOn 번역 이어 받기를 켰나
  * @param {() => void} deps.releaseResume 쓰지 않고 남은 다시 붙을 일을 지운다(job/resume.js release)
  * @param {(shown: object) => void} deps.showRunning 진행 표시
- * @param {(message: object) => void} deps.jumpTo 그 답으로 채팅을 굴린다
+ * @param {(message: object) => void} deps.jumpTo 그 답으로 채팅을 스크롤한다
  * @param {(event: object, label: string) => void} deps.onEnded 끝난 뒤 한 번 알린다
  * @returns {{ batch: ReturnType<typeof createBatch>, shown: () => object | null }}
  */

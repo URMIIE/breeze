@@ -102,7 +102,7 @@ const ACTIONS = {
     continue: closing(data.continueChat),
     new: async (S, H, e) => {
         H.close();
-        if (!(await data.startNewChat(e))) toastr.info('지금은 열 수 없어서 새 대화를 만들지 않았어요. 답을 다 받은 뒤 다시 눌러 주세요.');
+        if (!(await data.startNewChat(e))) toastr.info('지금은 이 채팅을 열 수 없어서 새 대화를 만들지 못했어요. 답을 다 받은 뒤 다시 눌러 주세요.');
     },
     // 카드 편집 · 그룹 편집은 창을 닫지 않고 창 안에 실리태번 편집 칸을 띄움(character_shelf.js openEditor)
     edit: (S, H, e) => H.openEditor(e),

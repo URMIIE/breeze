@@ -2,10 +2,10 @@
 //
 // 멈춤 알아채기: 첫 글이 올 때까지의 기다림과, 글이 오다가 멈춘 사이를 따로 잰다.
 //   글 사이 멈춤(idle)은 받은 조각이 남아 있으니 부르는 쪽이 남은 부분만 다시 보낼 수 있다.
-//   첫 글 기다림(first)이 넘쳐도 끊기만 하고 다시 보내지 않는다: 공급자가 앞 요청을 아직 처리 중이면 두 번 청구된다(2026-11-07 사용자 결정).
+//   첫 글 기다림(first)이 넘쳐도 끊기만 하고 다시 보내지 않는다: 공급자가 앞 요청을 아직 처리 중이면 두 번 청구된다.
 //   첫 글 시계는 기본으로 걸지 않는다(store/settings.js stallFirst 의 주석).
 //   추론 조각(reasoning)이 와도 모델이 일하는 중이라 살아 있는 것으로 본다(글만 세면 답 중간에 추론하는 모델을 끊었다).
-// 다시 보내기: 오류가 나도 저절로 다시 보내지 않는다(2026-11-27 사용자 결정). 글이 오다 멈췄을 때만 job/run.js 가 남은 부분을 다시 보낸다.
+// 다시 보내기: 오류가 나도 저절로 다시 보내지 않는다. 글이 오다 멈췄을 때만 job/run.js 가 남은 부분을 다시 보낸다.
 
 import { outputRoom, learnFromCut, learnCap } from './room.js';
 import { limitsOf } from '../core/model-limits.js';
@@ -119,7 +119,7 @@ function failure(error) {
 }
 
 /**
- * 요청 한 번(다시 보내기 없이). 늘 흘려 받는다(2026-11-26 사용자 결정).
+ * 요청 한 번(다시 보내기 없이). 늘 흘려 받는다.
  * 글을 받다가 연결이 끊기면 받은 데까지를 답으로 돌려준다: 같은 요청을 통째로 다시 보내면 값이 두 번 든다.
  * 엔진이 그것을 끊긴 답으로 보고 남은 조각만 이어 받는다. 한 글자도 못 받은 오류만 던진다(부르는 쪽이 한 번 더 보낼 수 있다).
  * @param {number} o.room 실을 최대 출력 토큰
@@ -198,8 +198,8 @@ async function withinEffort(attempt, model, sentEffort) {
 
 function stallError(kind, settings) {
     const message = kind === 'first'
-        ? `첫 글이 ${settings.stallFirst}초 동안 오지 않아 끊었어요.`
-        : `${settings.stallIdle}초 동안 글이 더 오지 않아 끊었어요.`;
+        ? `${settings.stallFirst}초 동안 번역이 오지 않아서 요청을 끊었어요.`
+        : `${settings.stallIdle}초 동안 번역이 더 오지 않아서 요청을 끊었어요.`;
     return Object.assign(new Error(message), { stall: kind });
 }
 

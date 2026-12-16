@@ -1,13 +1,13 @@
 // 휴대폰에서 고치기(연필)를 누를 때 고치던 메시지가 화면 밖으로 밀려나지 않게.
 // 까닭: 실리태번은 고치는 칸을 열면서 칸에 초점을 주고 글 끝에 글쇠 자리를 둔다(messageEdit). 휴대폰 브라우저는 초점 · 글쇠 자리를 보이게 하려고
-//       채팅을 굴리고, 곧이어 키보드가 올라와 보이는 높이가 줄면 한 번 더 굴린다. 메시지가 길면 글 끝이 보이도록 메시지 첫머리가 화면 위로 사라진다.
-//       실리태번은 마지막 메시지일 때만 굴림 위치를 되돌린다.
-// 하는 일: 폭 768 이하에서 연필을 누른 순간 그 메시지 첫머리의 화면 속 높이를 적어 두고, 잠깐 동안 채팅이 굴러가거나 보이는 높이가 바뀌면
-//          첫머리를 그 높이로 되돌린다. 키보드가 그 높이를 덮으면 보이는 칸 맨 위에 둔다. 사람이 채팅을 만지면(누르기 · 굴리기) 바로 그만둔다.
-// PC(폭 769 이상)는 연필 누름부터 보지 않으므로 실리태번 그대로. 굴림은 scrollTop 에 값을 넣는 것만 쓴다(부드럽게 굴리기는 안 씀).
+//       채팅을 스크롤하고, 곧이어 키보드가 올라와 보이는 높이가 줄면 한 번 더 스크롤한다. 메시지가 길면 글 끝이 보이도록 메시지 첫머리가 화면 위로 사라진다.
+//       실리태번은 마지막 메시지일 때만 스크롤 위치를 되돌린다.
+// 하는 일: 폭 768 이하에서 연필을 누른 순간 그 메시지 첫머리의 화면 속 높이를 적어 두고, 잠깐 동안 채팅이 스크롤되거나 보이는 높이가 바뀌면
+//          첫머리를 그 높이로 되돌린다. 키보드가 그 높이를 덮으면 보이는 칸 맨 위에 둔다. 사람이 채팅을 만지면(누르기 · 스크롤) 바로 그만둔다.
+// PC(폭 769 이상)는 연필 누름부터 보지 않으므로 실리태번 그대로. 스크롤은 scrollTop 에 값을 넣는 것만 쓴다(부드럽게 스크롤은 안 씀).
 // 겹침 감지: 붙잡는 동안(이미 지켜보는 HOLD_MS)만 채팅 칸 scrollTop 쓰기를 한 겹 거쳐 누가 썼는지 본다(lib/scroll-rival.js, 100px 안쪽 제자리 맞추기는 뺌).
 //   다른 확장이 그 메시지 첫머리를 같은 높이에 두는 값을 쓰면 같은 일 → 쉼, 다른 값을 우리 되돌림과 번갈아 두 번 넘게 쓰면 → 물러남.
-//   실리태번 자체, 실리태번 안 확장, breeze 가 쓴 것은 실리 기본으로 봄(브라우저가 초점 따라 굴리는 것은 스크립트가 아니라 안 잡힘)
+//   실리태번 자체, 실리태번 안 확장, breeze 가 쓴 것은 실리 기본으로 봄(브라우저가 초점 따라 스크롤하는 것은 스크립트가 아니라 안 잡힘)
 import { watchScrollRival } from '../lib/scroll-rival.js';
 import { restOnce } from '../lib/rest-once.js';
 const NARROW = '(max-width: 768px)';
@@ -63,8 +63,8 @@ function watchOthers() {
         spot: () => { const mes = !resting.on && hold && mesById(chat, hold.id); return mes ? chat.scrollTop + deltaOf(mes) : undefined; },
         aim: (value) => (typeof value === 'number' ? value : undefined),
         close: (v, spot) => Math.abs(v - spot) <= 2,
-        onSame: (who) => { resting.rest('same', { saw: '휴대폰에서 고치기를 누른 뒤 그 메시지 첫머리가 이미 같은 자리에 붙잡혀 있었어요', who }); end(); },
-        onClash: (who) => { resting.rest('clash', { saw: '휴대폰에서 고치기를 누른 뒤 채팅이 다른 자리로 거듭 옮겨졌어요', who }); end(); },
+        onSame: (who) => { resting.rest('same', { saw: '휴대폰에서 수정을 누르면 그 메시지가 이미 제자리에 고정돼 있어요.', who }); end(); },
+        onClash: (who) => { resting.rest('clash', { saw: '휴대폰에서 수정을 누르면 화면이 다른 곳으로 여러 번 스크롤돼요.', who }); end(); },
     });
 }
 
@@ -94,7 +94,7 @@ function onClick(e) {
     for (const g of GESTURES) chat.addEventListener(g, end, { capture: true, passive: true });
     endTimer = setTimeout(end, HOLD_MS);
     watchOthers();
-    // 칸이 열리고 초점 · 글쇠 자리로 굴러간 첫 화면 전에 한 번
+    // 칸이 열리고 초점 · 글쇠 자리로 스크롤된 첫 화면 전에 한 번
     requestAnimationFrame(pin);
 }
 

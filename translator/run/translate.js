@@ -3,7 +3,7 @@
 // 흐름: 조각내기 → 이미 있는 번역 채우기 → 가리기 → 한도에 맞춰 묶기 → 보내고 받는 대로 풀기 → 잇기(끊긴 답은 이어 받지 않는다: 받은 데까지만)
 // 답 하나는 요청 한 번이다: 원문이 남은 조각 · 끝이 끊긴 조각을 저절로 다시 보내지 않는다(남은 것은 다시 번역 버튼으로).
 // 받은 조각은 버리지 않는다: 조각이 닫힐 때마다 onPiece 로 알리고(부르는 쪽이 적어 둔다), 실패해도 그때까지의 결과를 오류에 실어 보낸다.
-// 예외 하나: 문단 번호가 어긋난 답(core/reply.js finish 의 shifted)은 그 묶음의 조각을 하나도 붙이지 않는다(이 기능 때문에 이 파일을 고침: 사용자 OK, 2026-12-01).
+// 예외 하나: 문단 번호가 어긋난 답(core/reply.js finish 의 shifted)은 그 묶음의 조각을 하나도 붙이지 않는다(이 기능 때문에 이 파일을 고침).
 
 import { split, join, isSent } from '../core/split.js';
 import { mask, unmask, hasBody } from '../core/protect.js';
@@ -153,6 +153,9 @@ async function sendRound(run, items, { extras = null } = {}) {
     // 말한 사람을 적게 할지: 이름표 없는 대사 줄이 있을 때만(본문 꼴일 때). 사람 묶음의 글자도 이때만 싣는다
     const marks = (!run.shape || run.shape === SHAPE) && needsMarks(own);
     const filling = run.parts({ lang: run.lang, bodies: own, source: own.join('\n\n'), sources: items.map(item => run.pieces[item.index].src), marks });
+    // 문단마다 짝인 목록(말한 사람, 앞 번역)은 본문 조각 차례다: 덧붙인 글이 앞에 실리면 그 수만큼 빈칸을 앞에 둔다.
+    //   안 밀었더니 대사마다 몇 문단 뒤 대사의 사람이 적혀 나가, 말한 사람이 둘로 저장됐다
+    for (const key of ['known', 'previous']) if (first && Array.isArray(filling[key])) filling[key] = [...Array(first).fill(''), ...filling[key]];
     if (more.length) filling.notes = [...(filling.notes ?? []), extras.note(extraAt + 1, extraAt + more.length)];
     // 답의 글자를 풀 표: 넘겨받은 것, 없으면 사람 묶음 글에서 글자 → 이름(이름은 부르는 쪽이 사람으로 다시 찾는다)
     const table = filling.letters ?? lettersOfBlock(filling.people);

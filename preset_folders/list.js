@@ -56,7 +56,7 @@ function headHtml() {
     </div>`;
 }
 
-// data: 막 만든 목록이 있으면 넘겨받음(목록을 열 때 같은 목록을 두 번 만들었음, 2026-12-09 배포 전 점검)
+// data: 막 만든 목록이 있으면 넘겨받음(목록을 열 때 같은 목록을 두 번 만들었음)
 function render(data = M.build()) {
     if (!panel) return;
     const S = M.state();
@@ -82,7 +82,7 @@ function open(from = null) {
     anchor = from;
     M.placeNew();
     panel = document.createElement('div');
-    // 입력창 버튼에서 연 목록은 간소화(2026-12-09 사용자 '프리셋목록뜨는건 좀더 간소화된 버전으로'): 찾기 칸과 목록만, 한 단
+    // 입력창 버튼에서 연 목록은 간소화: 찾기 칸과 목록만, 한 단
     panel.className = from ? 'etk-pf-panel etk-pf-compact' : 'etk-pf-panel';
     panel.setAttribute('role', 'listbox');
     panel.setAttribute('aria-label', '프리셋 고르기');

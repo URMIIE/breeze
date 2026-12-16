@@ -288,7 +288,7 @@ function gapPairs() {
     const R = (e) => e.getBoundingClientRect();
     // 화면에서 먼 메시지는 그리기를 건너뛰어(content-visibility) 안쪽 자리를 잴 수 없어서 뺌
     const mes = [...document.querySelectorAll('#chat > .mes')].filter(m => m.getBoundingClientRect().height > 0 && getComputedStyle(m).contentVisibility !== 'auto').slice(-8);
-    // 굴림에 따라 자리가 바뀌는 칸(sticky · fixed)은 메시지 자리와 상관없어 뺌
+    // 스크롤에 따라 자리가 바뀌는 칸(sticky · fixed)은 메시지 자리와 상관없어 뺌
     // 크기부터 보고(싼 것) 크기 있는 칸만 계산된 스타일을 한 번 읽음: 긴 메시지는 칸이 수천 개라 칸마다 두 번 읽으면 버튼 한 번에 0.2초가 걸렸음
     const edge = (m) => { let top = Infinity, bot = -Infinity; for (const e of m.querySelectorAll('*')) { const r = R(e); if (r.width <= 2 || r.height <= 2 || (r.top >= top && r.bottom <= bot)) continue; const c = getComputedStyle(e); if (c.display === 'none' || c.visibility === 'hidden' || parseFloat(c.opacity) <= 0.05 || /sticky|fixed/.test(c.position)) continue; top = Math.min(top, r.top); bot = Math.max(bot, r.bottom); } return [top, bot]; };
     const ed = mes.map(edge), out = [];

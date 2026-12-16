@@ -1,4 +1,4 @@
-// 줄 끌기: 손잡이 없이 줄 자체를 끈다(사용자 "위아래 버튼은 번잡", "손잡이도 빼").
+// 줄 끌기: 손잡이 없이 줄 자체를 끈다(위아래 버튼, 손잡이 없음).
 // 마우스: 누른 채 6px 넘게 움직이면 끌기. 손가락: 0.4초 길게 누르면 줄이 떠오르고 그때부터 끌기(그 전에 움직이면 그냥 스크롤).
 // 끌 줄은 [data-drag], 놓을 자리는 [data-drop]. 놓으면 onDrop(끈 줄, 놓은 줄, 'before' | 'after' | 'into').
 // 폴더 줄(data-drop="folder")에 프리셋을 놓으면 'into', 폴더를 놓으면 위아래 절반으로 'before' 'after'.
@@ -50,7 +50,7 @@ export function makeDraggable(root, { onDrop, scrollers = () => [] }) {
         }
         if (!drag.raf) drag.raf = requestAnimationFrame(autoScroll);
     }
-    // 목록 위아래 가장자리에 손을 대면 그쪽으로 굴림
+    // 목록 위아래 가장자리에 손을 대면 그쪽으로 스크롤
     function autoScroll() {
         if (!drag) return;
         drag.raf = 0;

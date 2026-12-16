@@ -133,7 +133,7 @@ export function reorderTags(ids) {
     order.forEach((t, i) => { t.sort_order = i; });
     if (power_user.tag_sort_mode !== tag_sort_mode.MANUAL) {
         power_user.tag_sort_mode = tag_sort_mode.MANUAL;
-        toastr.info('태그 정렬을 끌어서 정한 차례로 바꿨어요.');
+        toastr.info('태그 정렬을 직접 드래그한 순서로 바꿨어요.');
     }
     printCharactersDebounced();
     saveSettingsDebounced();

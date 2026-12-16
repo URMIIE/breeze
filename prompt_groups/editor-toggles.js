@@ -81,7 +81,7 @@ function wireToggleRows(ed) {
         const why = renameBlock(id);
         return `<button type="button" class="etk-pg-ed-rename${why ? ' etk-pg-ed-rename-off' : ''}" title="${e(why || tr`Rename toggle`)}" aria-label="${e(why || tr`Rename toggle`)}"${why ? ' aria-expanded="false"' : ''}><i class="fa-solid fa-pencil"></i></button>`;
     };
-    // 토글 목록 — 고르기는 예전 편집 창과 같음 (누르기 · Shift 범위 · 끌어 칠하기 · 폰은 길게 누른 뒤 끌기)
+    // 토글 목록: 고르기는 예전 편집 창과 같음 (누르기 · Shift 범위 · 끌어 칠하기 · 폰은 길게 누른 뒤 끌기)
     for (const it of ed.order) {
         const li = document.createElement('li');
         li.className = 'etk-pg-ed-row' + (it.divider ? ' etk-pg-ed-div' : '') + (it.on ? '' : ' etk-pg-ed-off');
@@ -118,7 +118,7 @@ function wireRowState(ed) {
             const how = g && ed.impRes?.how[li.dataset.id], hw = li.querySelector('.etk-pg-ed-how');
             hw.hidden = !how;
             hw.textContent = how === 'name' ? tr`by name` : how === 'placed' ? tr`new toggle` : '';
-            // 자동 그룹: 이번에 그룹이 바뀐 토글 — 기존 그룹에 들어감 / 새 그룹
+            // 자동 그룹: 이번에 그룹이 바뀐 토글. 기존 그룹에 들어감 / 새 그룹
             const nw = li.querySelector('.etk-pg-ed-new'), moved = ed.movedHere(li.dataset.id);
             nw.hidden = !moved;
             if (moved) nw.title = ed.isOld(g) ? tr`Goes into an existing group` : tr`Goes into a new group`;
@@ -306,7 +306,7 @@ function wireCarry(ed) {
         el.style.left = `${ev.clientX + 14 - dx}px`;
         el.style.top = `${ev.clientY + 12 - dy}px`;
     }
-    // 그룹이 많아 목록이 스크롤될 때: 위 · 아래 끝 가까이 끌고 있으면 그쪽으로 굴림
+    // 그룹이 많아 목록이 스크롤될 때: 위 · 아래 끝 가까이 끌고 있으면 그쪽으로 스크롤
     function carryScroll() {
         if (!carry?.moving) return;
         const r = ed.treeEl.getBoundingClientRect(), edge = 28;

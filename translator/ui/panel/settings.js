@@ -45,7 +45,7 @@ function keyAsClick(event) {
 
 // ── 보기 ──
 export { DEFAULT_VIEW };   // 값은 store/settings.js 한 곳에
-const WHEN = [['tap', '문단을 누르면 그 아래에'], ['bubble', '문단을 누르면 말풍선으로'], ['every', '늘, 문단마다 아래에 붙여서'], ['said', '늘, 대사에만 붙여서']];
+const WHEN = [['tap', '문단을 누르면 그 아래에'], ['bubble', '문단을 누르면 말풍선으로'], ['every', '늘, 문단마다 아래에 붙여서'], ['said', '늘 대사 아래에만']];
 const VIEW_DEMO = { tr: ['"오늘은 비가 오네."', '창밖을 보다가 우산을 집어 들었다.'], src: ['"It\'s raining today."', 'After a glance out the window, the umbrella came along.'] };
 const tapped = when => when === 'tap' || when === 'bubble';
 
@@ -177,7 +177,7 @@ const RULE_EXAMPLE = `<div class="lab two2"><span>이렇게 반영돼요</span><
 
 function rulesHtml(context, rules, state) {
     return `<div class="rlist">${rules.map(rule => ruleRow(context, rule, state.open)).join('')}</div>
-<div class="btr-rules-new"><input type="text" class="input" data-new placeholder="규칙을 한 줄로 적어요" enterkeyhint="done" value="${esc(state.draft)}" aria-label="새 규칙">
+<div class="btr-rules-new"><input type="text" class="input" data-new placeholder="규칙을 한 줄로 적어 주세요" enterkeyhint="done" value="${esc(state.draft)}" aria-label="새 규칙">
 ${scopeSelect(context, state.scope)}<button type="button" class="go sm solid" data-act="add">넣기</button></div>
 ${RULE_EXAMPLE}`;
 }

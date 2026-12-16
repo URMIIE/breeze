@@ -17,7 +17,7 @@ function findTraces() {
         if (m.is_system && !m._summarizedHidden) out.push({ i, reason: '내가 숨긴 메시지', checked: false });
         else if (m.is_user && QR_PROMPT_RE.test(m.mes ?? '')) out.push({ i, reason: 'QR 지시문 같아요', checked: false });
         else if (!m.is_user && prev?.i === i - 1 && prev.reason === 'QR 지시문 같아요') out.push({ i, reason: '위 지시문의 답', checked: false });
-        else if (!m.is_user && !m.is_system && chat[i - 1] && !chat[i - 1].is_user && !chat[i - 1].is_system) out.push({ i, reason: '봇 메시지가 연달아 있어요 (QR 결과일 수도)', checked: false });
+        else if (!m.is_user && !m.is_system && chat[i - 1] && !chat[i - 1].is_user && !chat[i - 1].is_system) out.push({ i, reason: '봇 메시지가 연달아 있어요 (QR 결과일 수도 있어요)', checked: false });
     }
     return out;
 }
@@ -36,8 +36,8 @@ export function openTraceCleaner() {
             return `<label class="qrs-trace"><input type="checkbox" data-k="${k}" ${t.checked ? 'checked' : ''}>
               <span><b>#${t.i}</b> ${esc(m.name)} <small>· ${esc(t.reason)}</small><br><span class="qrs-trace-text">${esc(String(m.mes ?? '').replace(/\s+/g, ' ').slice(0, 120))}</span></span></label>`;
         }).join('') : '<div class="qrs-empty">찾은 흔적이 없어요.</div>'}</div>
-          ${traces.length ? '<div class="qrs-actions"><button class="qrs-btn qrs-btn-main" data-act="go">체크한 것 QR 기록으로</button></div>' : ''}
-          <div class="qrs-help">여러 메시지를 한데 묶은 요약(#10-20 같은 것)에 이미 섞여 들어간 내용은 자동으로 안 빠져요. 그 구간은 요약 확장에서 다시 요약해 주세요.</div>
+          ${traces.length ? '<div class="qrs-actions"><button class="qrs-btn qrs-btn-main" data-act="go">체크한 메시지를 QR 기록으로 옮기기</button></div>' : ''}
+          <div class="qrs-help">여러 메시지를 한데 묶은 요약(#10-20 같은 것)에 이미 들어간 내용은 같이 빠지지 않아요. 그 구간은 요약 확장에서 다시 요약해 주세요.</div>
         </div></div></div>`);
     document.body.append(modal);
     modal.querySelector('.qrs-sheet-close').addEventListener('click', () => modal.remove());
@@ -47,10 +47,10 @@ export function openTraceCleaner() {
     edgeHeight(modalInner, modalSize, { centered: true });
     modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
     modal.querySelector('[data-act="go"]')?.addEventListener('click', async () => {
-        if (shelfState.busy || isGenerating()) { toastr.info('생성이 끝난 뒤에 해주세요.'); return; }
+        if (shelfState.busy || isGenerating()) { toastr.info('답을 다 받은 뒤에 눌러 주세요.'); return; }
         const picked = [...modal.querySelectorAll('input[data-k]:checked')].map(i => traces[Number(i.dataset.k)].i).sort((a, b) => a - b);
         if (!picked.length) return;
-        const ok = await c.Popup.show.confirm(`${picked.length}개 메시지를 QR 기록으로 옮길까요?`, '채팅에서는 빠지고, QR 기록에서 다시 꺼낼 수 있어요.');
+        const ok = await c.Popup.show.confirm(`메시지 ${picked.length}개를 QR 기록으로 옮길까요?`, '채팅에서는 빠지고, QR 기록에서 다시 꺼낼 수 있어요.');
         if (!ok) return;
         const store = (c.chatMetadata.qrShelfArchive ??= []);
         // contiguous picks become one archive entry
@@ -78,7 +78,7 @@ export function openTraceCleaner() {
         for (const [entry, ref] of refs) entry.anchor.at = ref ? c.chat.indexOf(ref) : -1;
         await c.saveMetadata();
         modal.remove();
-        toastr.success(`${picked.length}개를 QR 기록으로 옮겼어요.`);
+        toastr.success(`메시지 ${picked.length}개를 QR 기록으로 옮겼어요.`);
     });
 }
 
@@ -174,7 +174,7 @@ async function applyImport(data) {
     }
     const differentCats = data.categoriesText && data.categoriesText.trim() !== String(s.categoriesText).trim();
     if (differentCats) {
-        const ok = await c.Popup.show.confirm('카테고리 목록도 가져올까요?', '파일의 카테고리로 바꿔야 가져온 분류가 제자리에 들어가요. 안 바꾸면 안 맞는 건 미분류로 보여요.');
+        const ok = await c.Popup.show.confirm('카테고리 목록도 가져올까요?', '가져오면 지금 카테고리 목록이 파일의 목록으로 바뀌어요. 가져오지 않으면 지금 목록에 없는 카테고리의 QR은 미분류로 보여요.');
         if (ok) s.categoriesText = data.categoriesText;
     }
     for (const [name, info] of Object.entries(data.setInfo ?? {})) {
@@ -183,7 +183,7 @@ async function applyImport(data) {
     }
     if (data.mine) {
         const mapKey = k => keyMap.get(k) ?? k;
-        const ok = await c.Popup.show.confirm('즐겨찾기와 순서도 가져올까요?', '이 기기의 즐겨찾기, 카드 순서, 탭 순서가 파일 내용으로 바뀌어요.');
+        const ok = await c.Popup.show.confirm('즐겨찾기와 순서도 가져올까요?', '지금 즐겨찾기, QR 순서, 탭 순서가 파일에 저장된 내용으로 바뀌어요.');
         if (ok) {
             s.favorites = [...new Set((data.mine.favorites ?? []).map(mapKey))];
             s.cardOrder = Object.fromEntries(Object.entries(data.mine.cardOrder ?? {}).map(([k, v]) => [k, v.map(mapKey)]));
@@ -239,8 +239,8 @@ export async function autoImport() {
     }
     s.autoImportStamp = data.stamp;
     save();
-    if (r) toastr.info(`QR용 정규식 ${r}개를 꺼진 채로 넣었어요. 그 QR을 누르면 켜져요.`, 'QR 책장');
-    if (n) { renderDrawer(); renderFavStrip(); toastr.info(`${data.note || '새 QR'} ${n}개의 정리 결과를 붙였어요.`, 'QR 책장'); }
+    if (r) toastr.info(`QR에 쓰는 정규식 ${r}개를 꺼 둔 채로 추가했어요. 그 정규식을 쓰는 QR을 실행하면 켜져요.`, 'QR 책장');
+    if (n) { renderDrawer(); renderFavStrip(); toastr.info(`${data.note || '새 QR'}: 정리 결과 ${n}개를 가져왔어요.`, 'QR 책장'); }
 }
 
 // ---------- 채팅에 남은 QR 답 목록 · 내보내기 글 ----------

@@ -26,11 +26,11 @@ const route = (handler) => (req, res, next) => {
 };
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 따로 매김. 서버 플러그인이 바뀐 배포에서만 올림.
 // 화면과 자동 업데이트가 이 값으로 새 판을 견주고, versionOf 가 이 줄을 글자 꼴로 읽으므로 꼴(const PLUGIN_VERSION = '…';)을 바꾸지 않음
-const PLUGIN_VERSION = '1.2.16';
+const PLUGIN_VERSION = '1.2.17';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
 // 이 줄은 새 판의 applyUpdate 가 글자 꼴로 읽어 복사할 파일을 정함(filesOf). 꼴(한 줄, 작은따옴표 파일 이름)을 바꾸지 않음
-const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'package.json'];
+const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'list-memo.mjs', 'package.json'];
 let updatedTo = 0;
 // 디스크에 있는 플러그인 파일 내용의 지문. /status 가 보내고, 화면은 새 버전으로 저절로 다시 켤 때 같은 까닭으로 두 번 켜지 않게 이 값을 열쇠로 쓴다.
 // /status 는 자주 불려서 파일마다 수정 시각 · 크기가 그대로면 지난번 지문을 다시 씀
@@ -177,7 +177,8 @@ const optionalModule = (file) => import(`./${file}`).catch((e) => { console.warn
 const chatPreview = await optionalModule('chat-preview.mjs');
 const expressHooks = await optionalModule('express-hooks.mjs');
 const serverControl = await optionalModule('server-control.mjs');
-const FEATURES = ['lazy_load', 'folder_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold', 'preset_files', 'claims_early', 'format_hooks'];
+const listMemo = await optionalModule('list-memo.mjs');   // 테마 이름표, 봇 목록 기억. 없으면 예전처럼 전부 읽음
+const FEATURES = ['lazy_load', 'folder_cache', 'theme_cache', 'character_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold', 'preset_files', 'claims_early', 'format_hooks'];
 /** 기능 → 'on' | 'off' | 'mismatch: 까닭' | 'same: 까닭'(다른 쪽이 같은 일을 이미 해서 쉼, 까닭은 화면에 그대로 보이는 글) */
 const status = {};
 // 잠시 끔: breeze 설정 창의 '전부 잠시 끄기'가 켜고 끔. 켜져 있으면 가로챈 요청을 전부 원래 처리기로 넘기고 파일도 원본 그대로 보냄
@@ -193,7 +194,17 @@ let terminalLog = null;     // 터미널 기록 창(terminal-log.mjs). 못 불�
 // format_hooks 는 메시지별 정규식 유지가 쓰는 받침이라 늘 켬
 const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold', 'claims_early', 'format_hooks']);
 // cfg: 이미 읽은 config.json(여러 기능을 한 번에 볼 때 파일을 한 번만 읽게)
-const wanted = (name, cfg = readConfig()) => ALWAYS_ON.has(name) || (cfg.features || {})[name] !== false;
+// character_cache 는 config.json 에 적힌 값이 없으면 실리태번 config.yaml 의 얕은 봇 목록 값을 따름(켜고 끄면 그 값도 같이 바꿈)
+const ST_CONFIG = path.resolve(globalThis.COMMAND_LINE_ARGS?.configPath || path.join(ROOT, 'config.yaml'));
+// config.yaml 은 /status 마다 다시 읽지 않고 수정 시각이 바뀔 때만 읽음
+let lazyYaml = { at: null, on: false };
+function lazyCharactersInYaml() {
+    const at = fs.statSync(ST_CONFIG, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    if (at !== lazyYaml.at) lazyYaml = { at, on: listMemo?.readLazyCharacters(ST_CONFIG) === true };
+    return lazyYaml.on;
+}
+const wanted = (name, cfg = readConfig()) => ALWAYS_ON.has(name)
+    || ((cfg.features || {})[name] ?? (name === 'character_cache' ? lazyCharactersInYaml() : true)) !== false;
 const wantedAll = (cfg = readConfig()) => Object.fromEntries(FEATURES.map(f => [f, wanted(f, cfg)]));
 function rest(name, why) { status[name] = `mismatch: ${why}`; console.warn(`${TAG} ${name}: 이 실리태번 버전과 안 맞아 쉼: ${why}`); }
 function same(name, why) { status[name] = `same: ${why}`; console.warn(`${TAG} ${name}: 다른 쪽이 같은 일을 해서 쉼: ${why}`); }
@@ -377,6 +388,8 @@ function settingsBody(request, restJson, lazyOk) {
         fs.readdirSync(d.worlds).filter(f => path.extname(f).toLowerCase() === '.json').sort((a, b) => a.localeCompare(b)).map(f => path.parse(f).name))}`));
     for (const [dirKey, key] of PARSED_DIRS) {
         const lazy = lazyThemes && dirKey === 'themes';
+        // 지금 테마만 내용째 보낼 땐 파일마다 기억한 이름표로: 테마를 바꾸거나 하나 저장해도 전부 다시 열지 않음
+        if (lazy && listMemo && status.theme_cache === 'on') { pieces.push(`"${key}":${JSON.stringify(listMemo.lazyThemeList(d[dirKey], current.theme))}`); continue; }
         pieces.push(part(`${who}|${key}|${lazy ? `lazy:${current.theme}` : 'full'}`, folderStamp(d[dirKey]), () => {
             const items = readParsed(d[dirKey]);
             const list = lazy ? items.map(x => (x.data?.name === current.theme ? x.data : { name: x.data?.name, __lazyFile: x.file })) : items.map(x => x.data);
@@ -388,16 +401,20 @@ function settingsBody(request, restJson, lazyOk) {
 }
 
 async function setupSettings() {
-    const cache = wanted('folder_cache'), lazy = wanted('lazy_load');
+    const cache = wanted('folder_cache'), lazy = wanted('lazy_load'), themeMemo = wanted('theme_cache');
     status.folder_cache = cache ? 'on' : 'off';
     status.lazy_load = lazy ? 'on' : 'off';
+    status.theme_cache = themeMemo ? 'on' : 'off';
+    if (themeMemo && !listMemo) rest('theme_cache', 'list-memo.mjs 를 못 읽음');
+    else if (themeMemo && !lazy) same('theme_cache', '프리셋과 테마를 쓸 때만 불러오기가 꺼져 있어 할 일이 없어요');
     if (!cache && !lazy) return;
-    const both = (why) => { if (cache) rest('folder_cache', why); if (lazy) rest('lazy_load', why); };
+    const memoOn = () => status.theme_cache === 'on';
+    const both = (why) => { if (cache) rest('folder_cache', why); if (lazy) rest('lazy_load', why); if (memoOn()) rest('theme_cache', why); };
     let settingsRouter, themesRouter;
     try { settingsRouter = (await load('src/endpoints/settings.js')).router; themesRouter = (await load('src/endpoints/themes.js')).router; } catch (e) { return both(`본체 모듈을 못 읽음(${e.message})`); }
     const original = settingsRouter?.stack?.find(l => l.route?.path === '/get' && l.route.methods?.post)?.route?.stack?.[0]?.handle;
     if (typeof original !== 'function') return both('설정 읽기 처리기를 못 찾음');
-    const bothSame = (why) => { if (cache) same('folder_cache', why); if (lazy) same('lazy_load', why); };
+    const bothSame = (why) => { if (cache) same('folder_cache', why); if (lazy) same('lazy_load', why); if (memoOn()) same('theme_cache', why); };
     if (settingsRouter.stack.some(l => l.route?.path === '/get-preset')) return bothSame('다른 쪽이 이미 프리셋을 쓸 때만 불러오게 바꿔 두었어요');
     if (routeTaken(settingsRouter, '/get')) return bothSame(SETTINGS_TAKEN);
     const probe = probeSettingsHandler(original);
@@ -412,6 +429,7 @@ async function setupSettings() {
         let body;
         try {
             if (!cache) partMemo.clear();
+            if (status.theme_cache !== 'on') listMemo?.forgetThemes();
             body = settingsBody(request, restJson, status.lazy_load === 'on');   // 화면 쪽 조각이 안 맞아 쉬게 됐으면 전부 내용째
         } catch (e) {
             console.warn(`${TAG} 설정 묶음을 만들지 못해 원래 처리기로 넘김: ${e.message}`);
@@ -419,7 +437,7 @@ async function setupSettings() {
         }
         response.type('application/json').send(body);
     }));
-    watchRoute(settingsRouter, '/get', ['folder_cache', 'lazy_load'], SETTINGS_TAKEN);
+    watchRoute(settingsRouter, '/get', ['folder_cache', 'lazy_load', 'theme_cache'], SETTINGS_TAKEN);
     if (!lazy) return;
     putFirst(settingsRouter, makeLayer('post', '/get-preset', (request, response) => {
         const name = request.body?.name;
@@ -437,11 +455,48 @@ async function setupSettings() {
     }));
 }
 
+// 봇 목록 기억(character_cache): 얕은 목록(실리태번 config.yaml 의 lazyLoadCharacters)일 때 캐릭터 카드와 채팅 파일이 그대로면
+// 지난번 목록을 다시 씀(list-memo.mjs). 내용째 목록은 수십~수백 MB 라 기억하지 않음. 이 기능을 켜고 끄면 config.yaml 의 그 값도 같이 바꿈(POST /features)
+const CHARACTERS_TAKEN = '다른 서버 플러그인이 이미 봇 목록 불러오기를 맡고 있어요';
+async function setupCharacters() {
+    const on = wanted('character_cache');
+    status.character_cache = on ? 'on' : 'off';
+    if (!on) return;
+    if (!listMemo) return rest('character_cache', 'list-memo.mjs 를 못 읽음');
+    let charactersRouter, shallow;
+    try {
+        charactersRouter = (await load('src/endpoints/characters.js')).router;
+        shallow = !!(await load('src/util.js')).getConfigValue('performance.lazyLoadCharacters', false, 'boolean');
+    } catch (e) { return rest('character_cache', `본체 모듈을 못 읽음(${e.message})`); }
+    if (!shallow) return same('character_cache', '실리태번 config.yaml 의 lazyLoadCharacters 가 꺼져 있어요. 이 기능을 다시 켜고 서버를 다시 켜면 돼요');
+    // 주소에 처리기가 하나일 때만(앞에 미들웨어가 끼면 그걸 원래 처리기로 잘못 잡음)
+    const allRoute = charactersRouter?.stack?.find(l => l.route?.path === '/all' && l.route.methods?.post)?.route;
+    const original = allRoute?.stack?.length === 1 ? allRoute.stack[0].handle : null;
+    if (typeof original !== 'function') return rest('character_cache', '봇 목록 처리기를 못 찾았거나 처리기가 여럿이에요');
+    if (routeTaken(charactersRouter, '/all')) return same('character_cache', CHARACTERS_TAKEN);
+    // 우리보다 늦게 켜진 플러그인이 같은 주소를 맡으면 요청 때 알아채고 비킴
+    let known = null;
+    putFirst(charactersRouter, makeLayer('post', '/all', async (request, response, next) => {
+        if (known && !resting('character_cache') && postLayers(charactersRouter, '/all').some(l => !known.has(l))) same('character_cache', CHARACTERS_TAKEN);
+        if (paused || status.character_cache !== 'on') return next();
+        let out;
+        try { out = await listMemo.charactersList(original, request); } catch (e) {
+            console.warn(`${TAG} 봇 목록 기억 실패, 원래 처리기로 넘김: ${e.message}`);
+            return next();
+        }
+        if (out.passed) return next();
+        if (out.json !== undefined) return response.type('application/json').send(out.json);
+        return out.body === undefined ? response.sendStatus(out.code) : response.status(out.code).send(out.body);
+    }));
+    known = new Set(postLayers(charactersRouter, '/all'));
+}
+
 export async function init(router) {
     scratch = router;
     if (readConfig().autoUpdate === true) { try { applyUpdate(); } catch (e) { console.warn(`${TAG} 플러그인 자동 업데이트 실패: ${e.message}`); } }
     for (const f of FEATURES) status[f] = 'off';
     try { await setupSettings(); } catch (e) { console.warn(`${TAG} 설정 묶음 준비 실패: ${e.message}`); }
+    try { await setupCharacters(); } catch (e) { console.warn(`${TAG} 봇 목록 기억 준비 실패: ${e.message}`); }
     try { if (!chatPreview) throw new Error('chat-preview.mjs 를 못 읽음'); await chatPreview.setupChats({ load, putFirst, makeLayer, wanted, status, rest, same, resting, routeTaken, watchRoute, isPaused: () => paused, tag: TAG }); } catch (e) { console.warn(`${TAG} 채팅 목록 준비 실패: ${e.message}`); }
     // 프리셋 사본 · 업데이트 실패 까닭은 따로 둔 파일: 그 파일이 빠진 설치여도 나머지 기능은 돌게 불러오다 실패하면 그 일만 쉼
     try {
@@ -478,7 +533,7 @@ export async function init(router) {
     timer.unref?.();
     undo.push(() => clearInterval(timer));
 
-    // 모든 프리셋의 정규식만(breeze의 프리셋 모양 유지 · 미리보기가 씀) — 프리셋 전체를 하나씩 받지 않게. 폴더가 그대로면 지난번 것
+    // 모든 프리셋의 정규식만(breeze의 프리셋 모양 유지 · 미리보기가 씀): 프리셋 전체를 하나씩 받지 않게. 폴더가 그대로면 지난번 것
     router.post('/preset-regex', route((request, response) => {
         const dir = request.user.directories.openAI_Settings;
         const json = part(`${request.user.profile?.handle ?? ''}|preset-regex`, folderStamp(dir), () => {
@@ -557,7 +612,13 @@ export async function init(router) {
         json.features = { ...(json.features || {}), [name]: on };
         writeConfig(json);
         liveStatus(json);
-        res.send({ version: 2, features: status, wanted: wantedAll(json) });
+        // 봇 목록 기억은 실리태번 config.yaml 의 얕은 봇 목록도 같이 켜고 끔(그 값이 꺼져 있으면 봇 목록 기억이 일할 수 없음)
+        let configError;
+        if (name === 'character_cache') {
+            try { if (!listMemo) throw new Error('list-memo.mjs 를 못 읽음'); listMemo.writeLazyCharacters(ST_CONFIG, on); }
+            catch (e) { configError = e.message; console.warn(`${TAG} config.yaml 의 lazyLoadCharacters 를 못 바꿈: ${e.message}`); }
+        }
+        res.send({ version: 2, features: status, wanted: wantedAll(json), ...(configError ? { configError } : {}) });
     }));
 }
 

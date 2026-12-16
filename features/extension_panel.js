@@ -17,7 +17,7 @@ import { fromClasses, isThirdParty } from '../lib/who.js';
 import { bare } from './extension_panel_updates.js';
 let api = null, side = null, observer = null, resizer = null, timer = 0;
 let units = [], opened = new Set(), dragging = null;
-// edit: 이름 치는 중인 태그({ id } · 새 태그는 id 없음), confirm: 지울지 묻는 중인 태그 — 창을 띄우지 않고 그 자리에서
+// edit: 이름 치는 중인 태그({ id } · 새 태그는 id 없음), confirm: 지울지 묻는 중인 태그. 창을 띄우지 않고 그 자리에서
 const ui = { query: '', power: false, powerTab: 'on', picking: false, picked: new Set(), open: false, edit: null, confirm: null, iconFor: null, lastPick: null };
 
 const NONE = '::none', HIDDEN = '::hidden', FAV = '::fav', UNLISTED = '::unlisted';
@@ -155,7 +155,7 @@ function select(key, { fromUser = false } = {}) {
     showStart(u);   // 좁은 창: 펼친 목록은 위 줄을 직접 눌렀을 때만 닫음(확장을 골라도 열어 둠)
 }
 const scrollPanel = (dy) => { const p = panel(); p.scrollTo({ top: p.scrollTop + dy, behavior: 'instant' }); };
-// 고른 확장의 처음이 보이게 위로만 굴림: 좁은 창은 맨 위에 붙어 있는 '지금 보는 확장' 줄 바로 아래, 넓은 창은 창 맨 위
+// 고른 확장의 처음이 보이게 위로만 스크롤: 좁은 창은 맨 위에 붙어 있는 '지금 보는 확장' 줄 바로 아래, 넓은 창은 창 맨 위
 function showStart(u) {
     const line = narrow() ? side.getBoundingClientRect().bottom + 8 : panel().getBoundingClientRect().top;
     const over = line - u.holder.getBoundingClientRect().top;
@@ -171,7 +171,7 @@ function showList() {
 const OWN_PANEL = 'etk_settings';
 const searchText = (u) => (u.key === OWN_PANEL ? `${u.title} 브리즈` : u.title);
 function row(u, sec) {
-    const o = opts(), picked = ui.picked.has(u.key), ext = toggles.nameOf(u), on = !ext || toggles.isOn(ext);
+    const o = opts(), picked = ui.picked.has(u.key), ext = toggles.nameOf(u), owner = toggles.ownerOf(u), on = !owner || toggles.isOn(owner);
     return `<div class="etk-wip-book${u.key === o.last ? ' etk-on' : ''}${picked ? ' etk-picked' : ''}${on ? '' : ' etk-xp-offrow'}" data-key="${esc(u.key)}" data-sec="${esc(sec)}" tabindex="0">${ui.picking ? `<span class="etk-xp-pickbox"><input type="checkbox" tabindex="-1"${picked ? ' checked' : ''}></span>` : ui.power ? powerHtml(ext, on, u.title) : ''}<span class="etk-wip-bcol"><span class="etk-wip-bname">${esc(u.title)}${u.ver ? `<small class="etk-xp-ver">${esc(u.ver)}</small>` : ''}</span>${u.outside ? '<small class="etk-xp-outside">다른 확장에서 숨김</small>' : ''}</span>${!ui.picking && shows('update') && updates.outdated(u) ? `<i class="etk-xp-up fa-solid ${updates.isUpdating(u) ? 'fa-spinner fa-spin' : 'fa-circle-arrow-up'} interactable" tabindex="0" title="새 버전 받기 (${esc(updates.extOf(u))})"></i>` : ''}${ui.picking || !shows('fav') ? '' : `<i class="etk-xp-star fa-star ${o.favs.includes(u.key) ? 'fa-solid etk-on' : 'fa-regular'} interactable" tabindex="0" title="${o.favs.includes(u.key) ? '즐겨찾기에서 빼기' : '즐겨찾기(맨 위에 늘 보임)'}"></i>`}</div>`;
 }
 // 이름 앞 전원 표시(켜고 끄기 모드에서만): 누르면 켜고 끔(바꾼 것은 새로고침해야 적용: 목록 위 줄에 모아 보임).
@@ -182,7 +182,7 @@ const powerHtml = (ext, on, name) => (ext
 // 확장 켜고 끄기를 누르면 목록 위에 갈래 둘: '켜진 확장'(평소 목록 + 이름 앞 전원 표시) · '쉬는 확장'(아래 이름 버튼)
 function powerTabs() {
     const rest = toggles.ready() ? toggles.resting().filter(x => !x.on).length : '';
-    const live = units.filter(u => { const n = toggles.nameOf(u); return !n || toggles.isOn(n); }).length;
+    const live = units.filter(u => { const n = toggles.ownerOf(u); return !n || toggles.isOn(n); }).length;
     const tab = (id, label, n) => `<span class="etk-xp-ptab interactable${ui.powerTab === id ? ' etk-on' : ''}" tabindex="0" data-tab="${id}">${label} <small>${n}</small></span>`;
     return `<div class="etk-xp-ptabs">${tab('on', '켜진 확장', live)}${tab('rest', '쉬는 확장', rest)}</div>`;
 }
@@ -241,9 +241,9 @@ function section(id, name, list, { real = false } = {}) {
 
 // 태그 묶음 순서: 가나다순, 묶음을 끌어 옮긴 적이 있으면(manualTags) 옮겨 둔 순서(o.tags 순서, 새 태그는 맨 뒤)
 const tagOrder = () => { const o = opts(); return o.manualTags ? [...o.tags] : [...o.tags].sort((a, b) => a.localeCompare(b, 'ko')); };
-// 끌기를 시작할 때: 손을 따라다니는 이름표(ghost)를 붙이고, 목록 위 · 아래 끝 가까이 대고 있으면 목록을 굴림(멀리 있는 묶음에도 놓을 수 있게).
-// pointer() = 지금 손 위치 [x, y], onRoll(x, y) = 굴린 뒤 놓을 자리 표시를 다시. 돌려줌: { ghost, roll(굴리기 setInterval 번호) }
-const ROLL_EDGE = 36, ROLL_EVERY_MS = 16;   // 끝에서 이만큼(px) 안이면 굴림, 굴리는 간격(한 화면 그림마다)
+// 끌기를 시작할 때: 손을 따라다니는 이름표(ghost)를 붙이고, 목록 위 · 아래 끝 가까이 대고 있으면 목록을 스크롤(멀리 있는 묶음에도 놓을 수 있게).
+// pointer() = 지금 손 위치 [x, y], onRoll(x, y) = 스크롤한 뒤 놓을 자리 표시를 다시. 돌려줌: { ghost, roll(스크롤 setInterval 번호) }
+const ROLL_EDGE = 36, ROLL_EVERY_MS = 16;   // 끝에서 이만큼(px) 안이면 스크롤, 스크롤하는 간격(한 화면 그림마다)
 function beginDragGhost(text, pointer, onRoll) {
     const ghost = document.createElement('div');
     ghost.className = 'etk-wip-ghost'; ghost.textContent = text;
@@ -355,11 +355,11 @@ function render() {
     foot.innerHTML = ui.picking
         ? `<span class="etk-wip-count">${n}개 선택</span><span class="etk-wip-gap"></span>${shows('update') && pickedOld().length ? `<div class="menu_button etk-xp-uppick" tabindex="0"><i class="fa-solid fa-circle-arrow-up"></i> 고른 ${pickedOld().length}개 업데이트</div>` : ''}<div class="menu_button etk-wip-pick">끝내기</div>`
             + `<div class="etk-xp-tags">${o.tags.map(t => { const all = n && [...ui.picked].every(k => tagsOf(k).includes(t)); return `<span class="etk-xp-tag interactable${all ? ' etk-on' : ''}${n ? '' : ' disabled'}" tabindex="0" data-tag="${esc(t)}">${esc(t)}</span>`; }).join('')}<span class="etk-xp-tag etk-xp-newtag interactable" tabindex="0"><i class="fa-solid fa-plus"></i> 새 태그</span>${n ? `<span class="etk-xp-tag etk-xp-hide interactable" tabindex="0">${[...ui.picked].every(k => hidden.has(k)) ? '<i class="fa-solid fa-eye"></i> 다시 보이기' : '<i class="fa-solid fa-eye-slash"></i> 숨기기'}</span>` : ''}</div>`
-        : !shows('hint') ? '' : `<small class="etk-wip-draghint">${matchMedia('(pointer: coarse)').matches ? '길게 눌러 끌면' : '끌어서'} 순서를 바꾸거나 다른 태그로 옮길 수 있어요</small>`;   // 손가락은 길게 눌러야 끌기가 시작됨(그냥 밀면 목록이 굴러감)
+        : !shows('hint') ? '' : `<small class="etk-wip-draghint">${matchMedia('(pointer: coarse)').matches ? '길게 눌러 드래그하면' : '드래그해서'} 순서를 바꾸거나 다른 태그로 옮길 수 있어요</small>`;   // 손가락은 길게 눌러야 끌기가 시작됨(그냥 밀면 목록이 스크롤됨)
     side.querySelector('.etk-xp-pickbtn').classList.toggle('etk-on', ui.picking);
     // 모두 접기 · 펴기: 하나라도 펼쳐져 있으면 접기, 다 접혀 있으면 펴기
     const anyOpen = !!side.querySelector('.etk-wip-folder .etk-wip-book'), fb = side.querySelector('.etk-xp-foldall');
-    fb.classList.toggle('fa-angles-up', anyOpen); fb.classList.toggle('fa-angles-down', !anyOpen); fb.title = anyOpen ? '묶음 모두 접기' : '묶음 모두 펴기';
+    fb.classList.toggle('fa-angles-up', anyOpen); fb.classList.toggle('fa-angles-down', !anyOpen); fb.title = anyOpen ? '묶음 모두 접기' : '묶음 모두 펼치기';
     side.classList.toggle('etk-open', ui.open);
     const cur = units.find(x => x.key === o.last);
     side.querySelector('.etk-wip-now span').textContent = cur?.title || '확장 고르기';
@@ -505,7 +505,7 @@ async function onClick(e) {
 }
 function onKey(e) {
     if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('.etk-wip-book, .etk-wip-fhead, .etk-wip-now, .etk-xp-tag, .etk-xp-newtag, .etk-xp-star, .etk-xp-up, .etk-xp-upall, .etk-xp-uppick, .etk-xp-check, .etk-xp-foldall, .etk-xp-pickbtn, .etk-xp-pick, .etk-xp-color, .etk-xp-sw, .etk-xp-powerbtn, .etk-xp-ptab, .etk-xp-restname, .etk-xp-reloadnow')) return;
-    // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
+    // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘)
     e.preventDefault(); e.stopPropagation(); e.target.click();
 }
 
@@ -577,7 +577,7 @@ function startSwipePick(e, r0) {
         // 접힌 묶음 위를 지나가면 그 묶음을 통째로
         const fh = under?.closest('.etk-wip-fhead'), fall = fh?.querySelector('.etk-wip-fall');
         if (fall && !seen.has(fh) && !fh.parentElement.querySelector('.etk-wip-book')) { seen.add(fh); for (const k of secKeys.get(fh.parentElement.dataset.sec) || []) on ? ui.picked.add(k) : ui.picked.delete(k); fall.checked = on; }
-        if (ev.clientY < tb.top + 28) tree.scrollTop -= 12; else if (ev.clientY > tb.bottom - 28) tree.scrollTop += 12;   // 가장자리에 대면 목록을 굴림
+        if (ev.clientY < tb.top + 28) tree.scrollTop -= 12; else if (ev.clientY > tb.bottom - 28) tree.scrollTop += 12;   // 가장자리에 대면 목록을 스크롤
     };
     const up = () => {
         box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up);
@@ -667,8 +667,8 @@ function startRowDrag(e, r) {
         cleanup();
         if (started) render();
     };
-    // 손가락: 끌기 신호는 터치 신호로 받음. 손가락을 움직이는 순간 브라우저가 화면 굴리기로 넘겨받으며 포인터 신호를 끊어(pointercancel)
-    //   길게 눌러 집은 줄을 끌 수 없었음 — 터치 신호는 그 뒤에도 끝까지 옴. 집은 뒤엔 화면이 안 굴러가게 막음
+    // 손가락: 끌기 신호는 터치 신호로 받음. 손가락을 움직이는 순간 브라우저가 화면 스크롤로 넘겨받으며 포인터 신호를 끊어(pointercancel)
+    //   길게 눌러 집은 줄을 끌 수 없었음: 터치 신호는 그 뒤에도 끝까지 옴. 집은 뒤엔 화면이 안 스크롤되게 막음
     const noScroll = (te) => { if (started) { if (te.cancelable) te.preventDefault(); const p = te.touches[0]; if (p) { lastX = p.clientX; lastY = p.clientY; mark(p.clientX, p.clientY); } } else if (touch) { const p = te.touches[0]; if (p && Math.hypot(p.clientX - sx, p.clientY - sy) > 8) cleanup(); } };
     const touchUp = () => up();
     const cleanup = () => {
@@ -708,8 +708,8 @@ async function lookOther() {
     if (rested.other) return;
     const columns = cols();
     const tries = [];   // [무엇을 봤는지, 주인을 물을 요소]
-    for (const h of firstHolders) if (h.isConnected && !columns.some(c => c.contains(h)) && h.parentElement) { tries.push(['확장 창의 확장 칸을 그쪽이 원래 자리 밖으로 옮겼어요', h.parentElement]); break; }
-    for (const c of [...(block()?.children || [])].filter(x => x.classList.length && !x.matches(SKIP)).slice(0, 8)) tries.push(['확장 창 안에 그쪽이 넣은 칸이 끼어 있어요', c]);
+    for (const h of firstHolders) if (h.isConnected && !columns.some(c => c.contains(h)) && h.parentElement) { tries.push(['확장 창에 있던 설정 칸이 다른 곳으로 옮겨져 있어요.', h.parentElement]); break; }
+    for (const c of [...(block()?.children || [])].filter(x => x.classList.length && !x.matches(SKIP)).slice(0, 8)) tries.push(['확장 창에 원래 없던 칸이 들어 있어요.', c]);
     // 실리태번 요소는 주인이 안 찾아지므로(클래스가 실리태번 CSS 에만 있음) 확장 폴더가 찾아진 것만 알림
     for (const [saw, el] of tries) {
         const who = await fromClasses(el).catch(() => null);
@@ -755,12 +755,12 @@ export function start(a) {
     side.className = 'etk-wip-side etk-xp-side';
     side.innerHTML = `<div class="etk-wip-top"><div class="etk-wip-now" tabindex="0"><i class="fa-solid fa-puzzle-piece"></i><span></span><i class="fa-solid fa-chevron-down"></i></div></div>
         <div class="etk-wip-sidebody">
-            <div class="etk-xp-note" hidden><span>확장 이름으로 태그를 짐작해 붙여 봤어요. 틀린 건 끌어서 옮기면 돼요.</span><div class="etk-xp-noteact"><div class="menu_button etk-xp-keep">그대로 둘게요</div><div class="menu_button etk-xp-clear">태그 다 지우기</div></div></div>
+            <div class="etk-xp-note" hidden><span>확장 이름으로 태그를 짐작해 붙여 봤어요. 틀린 건 드래그해서 옮기면 돼요.</span><div class="etk-xp-noteact"><div class="menu_button etk-xp-keep">그대로 둘게요</div><div class="menu_button etk-xp-clear">태그 다 지우기</div></div></div>
             <div class="etk-wip-sidehead etk-xp-head"><input type="search" class="text_pole etk-wip-find" placeholder="${PH[0]}"><div class="menu_button etk-xp-foldall fa-solid fa-angles-up" tabindex="0" title="묶음 모두 접기"></div><div class="menu_button etk-xp-pickbtn fa-solid fa-square-check" tabindex="0" title="선택 (여러 개 골라 태그 붙이기나 숨기기)"></div><div class="menu_button etk-xp-powerbtn fa-solid fa-power-off" tabindex="0" title="확장 켜고 끄기"></div></div>
             <div class="etk-wip-tree"></div>
             <div class="etk-wip-sidefoot"></div>
         </div>
-        <div class="etk-xp-split" title="끌어서 크기 조절 (두 번 누르면 처음 크기)"></div>`;
+        <div class="etk-xp-split" title="드래그해서 크기 조절 (두 번 누르면 처음 크기)"></div>`;
     first.before(side);
     side.addEventListener('click', onClick);
     side.addEventListener('keydown', onKey);
@@ -822,7 +822,7 @@ export function stop() {
 }
 
 // breeze 설정 창: 확장 창에 무엇을 보일지 고르기(끄면 버튼만 숨기고 고른 모양 · 즐겨찾기는 지우지 않음)
-const PARTS = [['shape', '태그 모양과 색 고르기 버튼 (끄면 버튼만 숨기고 고른 모양은 그대로 보여요)'], ['tagedit', "태그 이름 바꾸기/지우기 버튼 늘 보이기 (끄면 '선택'을 눌렀을 때만 나와요)"], ['fav', '즐겨찾기 별'], ['hint', '목록 아래 끌기 안내 글'], ['count', '묶음 옆 확장 개수'], ['update', '새 버전 표시와 업데이트 버튼'], ['search', "'확장 관리' 창 검색칸"]];
+const PARTS = [['shape', '태그 모양과 색 고르기 버튼 (꺼도 고른 모양은 그대로예요)'], ['tagedit', "태그 이름 바꾸기/지우기 버튼 늘 보이기 (끄면 '선택'을 눌렀을 때만 나와요)"], ['fav', '즐겨찾기 별'], ['hint', '목록 아래 드래그 안내 글'], ['count', '묶음 옆 확장 개수'], ['update', '새 버전 표시와 업데이트 버튼'], ['search', "'확장 관리' 창 검색칸"]];
 export function options(box, a) {
     const o = a.options(); o.off ??= [];
     box.innerHTML = `<div class="etk-xp-optlist"><small>확장 창에 보일 것</small>${PARTS.map(([k, t]) => `<label class="checkbox_label"><input type="checkbox" data-k="${k}"${o.off.includes(k) ? '' : ' checked'}><span>${t}</span></label>`).join('')}</div>`;

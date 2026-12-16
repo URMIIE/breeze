@@ -6,7 +6,7 @@ import { renameChat, restoreChat, countIn } from '../store/rename.js';
 import { user_avatar } from '/scripts/personas.js';
 
 const TITLE = '채팅 기록 이름 바꾸기';
-const FIELDS = [['source', 0, '원문', '옛 이름 (쉼표로 여러 개)'], ['source', 1, '', '새 이름'], ['shown', 0, '번역문', '옛 이름 (쉼표로 여러 개)'], ['shown', 1, '', '새 이름']];
+const FIELDS = [['source', 0, '원문', '예전 이름 (여러 개면 쉼표로 나누기)'], ['source', 1, '', '새 이름'], ['shown', 0, '번역문', '예전 이름 (여러 개면 쉼표로 나누기)'], ['shown', 1, '', '새 이름']];
 
 function notify(kind, text, options = {}) { globalThis.toastr?.[kind]?.(text, TITLE, { closeButton: true, ...options }); }
 
@@ -20,7 +20,7 @@ function buildForm(oldName, newName, count) {
         if (label) root.append(Object.assign(document.createElement('div'), { textContent: label }));
         root.append(input);
     }
-    const note = Object.assign(document.createElement('small'), { textContent: '번역문의 이름이 원문과 다르면 번역문 칸에 따로 적어 주세요. 새 이름을 비우면 그쪽은 바꾸지 않아요.' });
+    const note = Object.assign(document.createElement('small'), { textContent: '\'바꾸기\'를 누르면 이 채팅의 글에 남은 예전 이름이 바뀌어요. 번역문에 이름이 다르게 적혀 있으면(예: Mina 대신 미나) \'번역문\' 아래 이름을 고쳐 주세요.' });
     const total = document.createElement('div');
     root.append(note, total);
     const names = () => {
@@ -50,7 +50,7 @@ export function startRename({ context, hash, hold }) {
 
     async function undo(chatId, before) {
         const c = context();
-        if (c.getCurrentChatId() !== chatId) { notify('warning', '다른 채팅이라 되돌리지 않았어요.'); return; }
+        if (c.getCurrentChatId() !== chatId) { notify('warning', '다른 채팅이 열려 있어서 되돌리지 못했어요.'); return; }
         const missed = restoreChat(c.chat, c.chatMetadata, before);
         await c.saveChat();
         await c.reloadCurrentChat();
@@ -59,18 +59,18 @@ export function startRename({ context, hash, hold }) {
 
     async function open(oldName = '', newName = context().name1) {
         const c = context();
-        if (!c.chat?.length) { notify('info', '열린 채팅이 없어요.'); return; }
+        if (!c.chat?.length) { notify('info', '채팅을 먼저 열어 주세요.'); return; }
         const chatId = c.getCurrentChatId(), form = buildForm(oldName, newName, names => countIn(context().chat, names));
         const answer = await c.callGenericPopup(form.root, c.POPUP_TYPE.CONFIRM, '', { okButton: '바꾸기', cancelButton: '취소' });
         if (answer !== c.POPUP_RESULT.AFFIRMATIVE) return;
         const now = context();
-        if (now.getCurrentChatId() !== chatId) { notify('warning', '채팅이 바뀌어서 하지 않았어요.'); return; }
+        if (now.getCurrentChatId() !== chatId) { notify('warning', '채팅이 바뀌어서 이름을 바꾸지 않았어요.'); return; }
         const done = renameChat(now.chat, now.chatMetadata, form.names(), tools);
         if (!done.texts && !done.records) { notify('info', '바꾼 곳이 없어요.'); return; }
         await now.saveChat();
         await now.reloadCurrentChat();
-        const records = done.records ? `, 기록 ${done.records.toLocaleString()}곳` : '';
-        notify('success', `글 ${done.texts.toLocaleString()}곳${records}을 바꿨어요. 이 알림을 누르면 되돌려요.`, { timeOut: 20000, extendedTimeOut: 10000, onclick: () => undo(chatId, done.before) });
+        const records = done.records ? `과 번역 설정 ${done.records.toLocaleString()}곳` : '';
+        notify('success', `글 ${done.texts.toLocaleString()}곳${records}을 바꿨어요. 이 알림을 누르면 되돌릴 수 있어요.`, { timeOut: 20000, extendedTimeOut: 10000, onclick: () => undo(chatId, done.before) });
     }
 
     const { eventSource, eventTypes } = context();

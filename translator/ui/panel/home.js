@@ -151,7 +151,7 @@ function peopleHtml({ people, hidden }, state, wide, faces, shown, multi) {
 }
 
 // 여러 인물 카드로 둔 캐릭터: 카드 이름이 목록에서 빠져 사람 화면으로 되돌릴 길이 없어 여기에 되돌리기를 둔다
-// 작은 한 줄: 사람 줄만 한 높이에 버튼까지 있으면 폰에서 두 줄로 꺾여 사람보다 커 보였다(2026-12-05)
+// 작은 한 줄: 사람 줄만 한 높이에 버튼까지 있으면 폰에서 두 줄로 꺾여 사람보다 커 보였다
 const MULTI_HINT = '<div class="btr-home-multi"><span>여러 인물 카드라서 카드 이름을 뺐어요</span><span class="btr-home-undo" data-unmulti role="button" tabindex="0">되돌리기</span></div>';
 
 // 용어 줄을 눌러도 용어집 화면이 열린다(사람 줄을 누르면 그 사람 화면이 열리는 것과 같게)
@@ -192,7 +192,7 @@ export function mountHome(box, api) {
     }
     const peopleNowHtml = (wide, shown) => peopleHtml(peopleNow(), state, wide, facesOf(), shown, isMultiCast(context()));
 
-    /** 나온 사람들 덩이만 다시 그린다(펴 둔 화면은 그대로). 안에서 굴린 자리는 지킨다 */
+    /** 나온 사람들 덩이만 다시 그린다(펴 둔 화면은 그대로). 안에서 스크롤한 자리는 지킨다 */
     function paintPeople() {
         const part = root.querySelector('.btr-home-people');
         if (!part) return;
@@ -255,7 +255,7 @@ export function mountHome(box, api) {
         const key = foldName(name), { people, hidden } = peopleNow();
         const same = p => !p.isNew && [p.src, p.name, ...(p.alts ?? [])].some(n => n && foldName(n) === key);
         const have = people.find(same);
-        if (hidden.some(same)) { api.notice?.(`'${name}'은(는) 뺀 사람에 있어요. 거기서 되돌릴 수 있어요.`); return; }
+        if (hidden.some(same)) { api.notice?.('뺀 사람에 이미 있는 이름이에요. 거기서 되돌릴 수 있어요.'); return; }
         let id = have?.id;
         if (!have) {
             try { api.layers.savePerson({ id: key, names: [name], ko: '', gender: '', style: '', to: [] }, 'card'); } catch (error) { api.notice?.(error.message || '넣지 못했어요.', 'warning'); return; }

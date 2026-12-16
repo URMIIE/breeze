@@ -346,7 +346,7 @@
 .btr-plan .cl {grid-template-columns:24px 360px; }
 .btr-plan .tr .two > span:first-child i.lic {width:24px; font-size:16px; margin:0; opacity:.7; color:var(--ink); }
 .btr-plan .tr .subl {padding-left:0 !important; }
-/* ── 사용자가 짚은 것(간격 · 버튼 · 세 칸 · PC 창 크기) ── */
+/* ── 간격 · 버튼 · 세 칸 · PC 창 크기 ── */
 .btr-plan.fix .go, .btr-plan.fix .go.sm, .btr-plan.fix .go.line {height:30px !important; min-height:0; box-sizing:border-box; padding:0 12px !important; border-radius:15px !important; font-size:13px !important; line-height:1; flex:none; }
 .btr-plan.fix .foot .go {flex:1; }
 .btr-plan.fix .seg {border-radius:15px; }

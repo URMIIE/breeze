@@ -74,7 +74,7 @@ export async function options(box, a) {
         </div>
         <div class="etk-tl-browse" hidden>
             <div class="etk-tl-bhead">
-                <button type="button" class="menu_button etk-tl-bup" aria-label="위 폴더로" title="위 폴더로"><i class="fa-solid fa-arrow-up"></i></button>
+                <button type="button" class="menu_button etk-tl-bup" aria-label="상위 폴더로" title="상위 폴더로"><i class="fa-solid fa-arrow-up"></i></button>
                 <code class="etk-tl-bdir"></code>
             </div>
             <label class="checkbox_label etk-tl-bhidden"><input type="checkbox"><span>숨은 폴더도 보기</span></label>
@@ -114,9 +114,9 @@ const BROWSE_ERRORS = {
     missing: '폴더를 찾을 수 없어요.',
     denied: '이 폴더는 읽을 권한이 없어요.',
     admin: '관리자 계정에서만 찾아볼 수 있어요.',
-    paused: '서버 기능을 잠시 꺼 둬서 찾아볼 수 없어요.',
+    paused: '서버 플러그인을 꺼 둬서 찾아볼 수 없어요.',
     plugin: '서버 플러그인을 업데이트하고 실리태번을 다시 켜면 쓸 수 있어요. 그 전엔 경로를 직접 넣어 주세요.',
-    net: '서버에 닿지 못했어요.',
+    net: '서버에 연결하지 못했어요.',
 };
 const sizeText = (n) => n < 1024 ? `${n}B` : n < 1048576 ? `${(n / 1024).toFixed(0)}KB` : `${(n / 1048576).toFixed(1)}MB`;
 const dateText = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -155,7 +155,7 @@ function browser(box, list, save) {
             ...data.files.map(f => `<button type="button" class="etk-tl-bitem etk-tl-bfile" role="listitem" data-file="${esc(f.name)}"><i class="fa-solid fa-file-lines"></i><span class="etk-tl-bname">${esc(f.name)}</span><span class="etk-tl-bmeta">${sizeText(f.size)} · ${dateText(f.mtime)}</span></button>`),
         ];
         listBox.innerHTML = rows.length
-            ? rows.join('') + (data.more ? `<div class="etk-tl-bnote">${data.more}개는 더 있어서 안 보였어요</div>` : '')
+            ? rows.join('') + (data.more ? `<div class="etk-tl-bnote">${data.more}개가 더 있는데 여기에는 나오지 않아요</div>` : '')
             : '<div class="etk-tl-bnote">하위 폴더도 .log, .txt 파일도 없어요</div>';
         listBox.scrollTop = 0;
     }

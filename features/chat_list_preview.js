@@ -30,7 +30,7 @@ function lookLater() {
         if (cells.length < 2 || !produced.size) return;
         const ours = cells.filter(t => produced.has(t) || [...produced].some(p => p.endsWith(t.replace(/^\.\.\./, '')))).length;
         if (ours) { claims ? claims.clear() : api?.rest(null); return; }   // 장부가 띄운 겹침은 남김
-        api?.rest('same', { saw: 'breeze가 넣은 채팅 목록의 마지막 말 미리보기를 그쪽이 다시 바꿨어요', who: { kind: 'unknown' }, back: '그쪽을 끄면 다음에 목록을 열 때부터 breeze 글이 보여요.' });
+        api?.rest('same', { saw: 'breeze가 바꾼 채팅 목록 미리보기가 다시 바뀌어 있어요.', who: { kind: 'unknown' }, back: '비슷한 기능이 있는 확장을 끄거나 테마를 바꾼 뒤 새로고침하면 다시 작동해요.' });
     }, 1500);
 }
 let api = null, claims = null;
@@ -61,7 +61,7 @@ export function start(a) {
                 if (path === '/api/chats/search') {
                     // 채팅 파일 관리 창 기능이 켜져 있으면 그쪽이 줄 글을 따로 그려서 여기 일은 헛일 → 건너뜀
                     if (globalThis[Symbol.for('breeze.chatFileList')] && item.preview_head) continue;
-                    // 서버가 마지막 글 조각을 못 준 항목(마지막 줄을 못 읽음)은 실리태번 미리보기 글(끝 400자)이라도 다듬음 — 안 하면 태그가 그대로 보였음
+                    // 서버가 마지막 글 조각을 못 준 항목(마지막 줄을 못 읽음)은 실리태번 미리보기 글(끝 400자)이라도 다듬음: 안 하면 태그가 그대로 보였음
                     const raw = item.preview_tail || (item.display_mes || item.preview_source || item.preview_message);
                     if (typeof raw !== 'string') continue;
                     const t = toScreen(raw, avatar, item.mes_is_user, item.mes_preset, memo);
@@ -80,7 +80,7 @@ export function start(a) {
         }
     });
     fetchHook = hook;
-    claims.route(PATHS, { saw: '그쪽이 채팅 목록을 직접 받아 와서 breeze를 거치지 않아요' }).hook(hook);
+    claims.route(PATHS, { saw: '채팅 목록을 이미 따로 불러오고 있어요.' }).hook(hook);
 }
 
 // 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다(false: 새로고침해야 완전히 꺼짐)

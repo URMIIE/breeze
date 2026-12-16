@@ -28,7 +28,7 @@ let renderUnder = null, probing = false;
 const resting = restOnce(() => api);
 const renderResting = restOnce(() => api);
 const RENDER_PROBE_MS = 5000;   // 실리태번 미룸(1초) + 미리 계산(느린 폰 몇 초)
-const RENDER_BACK = '그쪽을 끄고 새로고침하면 breeze가 다시 맡아요.';
+const RENDER_BACK = '{who}을 끄고 새로고침하면 겹치는 부분도 breeze가 해요.';
 const active = () => !!drag?.active();
 
 function listOf(pm) { return document.getElementById(`${pm.configuration.prefix}prompt_manager_list`); }
@@ -50,7 +50,7 @@ function onPress(e) {
     delete list.dataset.etkLazySort;
     try { drag.original.call(pm); } catch (err) { console.warn('[Breeze] 프롬프트 목록 끌기 붙이기', err); }
     if (under && !window.jQuery?.(list).sortable('instance')) {
-        resting.rest('same', { saw: '프롬프트 목록을 눌렀는데 끌어 옮기기가 준비되지 않았어요', who: under });
+        resting.rest('same', { saw: '프롬프트 목록에서 줄을 끌어서 옮길 수 없어요.', who: under });
         if (dirty) { dirty = false; try { render.original.call(pm); } catch { /* 다음 신호에서 그림 */ } }
     }
 }
@@ -81,7 +81,7 @@ function probeUnder(self, original, args) {
         probing = false;
         if (!api || !renderUnder) return;
         if (changed) { renderUnder = null; return; }
-        renderResting.rest('part', { saw: '창이 닫힌 동안 프롬프트 목록 토큰 계산이 이미 미뤄져 있었어요', who: renderUnder, back: RENDER_BACK });
+        renderResting.rest('part', { saw: '창이 닫혀 있을 때는 프롬프트 목록 토큰 계산을 이미 미루고 있어요.', who: renderUnder, back: RENDER_BACK });
         if (dirty) { dirty = false; try { render.original.call(pm); } catch { /* 아래 겹이 다음 신호에서 그림 */ } }
     }, RENDER_PROBE_MS);
 }
@@ -106,8 +106,8 @@ function patch() {
     const base = Object.getPrototypeOf(p)?.makeDraggable;
     if (base && p.makeDraggable !== base) fromSource(p.makeDraggable).then(w => { if (isOther(w)) under = w; }).catch(() => {});
     fromSource(p.renderDebounced).then(w => { if (isOther(w)) renderUnder = w; }).catch(() => {});
-    const dragPlace = claims?.fn(pm, 'makeDraggable', { saw: '그쪽도 프롬프트 목록의 끌어 옮기기를 바꾸고 있어요' });
-    const renderPlace = claims?.fn(pm, 'renderDebounced', { saw: '그쪽도 프롬프트 목록을 그리는 방식을 바꾸고 있어요' });
+    const dragPlace = claims?.fn(pm, 'makeDraggable', { saw: '프롬프트 목록을 그리거나 드래그해서 옮기는 방식이 이미 바뀌어 있어요.' });
+    const renderPlace = claims?.fn(pm, 'renderDebounced', { saw: '프롬프트 목록을 그리거나 드래그해서 옮기는 방식이 이미 바뀌어 있어요.' });
     const d = drag = wrapMethod(pm, 'makeDraggable', (original) => lazyMakeDraggable(original, () => d.active()));
     const r = render = wrapMethod(pm, 'renderDebounced', (original) => lazyRenderDebounced(original, () => r.active()));
     dragPlace?.hook(d); renderPlace?.hook(r);

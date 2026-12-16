@@ -19,7 +19,7 @@ function recordLooks(id, m) {
 
 // ── 새 답에 기록 ─────────────────────────────────────────────
 
-// 프리셋을 쓴 시각 기록 — 답이 늦게 붙어도(백그라운드 답장이 다른 채팅에 갔다 오거나 프리셋을 바꾼 뒤 붙임)
+// 프리셋을 쓴 시각 기록: 답이 늦게 붙어도(백그라운드 답장이 다른 채팅에 갔다 오거나 프리셋을 바꾼 뒤 붙임)
 // 그 답의 생성 시작 시각(gen_started)에 쓰던 프리셋으로 적음. 이 브라우저에 최근 50개.
 const PRESET_TIMELINE = 'ltp-preset-timeline-v1';
 function timeline() { try { const v = JSON.parse(localStorage.getItem(PRESET_TIMELINE) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }

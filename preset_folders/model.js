@@ -1,6 +1,6 @@
 // 프리셋 폴더: 저장값과 실리태번 프리셋 목록을 다루는 곳(화면은 list.js, detail.js).
 // 저장 자리: extension_settings.breeze.options.preset_folders (api.options()).
-//   view 'mine' | 'name', two(두 단), fold(지난 버전 접기), (새 프리셋은 늘 같은 계열 폴더에 자동으로 넣음, 2026-12-09 사용자 '옵션에서 빼줘 자동으로 그렇게 되게'. 예전 autoNew 값은 안 씀),
+//   view 'mine' | 'name', two(두 단), fold(지난 버전 접기), (새 프리셋은 늘 같은 계열 폴더에 자동으로 넣음, 옵션 없음. 예전 autoNew 값은 안 씀),
 //   folders [{id,name,parentId,color,memo}], items {폴더 id: [이름]}, favorites [이름], notes {이름: 메모},
 //   open {mine: [id], name: [열쇠]}, nameFixed {이름: 열쇠 또는 ''}, nameOrder [열쇠], nameItems {열쇠: [이름]}, nameLabels {열쇠: 이름}, nameNotes {열쇠: 메모},
 //   seen [이름](새 프리셋 알아채기)
@@ -32,7 +32,7 @@ export function init(a) {
     if (!S.open || typeof S.open !== 'object') S.open = {};
     for (const k of ['mine', 'name']) if (!Array.isArray(S.open[k])) S.open[k] = [];
     const pruned = pruneNameItems(S.nameItems, names(), S.nameFixed);   // 옮겨 간 이름이 떠난 폴더 순서 기록에 남던 것 정리
-    // 색표를 차분하게 바꿈(2026-12-09): 기억한 자동 색, 직접 고른 색을 같은 자리의 새 색으로
+    // 색표를 차분하게 바꿈: 기억한 자동 색, 직접 고른 색을 같은 자리의 새 색으로
     let recolored = false;
     const move = (o, k) => { const c = currentColor(o[k]); if (c !== o[k]) { o[k] = c; recolored = true; } };
     for (const k of Object.keys(S.autoHues)) move(S.autoHues, k);
@@ -74,7 +74,7 @@ export function choose(name) {
     $(sel).val(opt.value).trigger('change');
 }
 /** 프리셋이 바뀌면 fn. 떼는 함수를 돌려줌.
- *  프리셋 칸의 change 는 jQuery(choose 의 trigger)로 오면 addEventListener 듣기가 불리지 않아(2026-12-11 8001 확인)
+ *  프리셋 칸의 change 는 jQuery(choose 의 trigger)로 오면 addEventListener 듣기가 불리지 않아
  *  실리태번이 프리셋을 바꾼 뒤 보내는 OAI_PRESET_CHANGED_AFTER 를 들음 */
 export function onPresetChange(fn) {
     const { eventSource, eventTypes } = ctx();
@@ -109,9 +109,9 @@ export function build(view = S.view) {
     return { favorites, folders: colored(folders), loose: all.filter(n => !placed.has(n)) };
 }
 /** 폴더마다 color(정한 색, 없으면 자동 색)와 autoColor 를 붙인다. 읽기만 함: 자동 색은 paintFolders 가 저장할 때 붙임.
- * 자동 색 기억은 S.autoHues(2026-12-09 색표를 14색으로 늘리고 차례를 섞으며 새로 붙임. 예전 S.autoColors 는 무지개 차례라 안 씀) */
+ * 자동 색 기억은 S.autoHues(색표를 14색으로 늘리고 차례를 섞으며 새로 붙임. 예전 S.autoColors 는 무지개 차례라 안 씀) */
 function colored(folders) {
-    // 직접 고른 색 > 이름 맨 앞 이모지 색 > 자동 색(2026-12-09 사용자 '이모티콘이 있으면 그거 따라갔으면')
+    // 직접 고른 색 > 이름 맨 앞 이모지 색 > 자동 색
     for (const f of folders) { f.autoColor = S.autoHues[f.id] || ''; f.color = f.ownColor || emojiColor(f.label) || f.autoColor; }
     return folders;
 }
@@ -341,9 +341,9 @@ async function post(path, body) {
     if (!res) throw new Error('서버 플러그인에 연결하지 못했어요');
     if (res.status === 503) {
         const why = await res.json().catch(() => ({}));
-        throw new Error(why.error === 'off' ? '서버 플러그인 화면에서 프리셋 이름 바꾸기와 휴지통을 꺼 두었어요' : 'breeze 서버 기능을 잠시 꺼 둔 동안은 할 수 없어요');
+        throw new Error(why.error === 'off' ? '서버 플러그인 화면에서 프리셋 이름 바꾸기와 휴지통을 꺼 두었어요' : '서버 플러그인을 꺼 둬서 지금은 할 수 없어요');
     }
-    if (res.status === 404) throw new Error('서버 플러그인이 옛 버전이에요. 서버 플러그인을 업데이트하고 실리태번을 다시 켜 주세요');
+    if (res.status === 404) throw new Error('서버 플러그인이 예전 버전이에요. 업데이트한 뒤 실리태번 서버를 다시 켜 주세요');
     if (!res.ok) throw new Error(`서버가 거절했어요(${res.status})`);
     return res.json();
 }
@@ -426,7 +426,7 @@ export async function restorePreset(id, name) {
 
 /** 찾기: 초성(ㄹㅁㄴ → 레모나), 치는 중인 글자도 맞게. NFD 이름도 sameKey 로 NFC 로 맞춘 뒤 비교 */
 export const matches = (name, q) => matcher(q)(name);
-// 이름마다 다듬은 글을 기억해 둠: 찾기 칸에 글자를 칠 때마다 프리셋 이름 전체를 다시 다듬었음(2026-12-09 배포 전 점검)
+// 이름마다 다듬은 글을 기억해 둠: 찾기 칸에 글자를 칠 때마다 프리셋 이름 전체를 다시 다듬었음
 const nameKeys = new Map();
 /** 찾을 글 q 를 한 번만 다듬어 둔 비교 함수(목록 전체를 견줄 때) */
 export function matcher(q) {

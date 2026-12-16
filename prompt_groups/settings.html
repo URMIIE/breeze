@@ -1,5 +1,5 @@
 <div class="etk-pg-settings">
-<div class="etk-pg-help-intro"><button type="button" class="etk-pg-help-close" title="설명 닫기" aria-label="설명 닫기"><i class="fa-solid fa-xmark"></i></button><small class="etk-pg-help">프롬프트 관리자 토글을 그룹으로 묶을 수 있어요. 프롬프트 목록 위 도구 줄에서 그룹 만들기, ⋯ 메뉴에서 자동으로 묶기, 그룹 배치, 내보내기/가져오기를 할 수 있어요. 토글이나 그룹 머리를 끌어서 옮기고, 그룹 머리 위에 놓으면 그 그룹 안으로 들어가요.</small></div>
+<div class="etk-pg-help-intro"><button type="button" class="etk-pg-help-close" title="설명 닫기" aria-label="설명 닫기"><i class="fa-solid fa-xmark"></i></button><small class="etk-pg-help">프롬프트 관리자 토글을 그룹으로 묶을 수 있어요. 프롬프트 목록 위 도구 줄에서 그룹 만들기, ⋯ 메뉴에서 자동으로 묶기, 그룹 배치, 내보내기/가져오기를 할 수 있어요. 토글이나 그룹 머리는 끌어서 옮기고, 그룹 머리 위에 놓으면 그 그룹 안에 넣을 수 있어요.</small></div>
 <label class="etk-pg-set-row" for="etk_pg_layout">
     <span>그룹 배치</span>
     <select id="etk_pg_layout" class="text_pole">
@@ -40,7 +40,7 @@
 <div class="etk-pg-set-row etk-pg-set-ai">
     <span>AI로 묶기 연결</span>
     <div id="etk_pg_ai_host"></div>
-    <small class="etk-pg-help">자동 그룹 미리보기의 "AI로 다시 묶기"가 쓸 연결이에요. 지금 채팅 연결, 실리태번 연결 프로필(모델만 바꿀 수 있음), 공급자 직접(실리태번에 저장된 키로, 모델을 골라서) 중에서 고를 수 있어요. 토글 이름만 보내요.</small>
+    <small class="etk-pg-help">자동 그룹 미리보기의 "AI로 다시 묶기"가 쓸 연결이에요. 지금 채팅 연결, 실리태번 연결 프로필(모델만 바꿀 수 있음), 공급자 직접(실리태번에 저장된 키로, 모델을 골라서) 중에서 고를 수 있어요. 보내는 것은 토글 이름뿐이에요.</small>
 </div>
 <div class="inline-drawer etk-pg-set-prompts">
     <div class="inline-drawer-toggle inline-drawer-header">
@@ -49,9 +49,9 @@
     </div>
     <div class="inline-drawer-content">
         <div id="etk_pg_promptSets" class="etk-pg-ps">
-            <small class="etk-pg-help">AI에게 보내는 지시문을 묶음으로 여러 개 저장해 두고 골라 쓸 수 있어요. 고른 묶음이 "AI로 다시 묶기"와 "그룹 이름 한국어로(AI)"에 쓰여요. 답 형식(JSON, "번호 | 이름")은 확장이 알아서 붙여요.</small>
+            <small class="etk-pg-help">AI에게 보내는 지시문을 묶음으로 여러 개 저장해 두고 골라 쓸 수 있어요. 고른 묶음은 "AI로 다시 묶기"와 "그룹 이름 한국어로(AI)"에 쓰이고, AI 답을 읽는 데 필요한 꼴은 확장이 붙이니 묶는 기준만 적으면 돼요.</small>
             <div class="etk-pg-ps-pills" role="radiogroup" aria-label="지시문 묶음"></div>
-            <small class="etk-pg-help etk-pg-ps-default-note">기본으로 들어 있는 지시문도 고칠 수 있어요. 이름 바꾸기와 지우기만 안 되고, "기본값으로"를 누르면 처음 글로 돌아가요.</small>
+            <small class="etk-pg-help etk-pg-ps-default-note">기본으로 들어 있는 지시문도 고칠 수 있어요. 이름 바꾸기와 지우기는 안 되고, "기본값으로" 버튼으로 처음 글로 되돌릴 수 있어요.</small>
             <div class="etk-pg-ps-namerow">
                 <input type="text" class="text_pole etk-pg-ps-name" placeholder="묶음 이름" maxlength="40">
                 <button type="button" class="etk-pg-ps-del" title="이 묶음 지우기" aria-label="이 묶음 지우기"><i class="fa-solid fa-trash-can"></i></button>

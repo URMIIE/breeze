@@ -61,11 +61,15 @@ export function marksOf(view, person) {
 /** 목록에서 뺀 사람인가 */
 export const isHidden = (view, person) => Boolean(view.ignore?.size) && marksOf(view, person).some(mark => view.ignore.has(fold(mark)));
 
-/** 위 쓰는 곳의 사람에 아래 사람의 빈 칸을 채운다 */
+/**
+ * 위 쓰는 곳의 사람에 아래 사람의 빈 칸을 채운다. 사용자가 사람 화면에서 일부러 비운 말투(cleared)는 채우지 않는다:
+ * 채우면 '지금 채팅만'에서 지운 말투가 저장 뒤에 캐릭터에 적힌 것으로 되살아났다
+ */
 function mergeInto(top, low) {
     for (const name of low.names || []) if (!keysOf(top).has(fold(name))) top.names.push(name);
-    for (const key of ['ko', 'gender', 'style']) if (!top[key] && low[key]) top[key] = low[key];
-    if (!top.to?.length && low.to?.length) top.to = low.to.map(t => ({ ...t }));
+    for (const key of ['ko', 'gender', 'style']) if (!top[key] && low[key] && !top.cleared?.includes(key)) top[key] = low[key];
+    if (!top.to?.length && low.to?.length && !top.cleared?.includes('to')) top.to = low.to.map(t => ({ ...t }));
+    if (low.cleared?.length) top.cleared = [...new Set([...(top.cleared ?? []), ...low.cleared])];
     top.places.push(low.place);
 }
 
@@ -311,7 +315,7 @@ function actions(edit, view) {
         },
         /** 첫 화면 나온 사람들의 차례(끌어서 바꾼 것): 이 캐릭터에 적는다 */
         setOrder(ids) { edit('card', data => { data.order = ids.map(String); }); },
-        /** 새 이름을 '이름이 아니에요'로 뺀다 */
+        /** 새 이름을 '이름이 아니면 목록에서 빼기'로 뺀다 */
         ignoreName(place, name) { edit(place, data => { if (!data.ignore.some(n => fold(n) === fold(name))) data.ignore.push(String(name)); }); },
         /** 뺀 것(이름이나 '@id')을 되돌린다: 적혀 있는 쓰는 곳 전부에서 */
         unignore(marks) {

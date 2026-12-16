@@ -116,7 +116,7 @@ function slotHtml(before) {
     if (mode === 'move' && moveChangesNothing([...picked], before)) return '';
     const move = mode === 'move';
     const here = mode === 'insert' && insertAt === before;
-    return `<button type="button" class="etk-ch-slot${here ? ' etk-ch-here' : ''}" data-act="slot" data-before="${before}"><i class="fa-solid fa-${move ? 'arrow-right-to-bracket' : 'plus'}" aria-hidden="true"></i>${move ? '여기로 옮기기' : here ? '여기에 넣어요' : '여기에 넣기'}</button>`;
+    return `<button type="button" class="etk-ch-slot${here ? ' etk-ch-here' : ''}" data-act="slot" data-before="${before}"><i class="fa-solid fa-${move ? 'arrow-right-to-bracket' : 'plus'}" aria-hidden="true"></i>${move ? '여기로 옮기기' : here ? '여기에 들어가요' : '여기에 넣기'}</button>`;
 }
 
 // 넣기 칸은 목록 위에 붙박이(앞쪽에 넣으려고 거기까지 스크롤하지 않게). 자리는 번호를 치거나 맨 앞, 맨 끝, 목록의 '여기에 넣기'로
@@ -148,7 +148,7 @@ function paintPos({ keepInput = false } = {}) {
     for (const el of listEl.querySelectorAll('.etk-ch-slot')) {
         const here = Number(el.dataset.before) === insertAt;
         el.classList.toggle('etk-ch-here', here);
-        el.lastChild.textContent = here ? '여기에 넣어요' : '여기에 넣기';
+        el.lastChild.textContent = here ? '여기에 들어가요' : '여기에 넣기';
     }
 }
 function setInsertAt(at, opts) {
@@ -237,7 +237,7 @@ function renderList({ keepScroll = true } = {}) {
     avatarNow = c.characters?.[c.characterId]?.avatar || null;
     const top = listEl.scrollTop, toEnd = !keepScroll || fromEnd() < 24;
     win.querySelector('.etk-ch-count').textContent = chatIdNow() ? `${chat.length}개` : '';
-    if (!chatIdNow()) listEl.innerHTML = noticeHtml('열린 채팅이 없어요. 채팅을 열면 메시지가 여기 보여요.');
+    if (!chatIdNow()) listEl.innerHTML = noticeHtml('열린 채팅이 없어요. 채팅을 열면 여기에 메시지가 나와요.');
     else if (!chat.length) listEl.innerHTML = noticeHtml('이 채팅에는 메시지가 없어요.') + (mode === 'insert' ? slotHtml(0) : '');
     else {
         const ranges = splitParts(chat.length);
@@ -259,11 +259,11 @@ function renderBars() {
     const n = picked.size;
     const wide = bucket() !== 'narrow';
     hint.hidden = !(mode === 'pick' && n === 1);
-    hint.textContent = touchFirst() ? '끝 칸을 길게 누르면 그 사이를 다 고를 수 있어요' : 'Shift 를 누른 채 끝 칸을 누르면 그 사이를 다 고를 수 있어요';
+    hint.textContent = touchFirst() ? '다른 메시지를 길게 누르면 그 사이 메시지를 한꺼번에 고를 수 있어요' : 'Shift를 누른 채 다른 메시지를 누르면 그 사이 메시지를 한꺼번에 고를 수 있어요';
     let html = '';
-    if (mode === 'move') html = `<span class="etk-ch-sum">${n}개를 옮길 자리를 누르세요</span><button type="button" class="etk-ch-btn etk-ch-ghost" data-act="mode-cancel">취소</button>`;
+    if (mode === 'move') html = `<span class="etk-ch-sum">${n}개를 옮길 자리를 눌러 주세요</span><button type="button" class="etk-ch-btn etk-ch-ghost" data-act="mode-cancel">취소</button>`;
     else if (n) {
-        html = `<span class="etk-ch-sum">${n}개 고름</span>`
+        html = `<span class="etk-ch-sum">${n}개 선택</span>`
             + actHtml('hide', 'eye-slash', '숨기기') + actHtml('show', 'eye', '보이기') + actHtml('move', 'arrows-up-down', '옮기기')
             + actHtml('delete', 'trash-can', '삭제', ' etk-ch-danger')
             // PC 는 바로 옆이 창 닫기 X 라 글자로(X 둘이 나란하면 잘못 누름)
@@ -332,7 +332,7 @@ async function run(job) {
     working = true;
     try { await job(); } catch (e) {
         console.error('[Breeze] 채팅 기록 관리', e);
-        toastr.error('바꾸지 못했어요. 채팅을 다시 열어 확인해 주세요.');
+        toastr.error('메시지를 바꾸지 못했어요. 채팅을 다시 열어 확인해 주세요.');
     } finally {
         working = false;
         catchUp();
@@ -348,7 +348,7 @@ const doDelete = () => run(async () => {
     if (chatIdNow() === chatId) setUndo(removed);   // 저장하는 사이 다른 채팅을 열었으면 되돌릴 자리가 없음
 });
 const doUndo = () => run(async () => {
-    if (!undoStillFits()) { undo = null; toastr.warning('그 뒤에 채팅이 바뀌어서 되돌릴 수 없어요.'); return; }
+    if (!undoStillFits()) { undo = null; toastr.warning('메시지를 지운 뒤 채팅이 바뀌어서 되돌릴 수 없어요.'); return; }
     const { removed } = undo;
     undo = null;
     clearTimeout(undoTimer);
@@ -369,7 +369,7 @@ const doInsert = (text) => run(async () => {
 
 /**
  * 옛 메시지를 불러올 때 실리태번(refreshSwipeButtons)이 메시지마다 스와이프 고르기 버튼을 jQuery toggle 로 켜는데,
- * 켤 때마다 화면 전체의 꼴을 다시 계산해 200개에 2초가 들었다(2026-12-13 잼). 불러오는 동안만 그 버튼은 계산 없이 켜고, 끝나면 한 번에 확인한다.
+ * 켤 때마다 화면 전체의 꼴을 다시 계산해 200개에 2초가 들었다. 불러오는 동안만 그 버튼은 계산 없이 켜고, 끝나면 한 번에 확인한다.
  * 돌려준 함수를 부르면 원래대로
  */
 function quickSwipeButtons() {
@@ -406,7 +406,7 @@ async function jumpTo(id) {
     const come = new MutationObserver(go);
     go();
     if (!release) {
-        wait = toastr.info('옛 메시지를 불러오고 있어요.', '', { timeOut: 0, extendedTimeOut: 0 });
+        wait = toastr.info('예전 메시지를 불러오고 있어요.', '', { timeOut: 0, extendedTimeOut: 0 });
         come.observe(box, { childList: true });
         loadingOld = mine;
         await new Promise(r => setTimeout(r, 50));   // 불러오는 동안 화면이 멈추므로 알림이 먼저 그려지게
@@ -502,7 +502,7 @@ function onPressStart(e) {
 const UP_MS = 1500;
 let upTimer = 0;
 function onListScroll() {
-    if (!win || !listEl) return;   // 닫은 직후 밀려 있던 스크롤 신호(2026-12-13 8001 에서 TypeError)
+    if (!win || !listEl) return;   // 닫은 직후 밀려 있던 스크롤 신호(없으면 TypeError)
     fillNear();
     const up = win.querySelector('.etk-ch-up'), down = win.querySelector('.etk-ch-down');
     const { scrollTop, clientHeight, scrollHeight } = listEl;
@@ -574,7 +574,7 @@ function place() {
     else if (tools.parentElement !== top) { const x = top.querySelector('[data-act="close"]'); x.before(tools); x.before(bar); }
     if (was !== narrow) renderBars();   // 버튼 줄 자리(PC 위, 휴대폰 아래)와 전체, 반전 줄이 달라짐
     const s = savedPos();
-    if (narrow) {   // 휴대폰: 아래에서 올라오는 칸이 아니라 가운데 뜨는 창(2026-12-12 사용자 '따로뜨는창으로'). 옮기기와 크기 바꾸기는 없음
+    if (narrow) {   // 휴대폰: 아래에서 올라오는 칸이 아니라 가운데 뜨는 창. 옮기기와 크기 바꾸기는 없음
         const h = Math.round(innerHeight * 0.72);
         Object.assign(win.style, { left: '12px', top: `${Math.round((innerHeight - h) / 2)}px`, width: '', height: `${h}px` });
         fillNear();

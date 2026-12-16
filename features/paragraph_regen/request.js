@@ -1,7 +1,7 @@
 // 문단 재생성의 요청: 보낼 글 만들기, 태번 헬퍼로 보내기(고른 연결 프로필과 프리셋), 받은 글 읽기.
 // 프롬프트는 고른 프리셋의 켜진 칸 차례 그대로 짜고, 문단 재생성 지시를 맨 끝 메시지로 붙인다(태번 헬퍼 getPreset + generateRaw).
 //   태번 헬퍼 generate 에 user_input 으로 넘기면 지시가 사용자 입력 자리에 들어가고 프리셋의 뒤쪽 프롬프트가 그 뒤에 와서,
-//   큰 롤플 프리셋에서는 모델이 지시를 무시하고 이야기를 새로 썼다(2026-12-11 8001 두 번).
+//   큰 롤플 프리셋에서는 모델이 지시를 무시하고 이야기를 새로 썼다(시험 두 번 모두).
 //   칸을 차례로 바꾸는 방식은 태번 헬퍼가 generate(preset_name)에서 하는 것과 같다(JS-Slash-Runner src/function/generate/index.ts convertGenerateWithCustomPreset).
 // 연결 프로필은 보내는 동안만 고른 것으로 바꾸고, 끝나거나 실패하거나 멈추면 원래 프로필로 되돌린다.
 
@@ -66,7 +66,7 @@ export function buildInput(rows, guidance) {
         'Do not repeat or change the other passages, and do not continue the story past the reply.',
     ];
     if (guidance.trim()) lines.push('', '[Request from the user]', 'Follow this when writing the new passages.', guidance.trim());
-    // 바라는 점이 없으면 왜 다시 쓰는지 모델이 몰라 살짝만 손본 글을 돌려줌(사용자 2026-12-13 '모델은 왜다시써야하는건지모르잖아') → 까닭과 달라질 폭을 알려 줌
+    // 바라는 점이 없으면 왜 다시 쓰는지 모델이 몰라 살짝만 손본 글을 돌려줌 → 까닭과 달라질 폭을 알려 줌
     else lines.push('The user was not satisfied with the marked passages. Rewrite them so they read clearly differently from the originals: different wording, sentence flow and details, not a light edit.');
     lines.push('', '[Answer format]', `Answer with only the new passages, in order. Start each one on a new line with its marker, like:\n${MARK}2 new passage`);
     lines.push('', '[Reply]', ...rows.map(r => `${MARK}${r.n}${r.picked ? ` ${PICK}` : ''} ${r.src.trim()}`));
@@ -144,7 +144,7 @@ export async function send(o) {
         const want = o.profile !== IN_USE && profileName(o.profile) ? o.profile : IN_USE;
         if (want !== IN_USE) {
             const now = cmSettings().selectedProfile;
-            if (!now || !profileName(now)) o.warn('지금 연결이 프로필이 아니라서 끝난 뒤 되돌릴 수 없어요. 이번에는 지금 연결로 보내요.');
+            if (!now || !profileName(now)) o.warn('지금 연결이 저장된 프로필이 아니라서, 고른 프로필 대신 지금 연결로 보내요.');
             else if (now !== want) {
                 restore = now;
                 // 바꾸기 전에 되돌릴 프로필을 적어 둔다: 보내는 중에 새로고침해도 다음에 켤 때 되돌린다(restorePending)

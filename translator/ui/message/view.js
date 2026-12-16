@@ -40,7 +40,7 @@ const BOX = 'btr-view-box', ACTS = 'btr-view-acts', FIXED = 'btr-view-fixed', BU
 const MARKS = `.${FIXED}, [data-btr-swapped]`;
 // 문단이나 칸 안에서도 제 할 일이 있는 것들
 const BUSY = 'a, button, input, textarea, select, summary, [role="button"]';
-const NO_PAIR = '이 문단의 짝을 찾지 못했어요.';
+const NO_PAIR = '이 문단의 원문을 찾지 못했어요.';
 const EDIT = '<button type="button" class="btr-view-act" data-act="edit"><i class="fa-solid fa-pen-to-square"></i>이 문단 수정</button>';
 const REDO = '<button type="button" class="btr-view-act" data-act="redo"><i class="fa-solid fa-rotate"></i>이 문단 재번역</button>';
 
@@ -460,7 +460,7 @@ function toggleActs(v, box) {
     if (!keeps(v)) for (const [el, open] of [...v.opened]) if (open !== box) closeOne(v, el);
     const row = document.createElement('aside');
     row.className = ACTS;
-    // 재번역 버튼은 서술에도 띄운다: 서술은 재번역 창에서 맨 위부터 찾아 내려가야 했다(사용자 2026-12-11 '서술을 고치고 싶을 때 배려가 안 되어 있어')
+    // 재번역 버튼은 서술에도 띄운다: 서술은 재번역 창에서 맨 위부터 찾아 내려가야 했다
     row.innerHTML = EDIT + (v.api.onRedo ? REDO : '');
     row.querySelectorAll('.btr-view-act').forEach(holdColors);
     box.dataset.on = '';

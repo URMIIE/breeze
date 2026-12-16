@@ -10,11 +10,11 @@ import { makeDraggable } from './drag.js';
 import { frame, narrow } from './window.js';
 
 const ALL = ':all', DUP = ':dup', TRASH = ':trash';
-const PROBLEM = { empty: '바꾸면 이름이 빈칸이 돼요', bad: '파일 이름으로 쓸 수 없는 이름이에요', taken: '같은 이름이 이미 있어요', clash: '바꾸면 고른 것끼리 이름이 겹쳐요' };
+const PROBLEM = { empty: '바꿀 이름이 비어 있어요', bad: '파일 이름으로 쓸 수 없는 이름이에요', taken: '같은 이름이 이미 있어요', clash: '고른 프리셋끼리 이름이 같아져요' };
 
 let win = null, dragger = null, unlisten = null, unframe = null;
 let scope = ALL, openName = null, editFolder = false, selecting = false, query = '';
-let picking = false;   // 폰: 폴더 판을 펼쳤는지(2026-12-09 사용자 '가로로 넘겨야해서 불편', 'B 펼치는 판')
+let picking = false;   // 폰: 폴더 판을 펼쳤는지(가로로 넘기지 않고 펼치는 판)
 let ask = null;          // 그 자리에서 묻는 것: { kind: 'trash', names, skipped } | { kind: 'delfolder', id }
 let renaming = false;    // 고른 것 이름 정리 칸
 const checked = new Set();
@@ -41,7 +41,7 @@ export function open({ name = null } = {}) {
     M.placeNew();
     win = document.createElement('div');
     win.className = 'etk-pf-win';
-    // breeze 설정 창(#etk_dialog)에서 열면 그 위로(2026-12-09 사용자 '설정창 위에 폴더 창이 뜨지않고 아래에 떠')
+    // breeze 설정 창(#etk_dialog)에서 열면 그 위로(설정 창 아래에 가려지지 않게)
     if (document.querySelector('#etk_dialog .etk-window')) win.classList.add('etk-pf-over');
     win.setAttribute('role', 'dialog');
     win.setAttribute('aria-label', '프리셋 폴더');
@@ -147,7 +147,7 @@ function paneHead(data) {
     const S = M.state();
     if (scope === TRASH) {
         const empty = ask?.kind === 'purge' && ask.all
-            ? `<div class="etk-pf-ask"><span>휴지통의 ${trashItems.length}개를 아주 지울까요? 되살릴 수 없어요.</span><span class="etk-pf-grow"></span><button type="button" class="etk-pf-btn" data-act="askno">그만두기</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="purgeyes">지우기</button></div>`
+            ? `<div class="etk-pf-ask"><span>휴지통에 있는 프리셋 ${trashItems.length}개를 완전히 지울까요? 지우면 되살릴 수 없어요.</span><span class="etk-pf-grow"></span><button type="button" class="etk-pf-btn" data-act="askno">취소</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="purgeyes">지우기</button></div>`
             : trashItems.length ? '<button type="button" class="etk-pf-btn etk-pf-danger" data-act="purgeall"><i class="fa-solid fa-trash-can"></i><span>휴지통 비우기</span></button>' : '';
         return `<div class="etk-pf-fhead"><div class="etk-pf-ft"><i class="fa-solid fa-trash-can etk-pf-lead"></i><b>휴지통</b><small class="etk-pf-count">${trashItems.length}개</small><span class="etk-pf-grow"></span>${ask?.all ? '' : empty}</div>${ask?.all ? empty : ''}<div class="etk-pf-fmemo">옮긴 지 30일이 지나면 완전히 지워져요.</div></div>`;
     }
@@ -165,11 +165,11 @@ function paneHead(data) {
     const parent = data.folders.find(x => x.id === f.parentId);
     const colors = ['', ...FOLDER_COLORS].map(c => `<button type="button" class="etk-pf-swatch${f.ownColor === c ? ' etk-pf-on' : ''}" data-color="${c}" style="--pf-color:${c || f.autoColor}" title="${c ? '폴더 색' : '자동 색'}" aria-label="${c ? '폴더 색 ' + c : '자동 색'}"></button>`).join('');
     const del = ask?.kind === 'delfolder'
-        ? `<div class="etk-pf-ask"><span>'${esc(f.label)}' 폴더를 지울까요? ${f.items.length ? `폴더만 지우고, 안에 든 프리셋 ${f.items.length}개는 폴더 밖에 남겨요.` : '빈 폴더예요.'}</span><span class="etk-pf-grow"></span><button type="button" class="etk-pf-btn" data-act="askno">그만두기</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="delfolderyes">지우기</button></div>`
+        ? `<div class="etk-pf-ask"><span>'${esc(f.label)}' 폴더를 지울까요? ${f.items.length ? `폴더만 지워지고, 안에 든 프리셋 ${f.items.length}개는 폴더 밖에 남아요.` : '빈 폴더예요.'}</span><span class="etk-pf-grow"></span><button type="button" class="etk-pf-btn" data-act="askno">취소</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="delfolderyes">지우기</button></div>`
         : (mine ? '<div class="etk-pf-acts"><span class="etk-pf-grow"></span><button type="button" class="etk-pf-btn etk-pf-danger" data-act="delfolder"><i class="fa-solid fa-trash-can"></i>폴더 지우기</button></div>' : '');
     return `<div class="etk-pf-fhead etk-pf-editing">${headLine}
         <div class="etk-pf-kv"><span class="etk-pf-k">이름</span><input class="text_pole etk-pf-inp" data-field="fname" value="${esc(f.label)}" aria-label="폴더 이름"></div>
-        ${mine ? `<div class="etk-pf-kv"><span class="etk-pf-k">위 폴더</span><button type="button" class="etk-pf-pick" data-act="parent">${parent ? dot(parent.color) + esc(parent.label) : '맨 위'}<i class="fa-solid fa-chevron-down"></i></button></div>
+        ${mine ? `<div class="etk-pf-kv"><span class="etk-pf-k">상위 폴더</span><button type="button" class="etk-pf-pick" data-act="parent">${parent ? dot(parent.color) + esc(parent.label) : '맨 위'}<i class="fa-solid fa-chevron-down"></i></button></div>
 ` : '<div class="etk-pf-kv"><span class="etk-pf-k"></span><small class="etk-pf-hint">이름별 폴더는 보이는 이름만 바뀌어요</small></div>'}
         <div class="etk-pf-kv"><span class="etk-pf-k">색</span><span class="etk-pf-swatches">${colors}</span></div>
         <div class="etk-pf-kv etk-pf-top-align"><span class="etk-pf-k">메모</span><textarea class="text_pole etk-pf-ta" data-field="fmemo" rows="2" maxlength="4000" placeholder="메모를 적을 수 있어요">${esc(f.memo || '')}</textarea></div>
@@ -197,7 +197,7 @@ function openBody(name, cur) {
     const fav = M.state().favorites.includes(name);
     const trashAsk = ask?.kind === 'trash' && ask.single === name;
     const acts = trashAsk
-        ? `<div class="etk-pf-ask"><span>휴지통으로 옮길까요? 30일 안에는 위의 휴지통 버튼에서 되살릴 수 있어요.</span><span class="etk-pf-grow"></span><button type="button" class="etk-pf-btn" data-act="askno">그만두기</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="trashyes">옮기기</button></div>`
+        ? `<div class="etk-pf-ask"><span>휴지통으로 옮길까요? 30일 동안은 휴지통에서 되살릴 수 있어요.</span><span class="etk-pf-grow"></span><button type="button" class="etk-pf-btn" data-act="askno">취소</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="trashyes">옮기기</button></div>`
         : `<div class="etk-pf-acts">
             <button type="button" class="etk-pf-btn etk-pf-favbtn" data-act="fav" aria-pressed="${fav}"><i class="fa-solid fa-star"></i>즐겨찾기</button>
             ${name === cur ? '' : '<button type="button" class="etk-pf-btn" data-act="use"><i class="fa-solid fa-check"></i>이 프리셋 쓰기</button>'}
@@ -218,7 +218,7 @@ function listHtml(data, cur) {
         return trashItems.map(t => {
             const asking = ask?.kind === 'purge' && ask.id === t.id && ask.name === t.name;
             const btns = asking
-                ? `<span class="etk-pf-asknote">되살릴 수 없어요</span><button type="button" class="etk-pf-btn" data-act="askno">그만두기</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="purgeyes">지우기</button>`
+                ? `<span class="etk-pf-asknote">되살릴 수 없어요</span><button type="button" class="etk-pf-btn" data-act="askno">취소</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="purgeyes">지우기</button>`
                 : `<button type="button" class="etk-pf-btn" data-restore="${esc(t.id)}" data-rname="${esc(t.name)}">되살리기</button><button type="button" class="etk-pf-btn etk-pf-danger" data-purge="${esc(t.id)}" data-rname="${esc(t.name)}">지우기</button>`;
             return `<div class="etk-pf-prow etk-pf-static"><span class="etk-pf-txt"><span class="etk-pf-n">${esc(t.name)}</span><span class="etk-pf-d">${new Date(t.at).toLocaleDateString()} 옮김, ${new Date(t.until).toLocaleDateString()} 까지 되살릴 수 있어요</span></span>${btns}</div>`;
         }).join('');
@@ -229,7 +229,7 @@ function listHtml(data, cur) {
     }
     let items = scopeItems(data);
     if (query) { const hit = M.matcher(query); items = items.filter(hit); }
-    if (!items.length) return `<div class="etk-pf-empty">${query ? '맞는 프리셋이 없어요' : scope === M.FAV ? '별을 누르면 여기에 모여요' : '비어 있어요. 프리셋 줄을 끌어 넣을 수 있어요'}</div>`;
+    if (!items.length) return `<div class="etk-pf-empty">${query ? '맞는 프리셋이 없어요' : scope === M.FAV ? '아직 즐겨찾기가 없어요. 별을 누르면 여기에 모여요' : '비어 있어요. 프리셋을 드래그해서 넣을 수 있어요'}</div>`;
     const where = (n) => data.folders.find(f => f.items.includes(n))?.label || '';
     if (scope === ALL || scope === M.FAV || query) {
         return items.map(n => prow(n, { cur, folder: scope === M.FAV ? M.FAV : M.folderOf(n, data), hint: scope !== M.FAV ? where(n) : '' })).join('');
@@ -250,8 +250,8 @@ function barHtml() {
     if (!selecting) return '';
     const n = checked.size;
     if (ask?.kind === 'trash' && !ask.single) {
-        return `<div class="etk-pf-bar"><div class="etk-pf-ask"><i class="fa-solid fa-trash-can"></i><span>${ask.names.length}개를 휴지통으로 옮길까요? 30일 안에는 위의 휴지통 버튼에서 되살릴 수 있어요.${ask.skipped ? ` 지금 쓰는 '${esc(ask.skipped)}'은 옮기지 않고 그대로 둬요.` : ''}</span><span class="etk-pf-grow"></span>
-            <button type="button" class="etk-pf-btn" data-act="askno">그만두기</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="trashyes">옮기기</button></div></div>`;
+        return `<div class="etk-pf-bar"><div class="etk-pf-ask"><i class="fa-solid fa-trash-can"></i><span>프리셋 ${ask.names.length}개를 휴지통으로 옮길까요? 30일 동안은 휴지통에서 되살릴 수 있어요.${ask.skipped ? ` 지금 쓰는 '${esc(ask.skipped)}' 프리셋은 옮기지 않아요.` : ''}</span><span class="etk-pf-grow"></span>
+            <button type="button" class="etk-pf-btn" data-act="askno">취소</button><button type="button" class="etk-pf-btn etk-pf-danger-fill" data-act="trashyes">옮기기</button></div></div>`;
     }
     const rename = renaming ? `<div class="etk-pf-rename">
         <div class="etk-pf-rules">
@@ -261,10 +261,10 @@ function barHtml() {
             <span class="etk-pf-find"><input class="text_pole etk-pf-inp" data-r="find" placeholder="찾을 글자" aria-label="찾을 글자"><i class="fa-solid fa-arrow-right"></i><input class="text_pole etk-pf-inp" data-r="replace" placeholder="바꿀 글자" aria-label="바꿀 글자"></span>
         </div>
         <div class="etk-pf-preview"></div>
-        <div class="etk-pf-acts"><small class="etk-pf-hint">파일 이름만 바꿔요. 내용과 사본 기록은 그대로예요</small><span class="etk-pf-grow"></span><button type="button" class="etk-pf-btn" data-act="renameno">그만두기</button><button type="button" class="etk-pf-btn etk-pf-pri" data-act="renameyes">바꾸기</button></div>
+        <div class="etk-pf-acts"><small class="etk-pf-hint">프리셋 이름만 바뀌고, 내용과 남겨 둔 사본은 그대로예요</small><span class="etk-pf-grow"></span><button type="button" class="etk-pf-btn" data-act="renameno">취소</button><button type="button" class="etk-pf-btn etk-pf-pri" data-act="renameyes">바꾸기</button></div>
     </div>` : '';
     return `${rename}<div class="etk-pf-bar">
-        <b>${n}개 고름</b><button type="button" class="etk-pf-btn" data-act="all">${n ? '모두 풀기' : '모두 고르기'}</button><span class="etk-pf-grow"></span>
+        <b>${n}개 선택</b><button type="button" class="etk-pf-btn" data-act="all">${n ? '모두 풀기' : '모두 고르기'}</button><span class="etk-pf-grow"></span>
         <button type="button" class="etk-pf-btn" data-act="moveto" aria-haspopup="menu"><i class="fa-solid fa-folder"></i><span>폴더로</span></button>
         <button type="button" class="etk-pf-btn" data-act="favall"><i class="fa-solid fa-star"></i><span>즐겨찾기</span></button>
         <button type="button" class="etk-pf-btn" data-act="rename" aria-pressed="${renaming}"><i class="fa-solid fa-i-cursor"></i><span>이름 정리</span></button>
@@ -280,7 +280,7 @@ function onClick(e) {
     if (menuItem) { const fn = menuItem._run; win.querySelector('.etk-pf-menu')?.remove(); return fn?.(); }
     const opened = win.querySelector('.etk-pf-menu');
     opened?.remove();
-    // 메뉴를 연 버튼을 한 번 더 누르면 닫기만(2026-12-09 사용자 '... 한번 더 누르면 닫히게')
+    // 메뉴를 연 버튼을 한 번 더 누르면 닫기만
     if (opened && opened._anchor && opened._anchor === t.closest('button')) return;
     const view = t.closest('[data-view]');
     if (view) { M.setView(view.dataset.view); scope = ALL; openName = null; editFolder = false; ask = null; return render(); }
@@ -314,7 +314,7 @@ function onClick(e) {
     if (ask) { ask = null; return render(); }
     toggleRows(prev, openName, row);
 }
-// 줄 하나 펼치고 닫기: 창 전체를 다시 그리면 누를 때마다 30~50ms 걸리고 한 번에 툭 바뀌어 두둑거렸음(2026-12-09 사용자 '열리고 닫는 거 부드럽지 않고 두둑거려').
+// 줄 하나 펼치고 닫기: 창 전체를 다시 그리면 누를 때마다 30~50ms 걸리고 한 번에 툭 바뀌어 두둑거렸음.
 //   닫는 줄과 여는 줄만 바꾸고 높이를 0.2초 동안 늘이고 줄인다. 줄을 못 찾으면 전처럼 다시 그림
 const MOVE_MS = 200;
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -519,7 +519,7 @@ function drawRename() {
         : '<span class="etk-pf-hint">위 규칙을 고르면 바뀔 이름이 여기에 보여요</span>';
 }
 // 서버가 돌려준 실패 이유를 쉬운 말로(모르는 것은 그대로)
-const FAIL_WHY = { exists: '같은 이름이 있어요', name: '파일 이름으로 쓸 수 없는 이름이에요', missing: '그 프리셋 파일이 없어요' };
+const FAIL_WHY = { exists: '같은 이름이 이미 있어요', name: '파일 이름으로 쓸 수 없는 이름이에요', missing: '프리셋 파일을 찾을 수 없어요' };
 async function runRename(plan) {
     if (!plan.length) return toast()?.info('바뀌는 이름이 없어요');
     const bad = plan.filter(x => x.problem);
@@ -528,7 +528,7 @@ async function runRename(plan) {
         const results = await M.renamePresets(plan.map(x => ({ from: x.from, to: x.to })));
         const ok = results.filter(x => x.ok && !x.same);
         const fail = results.filter(x => !x.ok);
-        ok.length && toast()?.success(`${ok.length}개 이름을 바꿨어요`);
+        ok.length && toast()?.success(`프리셋 ${ok.length}개의 이름을 바꿨어요`);
         fail.length && toast()?.warning(`${fail.length}개는 바꾸지 못했어요(${FAIL_WHY[fail[0].error] || fail[0].error})`);
         for (const x of ok) { if (checked.delete(x.from)) checked.add(x.to); if (openName === x.from) openName = x.to; }
         renaming = false;
@@ -543,8 +543,8 @@ async function doTrash(list) {
         const out = await M.trashPresets(list);
         const ok = out.results.filter(r => r.ok).length;
         const bad = out.results.length - ok;
-        ok && toast()?.success(`${ok}개를 휴지통으로 옮겼어요`);
-        bad && toast()?.warning(`${bad}개는 옮기지 못했어요`);
+        ok && toast()?.success(`프리셋 ${ok}개를 휴지통으로 옮겼어요`);
+        bad && toast()?.warning(`프리셋 ${bad}개는 휴지통으로 옮기지 못했어요`);
         for (const r of out.results) if (r.ok) { checked.delete(r.name); if (openName === r.name) openName = null; }
         if (scope === DUP) dupGroups = dupGroups.map(g => g.filter(n => M.names().includes(n))).filter(g => g.length > 1);
     } catch (e) { toast()?.error(e.message); }
@@ -560,7 +560,7 @@ function pickOlder() {
     scope = ALL; query = ''; selecting = true; checked.clear(); openName = null; ask = null;
     for (const n of olderVersions(M.names())) if (n !== M.current()) checked.add(n);
     render();
-    toast()?.info(checked.size ? `지난 버전 ${checked.size}개를 골랐어요. 아래 줄에서 옮기거나 지울 수 있어요` : '지난 버전이 없어요');
+    toast()?.info(checked.size ? `지난 버전 프리셋 ${checked.size}개를 골랐어요. 아래 버튼으로 폴더나 휴지통에 옮길 수 있어요` : '지난 버전 프리셋이 없어요');
 }
 async function showTrash() {
     try { trashItems = (await M.trashList()).items || []; } catch (e) { return toast()?.error(e.message); }
@@ -573,8 +573,8 @@ async function doPurge() {
     try {
         const results = await M.purgeTrash(one ? [one] : null);
         const done = results.filter(r => r.ok);
-        if (results.length && !done.length) toast()?.warning('지우지 못했어요');
-        else if (done.length) toast()?.success(one ? `'${one.name}' 프리셋을 아주 지웠어요` : `휴지통에서 ${done.length}개를 지웠어요`);
+        if (results.length && !done.length) toast()?.warning('프리셋을 지우지 못했어요');
+        else if (done.length) toast()?.success(one ? `'${one.name}' 프리셋을 완전히 지웠어요` : `휴지통에 있던 프리셋 ${done.length}개를 완전히 지웠어요`);
         trashItems = (await M.trashList()).items || [];
     } catch (e) { toast()?.error(e.message); }
     render();
@@ -582,7 +582,7 @@ async function doPurge() {
 async function doRestore(id, name) {
     try {
         const r = await M.restorePreset(id, name);
-        if (!r.ok) return toast()?.warning(r.error === 'exists' ? `'${name}' 이름의 프리셋이 이미 있어 되살리지 못했어요` : '되살리지 못했어요');
+        if (!r.ok) return toast()?.warning(r.error === 'exists' ? `이미 '${name}' 프리셋이 있어서 되살리지 못했어요` : '프리셋을 되살리지 못했어요');
         toast()?.success(`'${name}' 프리셋을 되살렸어요`);
         trashItems = trashItems.filter(t => !(t.id === id && t.name === name));
         render();

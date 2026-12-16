@@ -22,7 +22,7 @@
 .btr-frame .btr-frame-panel { pointer-events: auto; overflow: hidden; outline: none; color: var(--ink); }
 /* 휴대폰: 위를 조금 남기고 아래에서 올라오는 판(시안 top 8) */
 .btr-frame-phone .btr-frame-panel { top: max(8px, env(safe-area-inset-top)); }
-/* 휴대폰: 위 막대 · 머리를 끌어 높이를 바꾸고 아래로 확 내리면 닫는다(frame.js, lib/sheet_drag.js). 끄는 동안 브라우저가 화면을 굴리지 않게.
+/* 휴대폰: 위 막대 · 머리를 끌어 높이를 바꾸고 아래로 확 내리면 닫는다(frame.js, lib/sheet_drag.js). 끄는 동안 브라우저가 화면을 스크롤하지 않게.
    막대는 가늘어서 손가락이 닿는 자리를 위아래로 넓힌다(보이는 막대는 그대로) */
 .btr-frame-phone .btr-frame-grip, .btr-frame-phone .btr-frame-head { touch-action: none; }
 .btr-frame-phone .btr-frame-grip { position: relative; }
@@ -85,7 +85,7 @@
 }
 
 /* 왼쪽 칸(첫 화면)이 칸 높이보다 길면: 덩이들이 줄어들지 않고(flex 의 기본 줄어듦에 묶음의 overflow:hidden 이 겹쳐 용어집 줄들이 높이 0 으로
-   눌려 머리만 보였다) 칸 안에서 굴러간다. 아래에 더 있으면 칸 바닥을 흐리게 덮어 굴릴 수 있다는 것을 보인다(맨 아래까지 굴리면 사라진다) */
+   눌려 머리만 보였다) 칸 안에서 스크롤된다. 아래에 더 있으면 칸 바닥을 흐리게 덮어 스크롤할 수 있다는 것을 보인다(맨 아래까지 스크롤하면 사라진다) */
 /* 용어집 덩이는 겉 상자가 없는 것으로 쳐져(display:contents) 그 안의 제목과 묶음이 바로 칸의 아이가 된다: 그 둘도 줄어들지 않게 */
 .btr-frame .btr-frame-scroll.lcol .btr-home > *, .btr-frame .btr-frame-scroll.lcol .btr-home-terms > *, .btr-frame .btr-frame-scroll.lcol .btr-home-people > * { flex-shrink: 0; }
 .btr-frame .btr-frame-scroll.lcol::after { content: ''; position: sticky; bottom: 0; flex: none; display: block; height: 24px; margin: 0 -20px -24px -24px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; opacity: 0; animation: btr-more-below linear both; animation-timeline: scroll(nearest block); }
@@ -95,7 +95,7 @@
 .btr-frame .rt > .btr-frame-rtback { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: 0 0 0 -6px; padding: 0; border: 0; background: none; color: var(--mute); font: inherit; cursor: pointer; }
 .btr-frame .rt > .btr-frame-rtback svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
 
-/* 나온 사람들을 다 편 목록: 사람이 많아도 첫 화면이 끝없이 길어지지 않게 다섯 줄 반 높이까지만 보이고 그 안에서 굴린다(반 줄이 걸쳐 보여 더 있는 것을 안다) */
+/* 나온 사람들을 다 편 목록: 사람이 많아도 첫 화면이 끝없이 길어지지 않게 다섯 줄 반 높이까지만 보이고 그 안에서 스크롤한다(반 줄이 걸쳐 보여 더 있는 것을 안다) */
 .btr-plan .btr-home-people-all { max-height: 300px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: 11px 11px 0 0; }
 /* 뺀 사람을 편 목록은 묶음의 맨 아래에 놓인다 */
 .btr-plan .btr-home-people-all.btr-home-people-hidden { border-radius: 0 0 11px 11px; }

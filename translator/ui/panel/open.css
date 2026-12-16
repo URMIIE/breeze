@@ -3,8 +3,8 @@
 .btr-open-redo { display: flex; flex-direction: column; }
 .btr-open-redo .btr-open-redotop:empty { display: none; }
 .btr-open-redo .btr-open-redotop { flex: none; padding: 4px 16px 8px; }
-/* 화면을 담는 칸이 높이 없는 블록이면 화면(높이 100%)이 대사 수만큼 늘고 판이 그 아래를 잘라, 대사 목록이 굴러가지 않았다.
-   담는 칸이 남은 높이를 받아야 화면 안의 대사 목록(redo.css .rrows)만 그 안에서 굴러간다 */
+/* 화면을 담는 칸이 높이 없는 블록이면 화면(높이 100%)이 대사 수만큼 늘고 판이 그 아래를 잘라, 대사 목록이 스크롤되지 않았다.
+   담는 칸이 남은 높이를 받아야 화면 안의 대사 목록(redo.css .rrows)만 그 안에서 스크롤된다 */
 .btr-open-redo .btr-open-redohost { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .btr-open-redo .btr-open-redohost > .btr-redo-root { flex: 1; min-height: 0; }
 

@@ -152,9 +152,9 @@ const SLOT_BUTTON = { serif: '명조', script: '필기체', sans: '고딕', mono
 const SLOT_NAME = { serif: '명조', script: '필기체', sans: '고딕', mono: '코딩체' };
 const GROUP_NAME = { serif: '명조', script: '필기체', sans: '고딕', mono: '코딩체' };
 // 이 화면이 하는 일(screen/font.js): 카드가 정한 글꼴 줄에 한글 글꼴이 없으면 한글만 브라우저 기본 글꼴로 떨어진다 → 그 줄에 한글 글꼴을 끼운다
-const FONT_WHY = '상태창은 카드가 정한 글꼴로 그려져요. 그 글꼴이 한글 글꼴이 아니면 한글만 브라우저 기본 글꼴로 떨어져 상태창 모양과 따로 놀아요. 그래서 한글만 카드 글꼴과 어울리는 글꼴로 바꿔 보여 줘요.';
+const FONT_WHY = '상태창 글꼴에 한글이 없으면 번역한 한글만 다른 글꼴로 나와서 어색해요. 그래서 한글은 상태창 글꼴과 어울리는 글꼴로 보여 줘요.';
 // 어느 자리의 글꼴이 쓰이나(screen/font.js kindOf): 카드 글꼴 이름이 명조 · 필기체 · 코드용 쪽이면 그 자리, 그 밖은 고딕
-const SLOT_RULE = '카드 글꼴이 명조 계열이면 명조, 필기체 계열이면 필기체, 코드용이면 코딩체, 그 밖은 고딕 자리의 글꼴이 쓰여요. 바꾸려면 아래 글꼴 줄에서 자리 버튼을 누르고, 한 번 더 누르면 기본으로 돌아가요.';
+const SLOT_RULE = '상태창 글꼴이 명조 계열이면 명조, 필기체 계열이면 필기체, 코드용이면 코딩체, 나머지는 고딕 글꼴로 보여요. 아래 목록에서 글꼴 옆 버튼을 누르면 그 글꼴로 바뀌고, 한 번 더 누르면 기본 글꼴로 돌아가요.';
 
 /**
  * @param {HTMLElement} box 그릴 자리  @param {ReturnType<typeof optionTools>} tools
@@ -375,6 +375,13 @@ async function findAway(keys, context) {
     return keys.map(key => ({ key, name: found.get(key)?.name ?? lost, from: [...(found.get(key)?.from ?? [])].join(', ') }));
 }
 
+/** 목록이 비었을 때 글: 아직 못 읽음, AI 답에 쓰는 정규식이 아예 없음(찾는 글과 상관없이), 찾는 글에 맞는 것이 없음 */
+function emptyText(scripts) {
+    if (!scripts) return '정규식을 불러오는 중이에요';
+    if (!scripts.length) return 'AI 답에 쓰는 정규식이 없어요';
+    return '찾는 정규식이 없어요';
+}
+
 /**
  * @param {HTMLElement} box 그릴 자리  @param {ReturnType<typeof optionTools>} tools  @param {() => void} [changed] 고른 것이 바뀌었을 때
  * @returns {() => void} 정리 함수
@@ -383,15 +390,15 @@ export function mountKept(box, tools, changed) {
     const state = { scripts: null, away: [], query: '' };
     const search = el('input', { class: 'input', type: 'search', 'data-role': 'kept-search', placeholder: '정규식 이름으로 찾기', 'aria-label': '정규식 이름으로 찾기' });
     const list = el('div', { class: 'group skept-list' });
-    const awayNote = el('div', { class: 'note', text: '지금 쓰지 않는 정규식도 골라져 있어요. 누르면 빠져요.' }), away = el('div', { class: 'group skept-list skept-away' });
+    const awayNote = el('div', { class: 'note', text: '골라 둔 정규식 중에 지금 쓰지 않는 것이 있어요. 누르면 빠져요.' }), away = el('div', { class: 'group skept-list skept-away' });
     const root = el('div', { class: 'skept' },
-        el('div', { class: 'note', text: '고른 정규식이 그린 부분은 번역된 답에서도 원문으로 보여요.' }),
+        el('div', { class: 'note', text: '고른 정규식이 만든 부분은 번역된 답에서도 원문으로 보여요.' }),
         search, list, awayNote, away);
     const paint = () => {
         const keys = new Set(tools.keptKeys()), query = state.query.toLowerCase();
         const shown = (state.scripts ?? []).filter(script => !query || script.name.toLowerCase().includes(query));
         list.replaceChildren(...shown.map(script => keptRow(script, keys.has(script.key))));
-        if (!shown.length) list.replaceChildren(el('div', { class: 'sempty', text: state.scripts ? '찾는 정규식이 없어요' : '정규식을 읽는 중이에요' }));
+        if (!shown.length) list.replaceChildren(el('div', { class: 'sempty', text: emptyText(state.scripts) }));
         // 지금 목록에 없는데 골라져 있던 것: 뺀 줄도 이 화면을 닫을 때까지 남겨 잘못 누른 것을 되돌릴 수 있게 한다
         awayNote.hidden = away.hidden = !state.away.length;
         away.replaceChildren(...state.away.map(script => awayRow(script, keys.has(script.key))));

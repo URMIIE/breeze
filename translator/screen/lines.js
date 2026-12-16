@@ -54,7 +54,7 @@ export function scan(root, { skip = () => false } = {}) {
 }
 
 /**
- * 한 글자짜리 조각이 잇달아 있는 줄인가. 이런 줄은 번역하지 않고 그대로 둔다(사용자 결정 2026-11-24).
+ * 한 글자짜리 조각이 잇달아 있는 줄인가. 이런 줄은 번역하지 않고 그대로 둔다.
  * 글자마다 상자를 따로 둬 꾸민 제목인지, 요일 줄 같은 한 글자 이름표 줄인지는 구조로 가릴 수 없다:
  * 제목을 글자마다 번역하면 엉뚱한 글이 되므로, 이름표 줄이 원문으로 남는 쪽을 택한다. 조각 수로 가르던 옛 기준(8개 이상이면 문장)은 7글자 제목을 깨뜨렸다
  */
@@ -99,7 +99,7 @@ export function holes(text) {
     const keys = fixed.map(keyOf);
     if (!keys.some(Boolean)) return null;
     const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // 번역할 고정 부분은 글자가 든 것만(「/ 300」 같은 숫자 · 기호뿐인 부분은 번역할 것이 없다)
+    // 번역할 고정 부분은 글자가 든 것만('/ 300' 같은 숫자 · 기호뿐인 부분은 번역할 것이 없다)
     return { fixed: fixed.map(squash).filter(p => /\p{L}/u.test(p)), pattern: new RegExp(`^${keys.map(escape).join('[\\s\\S]*?')}$`, 'u') };
 }
 

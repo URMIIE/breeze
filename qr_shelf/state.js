@@ -4,8 +4,9 @@
 export const shelfState = {
     qrApi: null,
     busy: false,               // a shelf-run QR is executing
+    replyHold: null,           // 첫 줄로(features/reply_jump_start.js)가 지금 첫머리를 지키는 답 메시지(qr_shelf/messages.js 가 지울 때 그 자리를 지킴)
     midRerun: false,           // 중간 메시지의 QR 답을 넘겨서 다시 돌리는 중(features/reply_jump_start.js 가 손대지 않게)
-    curRun: null,              // { run, item, aside, chatId } — 답이 들어오는 순간 바로 QR 이름을 적음 (2026-11-05)
+    curRun: null,              // { run, item, aside, chatId }: 답이 들어오는 순간 바로 QR 이름을 적음
     runAside: false,           // the running QR's output is a side activity (gets hidden/archived)
     tidying: 0,                // QR 실행 뒤 뒷정리(보낸 말 자르기, 기록으로 치우기)가 도는 수. 그동안 다른 치우기는 기다림
     folding: false,            // a fold to the QR line is running (two end signals must not fold the same answers twice)
@@ -19,7 +20,7 @@ export const shelfState = {
     addCat: null,              // 넣은 QR 의 카테고리: null 은 지금 보는 탭을 따름, '' 은 미분류
     editMode: false,           // drawer mode: tapping a card opens the quick editor
     dtNames: null,             // displayNames 가 이번 일 동안 다시 쓰는 이름(substituteParams 가 느려서)
-    slashMod: null,            // '/scripts/slash-commands.js' — 지금 입력칸에서 도는 스크립트의 제어기를 읽음
+    slashMod: null,            // '/scripts/slash-commands.js': 지금 입력칸에서 도는 스크립트의 제어기를 읽음
 };
 // 아래 파일(먼저 읽히는 파일)이 위 파일의 함수를 부를 때: 순환 import 를 만들지 않게 index.js 가 읽힐 때 채워 둔다
 export const shelfHooks = {};
@@ -73,7 +74,7 @@ export const DEFAULTS = {
     favorites: [],             // ["set::id"]
     qrOverride: {},            // "set::id" -> { archive: 'never' | 'always' }
     lastTab: null,
-    lastScroll: null,          // 닫을 때 보던 목록 자리 { tab, q, top } — 마지막 한 자리만
+    lastScroll: null,          // 닫을 때 보던 목록 자리 { tab, q, top }: 마지막 한 자리만
 };
 // 답을 뒤에서 받는 설정에선 /gen 이 나가자마자 QR 스크립트가 끝난 것처럼 보이고 답(/sendas 등)은 나중에 온다.
 // 그런 실행은 스크립트가 정말 끝날 때까지 여기 두고, 그동안 오는 답을 이 QR 의 답으로 적는다

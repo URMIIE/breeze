@@ -54,13 +54,13 @@ export function scanSignals(getCtx, own) {
                         }
                         level = next;
                     }
-                    // 확장 여러 개를 한꺼번에 읽으므로 적기 직전에 다시 읽어 그 확장 칸만 더함 — 처음 읽어 둔 것에 적으면 먼저 끝난 확장의 결과를 지웠음(다음에 또 다 읽음). 옛 판 칸은 지움
+                    // 확장 여러 개를 한꺼번에 읽으므로 적기 직전에 다시 읽어 그 확장 칸만 더함: 처음 읽어 둔 것에 적으면 먼저 끝난 확장의 결과를 지웠음(다음에 또 다 읽음). 옛 판 칸은 지움
                     const now = readScan();
                     for (const k of Object.keys(now)) if (k.startsWith(`${folder}@`)) delete now[k];
                     now[cacheKey] = [...names];
                     writeStore(SCAN_STORE, now);
                 }
-                // 같은 신호를 여러 확장이 내기도 함(번역 신호를 다른 번역 확장도 그대로 냄) — 확장들을 모두 적어 둠
+                // 같은 신호를 여러 확장이 내기도 함(번역 신호를 다른 번역 확장도 그대로 냄): 확장들을 모두 적어 둠
                 for (const n of names) found.set(n, [...new Set([...(found.get(n) || '').split('|').filter(Boolean), folder])].sort().join('|'));
             } catch { /* 못 읽음 */ }
         }));

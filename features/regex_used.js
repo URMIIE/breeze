@@ -175,7 +175,7 @@ const addRival = (w) => { if (isOther(w) && !rivals.some(r => r.folder === w.fol
 function checkRival(id) {
     if (resting.on || !rivals.length) return;
     rivalInNameLine(id, () => rivals).then((who) => {
-        if (!who || !resting.rest('same', { saw: '이름 줄에 답마다 쓰인 정규식이 이미 보였어요', who })) return;
+        if (!who || !resting.rest('same', { saw: '이름 줄에 그 답에 쓰인 정규식이 이미 나와 있어요.', who })) return;
         document.querySelectorAll('.etk-rxu-chip').forEach(x => x.remove());
         pop.close();
     }).catch(() => {});
@@ -206,7 +206,7 @@ function hookEngine() {
     // 우리보다 먼저 감싼 쪽(아래 겹): 원형의 get 과 다르면 그 함수의 주인
     noteEngineWrapper();
     if (observeEngine()) return;
-    const place = claims?.fn(inst, 'get', { saw: '그쪽도 정규식이 돌아가는 방식을 바꾸고 있어요' });
+    const place = claims?.fn(inst, 'get', { saw: '정규식이 적용되는 방식이 이미 바뀌어 있어요.' });
     // 끄고 다시 켜면 못 뗀 옛 층(다른 확장이 그 위에 덧씌움)은 그냥 지나가야 해서, 층마다 자기 것이 켜져 있는지 봄
     const w = engineWrap = wrapMethod(inst, 'get', (origGet) => function (str) {
         const re = origGet.call(this, str);
@@ -361,7 +361,7 @@ function onChatKey(e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const chip = e.target.closest?.('.etk-rxu-chip');
     if (!chip) return;
-    // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘, 2026-12-09)
+    // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘)
     e.preventDefault(); e.stopPropagation();
     showList(Number(chip.closest('.mes')?.getAttribute('mesid')), chip);
 }
@@ -403,7 +403,7 @@ export function start(a) {
     const chat = document.getElementById('chat');
     chat?.addEventListener('click', onChatClick, true);
     chat?.addEventListener('keydown', onChatKey, true);
-    // 옛 메시지를 더 불러오면(위로 굴림) 새로 붙은 메시지에도
+    // 옛 메시지를 더 불러오면(위로 스크롤) 새로 붙은 메시지에도
     // 깊이 제한이 걸린 정규식이 있으면 답이 늘거나 줄 때 다른 답들도 다시 본다(깊이가 바뀐다. 바뀐 것이 없는 답은 paint 가 그대로 둔다)
     observer = new MutationObserver(ms => { const added = []; let gone = false; for (const m of ms) { m.addedNodes.forEach(n => { if (n.nodeType === 1 && n.classList.contains('mes')) added.push(n); }); if (m.removedNodes.length) gone = true; } if (depthLimited && (added.length || gone)) paintAll(); else if (added.length) paintSoon(added); });
     if (chat) observer.observe(chat, { childList: true });

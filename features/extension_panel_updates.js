@@ -55,24 +55,32 @@ async function loadExts() {
             try {
                 const m = await (await baseFetch(`/scripts/extensions/${n}/manifest.json`)).json();
                 display = m.display_name || '';
-                // 영어 이름: 화면 이름이 중국어 등이고 목록 줄은 다른 말로 그리는 확장(酒馆助手 → 칸 id tavern_helper, 제목 '실리태번 헬퍼')을 칸 id 로 짝짓게(2026-12-09)
+                // 영어 이름: 화면 이름이 중국어 등이고 목록 줄은 다른 말로 그리는 확장(화면 이름은 중국어, 칸 id 와 제목은 영어나 한국어)을 칸 id 로 짝짓게
                 const en = m.i18n?.en || m.i18n?.['en-us'];
                 if (display && en) { const word = (await (await baseFetch(`/scripts/extensions/${n}/${en}`)).json())?.[display]; if (typeof word === 'string') altNames.set(bare(n), word); }
             } catch { /* 이름 없이 */ }
-            return { name: bare(n), display, global: extensionTypes[n] === 'global' };
+            return { name: bare(n), full: n, display, global: extensionTypes[n] === 'global' };
         }));
         exts = list; extsAsk = null;
         return list;
     })());
 }
 
-// 목록 줄 ↔ 확장 폴더 짝짓기(실리태번이 알려 주지 않아 이름으로): 같은 이름 → 한쪽이 다른 쪽을 품음 → 칸 id 에 폴더 이름 → 앞 네 글자가 같음.
-// 후보가 둘이면 짝짓지 않음(엉뚱한 확장을 업데이트하지 않게)
+// 목록 줄 ↔ 확장 폴더 짝짓기. 먼저 서버 플러그인이 페이지 맨 앞에서 적어 둔 칸 주인(그 칸을 넣은 확장, claims-early.js ③)으로.
+// 주인을 모르는 칸(플러그인이 꺼졌거나 다시 켜기 전)만 이름으로: 같은 이름 → 한쪽이 다른 쪽을 품음 → 칸 id 에 폴더 이름 → 앞 네 글자가 같음.
+// 이름으로 짝지을 땐 후보가 둘이면 짝짓지 않음(엉뚱한 확장을 업데이트하지 않게)
 const pairs = new Map();   // 줄 key → 폴더 이름 | ''
 const altNames = new Map();   // 폴더 이름 → manifest 영어 번역 이름(loadExts 가 채움, 켜고 끄기 스위치 짝짓기도 씀)
 export async function pair(units) { matchInto(pairs, units, await loadExts()); }
-// 짝짓기 본체(켜고 끄기 스위치도 씀): list 항목 = { name: 짝으로 적을 이름, folder?: 견줄 폴더 이름(없으면 name), display }
+const ownerOf = (el) => globalThis[Symbol.for('breeze.slotOwnerOf')]?.(el) || '';
+// 짝짓기 본체(켜고 끄기 스위치도 씀): list 항목 = { name: 짝으로 적을 이름, full?: 실리태번 확장 이름(없으면 name), folder?: 견줄 폴더 이름(없으면 name), display }
 export function matchInto(map, units, list) {
+    // 칸 주인이 적혀 있으면 그대로(한 확장이 칸을 여럿 넣었으면 모두 그 확장)
+    for (const u of units) {
+        const owner = ownerOf(u.holder);
+        const e = owner && list.find(x => (x.full ?? x.name) === owner);
+        if (e) map.set(u.key, e.name);
+    }
     const taken = new Set(), left = [];
     for (const u of units) { const had = map.get(u.key); if (had) taken.add(had); else left.push(u); }
     const only = (c) => (c.length === 1 ? c[0] : null);
@@ -152,7 +160,7 @@ async function updateOne(name) {
 export async function update(names) {
     let done = 0;
     for (const n of names) if (await updateOne(n)) done++;
-    if (done) toastr.success('새로고침하면 적용돼요.', `확장 ${done}개 업데이트함`);
+    if (done) toastr.success('새로고침하면 적용돼요.', `확장 ${done}개를 업데이트했어요`);
 }
 
 export function start(onChange) {

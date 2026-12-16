@@ -74,7 +74,7 @@ function wireTreeRender(ed) {
         const t = ed.tree();
         const scopeRoot = ed.scopeId ? ed.draft.find(x => x.id === ed.scopeId) : null;
         const tops = scopeRoot ? [scopeRoot] : ed.draft.filter(g => !t.parentOf(g)).sort(ed.bySpot);
-        // 직접 편집은 단계 제한 없음 — 깊이만큼 들여 씀
+        // 직접 편집은 단계 제한 없음: 깊이만큼 들여 씀
         const row = (g, depth) => {
             const n = t.allItems(g).length, top = !depth;
             return `<li class="etk-pg-be-g${ed.sel === g.id ? ' etk-pg-be-sel' : ''}${top ? '' : ' etk-pg-be-sub'}" data-g="${e(g.id)}" role="option" aria-selected="${ed.sel === g.id}" style="--etk-pg-color:${ed.colorOf(g)};--etk-pg-depth:${depth}">
@@ -193,7 +193,7 @@ function wireTreeClicks(ed) {
             return;
         }
         if (acts) return;
-        // 고르기는 표시만 바꿈(목록을 다시 그리지 않아 깜빡이지 않음) — 이름 칸을 누르면 바로 편집, 고른 그룹을 한 번 더 누르면 풀림
+        // 고르기는 표시만 바꿈(목록을 다시 그리지 않아 깜빡이지 않음): 이름 칸을 누르면 바로 편집, 고른 그룹을 한 번 더 누르면 풀림
         const next = ev.target.closest('.etk-pg-be-name') ? li.dataset.g : (ed.sel === li.dataset.g ? null : li.dataset.g);
         if (next !== ed.sel) {
             ed.sel = next;

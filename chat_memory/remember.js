@@ -136,7 +136,7 @@ async function applyKinds(mem, kinds, stale, notes) {
         if (changed) notes.push([tr`Toggles`, tr`${changed} changed`, 'toggles', S.lastToggleChanges]);
     }
     if (stale()) return STOPPED;
-    // 무엇이 바뀌었는지는 알림엔 개수만, ⓘ 창에서 그 줄에 '바뀜'(사용자: 알림은 가볍게, 궁금할 때만 열어 봄)
+    // 무엇이 바뀌었는지는 알림엔 개수만, ⓘ 창에서 그 줄에 '바뀜'(알림은 가볍게, 궁금할 때만 열어 봄)
     S.lastChanged = { chat: ctx().getCurrentChatId(), entries: new Set(), regex: new Set() };
     if (kinds.world) {
         const books = applyWorld(mem.world);

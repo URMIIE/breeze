@@ -46,7 +46,7 @@ export function openQuickEdit(item) {
     sheet.querySelector('[data-act="save"]').addEventListener('click', () => {
         const v = f => sheet.querySelector(`[data-f="${f}"]`).value;
         const label = v('label').trim();
-        if (!label) { toastr.warning('버튼 이름을 비울 수는 없어요.'); return; }
+        if (!label) { toastr.warning('버튼 이름을 적어 주세요.'); return; }
         if (label !== qr.label) qr.updateLabel(label);
         if (v('message') !== qr.message) qr.updateMessage(v('message'));
         // edited by hand: keep it out of "새 QR만 정리"
@@ -65,7 +65,7 @@ export function openQuickEdit(item) {
 /** Asks, then deletes the QR from its set; the toast still puts it back in the same spot. */
 export async function deleteQr(item) {
     const { set, qr, key } = item;
-    const ok = await ctx().Popup.show.confirm(`'${esc(qr.label)}' QR을 지울까요?`, `'${esc(set.name)}' 세트에서 지워져요. 지운 뒤 알림을 누르면 되돌릴 수 있어요.`);
+    const ok = await ctx().Popup.show.confirm(`'${esc(qr.label)}' QR을 지울까요?`, `'${esc(set.name)}' 세트에서 지워져요. 지운 뒤에 뜨는 알림을 누르면 되돌릴 수 있어요.`);
     if (!ok) return;
     const at = set.qrList.indexOf(qr);
     const data = qr.toJSON();
@@ -180,7 +180,7 @@ function settingsSheetHtml(s, done, total) {
         <div class="qrs-help">그룹은 책장 윗줄 탭, 그 안의 카테고리는 그룹을 눌렀을 때 둘째 줄에 나와요. 설명을 적어 두면 AI가 더 잘 나눠 줘요. 이름을 바꾸면 그 안의 QR도 같이 따라가요.</div>
         <div class="qrs-cated"></div>
         <div class="qrs-actions"><button class="qrs-btn" data-act="cated-addgroup"><i class="fa-solid fa-folder-plus"></i>그룹 추가</button><button class="qrs-btn" data-act="cated-addcat"><i class="fa-solid fa-plus"></i>카테고리 추가</button></div>
-        <div class="qrs-actions"><button class="qrs-btn qrs-btn-main" data-act="cats-save">카테고리 저장</button><button class="qrs-btn" data-act="cats-text">글로 고치기</button><button class="qrs-btn" data-act="cats-reset">기본값으로</button></div>
+        <div class="qrs-actions"><button class="qrs-btn qrs-btn-main" data-act="cats-save">카테고리 저장</button><button class="qrs-btn" data-act="cats-text">글로 한꺼번에 고치기</button><button class="qrs-btn" data-act="cats-reset">기본값으로</button></div>
         <textarea class="qrs-in qrs-cats qrs-hidden" rows="8">${esc(s.categoriesText)}</textarea>
       </div>
       <div class="qrs-section">
@@ -251,7 +251,7 @@ function settingsSheetHtml(s, done, total) {
         ${(s.hiddenSets ?? []).length
             ? `<div class="qrs-help">책장에서만 뺀 세트예요. QR은 지워지지 않았어요.</div>
                <div class="qrs-hidden-sets">${s.hiddenSets.map(n => `<span class="qrs-target-row"><span class="qrs-target-item">${esc(n)}</span><button class="qrs-x" data-unhide="${esc(n)}" title="책장에 다시 넣기"><i class="fa-solid fa-rotate-left"></i></button></span>`).join('')}</div>`
-            : ((s.hiddenQrs ?? []).length ? '' : '<div class="qrs-help">뺀 게 없어요. 카드의 눈 모양 버튼으로 연 창에서 더 보기를 누르고 <b>이 QR만 책장에서 빼기</b>나 <b>세트 통째로 빼기</b>를 누르면 돼요.</div>')}
+            : ((s.hiddenQrs ?? []).length ? '' : '<div class="qrs-help">책장에서 뺀 QR이 없어요. QR의 눈 모양 버튼을 누른 뒤 더 보기에서 <b>이 QR만 책장에서 빼기</b>나 <b>세트 통째로 빼기</b>를 누르면 뺄 수 있어요.</div>')}
         <label>설명 언어 <input class="qrs-in" data-k="outputLang" value="${esc(s.outputLang)}"></label>
         <label>'캐릭터' 대신 쓸 말 <input class="qrs-in" data-k="charWord" value="${esc(s.charWord ?? '')}" placeholder="비우면 '캐릭터' 그대로"></label>
         <label>'유저' 대신 쓸 말 <input class="qrs-in" data-k="userWord" value="${esc(s.userWord ?? '')}" placeholder="비우면 '유저' 그대로"></label>
@@ -283,20 +283,20 @@ function bindSettingsActions(sheet, s) {
         if (act === 'org-cat') {
             const cat = sheet.querySelector('[data-recat]')?.value;
             const n = collect().filter(i => i.section === 'general' && i.meta?.cat === cat && !i.meta?.manual).length;
-            ctx().Popup.show.confirm(`'${esc(cat)}' 안의 QR ${n}개를 다시 나눌까요?`, '지금 카테고리 목록 전체를 기준으로 다시 골라요. 직접 고친 QR은 그대로 둬요.').then(ok => { if (ok) organize(false, cat); });
+            ctx().Popup.show.confirm(`'${esc(cat)}' 안의 QR ${n}개를 다시 정리할까요?`, 'AI가 이름, 설명, 카테고리를 다시 정해요. 직접 고친 QR은 바뀌지 않아요.').then(ok => { if (ok) organize(false, cat); });
         }
         if (act === 'traces') openTraceCleaner();
         const unhideQr = e.target.closest('[data-unhide-qr]')?.dataset.unhideQr;
         if (unhideQr) {
             s.hiddenQrs = (s.hiddenQrs ?? []).filter(k => k !== unhideQr);
             save(); renderDrawer(); reopenSettings();
-            toastr.success('다시 보이게 했어요.');
+            toastr.success('책장에 다시 넣었어요.');
         }
         const unhide = e.target.closest('[data-unhide]')?.dataset.unhide;
         if (unhide) {
             s.hiddenSets = (s.hiddenSets ?? []).filter(n => n !== unhide);
             save(); renderDrawer(); reopenSettings();
-            toastr.success(`'${unhide}' 세트를 다시 보이게 했어요.`);
+            toastr.success(`'${unhide}' 세트를 책장에 다시 넣었어요.`);
         }
         if (act === 'export') exportShelf(!!sheet.querySelector('[data-exp-mine]')?.checked);
         if (act === 'import') importShelf();
@@ -366,7 +366,7 @@ function renderCatEditor(sheet) {
                 <button class="qrs-mini qrs-cated-del" data-cdel><i class="fa-solid fa-xmark"></i> 지우기</button>
               </div>
             </div>` : ''}
-          </div>`).join('') || (g.group ? '<div class="qrs-help">비어 있어요. 카테고리의 그룹 칸에서 이 그룹을 고르면 들어와요.</div>' : '')}
+          </div>`).join('') || (g.group ? '<div class="qrs-help">아직 카테고리가 없어요. 다른 카테고리를 누른 뒤 \'그룹\'에서 이 그룹을 고르면 여기로 옮겨져요.</div>' : '')}
       </div>`).join('');
     const gOf = el => catModel[Number(el.closest('[data-g]').dataset.g)];
     const cOf = el => gOf(el).cats[Number(el.closest('[data-c]').dataset.c)];
@@ -415,7 +415,7 @@ function renderCatEditor(sheet) {
     }));
     box.querySelectorAll('[data-cdel]').forEach(b => b.addEventListener('click', async () => {
         const c = cOf(b); const n = counts[c.orig] ?? 0;
-        if (n && !await ctx().Popup.show.confirm(`'${esc(c.label)}' 카테고리를 지울까요?`, `이 카테고리의 QR ${n}개는 '미분류'가 돼요. 저장하기 전까지는 바뀌지 않아요.`)) return;
+        if (n && !await ctx().Popup.show.confirm(`'${esc(c.label)}' 카테고리를 지울까요?`, `이 카테고리의 QR ${n}개는 '미분류'가 돼요. '카테고리 저장'을 누르기 전까지는 바뀌지 않아요.`)) return;
         gOf(b).cats.splice(gOf(b).cats.indexOf(c), 1); renderCatEditor(sheet);
     }));
 }
@@ -431,9 +431,9 @@ function catGroupHead(g) {
           <button class="qrs-mini" data-grename><i class="fa-solid fa-pen"></i> 이름 바꾸기</button>
           <button class="qrs-mini" data-gmv="-1"><i class="fa-solid fa-chevron-up"></i> 위로</button>
           <button class="qrs-mini" data-gmv="1"><i class="fa-solid fa-chevron-down"></i> 아래로</button>
-          <button class="qrs-mini qrs-cated-del" data-gdel title="카테고리는 '그룹 없음'으로 옮겨요"><i class="fa-solid fa-folder-minus"></i> 그룹 지우기</button>
+          <button class="qrs-mini qrs-cated-del" data-gdel title="그룹 안의 카테고리는 '그룹 없음'으로 옮겨져요"><i class="fa-solid fa-folder-minus"></i> 그룹 지우기</button>
         </div>` : '';
-    return `<div class="qrs-cated-ghead">${fold}${name}${n}<button class="qrs-mini qrs-cated-more ${tools ? 'on' : ''}" data-gmenu title="그룹 손질"><i class="fa-solid fa-ellipsis"></i></button></div>${tools}`;
+    return `<div class="qrs-cated-ghead">${fold}${name}${n}<button class="qrs-mini qrs-cated-more ${tools ? 'on' : ''}" data-gmenu title="그룹 고치기"><i class="fa-solid fa-ellipsis"></i></button></div>${tools}`;
 }
 /** 그룹 이름을 바꾸면 펼침 · 손질 줄 기억도 새 이름으로 */
 function renameCatGroup(sheet, g, name) {
@@ -460,7 +460,7 @@ function saveCatEditor(sheet) {
     }
     s.categoriesText = catModelToText(catModel.map(g => ({ ...g, cats: g.cats.filter(c => c.label) })));
     save(); renderDrawer(); reopenSettings();
-    toastr.success(moved ? `카테고리를 저장했어요. 이름이 바뀐 카테고리의 QR ${moved}개도 따라갔어요.` : '카테고리를 저장했어요.');
+    toastr.success(moved ? `카테고리를 저장했어요. 이름을 바꾼 카테고리의 QR ${moved}개도 새 이름으로 옮겼어요.` : '카테고리를 저장했어요.');
 }
 
 const SETTINGS_TAB_KEY = 'qrShelf.settingsTab';
@@ -555,7 +555,7 @@ export function openTargetSheet() {
     const reopen = () => { renderDrawer(); openTargetSheet(); };
     sheet.querySelectorAll('.qrs-target-item').forEach(b => b.addEventListener('click', () => {
         setTarget(b.dataset.name);
-        toastr.info(b.dataset.name ? `이 채팅의 QR은 이제 ${b.dataset.name} 기준이에요.` : '봇카드 그대로 쓸게요.');
+        toastr.info(b.dataset.name ? `이제 이 채팅에서는 QR 속 {{char}} 자리에 '${b.dataset.name}' 이름이 들어가요.` : '이제 이 채팅에서는 QR 속 {{char}} 자리에 원래 캐릭터 이름이 들어가요.');
         reopen();
     }));
     sheet.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {

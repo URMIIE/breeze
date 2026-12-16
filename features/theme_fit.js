@@ -42,7 +42,7 @@ function lookOther() {
     styledBy(first.el, first.prop, v => !!v).then(who => {
         if (isCoreOrBuiltIn(who)) return;
         noticed = true;
-        api?.note(`${bad.map(b => b.saw).join('. ')}. {who}에서 정한 값이 먼저 쓰여요.`, who);
+        api?.note(`${bad.map(b => b.saw).join('. ')}. {who}에서 정한 값이 대신 적용돼요.`, who);
     }).catch(() => { });
 }
 const lookSoon = () => { clearTimeout(checkTimer); checkTimer = setTimeout(lookOther, 700); };

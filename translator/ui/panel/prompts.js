@@ -18,7 +18,7 @@ import { openFull } from './full-text.js';
 
 const LANG_NAME = { en: '영어 답', zh: '중국어 답', ja: '일본어 답' };
 // 맨 위 두 줄: 값, 이름, 작은 설명
-const MODES = [['auto', '답 언어마다 따로 정하기', '영어, 중국어, 일본어 답마다 다른 프롬프트를 써요'], ['one', '프롬프트 하나로 정하기', '답이 어느 언어든 같은 프롬프트를 써요']];
+const MODES = [['auto', '답 언어마다 따로 정하기', '영어, 중국어, 일본어 답에 각각 다른 프롬프트를 써요'], ['one', '프롬프트 하나로 정하기', '답이 어느 언어든 같은 프롬프트를 써요']];
 const nameOf = p => p?.title || '이름 없는 프롬프트';
 // 글 칸 오른쪽 위의 '편집기 크게' 버튼(실리태번의 그 버튼과 같은 그림). 글 칸과 한 상자에 둔다
 const FULL = '<button type="button" class="btr-full-open" data-act="full" aria-label="편집기 크게"><i class="fa-solid fa-maximize" aria-hidden="true"></i></button>';
@@ -93,7 +93,7 @@ export function drawPrompts(box, api, options = {}) {
     /** 재번역 글 칸 아래의 저장해 둔 재번역 목록. 고르면 그 글을 재번역 프롬프트로 저장한다 */
     const redoList = () => ({
         use: 'redo', es: es(), layers, state: uses, current: () => redoDraft ?? readRedoPrompt(layers.view()).text,
-        pick: text => { setRedoPrompt(layers, text); redoDraft = null; api.notice?.('넣었어요.'); api.refresh(); },
+        pick: text => { setRedoPrompt(layers, text); redoDraft = null; api.notice?.('재번역 프롬프트를 바꿨어요.'); api.refresh(); },
         repaint: () => paint(), notice: text => api.notice?.(text),
     });
     function paint() {

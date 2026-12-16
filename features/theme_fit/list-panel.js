@@ -9,7 +9,7 @@ import { closeCard, openCard } from './card.js';
 import { stopPicking } from './picking.js';
 import { exportFit, importFit } from './fit-file.js';
 
-// 이 테마에서 고친 것(모든 테마에 걸린 화면 값도 같이) — 하나씩 지우기
+// 이 테마에서 고친 것(모든 테마에 걸린 화면 값도 같이): 하나씩 지우기
 // 고친 칸이 화면 어디인지(목록 묶음)
 const AREAS = [['all', '테마 전체'], ['chat', '메시지'], ['input', '입력창'], ['panel', '패널'], ['top', '맨 위 줄'], ['etc', '그 밖']];
 function areaOf(sel) {
@@ -25,7 +25,7 @@ function fixItems() {
     const offKey = (key, it) => Object.assign(it, { off: isOff(key, t), toggle: () => { const tt = themeOpt(true); tt.offs ??= []; if (tt.offs.includes(key)) tt.offs = tt.offs.filter(x => x !== key); else tt.offs.push(key); } });
     const whole = (name, text, drop, key) => items.push(key ? offKey(key, { area: 'all', name, text, drop }) : { area: 'all', name, text, drop });
     for (const k of SCREEN_KEYS) if (s[k]) whole(SLIDERS[k].label, `${s[k]}${unit(k)}, 모든 테마(예전 값)`, () => { delete s[k]; }, `scr:${k}`);
-    for (const k of SCREEN_KEYS) { const g = shareOf(k); if (g) whole(SLIDERS[k].label, `${g.v ? `${g.v}${unit(k)}` : '테마대로'} , 테마 ${g.themes.length}개가 함께`, () => { g.themes = g.themes.filter(n => n !== themeName()); if (g.themes.length < 2) delete opts().share[dev()][k]; }, `scr:${k}`); }
+    for (const k of SCREEN_KEYS) { const g = shareOf(k); if (g) whole(SLIDERS[k].label, `${g.v ? `${g.v}${unit(k)}` : '테마대로'}, 테마 ${g.themes.length}개에 함께 적용`, () => { g.themes = g.themes.filter(n => n !== themeName()); if (g.themes.length < 2) delete opts().share[dev()][k]; }, `scr:${k}`); }
     for (const [k, v] of Object.entries(t.scr?.[dev()] || {})) whole(SLIDERS[k]?.label || k, `${v ? `${v}${unit(k)}` : '테마대로'}, 이 테마만`, () => { delete t.scr[dev()][k]; }, `scr:${k}`);
     if (t.avatar > 0) whole('프로필 사진 최대 폭', `${t.avatar}px`, () => { delete t.avatar; }, 'avatar');
     if (t.noFont) whole('테마 글꼴', '끔', () => { delete t.noFont; delete t.font; }, 'noFont');
@@ -89,7 +89,7 @@ export function toggleList() {
         // 처음 열 때: 15개 이하면 다 펼치고, 많으면 맨 위 묶음만
         if (first) { first = false; for (const [i, g] of groups.entries()) if (all.length <= 15 || i === 0) mode.listOpen.add(g.k); }
         body.innerHTML = '';
-        if (!all.length) { body.innerHTML = '<small class="etk-tf-empty">아직 없어요. 레이아웃 창에서 고르거나 \'화면에서 고르기\'를 눌러 이상한 곳을 골라 보세요</small>'; return; }
+        if (!all.length) { body.innerHTML = '<small class="etk-tf-empty">아직 고친 것이 없어요. 레이아웃 창에서 고르거나 \'화면에서 고르기\'를 눌러 이상한 곳을 골라 주세요</small>'; return; }
         if (!items.length) { body.innerHTML = '<small class="etk-tf-empty">찾는 항목이 없어요</small>'; return; }
         for (const g of groups) {
             const open = !!q || mode.listOpen.has(g.k);

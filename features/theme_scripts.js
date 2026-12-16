@@ -40,7 +40,7 @@ function thList() {
     }
     return out;
 }
-// 규칙에 적어 둔 스크립트(id · 이름)를 지금 목록에서 찾음 — id 가 바뀌었으면 이름으로 찾고 id 를 고쳐 둠
+// 규칙에 적어 둔 스크립트(id · 이름)를 지금 목록에서 찾음: id 가 바뀌었으면 이름으로 찾고 id 를 고쳐 둠
 function resolve(ref, list) {
     let hit = list.find(x => x.id === ref.id);
     if (!hit) { hit = list.find(x => x.name === ref.name); if (hit) { ref.id = hit.id; api?.save(); } }
@@ -73,7 +73,7 @@ async function thSync(restart = new Set()) {
                 if (!back.length) { flips = 0; return; }
                 if (++flips >= 2) {
                     fought = true;
-                    api?.rest('clash', { saw: `breeze가 켜고 끈 태번 헬퍼 스크립트(${back.map(x => x.name).join(', ')})를 그쪽이 곧바로 되돌렸어요`, who: { kind: 'unknown' }, back: '그쪽을 끄고 새로고침하면 다시 해요.' });
+                    api?.rest('clash', { saw: `태번 헬퍼 스크립트(${back.map(x => x.name).join(', ')})를 breeze가 켜거나 꺼도 곧바로 원래대로 돌아가요.`, who: { kind: 'unknown' }, back: '비슷한 기능이 있는 확장을 끄거나 테마를 바꾼 뒤 새로고침하면 다시 작동해요.' });
                     return;
                 }
                 thSync();
@@ -127,7 +127,7 @@ function thScript(id) {
     }
     return null;
 }
-// 규칙의 JS · CSS 를 태번 헬퍼 스크립트로 옮김: 이 규칙이 만든 스크립트가 있으면 내용만 바꾸고, 없으면 새로 만듦(꺼진 채로 — 켜기는 sync 가)
+// 규칙의 JS · CSS 를 태번 헬퍼 스크립트로 옮김: 이 규칙이 만든 스크립트가 있으면 내용만 바꾸고, 없으면 새로 만듦(꺼진 채로, 켜기는 sync 가)
 async function moveToHelper(rule) {
     const th = helper();
     if (!th || !(rule.js?.trim() || rule.css?.trim())) return;
@@ -137,7 +137,7 @@ async function moveToHelper(rule) {
     if (own) await th.updateScriptTreesWith(t => t.map(update), { type: 'global' });
     else {
         const id = crypto.randomUUID();
-        const script = { type: 'script', enabled: false, name: rule.name, id, content, info: `${rule.name}: breeze ‘테마별 스크립트’가 조건이 맞을 때만 켜요.`, button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true } };
+        const script = { type: 'script', enabled: false, name: rule.name, id, content, info: `${rule.name}: breeze '테마별 스크립트'가 조건이 맞을 때만 켜는 스크립트예요.`, button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true } };
         await th.updateScriptTreesWith(t => [...t, script], { type: 'global' });
         rule.thOwn = id;
     }
@@ -159,7 +159,7 @@ async function addHelperFile(rule, list) {
     if (add.length) await th.updateScriptTreesWith(t => [...t, ...add], { type: 'global' });
 }
 
-// 어느 규칙에도 안 걸리게 된 스크립트는 끔 — 규칙을 지우거나 연결을 풀면 켜고 끌 주인이 없어져 모든 테마에서 켜진 채 남았음
+// 어느 규칙에도 안 걸리게 된 스크립트는 끔: 규칙을 지우거나 연결을 풀면 켜고 끌 주인이 없어져 모든 테마에서 켜진 채 남았음
 async function turnOffUnlinked(ids) {
     const th = helper();
     const still = new Set(rules().flatMap(r => (r.th || []).map(x => x.id)));
@@ -234,7 +234,7 @@ export function start(a) {
     fought = false; flips = 0;
     off = onThemeCss(({ css }) => sync(css));
     document.addEventListener('change', themePickListener, true);
-    // 태번 헬퍼는 확장 중 늦게 뜰 수 있음 — 뜨면 한 번 맞춤(최대 30초 기다림)
+    // 태번 헬퍼는 확장 중 늦게 뜰 수 있음: 뜨면 한 번 맞춤(최대 30초 기다림)
     if (!helper() && rules().some(r => r.th?.length)) {
         let n = 0;
         helperWait = setInterval(() => { if (helper()) { clearInterval(helperWait); thSync(); } else if (++n > 60) clearInterval(helperWait); }, 500);
@@ -268,9 +268,9 @@ async function editRule(rule) {
     box.innerHTML = `
         <div class="etk-ts-step"><b>1. 어느 테마에서 실행할까요?</b>
             <select class="text_pole" data-k="theme"></select>
-            <div class="etk-series-row"><input type="checkbox" data-k="series" id="etk-ts-series"><label for="etk-ts-series">같은 시리즈 테마 전부에서: 이름에</label><input class="text_pole etk-inline" data-k="seriesWord"><label for="etk-ts-series">이(가) 들어간 테마</label></div>
+            <div class="etk-series-row"><input type="checkbox" data-k="series" id="etk-ts-series"><label for="etk-ts-series">같은 시리즈 테마 전부에서: 이름에</label><input class="text_pole etk-inline" data-k="seriesWord"><label for="etk-ts-series">글자가 들어간 테마</label></div>
         </div>
-        <div class="etk-ts-step etk-ts-th"><b>2. 켤 태번 헬퍼 스크립트</b><small>태번 헬퍼 전역 스크립트 중 이 테마에서만 켤 것을 고를 수 있어요. 테마를 벗어나면 꺼져요.</small><div class="etk-ts-thlist"></div></div>
+        <div class="etk-ts-step etk-ts-th"><b>2. 켤 태번 헬퍼 스크립트</b><small>태번 헬퍼 전역 스크립트 중 이 테마에서만 켤 것을 고를 수 있어요. 다른 테마로 바꾸면 꺼져요.</small><div class="etk-ts-thlist"></div></div>
         <div class="etk-ts-step"><b><span class="etk-ts-num">2</span>. 또는 테마 제작자가 준 파일을 직접</b>
             <div class="etk-flex"><div class="menu_button" data-pick="js"><i class="fa-solid fa-file-code"></i>JS 파일 고르기</div><small data-info="js"></small></div>
             <div class="etk-flex etk-ts-css"><div class="menu_button" data-pick="css"><i class="fa-solid fa-file-lines"></i>CSS 파일 고르기</div><small data-info="css"></small></div>
@@ -357,7 +357,7 @@ async function importRules(text) {
     let list;
     let scripts = [];
     try { list = JSON.parse(text); scripts = Array.isArray(list?.helperScripts) ? list.helperScripts : []; list = Array.isArray(list) ? list : list?.rules; } catch { list = null; }
-    if (!Array.isArray(list) || !list.length) return toastr.warning('읽을 수 있는 규칙이 없어요.');
+    if (!Array.isArray(list) || !list.length) return toastr.warning('파일에 불러올 스크립트가 없어요.');
     list = list.filter(r => r && typeof r === 'object').map(r => ({
         id: crypto.randomUUID(), on: true, name: String(r.name || '이름 미지정'), when: WHEN[r.when] ? r.when : 'theme',
         value: String(r.value || ''), css: String(r.css || ''), js: String(r.js || ''), cleanupName: String(r.cleanupName || ''), watch: String(r.watch || ''),
@@ -365,7 +365,7 @@ async function importRules(text) {
     }));
     const withJs = [...list.filter(r => r.js.trim()), ...scripts];
     const msg = `<b>스크립트 ${list.length}개를 불러올까요?</b><br>${list.map(r => `· ${esc(r.name)}: ${esc(WHEN[r.when])} ‘${esc(r.value)}’${r.js.trim() ? ' <b>(JS 포함)</b>' : ''}`).join('<br>')}`
-        + (withJs.length ? '<br><br>JS가 든 스크립트는 그 테마일 때 실리태번 안에서 코드를 실행해요. 믿을 수 있는 곳에서 받은 것만 불러오세요.' : '');
+        + (withJs.length ? '<br><br>JS가 든 스크립트는 그 테마일 때 실리태번 안에서 코드를 실행해요. 믿을 수 있는 곳에서 받은 것만 불러와 주세요.' : '');
     const ok = await withDialogHidden(() => c.callGenericPopup(msg, c.POPUP_TYPE.CONFIRM, '', { okButton: '불러오기', cancelButton: '취소' }));
     if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
     try { await addMissingScripts(scripts); } catch (e) { console.error('[Breeze] 태번 헬퍼 스크립트 넣기', e); }

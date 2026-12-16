@@ -16,7 +16,7 @@ export async function showVersion(el) {
     el.textContent = version;
     el.hidden = !version;
     el.title = '업데이트 내역';
-    // 새 판의 내역을 아직 안 봤으면 NEW 표시 — 한 번 열어 보면 사라짐(본 판은 설정 seenLog 에 적음)
+    // 새 판의 내역을 아직 안 봤으면 NEW 표시: 한 번 열어 보면 사라짐(본 판은 설정 seenLog 에 적음)
     el.classList.toggle('etk-new', !!version && settings().seenLog !== version);
     if (!el.dataset.log) {
         el.dataset.log = '1';
@@ -31,7 +31,7 @@ const FEEDBACK_URL = atob('aHR0cHM6Ly9ra2FuZ3RvbmcueHl6L2ZvcnVtcy90aHJlYWQvMTk2M
 export async function showChangelog() {
     let log = [];
     try { log = await (await fetch(`${BASE}CHANGELOG.json`, { cache: 'no-cache' })).json(); } catch { /* 아래에서 알림 */ }
-    if (!Array.isArray(log) || !log.length) return toastr.info('업데이트 내역을 읽지 못했어요.', 'breeze');
+    if (!Array.isArray(log) || !log.length) return toastr.info('업데이트 내역을 불러오지 못했어요.', 'breeze');
     // 판마다 items(한 목록) 또는 groups(기능별로 접는 묶음: {title, items}), headline 은 날짜 옆 한 줄 요약
     // **이름** 은 굵게(옵션 이름이 눈에 띄게), [icon:bars] 는 실리태번 화면의 그 아이콘(어느 버튼인지 글보다 바로 알아보게, 이름은 Font Awesome)
     const mark = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[icon:([a-z0-9-]+)\]/g, '<i class="fa-solid fa-$1 etk-cl-icon" aria-hidden="true"></i>');

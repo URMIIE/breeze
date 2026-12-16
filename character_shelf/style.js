@@ -36,6 +36,8 @@ export const CSS = `
 }
 .bcs-grip { justify-self: center; width: 38px; height: 4px; margin: 0 8px; border-radius: 2px; background: var(--bcs-line); }
 .bcs-hl, .bcs-hr { display: flex; align-items: center; gap: 2px; }
+.bcs-hl { margin-left: -4px; }   /* 돌아가기(<) 버튼을 4px 왼쪽으로 */
+.bcs-hr { margin-right: -4px; }   /* 오른쪽도 같이 4px 바깥으로: 손잡이가 양쪽 버튼 가운데에 보이게 */
 .bcs-hr { justify-self: end; }
 .bcs-hbtn { position: relative; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: var(--bcs-mute); font-size: 14px; }
 .bcs-hbtn.bcs-on { color: var(--bcs-ink); background: var(--bcs-pick); }
@@ -105,6 +107,8 @@ export const CSS = `
 .bcs-card small { font-size: 11px; color: var(--bcs-mute); }
 .bcs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 14px 10px; padding: 4px 16px 0; }
 .bcs-grid .bcs-card { width: auto; }
+.bcs-folder-sort { padding: 0 16px 8px; }
+.bcs-folder-sort .bcs-filters { margin-top: 0; }
 .bcs-empty { padding: 28px 20px; text-align: center; color: var(--bcs-mute); font-size: 13px; }
 
 /* 폴더 안 */
@@ -303,7 +307,7 @@ export const CSS = `
 .bcs-fm-st { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .bcs-fm-st b { font-size: 14px; }
 .bcs-fm-st small { color: var(--bcs-mute); font-size: 12px; }
-/* 스위치 34×20(사용자가 정한 크기): 버튼 높이로 키우지 않음 */
+/* 스위치 34×20: 버튼 높이로 키우지 않음 */
 .bcs-fm-track { flex: none; position: relative; width: 34px; height: 20px; border-radius: 10px; background: color-mix(in srgb, var(--SmartThemeBodyColor) 24%, transparent); transition: background-color .15s; }
 .bcs-fm-track::after { content: ''; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--bcs-on-accent); box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: transform .15s; }
 .bcs-fm-switch[aria-checked="true"] .bcs-fm-track { background: var(--bcs-accent); }

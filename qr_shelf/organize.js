@@ -144,7 +144,7 @@ function settleProposals(proposals, cats, metaBefore = {}) {
 
 function offerCategoryUndo(added) {
     const names = added.labels.map(esc).join(', ');
-    toastr.info(`새 분류 ${added.labels.length}개: ${names}<br><b><u>되돌리기</u></b> (누르면 분류를 빼고 그 QR은 원래 분류로)`, 'QR 책장', {
+    toastr.info(`AI가 새 카테고리 ${added.labels.length}개를 만들었어요: ${names}<br><b><u>되돌리기</u></b> (누르면 새 카테고리를 지우고 QR을 원래 카테고리로 옮겨요)`, 'QR 책장', {
         timeOut: 20000, extendedTimeOut: 10000, escapeHtml: false,
         onclick: () => {
             const s = S();
@@ -152,7 +152,7 @@ function offerCategoryUndo(added) {
             for (const k of added.keys) if (s.meta[k] && added.labels.includes(s.meta[k].cat)) s.meta[k].cat = added.prevCat[k];
             save();
             shelfHooks.renderFavStrip();
-            toastr.success('새 분류를 되돌렸어요.');
+            toastr.success('새 카테고리를 지우고 QR을 원래 카테고리로 옮겼어요.');
         },
     });
 }
@@ -163,11 +163,11 @@ function offerCategoryUndo(added) {
  */
 export async function organize(force, onlyCat = null) {
     if (shelfState.organizing) { toastr.info('이미 정리 중이에요.'); return; }
-    if (isGenerating()) { toastr.info('생성이 끝난 뒤에 해 주세요.'); return; }
+    if (isGenerating()) { toastr.info('답을 다 받은 뒤에 눌러 주세요.'); return; }
     const s = S();
     const lang = s.outputLang || 'Korean';
     const cats = categories();
-    if (!cats.length) { toastr.warning('카테고리를 하나 이상 써 주세요.'); return; }
+    if (!cats.length) { toastr.warning('카테고리를 하나 이상 만들어 주세요.'); return; }
     shelfState.organizing = true; shelfState.stopOrganize = false;
     shelfHooks.closeDrawer();
     let failed = 0;
@@ -247,8 +247,8 @@ export async function organize(force, onlyCat = null) {
     }
     if (added?.labels.length) offerCategoryUndo(added);
     const left = collect().filter(needsOrganize).length;
-    if (shelfState.stopOrganize) toastr.info(`멈췄어요. 남은 QR ${left}개는 다음에 이어서 정리할 수 있어요.`);
+    if (shelfState.stopOrganize) toastr.info(`정리를 중지했어요. 남은 QR ${left}개는 다음에 이어서 정리할 수 있어요.`);
     else if (failed) toastr.warning(`일부 묶음이 실패했어요 (${failed}번). 남은 ${left}개는 '새 QR만 정리'로 다시 시도해 주세요.${firstError ? `<br><small>오류: ${esc(firstError)}</small>` : ''}`, '', { timeOut: 12000, escapeHtml: false });
-    else toastr.success('정리 끝났어요.');
+    else toastr.success('정리가 끝났어요.');
     shelfHooks.renderFavStrip();
 }

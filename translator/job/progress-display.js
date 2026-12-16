@@ -12,7 +12,7 @@ import { SHIFTED_NOTE } from './run.js';
  * @param {(message: object, again?: object) => void} deps.openRedoPanel 다시 번역 판을 연다(again: 지난번에 보낼 때 고른 것)
  * @param {() => object} deps.batch 채팅 전부 번역(job/batch-link.js)
  * @param {() => object | null} deps.batchShown 채팅 전부 번역이 보일 것(job/batch-link.js shown)
- * @param {(job: object) => void} deps.jumpTo 그 일의 답으로 채팅을 굴린다
+ * @param {(job: object) => void} deps.jumpTo 그 일의 답으로 채팅을 스크롤한다
  * @param {(message: object) => void} deps.noteShown 붙은 번역의 원문을 적는다(job/message-updates.js)
  * @param {() => any} deps.attachReturned 적어 둔 답을 붙인다(job/translate-flow.js)
  * @param {(id: number) => void} deps.paintMessage  @param {() => void} deps.paintAll
@@ -38,15 +38,15 @@ export function createProgressDisplay(deps) {
 
     function onEnd(job, { result, error }) {
         if (deps.batch().running()) return;   // 채팅 전부 번역 중에는 답마다 알리지 않고 끝에 한 번 알린다
-        if (result?.away) { bar.hide(); notice(result.failed ? `${result.failed}문단은 못 받았어요. 그 채팅을 열면 받은 데까지 붙어요.` : '번역을 다 받았어요. 그 채팅을 열면 붙어요.', result.failed ? 'warning' : 'info'); return; }
-        if (result?.swiped) { bar.hide(); notice('번역을 다 받았어요. 그 스와이프로 돌아가면 보여요.'); return; }
+        if (result?.away) { bar.hide(); notice(result.failed ? `${result.failed}문단은 받지 못했어요. 그 채팅을 열면 받은 데까지 번역이 보여요.` : '번역이 끝났어요. 그 채팅을 열면 번역이 보여요.', result.failed ? 'warning' : 'info'); return; }
+        if (result?.swiped) { bar.hide(); notice('번역이 끝났어요. 그 스와이프로 돌아가면 보여요.'); return; }
         const end = endOf({ result, error });
         if (error && end !== 'stopped' && job.guard.away()) { bar.hide(); notice(`다른 채팅의 번역을 끝내지 못했어요. ${error.message || ''}`.trim(), 'warning'); console.warn('[번역]', error); return; }
-        if (end === 'stopped') { bar.hide(); notice('번역을 멈췄어요. 다시 누르면 받은 문단은 두고 나머지만 번역해요.'); return; }
+        if (end === 'stopped') { bar.hide(); notice('번역을 멈췄어요. 번역 버튼을 다시 누르면 남은 문단만 번역해요.'); return; }
         if (end === 'cancelled') { bar.hide(); notice(error.message); console.info(`[번역] 그만둠: ${error.reason}`); return; }
-        if (end === 'partial') { console.warn('[번역]', error); showProblem(job, `${error.kept.failed}문단을 못 받았어요${error.message ? `. ${error.message}` : ''}`, error.kept.retryRequests); return; }
+        if (end === 'partial') { console.warn('[번역]', error); showProblem(job, `${error.kept.failed}문단을 받지 못했어요${error.message ? `. ${error.message}` : ''}`, error.kept.retryRequests); return; }
         if (end === 'error') { console.warn('[번역]', error); showProblem(job, error.message || '번역하지 못했어요.'); return; }
-        if (end === 'failed') { showProblem(job, result.shifted ? SHIFTED_NOTE : `${result.failed}문단을 못 받았어요`, result.retryRequests); return; }
+        if (end === 'failed') { showProblem(job, result.shifted ? SHIFTED_NOTE : `${result.failed}문단을 받지 못했어요`, result.retryRequests); return; }
         bar.hide();
     }
 
@@ -71,9 +71,9 @@ export function createProgressDisplay(deps) {
     /** 채팅 전부 번역이 끝난 뒤 한 번 알린다. 그 채팅이 열려 있지 않은 채 끝났으면 어느 채팅의 것인지와, 열면 붙는다는 것을 같이 알린다 */
     function batchEnded({ done, failed, left, end, away, kept }, label) {
         bar.hide();
-        const missed = failed ? ` ${failed}개는 못 했어요.` : '';
+        const missed = failed ? ` ${failed}개는 번역하지 못했어요.` : '';
         const where = away && label ? `'${label}' 채팅의 ` : '';
-        const tail = kept ? ' 그 채팅을 열면 붙어요.' : '';
+        const tail = kept ? ' 그 채팅을 열면 번역이 보여요.' : '';
         if (end === 'finished') notice(`${where}답 ${done - failed}개를 번역했어요.${missed}${tail}`);
         else notice(`${where}번역을 멈췄어요. 남은 답은 ${left}개예요.${missed}${tail}`);
         deps.paintAll();

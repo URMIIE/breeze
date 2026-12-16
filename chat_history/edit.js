@@ -18,7 +18,7 @@ const NARRATOR_NAME = 'System';   // 실리태번 /sys 의 기본 이름(slash-c
 export function busyReason() {
     const generating = typeof stScript.isGenerating === 'function' ? stScript.isGenerating() : stScript.is_send_press;
     if (generating) return '답을 받는 중이라 지금은 바꿀 수 없어요.';
-    if (document.querySelector('#chat .mes .edit_textarea, #chat .mes .reasoning_edit_textarea')) return '고치는 중인 메시지가 있어요. 고치기를 끝낸 뒤에 해 주세요.';
+    if (document.querySelector('#chat .mes .edit_textarea, #chat .mes .reasoning_edit_textarea')) return '편집 중인 메시지가 있어요. 편집을 끝낸 뒤 다시 눌러 주세요.';
     return '';
 }
 

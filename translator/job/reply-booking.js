@@ -72,7 +72,7 @@ export function createBooking({ context, queue, translate, paint, notice }) {
         const mine = booked = { message, swipe: message.swipe_id ?? 0, timer: 0 };
         mine.timer = setInterval(() => checkBooked(mine), BOOK_CHECK_MS);
         paint(id);
-        if (!quiet) notice('답이 끝나면 바로 번역할게요. 한 번 더 누르면 풀어요.');
+        if (!quiet) notice('답이 끝나면 바로 번역할게요. 한 번 더 누르면 취소돼요.');
     }
 
     /** 자동으로 번역할 만한 AI 답인가: 내 메시지 · 시스템 메시지가 아니고, 이미 번역했거나 번역 중 · 예약 중이 아니다 */
