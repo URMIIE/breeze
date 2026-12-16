@@ -238,7 +238,7 @@ const SERVER_USES = [
 ];
 const REST_NOTE = '‘휴식’이라고 적힌 기능은 실리태번 업데이트로 맞지 않는 부분이 생겨서 멈췄어요. 실리태번과 나머지 기능은 그대로 쓸 수 있어요.';
 // 묶음 안에 든 서버 기능 하나하나의 이름(펼친 안쪽 줄에 보임). 여기 없는 기능은 서버가 알려 준 이름 그대로
-const SERVER_PART_NAMES = { light_has: 'CSS 규칙 가볍게 바꾸기', paint_first: '메시지를 먼저 그리기', regex_hook: '메시지별 정규식 유지', format_hooks: '저장해 둔 메시지 모양 건너뛰기', tab_icon: '브라우저 탭 그림', loading_screen: '로딩 화면', own_splash: '로딩 화면', own_extensions: '확장 창', own_reasoning: '추론 모양', preset_files: '프리셋 이름 바꾸기와 휴지통', lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 기기에서는 압축 없이 보내기',
+const SERVER_PART_NAMES = { light_has: 'CSS 규칙 가볍게 바꾸기', paint_first: '메시지를 먼저 그리기', regex_hook: '메시지별 정규식 유지', format_hooks: '저장해 둔 메시지 모양 건너뛰기', tab_icon: '브라우저 탭 그림', loading_screen: '로딩 화면', own_splash: '로딩 화면', own_extensions: '확장 창', own_reasoning: '추론 모양', preset_files: '프리셋 이름 바꾸기와 휴지통', lazy_load: '프리셋과 테마를 쓸 때만 불러오기', folder_cache: '바뀌지 않은 설정 폴더는 다시 읽지 않기', theme_cache: '테마 다시 읽지 않기', character_cache: '캐릭터 다시 읽지 않기', settings_once: '설정 묶음 한 번만 받기', no_local_compression: '같은 기기에서는 압축 없이 보내기',
     light_chat_open: '채팅을 열 때 캐릭터 칸 가볍게 채우기', early_message_frames: '상태창 먼저 띄우기', near_message_frames: '먼 상태창은 가까워질 때 그리기', chat_cache: '바뀌지 않은 채팅은 다시 읽지 않기' };
 const REST_WHY = '실리태번 업데이트로 맞지 않는 부분이 생겨서 멈췄어요.';
 const ST_TEXT = { ok: '작동 중', on: '켜짐', rest: '휴식', same: '쉬는 중', off: '꺼짐' };
