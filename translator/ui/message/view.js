@@ -564,8 +564,8 @@ function hookFrame(v, frame, body) {
         v.frameDocs.set(doc, onClick);
     }
     const state = v.painted.get(body);
-    // 아직 글이 그려지지 않은 문서(읽는 중)는 load 때 다시 온다
-    if (state && v.api.render && body.isConnected && doc.body.childElementCount && !v.api.busy?.(body)) alignFrame(v, doc, body, state);
+    // 다 읽지 않은 문서는 글이 일부만 있다: 지금 맞추면 나머지 글의 짝을 놓친다. 다 읽으면 frameLoaded 가 다시 온다
+    if (state && v.api.render && body.isConnected && doc.readyState === 'complete' && !v.api.busy?.(body)) alignFrame(v, doc, body, state);
 }
 
 function frameClick(v, event, doc) {
