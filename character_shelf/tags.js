@@ -18,7 +18,7 @@ export function allTags() {
 
 export const tagById = (id) => tags.find(t => t.id === id);
 
-/** 이 열쇠들(캐릭터 avatar · 그룹 id) 모두에 붙은 태그 id */
+/** 이 키들(캐릭터 avatar · 그룹 id) 모두에 붙은 태그 id */
 export function sharedTagIds(keys) {
     if (!keys.length) return [];
     const [first, ...rest] = keys.map(k => tag_map[k] || []);
@@ -85,7 +85,7 @@ export function colorTag(id, color) {
     $(`.bogus_folder_select[tagid="${id}"] .avatar`).css('background-color', color);
 }
 
-/** 폴더 종류: OPEN · CLOSED · NONE. 폴더 표시가 바뀌니 실리태번 목록을 다시 그림(tags.js onTagAsFolderClick 과 같은 꼴) */
+/** 폴더 종류: OPEN · CLOSED · NONE. 폴더 표시가 바뀌니 실리태번 목록을 다시 그림(tags.js onTagAsFolderClick 과 같은 형식) */
 export function setFolderType(id, type) {
     const tag = tagById(id);
     if (!tag || tag.folder_type === type) return;
@@ -141,7 +141,7 @@ export function reorderTags(ids) {
 
 export const foldersOn = () => !!power_user.bogus_folders;
 
-/** 태그를 폴더로 쓰기: 실리태번 사용자 설정의 같은 체크칸(#bogus_folders)을 바꾸고 input 을 보내 실리태번 처리(값 · 저장 · 목록 다시 그리기)를 그대로 탐. 실리태번 filterByFolder 와 같은 꼴 */
+/** 태그를 폴더로 쓰기: 실리태번 사용자 설정의 같은 체크칸(#bogus_folders)을 바꾸고 input 을 보내 실리태번 처리(값 · 저장 · 목록 다시 그리기)를 그대로 탐. 실리태번 filterByFolder 와 같은 형식 */
 export function setFoldersOn(on) {
     $('#bogus_folders').prop('checked', on).trigger('input');
 }

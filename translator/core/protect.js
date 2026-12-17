@@ -4,7 +4,7 @@
 import { cutShort } from './reply.js';
 
 const VAR = /\[\[__VAR_(\d+)__\]\]/g;
-// 모델이 망가뜨린 꼴: [__VAR_1__] · [[ __VAR_1__ ]] · [[_VAR_1_]] · [[__var_1__]] · [[/__VAR_1__]]
+// 모델이 망가뜨린 형식: [__VAR_1__] · [[ __VAR_1__ ]] · [[_VAR_1_]] · [[__var_1__]] · [[/__VAR_1__]]
 const VAR_VARIANT = /\[{1,2}[ \t]*\/?[ \t]*_{1,2}[ \t]*(?:VAR|VARIABLE|[Vv]ar|변수)[ \t]*_[ \t]*(\d+)[ \t]*_{1,2}[ \t]*\/?[ \t]*\]{1,2}/g;
 const token = n => `[[__VAR_${n}__]]`;
 
@@ -33,7 +33,7 @@ export function mask(piece, rules = [], { shared = false } = {}) {
     }
     out += src.slice(at);
     const [, lead, inside, trail] = /^(\s*)([\s\S]*?)(\s*)$/.exec(out);
-    // 구조 덩이(상태창 같은 블록)는 태그까지가 그 덩이의 꼴이라 벗기지 않는다. 이야기 문단만
+    // 구조 덩어리(상태창 같은 블록)는 태그까지가 그 덩어리의 형식이라 벗기지 않는다. 이야기 문단만
     const wrap = piece.kind === 'cell' ? { head: '', body: inside, tail: '' } : peelWraps(inside);
     const short = shortenTags(wrap.body);
     return { head: lead + wrap.head, body: short.body, tail: wrap.tail + trail, vars, tags: short.tags };
@@ -51,7 +51,7 @@ const alias = (name, n, self) => `<${name} a${n}${self}>`;
 function shortenTags(text) {
     const tags = [];
     const body = text.replace(OPEN_TAG, (whole, name, attrs, self) => {
-        if (!attrs.trim() || /^\s+a\d+\s*$/.test(attrs)) return whole;   // 속성이 없거나, 원문이 이미 이 표시와 같은 꼴이면 건드리지 않는다
+        if (!attrs.trim() || /^\s+a\d+\s*$/.test(attrs)) return whole;   // 속성이 없거나, 원문이 이미 이 표시와 같은 형식이면 건드리지 않는다
         const n = tags.includes(attrs) ? tags.indexOf(attrs) + 1 : tags.length + 1;
         if (alias(name, n, self).length >= whole.length) return whole;
         if (n > tags.length) tags.push(attrs);
@@ -139,11 +139,11 @@ const lineOf = (body, i) => body.slice(0, body.indexOf(token(i))).split('\n').le
 const hasLetters = line => /\p{L}/u.test(line.replace(VAR, '').replace(/<[^>]*>/g, ''));
 
 /**
- * 빠진 자리표를 원문에서 있던 줄에 되돌린다. 여러 줄 조각(번호 목록을 대괄호 표시로 감싼 덩이 같은)에서 빠진 자리표를
+ * 빠진 자리표를 원문에서 있던 줄에 되돌린다. 여러 줄 조각(번호 목록을 대괄호 표시로 감싼 덩어리 같은)에서 빠진 자리표를
  * 글 끝에 몰아 붙이면, 가운데 줄에 있던 표시가 닫는 표시 뒤로 가고 닫는 표시가 마지막 줄 끝에 붙는다.
  * 모델이 줄을 차례대로 옮기므로 번역 줄 k 는 원문 줄 k 의 번역으로 본다(번역 줄이 모자라면 마지막 번역 줄까지로 줄인다).
- * 답이 조각 중간에서 끊긴 꼴(cutAt)이면 못 온 줄을 원문 줄로 채운다: 번역된 줄은 번역, 못 온 줄은 원문, 닫는 표시는 제자리.
- * @param {string} text 답(자리표 꼴)  @param {string} body 보낸 원문  @param {number[]} missing 되돌릴 자리표 번호(머리에 있던 것은 뺌)
+ * 답이 조각 중간에서 끊긴 형식(cutAt)이면 못 온 줄을 원문 줄로 채운다: 번역된 줄은 번역, 못 온 줄은 원문, 닫는 표시는 제자리.
+ * @param {string} text 답(자리표 형식)  @param {string} body 보낸 원문  @param {number[]} missing 되돌릴 자리표 번호(머리에 있던 것은 뺌)
  */
 function lineUp(text, body, missing) {
     const source = body.split('\n');
@@ -159,9 +159,9 @@ function lineUp(text, body, missing) {
 }
 
 /**
- * 조각 중간에서 끊긴 답인가: 번역 줄이 원문 줄보다 적고, 빠진 자리표가 마지막 번역 줄 자리부터 뒤에 있고, 마지막 번역 줄이 덜 쓴 꼴이다.
+ * 조각 중간에서 끊긴 답인가: 번역 줄이 원문 줄보다 적고, 빠진 자리표가 마지막 번역 줄 자리부터 뒤에 있고, 마지막 번역 줄이 덜 쓴 형식이다.
  * 줄 수만으로는 모자라다: 모델이 두 줄을 한 줄로 합쳐 옮기기도 한다(실제 답 저장본의 여러 줄 조각 12개 가운데 3개).
- * 합친 답을 끊긴 답으로 보면 이미 옮긴 줄의 원문이 한 번 더 붙는다. 그래서 마지막 번역 줄이 끊긴 꼴(끝 모양 · 그 줄 원문의 자리표가 빠짐 ·
+ * 합친 답을 끊긴 답으로 보면 이미 옮긴 줄의 원문이 한 번 더 붙는다. 그래서 마지막 번역 줄이 끊긴 형식(끝 모양 · 그 줄 원문의 자리표가 빠짐 ·
  * 원문 줄엔 글자가 있는데 번역 줄엔 없음)일 때만, 그리고 못 온 줄의 자리표가 앞 번역 줄에 없을 때만 끊긴 것으로 본다.
  */
 function cutAt(lines, source, missing, body) {

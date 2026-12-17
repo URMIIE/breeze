@@ -1,7 +1,7 @@
 // 서버 플러그인이 실리태번의 첫 스크립트 맨 앞에 붙이는 코드(모듈이 아닌 그냥 스크립트).
-// body:has(X) · html:has(X) · :root:has(X) 꼴 규칙이 하나라도 있으면 브라우저가 body(html)에 ':has 를 다시 따질 요소' 표시를 붙이고,
+// body:has(X) · html:has(X) · :root:has(X) 형식 규칙이 하나라도 있으면 브라우저가 body(html)에 ':has 를 다시 따질 요소' 표시를 붙이고,
 // 그 뒤로 문서 어디에 요소가 붙거나 빠질 때마다 body 를 무효화해 화면 전체 스타일을 다시 계산한다(한 번에 약 21ms).
-// → 그런 규칙을 찾아 'body 에 붙는 class' 꼴로 바꿔 끼우고, X 가 있는지는 문서 감시 하나로 계산해 class 를 붙였다 뗀다.
+// → 그런 규칙을 찾아 'body 에 붙는 class' 형식으로 바꿔 끼우고, X 가 있는지는 문서 감시 하나로 계산해 class 를 붙였다 뗀다.
 // 첫 스크립트 앞에서 도는 까닭: 표시는 한 번 붙으면 새로고침까지 남으므로, 그 규칙이 처음 따져지기 전에 바꿔야 효과가 있다.
 // 같은 훑기에서 하는 두 번째 일(자리 지키기): breeze 기능이 맡는 자리(추론 칸 · 확장 설정 칸 · 로딩 화면)에 걸리는
 // 다른 CSS(테마 사용자 CSS · 다른 확장 CSS · css/user.css 와 그 @import) 규칙의 그 자리 선택자에만 'html 에 표시가 없을 때' 조건을 붙인다.
@@ -82,7 +82,7 @@
         return s.length;
     }
 
-    // :has() 안이 감시로 참 거짓을 알 수 있는 꼴인지: 형제 결합자로 시작하지 않고, 허용한 의사 클래스만, 의사 요소 · 중첩 기호 없음
+    // :has() 안이 감시로 참 거짓을 알 수 있는 형식인지: 형제 결합자로 시작하지 않고, 허용한 의사 클래스만, 의사 요소 · 중첩 기호 없음
     function isWatchable(arg) {
         const parts = splitTop(arg);
         if (!parts || parts.some(p => !p.trim() || /^[+~]/.test(p.trim()))) return false;
@@ -228,7 +228,7 @@
     // ───── 자리 지키기(문서 없이 돎) ─────
 
     // token: 맨 끝 겹(CSS 가 걸리는 요소)에 이 이름이 있으면 그 자리에 걸리는 규칙. self: 그 자리 요소를 가리키는 선택자
-    // inside: 자리 이름은 앞 겹에만 있고 끝 겹이 그 자리의 실리태번 부품(접기 머리 줄 · 접기 세모 · 버튼)인 꼴
+    // inside: 자리 이름은 앞 겹에만 있고 끝 겹이 그 자리의 실리태번 부품(접기 머리 줄 · 접기 세모 · 버튼)인 형식
     const PLACES = [
         {
             key: 'reasoning',
@@ -278,7 +278,7 @@
         return start;
     }
 
-    // 겹 안에서 의사 요소(::before · 옛 꼴 :before 등)가 시작하는 자리. 없으면 끝
+    // 겹 안에서 의사 요소(::before · 옛 형식 :before 등)가 시작하는 자리. 없으면 끝
     function pseudoElementAt(compound) {
         for (let i = 0; i < compound.length;) {
             const next = skipAtom(compound, i);
@@ -290,7 +290,7 @@
         return compound.length;
     }
 
-    // i 자리(':')에서 시작하는 :is( · :where( · :not( · :has( 같은 함수 꼴. 글을 잘라 내지 않고 그 자리에서 읽음
+    // i 자리(':')에서 시작하는 :is( · :where( · :not( · :has( 같은 함수 형식. 글을 잘라 내지 않고 그 자리에서 읽음
     const FUNCTION_AT = /:(is|where|matches|-webkit-any|not|has)\(/iy;
     function readFunction(text, i) {
         FUNCTION_AT.lastIndex = i;
@@ -356,7 +356,7 @@
         return null;
     }
 
-    // 중첩 규칙(부모가 CSS 규칙)의 선택자 하나를 부모를 풀어 쓴 꼴로(어느 자리인지 판단할 때만 씀)
+    // 중첩 규칙(부모가 CSS 규칙)의 선택자 하나를 부모를 풀어 쓴 형식으로(어느 자리인지 판단할 때만 씀)
     function resolveNested(sel, parent) {
         if (!parent) return sel;
         return sel.includes('&') ? sel.replace(/&/g, `:is(${parent})`) : `:is(${parent}) ${sel}`;
@@ -383,13 +383,39 @@
         return changed ? out.join(', ') : null;
     }
 
+    // X 가 있는지 찾는 방법. 한 질의로 묶으면 요소마다 목록을 다 맞춰 봐서 요소 3만 개에서 한 번에 수 ms 가 들어 나눠 둔다
+    // children: 바로 아래 자식만 보면 되는 것, inside: 겹이 하나라 그 안에서 하나씩 찾는 것, scoped: 나머지(body 나 :root 부터 적은 질의)
+    function planSearch(target, arg) {
+        const scope = target === 'body' ? 'body' : ':root';
+        const children = [];
+        const inside = [];
+        const scoped = [];
+        for (const raw of splitTop(arg)) {
+            const part = raw.trim();
+            const isChild = part.startsWith('>');
+            const compound = isChild ? part.slice(1).trim() : part;
+            if (firstCompoundEnd(compound) !== compound.length) scoped.push(`${scope} ${part}`);
+            else if (isChild) children.push(compound);
+            else inside.push(compound);
+        }
+        return { children: children.join(', '), inside, scoped };
+    }
+
+    function isPresent(el, plan) {
+        if (plan.children) {
+            for (const child of el.children) if (child.matches(plan.children)) return true;
+        }
+        if (plan.inside.some(sel => el.querySelector(sel))) return true;
+        return plan.scoped.some(sel => el.ownerDocument.querySelector(sel));
+    }
+
     // 문서가 없으면(브라우저 밖에서 읽을 때) 글 바꾸기 함수만 돌려줌
-    if (!root.document) return { rewriteSelector, makeClassNamer, isWatchable, listSpec, guardSelector, resolveNested, splitTop, PLACES };
+    if (!root.document) return { planSearch, isPresent, rewriteSelector, makeClassNamer, isWatchable, listSpec, guardSelector, resolveNested, splitTop, PLACES };
 
     // ───── 브라우저 쪽 ─────
     const doc = root.document;
     const classFor = makeClassNamer();
-    const groups = new Map();   // class → { el, query, on }
+    const groups = new Map();   // class → { el, plan, on }
     const attrs = new Set();
     const seenSheets = new WeakSet();
     const seenLinks = new WeakSet();
@@ -400,12 +426,6 @@
         if (warned) return;
         warned = true;
         console.warn(`[breeze] body:has 규칙 바꾸기: ${what}, 그 규칙은 그대로 둠`, error);
-    }
-
-    // X 가 있는지 물을 질의. html · :root 는 문서 뿌리 기준
-    function queryFor(target, arg) {
-        const scope = target === 'body' ? 'body' : ':root';
-        return splitTop(arg).map(p => `${scope} ${p.trim()}`).join(', ');
     }
 
     // X 에 나오는 속성 이름(그 속성이 바뀔 때만 다시 따지도록)
@@ -420,7 +440,8 @@
         let added = false;
         for (const u of used) {
             if (groups.has(u.cls)) continue;
-            groups.set(u.cls, { el: u.target === 'body' ? doc.body : doc.documentElement, query: queryFor(u.target, u.arg), on: false });
+            const el = u.target === 'body' ? doc.body : doc.documentElement;
+            groups.set(u.cls, { el, plan: planSearch(u.target, u.arg), on: false });
             collectAttrs(u.arg);
             added = true;
         }
@@ -531,7 +552,7 @@
     function update() {
         for (const [cls, g] of groups) {
             let on;
-            try { on = !!doc.querySelector(g.query); } catch (error) { warn('질의 실패', error); continue; }
+            try { on = isPresent(g.el, g.plan); } catch (error) { warn('질의 실패', error); continue; }
             if (on === g.on) continue;
             g.on = on;
             g.el.classList.toggle(cls, on);

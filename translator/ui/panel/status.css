@@ -12,13 +12,13 @@
 
 /* 목록 쪽: 위는 스크롤, 맨 아래 버튼 줄은 붙박이 */
 .btr-status-root .slist, .btr-status-root .ssub { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* 글꼴 · 정규식 화면의 상자는 판의 오른쪽 칸 · 휴대폰 화면 안에서는 높이가 정해지지 않아 제 스크롤이 생기지 않는다.
-   그런데 overscroll-behavior: contain 이 걸려 있으면 바퀴 · 손가락 스크롤이 바깥(판의 스크롤 칸)으로 넘어가지 않아 아래로 못 내려갔다.
-   그래서 이 상자에는 걸지 않는다: 높이가 정해진 자리에서는 제가 스크롤하고, 아니면 판이 스크롤한다 */
+/* 글꼴 · 정규식 화면의 상자는 패널의 오른쪽 칸 · 휴대폰 화면 안에서는 높이가 정해지지 않아 제 스크롤이 생기지 않는다.
+   그런데 overscroll-behavior: contain 이 걸려 있으면 바퀴 · 손가락 스크롤이 바깥(패널의 스크롤 칸)으로 넘어가지 않아 아래로 못 내려갔다.
+   그래서 이 상자에는 걸지 않는다: 높이가 정해진 자리에서는 제가 스크롤하고, 아니면 패널이 스크롤한다 */
 .btr-status-root .sscroll, .btr-status-root .ssub > div { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .btr-status-root .sscroll { overscroll-behavior: contain; }
-/* 판의 화면 칸은 내용만큼 늘어나서, 이 화면의 높이가 정해지지 않았다: 목록 상자가 스크롤하지 못해 늘 맨 위 줄만 그려지고 아래는 빈 자리였다.
-   이 화면이 든 칸은 판이 스크롤하지 않게 하고 높이를 칸에 맞춘다: 목록은 제 상자에서 스크롤하고 맨 아래 버튼 줄은 붙박이가 된다 */
+/* 패널의 화면 칸은 내용만큼 늘어나서, 이 화면의 높이가 정해지지 않았다: 목록 상자가 스크롤하지 못해 늘 맨 위 줄만 그려지고 아래는 빈 자리였다.
+   이 화면이 든 칸은 패널이 스크롤하지 않게 하고 높이를 칸에 맞춘다: 목록은 제 상자에서 스크롤하고 맨 아래 버튼 줄은 붙박이가 된다 */
 .btr-frame-scroll:has(> .btr-frame-body > .btr-status-root) { display: flex; flex-direction: column; overflow: hidden !important; }
 .btr-frame-scroll:has(> .btr-frame-body > .btr-status-root) > .rt { flex: none; }
 .btr-frame-body:has(> .btr-status-root) { flex: 1; min-height: 0; }
@@ -93,7 +93,7 @@
 .btr-status-root .skept-list .line .k { flex: 1; max-width: none; overflow-wrap: anywhere; }
 .btr-status-root .skept-away .line .k small { white-space: normal; }
 
-/* 지우기 확인: 화면 안에서 아래에서 올라오는 작은 판 */
+/* 지우기 확인: 화면 안에서 아래에서 올라오는 작은 패널 */
 .btr-status-root .slayer { position: absolute; inset: 0 -16px -16px; z-index: 2; }
 .btr-status-root .sdim { position: absolute; inset: 0; background: color-mix(in srgb, var(--ink) 34%, transparent); }
 .btr-status-root .ssheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 100%; overflow-y: auto; padding: 14px 16px 16px; background: var(--paper); border-radius: 18px 18px 0 0; display: flex; flex-direction: column; gap: 8px; }

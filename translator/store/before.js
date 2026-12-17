@@ -1,6 +1,6 @@
 // 다시 번역으로 바뀐 문단의 바로 앞 번역을 메시지에 하나만 보관한다(되돌리기용). 다시 번역할 때마다 덮어쓴다.
 //
-// 꼴: extra.llmt_before = { v: 1, after, paras?, units?, text?, pairs? }
+// 형식: extra.llmt_before = { v: 1, after, paras?, units?, text?, pairs? }
 //   after  보관할 때의 번역문 지문(store/pairs.js mark). 지금 번역문이 이것과 다르면(손으로 고침 · 새로 번역 · 지움) 보관한 것은 쓰지 않는다
 //   paras  고른 문단만 바꿨을 때: [지금 번역문에서의 시작, 끝, 앞 번역 글][]
 //   units  그 문단들의 짝 기록 줄(llmt_pairs.units 의 [번호, 줄])

@@ -4,7 +4,7 @@
 // 요청 수가 많으면(MANY 를 넘으면) 그 숫자를 강조 색으로 보인다. 도는 동안의 아래 한 줄은 여기서 그리지 않는다.
 // 화면만 다룬다: 번역을 시작하는 일은 api 를 넘겨준 쪽이 한다.
 //
-// api 꼴
+// api 형식
 //   data(): {
 //     left: number           번역 안 된 답 수
 //     fresh: number          그 가운데 새로 번역할 답 수
@@ -14,7 +14,7 @@
 //     model: string          쓰는 모델 이름
 //     from?: 'first' | 'last'  처음 골라 둘 차례(없으면 처음 답부터)
 //   }
-//   setHead?({ title: string, sub: string, back: { label: string, onBack: () => void } | null })  판 머리의 글
+//   setHead?({ title: string, sub: string, back: { label: string, onBack: () => void } | null })  패널 머리의 글
 //   onStart({ from: 'first' | 'last' })   번역 시작
 //   onCancel()                             취소
 // 돌려주는 값: { refresh(), close() }. refresh 는 data() 를 다시 읽어 그리고(고른 차례는 남긴다), close 는 듣기를 떼고 비운다.
@@ -29,8 +29,8 @@ const num = value => Math.max(0, Number(value) || 0);
 const requestText = n => (n ? `요청 ${n}번쯤` : '요청 없음');
 
 /**
- * @param {HTMLElement} host 판 안에서 이 화면이 들어갈 자리(높이가 정해진 상자)
- * @param {object} api 맨 위 주석의 꼴
+ * @param {HTMLElement} host 패널 안에서 이 화면이 들어갈 자리(높이가 정해진 상자)
+ * @param {object} api 맨 위 주석의 형식
  */
 export function mount(host, api) {
     const state = { data: {}, from: 'first' };

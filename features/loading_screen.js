@@ -36,7 +36,7 @@ const SYSTEM = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 const LOOKS = {
     // 고양이: 둥근 작은 창 안을 도트 고양이가 걷고 발밑 땅이 뒤로 흘러감, 창 안 하늘(낮 구름 흐름 · 밤 달과 별 깜박임)은 로고 그림 자리에 그림.
     // 아래 줄 오른쪽 걸음 수는 1초마다 하나씩 올라감(실제 지난 초와 같게). 땅은 #load-spinner 를 빌려 씀(톱니 회전을 끄고 배경으로)
-    // 창틀은 실리태번 로딩 팝업(.popup)에 입힘: 미리보기 틀에도 같은 팝업 껍데기를 둠
+    // 창 프레임은 실리태번 로딩 팝업(.popup)에 입힘: 미리보기 프레임에도 같은 팝업 껍데기를 둠
     cat: { name: '고양이(낮)', note: '밝은 창 안을 걷는 고양이', css: `${BASE}
 @font-face{font-family:"breeze-mono";src:url("${ASSET}JetBrainsMono-Italic.woff2") format("woff2");font-style:italic;font-weight:500;font-display:block}
 ${ON} #preloader{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),radial-gradient(ellipse 55% 50% at 50% 50%,var(--etk-glow,rgba(255,255,255,.75)),transparent 70%),radial-gradient(circle,rgba(40,34,24,.11) 1px,transparent 1.2px) 0 0/18px 18px,#e8e5df!important;color:#24221f!important}
@@ -336,7 +336,7 @@ function pickThemeSplash(css) {
 }
 let staticSplash = false;
 // 내 로딩 화면을 쓰기로 한 테마에서만: 남의 CSS 가 로딩 팝업을 #loader 이름 없이(팝업에 단 속성 + :is(#아이디, *)) 꾸미면
-// 서버가 못 알아보고, 무게가 같거나 커서 창틀과 뒷막이 그쪽 것으로 남았음. 아이디 둘만큼 무게를 더해 이김
+// 서버가 못 알아보고, 무게가 같거나 커서 창 프레임과 뒷막이 그쪽 것으로 남았음. 아이디 둘만큼 무게를 더해 이김
 const HEAVY_ON = `${ON}:not(#etk-none):not(#etk-none)`;
 // 고른 화면이 팝업을 안 꾸미면 남의 팝업 바탕과 뒷막이 남으므로 실리태번 기본값으로 되돌림
 const CORE_POPUP = `${ON} .popup:has(#loader.splash-screen) { background: transparent !important; box-shadow: none !important; border: 0 !important; }
@@ -411,7 +411,7 @@ export async function stop() {
     try { await saveUserFile(FILE, '/* breeze ‘로딩 화면’ 꺼짐 */'); } catch (e) { console.warn('[Breeze] 로딩 화면 끄기', e); }
 }
 
-// 미리보기: 설정 칸 안의 작은 화면(iframe)에 실리태번 로딩 화면과 같은 틀 + 실리태번 로딩 CSS + 지금 값으로 만든 CSS 를 넣어 그림.
+// 미리보기: 설정 칸 안의 작은 화면(iframe)에 실리태번 로딩 화면과 같은 프레임 + 실리태번 로딩 CSS + 지금 값으로 만든 CSS 를 넣어 그림.
 // 화면 전체를 덮지 않고, 값을 바꿀 때마다 바로 다시 그림.
 function previewHtml(o, still = false) {
     // still: 화면 줄의 작은 그림. 움직임을 꺼서 세트가 많아도 칸이 버벅이지 않게(큰 미리보기 · 전체 화면은 그대로 움직임)
@@ -427,10 +427,9 @@ function previewHtml(o, still = false) {
 // 배경색 팔레트: 채도를 낮춘 차분한 색(종이 · 안개처럼 밝은 바탕 7 + 어두운 바탕 3)
 // 배경색 팔레트: 쓰는 테마들의 바탕색 느낌을 따르되 값은 조금씩 옮긴 색(밝은 종이빛 · 파스텔 · 은빛, 검정 대신 색이 스민 밤색)
 const BG_SWATCHES = [['종이', '#f3f1ec'], ['아이보리', '#eeeae2'], ['세피아', '#e0dbd2'], ['살구', '#f7e1d9'], ['벚꽃', '#f5e3e9'], ['라벤더', '#e9e3f5'], ['하늘', '#e2edf5'], ['은빛', '#dde0e4'], ['미드나잇', '#151c2b'], ['먹', '#1d1d1c']];
-export function options(box, api) {
-    const o = api.options();
-    const cssId = `etk_splash_css_${Math.random().toString(36).slice(2, 8)}`;   // 설정 창 · 확장 칸 두 곳에 그려져도 ‘편집기 크게’가 제 칸을 찾게
-    box.innerHTML = `
+// 로딩 화면 설정 칸의 HTML
+function optionsHtml(cssId) {
+    return `
         <div class="etk-sub etk-sub-io"><span>보기</span><div class="etk-sum-io"><i class="fa-solid fa-file-export etk-splash-export interactable" tabindex="0" title="로딩 화면 내보내기(지금 고른 것, 꾸미기, 내 세트)"></i><i class="fa-solid fa-file-import etk-splash-import interactable" tabindex="0" title="로딩 화면 불러오기"></i></div></div>
         <div class="etk-splash-looks">${Object.entries(LOOKS).filter(([k]) => k !== 'plain').map(([k, v]) => `<div class="etk-splash-look" data-look="${k}" tabindex="0" title="${v.note}"><div class="etk-splash-thumb etk-splash-thumb-${k}"><iframe tabindex="-1" sandbox="allow-same-origin" loading="lazy"></iframe><i class="fa-solid fa-xmark etk-set-del etk-look-del" title="목록에서 지우기"></i></div><span>${v.name}</span></div>`).join('')}<div class="etk-splash-sets"></div></div>
         <div class="etk-splash-previews">
@@ -458,6 +457,94 @@ export function options(box, api) {
         </details>
         <div class="etk-flex etk-splash-bottom"><div class="menu_button etk-splash-save" title="고른 화면과 꾸민 내용을 저장해요"><i class="fa-solid fa-check"></i>로딩 화면에 적용</div><small class="etk-splash-hint">다음 새로고침부터 이 화면이 떠요</small></div>
         <small class="etk-splash-state"></small>`;
+}
+// 전체 화면 미리보기 띄우기
+function openFullView(e, o) {
+    const btn = e.target.closest('.etk-splash-full'); if (!btn) return;
+    e.stopPropagation();
+    const port = btn.dataset.full === 'port';
+    const wrap = document.createElement('div'); wrap.className = 'etk-splash-fullview';
+    const fr = document.createElement('iframe'); fr.setAttribute('sandbox', 'allow-same-origin');
+    if (port) { const k = Math.min(innerHeight * .94 / 844, innerWidth * .94 / 390); Object.assign(fr.style, { width: '390px', height: '844px', transform: `scale(${k})` }); fr.classList.add('etk-port'); }
+    fr.srcdoc = previewHtml(port ? (portraitOf(o) || o) : o);
+    const close = document.createElement('div'); close.className = 'etk-splash-fullclose'; close.innerHTML = '<i class="fa-solid fa-xmark"></i> 닫기 (Esc)';
+    wrap.append(fr, close); document.body.append(wrap);
+    const done = () => { wrap.remove(); removeEventListener('keydown', key, true); };
+    const key = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); done(); } };
+    wrap.addEventListener('click', done); addEventListener('keydown', key, true);
+}
+// 큰 미리보기와 옆 휴대폰 칸 크기 맞추기
+function fitPreview(view, frame, portraitFrame) {
+    // 큰 미리보기는 늘 가로 화면(옆 휴대폰 칸이 세로를 보여 줌): 휴대폰에서 열어도 가로로
+    if (!view.clientWidth) return;   // 접힌 칸 안에서 그려질 때는 폭이 0: 펼쳐져 크기가 생기면 아래 크기 감시가 다시 부름
+    const w = Math.max(1280, innerWidth, innerHeight * 1.6), h = Math.round(w / 1.6), k = view.clientWidth / w;
+    Object.assign(frame.style, { width: `${w}px`, height: `${h}px`, transform: `scale(${k})` });
+    view.style.height = `${Math.round(h * k)}px`;
+    // 옆 휴대폰 칸: 글과 고르기 칸을 뺀 나머지 높이를 써서 아래 끝을 큰 미리보기와 맞추고, 폭은 휴대폰 비율(390:844)로.
+    //   최소 높이를 120px 로 두었더니 좁은 창에서 아래로 튀어나왔음(배치는 그대로 두고 아래 끝만 맞춤)
+    const thumb = portraitFrame.parentElement, stacked = thumb.parentElement.offsetTop > view.offsetTop + 10;   // 좁은 화면: 위아래로 쌓이면 높이 맞춤 없이 넉넉히
+    const ph = stacked ? 320 : Math.max(60, Math.round(h * k) - thumb.offsetTop + thumb.parentElement.offsetTop), pw = Math.round(ph * 390 / 844);
+    Object.assign(thumb.style, { height: `${ph}px`, width: `${pw}px` });
+    thumb.parentElement.style.width = `${Math.max(pw, 104)}px`;
+    portraitFrame.style.transform = `scale(${ph / 844})`;
+}
+// '지금 테마' 체크와 내 로딩 화면을 쓰는 테마 목록 그리기
+function drawOwnList(box, o, otherHere) {
+    const now = appliedTheme(), list = o.ownThemes || [];
+    if (list.includes(now)) ownSeen.add(now);
+    const canChoose = themeSplash || otherHere || ownSeen.has(now);
+    const own = box.querySelector('.etk-own-list');
+    own.innerHTML = `<label class="checkbox_label"><input type="checkbox" data-own><span></span></label>`;
+    own.querySelector('span').textContent = `지금 테마(${now || '기본'})${canChoose ? '' : '. 이 테마는 로딩 화면이 없어서 내가 고른 로딩 화면이 떠요'}`;
+    const cb = own.querySelector('input');
+    cb.checked = list.includes(now) || !canChoose;
+    cb.disabled = !canChoose;
+    const rows = document.createElement('div');
+    rows.className = 'etk-theme-rows';
+    own.append(rows);
+    for (const t of list.filter(t => t !== now)) {
+        const row = document.createElement('div');
+        row.className = 'etk-flex';
+        row.innerHTML = '<small></small><div class="fa-solid fa-xmark interactable etk-known-del" title="목록에서 빼기"></div>';
+        row.querySelector('small').textContent = t;
+        row.querySelector('div').dataset.ownDel = encodeURIComponent(t);
+        rows.append(row);
+    }
+}
+// 고른 그림, 글꼴 파일을 올리고 설정에 넣기
+async function pickSplashFile(pick, o, show) {
+    const isFont = pick.dataset.pick === 'fontFile';
+    const file = await pickFile(isFont ? '.woff2,.woff,.ttf,.otf' : 'image/*,.gif');
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) return toastr.warning(isFont ? '8MB가 넘는 글꼴은 쓸 수 없어요. woff2처럼 작은 파일을 골라 주세요.' : '8MB가 넘는 그림이나 GIF는 쓸 수 없어요. 더 작은 파일을 골라 주세요.');
+    try { o[pick.dataset.pick] = await saveUserFile(`breeze-splash-${pick.dataset.pick}-${Date.now().toString(36)}.${extOf(file)}`, file)   /* 고를 때마다 새 이름: 같은 이름에 덮으면 먼저 저장해 둔 세트의 그림까지 바뀌었음 */; show(); } catch (err) { toastr.error(String(err.message || err)); }
+}
+// 로딩 화면에 적용 버튼: 저장하고 로딩 파일 쓰기
+async function saveSplash(api, o, showState) {
+    api.save();
+    try {
+        await saveUserFile(FILE, fileText(o));
+        if (!ownHere(o) && staticSplash) toastr.info('로딩 화면을 바꾸는 확장이 또 있어서 그 화면이 떠요. 내 화면을 쓰려면 세부 설정에서 \'지금 테마\'에 체크해 주세요.');
+        else toastr.success('적용했어요. 다음 새로고침부터 이 로딩 화면이 떠요.');
+    } catch (e) { toastr.error(String(e.message || e)); }
+    showState();
+}
+// 로딩 화면 내보내기 파일 받기
+async function exportSplash(o) {
+    const data = await embedFiles({ kind: 'breeze-loading', current: pickSet(o), ownThemes: o.ownThemes || [], portrait: o.portrait || '', sets: o.sets, hiddenLooks: o.hiddenLooks });
+    downloadText('breeze-loading.json', JSON.stringify(data, null, 1));
+}
+// 고른 그림 이름, 배경색, 보기 표시
+function markPicked(box, o) {
+    for (const k of ['bgImage', 'logo']) box.querySelector(`[data-show="${k}"]`).textContent = o[k] ? o[k].split('/').pop() : '';
+    box.querySelectorAll('[data-swatch]').forEach(el => el.classList.toggle('etk-on', !!o.bgColor && el.dataset.swatch.toLowerCase() === String(o.bgColor).toLowerCase()));
+    box.querySelector('.etk-swatch-custom')?.classList.toggle('etk-on', !!o.bgColor && !BG_SWATCHES.some(([, c]) => c.toLowerCase() === String(o.bgColor).toLowerCase()));
+    box.querySelectorAll('.etk-splash-look').forEach(el => el.classList.toggle('etk-on', el.dataset.look === o.look));
+}
+export function options(box, api) {
+    const o = api.options();
+    const cssId = `etk_splash_css_${Math.random().toString(36).slice(2, 8)}`;   // 설정 창 · 확장 칸 두 곳에 그려져도 ‘편집기 크게’가 제 칸을 찾게
+    box.innerHTML = optionsHtml(cssId);
     // 모양 칸마다 그 모양을 실제 화면 크기로 그려 작게 보여 줌(고른 색 · 문구 · 그림은 빼고 모양만)
     // 화면 칸 작은 그림은 보일 때만 그림: 세트가 많으면(100개) 미리보기 창 100개를 한꺼번에 띄워 설정 칸이 몇 초씩 멈췄음
     const thumbs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { const fr = e.target; thumbs.unobserve(fr); fr.srcdoc = fr._etkHtml(); } }, { rootMargin: '120px' });
@@ -510,10 +597,7 @@ export function options(box, api) {
         show(); redraw();
     });
     // 내보내기 · 불러오기: 지금 고른 것 · 내 세트 · 세로 화면 · 지운 기본 보기. 그림 · 글꼴 파일은 파일 안에 함께 넣음
-    box.querySelector('.etk-splash-export').addEventListener('click', async () => {
-        const data = await embedFiles({ kind: 'breeze-loading', current: pickSet(o), ownThemes: o.ownThemes || [], portrait: o.portrait || '', sets: o.sets, hiddenLooks: o.hiddenLooks });
-        downloadText('breeze-loading.json', JSON.stringify(data, null, 1));
-    });
+    box.querySelector('.etk-splash-export').addEventListener('click', () => exportSplash(o));
     box.querySelector('.etk-splash-import').addEventListener('click', async () => {
         const file = await pickFile('.json,application/json');
         if (!file) return;
@@ -545,30 +629,8 @@ export function options(box, api) {
         f('bgColor').classList.toggle('etk-unset', !o.bgColor);
         f('css').value = o.css || '';
         if (dropGoneThemes(o.ownThemes)) api.save();
-        const now = appliedTheme(), list = o.ownThemes || [];
-        if (list.includes(now)) ownSeen.add(now);
-        const canChoose = themeSplash || otherHere || ownSeen.has(now);
-        const own = box.querySelector('.etk-own-list');
-        own.innerHTML = `<label class="checkbox_label"><input type="checkbox" data-own><span></span></label>`;
-        own.querySelector('span').textContent = `지금 테마(${now || '기본'})${canChoose ? '' : '. 이 테마는 로딩 화면이 없어서 내가 고른 로딩 화면이 떠요'}`;
-        const cb = own.querySelector('input');
-        cb.checked = list.includes(now) || !canChoose;
-        cb.disabled = !canChoose;
-        const rows = document.createElement('div');
-        rows.className = 'etk-theme-rows';
-        own.append(rows);
-        for (const t of list.filter(t => t !== now)) {
-            const row = document.createElement('div');
-            row.className = 'etk-flex';
-            row.innerHTML = '<small></small><div class="fa-solid fa-xmark interactable etk-known-del" title="목록에서 빼기"></div>';
-            row.querySelector('small').textContent = t;
-            row.querySelector('div').dataset.ownDel = encodeURIComponent(t);
-            rows.append(row);
-        }
-        for (const k of ['bgImage', 'logo']) box.querySelector(`[data-show="${k}"]`).textContent = o[k] ? o[k].split('/').pop() : '';
-        box.querySelectorAll('[data-swatch]').forEach(el => el.classList.toggle('etk-on', !!o.bgColor && el.dataset.swatch.toLowerCase() === String(o.bgColor).toLowerCase()));
-        box.querySelector('.etk-swatch-custom')?.classList.toggle('etk-on', !!o.bgColor && !BG_SWATCHES.some(([, c]) => c.toLowerCase() === String(o.bgColor).toLowerCase()));
-        box.querySelectorAll('.etk-splash-look').forEach(el => el.classList.toggle('etk-on', el.dataset.look === o.look));
+        drawOwnList(box, o, otherHere);
+        markPicked(box, o);
     };
     show();
     addMaximize(box);
@@ -609,44 +671,14 @@ export function options(box, api) {
         if (clear) { delete o[clear.dataset.clear]; show(); return; }
         const pick = e.target.closest('[data-pick]');
         if (!pick) return;
-        const isFont = pick.dataset.pick === 'fontFile';
-        const file = await pickFile(isFont ? '.woff2,.woff,.ttf,.otf' : 'image/*,.gif');
-        if (!file) return;
-        if (file.size > 8 * 1024 * 1024) return toastr.warning(isFont ? '8MB가 넘는 글꼴은 쓸 수 없어요. woff2처럼 작은 파일을 골라 주세요.' : '8MB가 넘는 그림이나 GIF는 쓸 수 없어요. 더 작은 파일을 골라 주세요.');
-        try { o[pick.dataset.pick] = await saveUserFile(`breeze-splash-${pick.dataset.pick}-${Date.now().toString(36)}.${extOf(file)}`, file)   /* 고를 때마다 새 이름: 같은 이름에 덮으면 먼저 저장해 둔 세트의 그림까지 바뀌었음 */; show(); } catch (err) { toastr.error(String(err.message || err)); }
+        await pickSplashFile(pick, o, show);
     });
     // 전체 화면 미리보기: 화면 전체에 실제 크기로 띄우고, 누르거나 Esc 로 닫음(세로 화면은 휴대폰 크기를 화면 높이에 맞춰 가운데)
-    box.addEventListener('click', e => {
-        const btn = e.target.closest('.etk-splash-full'); if (!btn) return;
-        e.stopPropagation();
-        const port = btn.dataset.full === 'port';
-        const wrap = document.createElement('div'); wrap.className = 'etk-splash-fullview';
-        const fr = document.createElement('iframe'); fr.setAttribute('sandbox', 'allow-same-origin');
-        if (port) { const k = Math.min(innerHeight * .94 / 844, innerWidth * .94 / 390); Object.assign(fr.style, { width: '390px', height: '844px', transform: `scale(${k})` }); fr.classList.add('etk-port'); }
-        fr.srcdoc = previewHtml(port ? (portraitOf(o) || o) : o);
-        const close = document.createElement('div'); close.className = 'etk-splash-fullclose'; close.innerHTML = '<i class="fa-solid fa-xmark"></i> 닫기 (Esc)';
-        wrap.append(fr, close); document.body.append(wrap);
-        const done = () => { wrap.remove(); removeEventListener('keydown', key, true); };
-        const key = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); done(); } };
-        wrap.addEventListener('click', done); addEventListener('keydown', key, true);
-    }, true);
+    box.addEventListener('click', e => openFullView(e, o), true);
     const frame = box.querySelector('.etk-splash-frame');
     // 실제 화면 크기(지금 창 크기)로 그린 뒤 칸 너비에 맞게 줄여 보여 줌: 작은 칸에 바로 그리면 로고 · 글자가 화면 비율과 달라짐
     const view = box.querySelector('.etk-splash-view');
-    const fit = () => {
-        // 큰 미리보기는 늘 가로 화면(옆 휴대폰 칸이 세로를 보여 줌): 휴대폰에서 열어도 가로로
-        if (!view.clientWidth) return;   // 접힌 칸 안에서 그려질 때는 폭이 0: 펼쳐져 크기가 생기면 아래 크기 감시가 다시 부름
-        const w = Math.max(1280, innerWidth, innerHeight * 1.6), h = Math.round(w / 1.6), k = view.clientWidth / w;
-        Object.assign(frame.style, { width: `${w}px`, height: `${h}px`, transform: `scale(${k})` });
-        view.style.height = `${Math.round(h * k)}px`;
-        // 옆 휴대폰 칸: 글과 고르기 칸을 뺀 나머지 높이를 써서 아래 끝을 큰 미리보기와 맞추고, 폭은 휴대폰 비율(390:844)로.
-        //   최소 높이를 120px 로 두었더니 좁은 창에서 아래로 튀어나왔음(배치는 그대로 두고 아래 끝만 맞춤)
-        const thumb = portraitFrame.parentElement, stacked = thumb.parentElement.offsetTop > view.offsetTop + 10;   // 좁은 화면: 위아래로 쌓이면 높이 맞춤 없이 넉넉히
-        const ph = stacked ? 320 : Math.max(60, Math.round(h * k) - thumb.offsetTop + thumb.parentElement.offsetTop), pw = Math.round(ph * 390 / 844);
-        Object.assign(thumb.style, { height: `${ph}px`, width: `${pw}px` });
-        thumb.parentElement.style.width = `${Math.max(pw, 104)}px`;
-        portraitFrame.style.transform = `scale(${ph / 844})`;
-    };
+    const fit = () => fitPreview(view, frame, portraitFrame);
     requestAnimationFrame(fit);
     // 칸이 접혀 있다가 펼쳐지거나 창 크기가 바뀌면 다시 맞춤(접힌 칸에서 처음 그려지면 폭이 0 이라 높이도 0 으로 남음)
     let lastW = 0;
@@ -664,14 +696,6 @@ export function options(box, api) {
     box.addEventListener('input', redraw);
     box.addEventListener('click', () => setTimeout(redraw, 50));
     const showState = async () => { state.textContent = (await linked()) ? '' : `서버 플러그인이 없어서, css/user.css 맨 위에 이 줄을 직접 넣어야 로딩 화면이 바뀌어요: ${IMPORT_LINE}`; };
-    box.querySelector('.etk-splash-save').addEventListener('click', async () => {
-        api.save();
-        try {
-            await saveUserFile(FILE, fileText(o));
-            if (!ownHere(o) && staticSplash) toastr.info('로딩 화면을 바꾸는 확장이 또 있어서 그 화면이 떠요. 내 화면을 쓰려면 세부 설정에서 \'지금 테마\'에 체크해 주세요.');
-            else toastr.success('적용했어요. 다음 새로고침부터 이 로딩 화면이 떠요.');
-        } catch (e) { toastr.error(String(e.message || e)); }
-        showState();
-    });
+    box.querySelector('.etk-splash-save').addEventListener('click', () => saveSplash(api, o, showState));
     showState();
 }

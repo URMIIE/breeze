@@ -5,7 +5,7 @@
 export const SETTINGS_KEY = 'llm-translator-custom';
 // 같은 뿌리의 다른 번역 확장이 쓰던 설정 칸(말투 · 원문으로 볼 정규식 · 구조 보호). 읽고, 고른 정규식은 여기에 적는다
 export const LLMT_KEY = 'llmt';
-/** 번역 보기 기본값(본문에 번역을, 문단을 누르면 아래에). app.js 와 설정 판이 같이 씀 */
+/** 번역 보기 기본값(본문에 번역을, 문단을 누르면 아래에). app.js 와 설정 패널이 같이 씀 */
 export const DEFAULT_VIEW = { main: 'tr', when: 'tap' };
 export const CHAT_PROMPT = 'llm_prompt_chat';
 

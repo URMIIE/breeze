@@ -9,7 +9,7 @@
 // 엉뚱한 캐릭터 폴더에 빈 채팅이 생긴다(welcome-screen.js openRecentCharacterChat 이 바꾸기 실패를 확인하지 않음). 그때는 누름을 막는다.
 import { isChatSaving, isGenerating } from '../../../../../script.js';
 import { catchStop } from '../lib/stopped.js';
-import { fromStack } from '../lib/who.js';
+import { fromStack, isOther } from '../lib/who.js';
 let replaying = false, api = null, reached = false;
 
 const rowOf = (e) => {
@@ -17,17 +17,34 @@ const rowOf = (e) => {
     return row && !e.target.closest('button, .mes_button, input') ? row : null;   // 줄 안의 고정 · 이름 바꾸기 버튼은 그대로
 };
 
+// 누른 채팅이 한도 안에 열리면 fn
+const OPEN_WAIT = 10000;
+let offOpened = null;
+function whenOpened(file, fn) {
+    offOpened?.();
+    const { eventSource, eventTypes } = api.ctx();
+    const seen = () => { if (String(api?.ctx().getCurrentChatId?.() || '') !== String(file || '')) return; offOpened?.(); fn(); };
+    const timer = setTimeout(() => offOpened?.(), OPEN_WAIT);
+    offOpened = () => { offOpened = null; clearTimeout(timer); eventSource.removeListener(eventTypes.CHAT_CHANGED, seen); };
+    eventSource.on(eventTypes.CHAT_CHANGED, seen);
+}
+
 function onWindowClick(e) {
     if (replaying || !rowOf(e)) return;
-    const stop = catchStop(e);
+    const stop = catchStop(e), file = rowOf(e).getAttribute('data-file');
     reached = false;
     setTimeout(() => {
-        // 실리태번은 이 줄 누름을 멈추지 않는다: 다른 코드가 멈췄으면 그쪽이 채팅을 연 것(우리 처리기가 그보다 먼저 불렸어도)
+        // 실리태번은 이 줄 누름을 멈추지 않는다: 다른 코드가 멈췄고 그 뒤 누른 채팅이 정말 열리면 그쪽이 연 것(우리 처리기가 그보다 먼저 불렸어도).
+        // 열리지 않으면 다른 일로 누름을 막은 것이라 쉬는 중으로 보지 않는다
         if (!stop.stack) { if (reached) api?.rest(null); return; }
-        api?.rest('same', {
-            saw: '홈 화면의 최근 채팅을 누르면 채팅이 바로 열려요.',
-            who: fromStack(stop.stack),
-            back: '{who}에서 \'主页进入聊天优化\'(홈에서 채팅 들어가기 최적화)를 끄고 새로고침하면 다시 작동해요.',
+        whenOpened(file, async () => {
+            const who = await fromStack(stop.stack).catch(() => null);
+            if (!isOther(who) || !api) return;
+            api.rest('same', {
+                saw: '홈 화면의 최근 채팅을 누르면 채팅이 바로 열려요.',
+                who,
+                back: '{who}에서 \'主页进入聊天优化\'(홈에서 채팅 들어가기 최적화)를 끄고 새로고침하면 다시 작동해요.',
+            });
         });
     }, 0);
 }
@@ -67,6 +84,7 @@ export function start(a) {
     document.addEventListener('click', onClick, true);
 }
 export function stop() {
+    offOpened?.();
     window.removeEventListener('click', onWindowClick, true);
     document.removeEventListener('click', onClick, true);
 }

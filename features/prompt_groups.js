@@ -2,12 +2,14 @@
 // 저장 자리는 따로 쓰던 프롬프트 그룹 확장과 같다(extension_settings.promptFolders, 프리셋 파일 extensions.promptFolders):
 // 그 확장으로 만든 그룹이 그대로 보이고, 둘이 같이 돌면 같은 목록을 서로 다시 그리므로 그 확장이 켜져 있으면 이쪽이 쉰다.
 // 옵션: 없음(설정은 위 저장 자리에 그 확장과 같은 이름으로 둔다)
-import { catchStop } from '../lib/stopped.js';
-import { fromStack, fromMarks, fromInsert } from '../lib/who.js';
+import { catchStop, twice } from '../lib/stopped.js';
+import { fromStack, fromMarks, fromInsert, isOther } from '../lib/who.js';
 import { appReady } from '../lib/util.js';
+import { overlapFor } from '../lib/overlap.js';
 const LOG = '[Breeze] 프롬프트 토글 그룹';   // ../prompt_groups/app.js 의 로그 머리와 같게
-let api = null, app = null, wanted = false, recheck = 0;
+let api = null, app = null, wanted = false, recheck = 0, ov = null;   // ov: 겹침 판정(lib/overlap.js), 미룬 확장까지 켜진 뒤 한 번 더 봄
 let resting = false, reached = false;
+const toggleStops = twice();   // 누름을 한 번 삼킨 것으로는 물러나지 않음
 
 const REST_INFO = Object.freeze({
     saw: '따로 설치한 프롬프트 토글 그룹 확장이 켜져 있어요.',
@@ -37,11 +39,11 @@ function backOff(saw, who, whoLater) {
     try { app?.stop(); } catch (e) { console.warn(LOG, '물러나기', e); }
     api.rest('clash', whoLater ? { saw, who: { kind: 'unknown' }, whoLater, back: BACK_OFF } : { saw, who: who || { kind: 'unknown' }, back: BACK_OFF });
 }
-// 토글은 보이는데 우리 목록 칸이 없으면 다른 코드가 목록을 갈아 끼운 것
+// 토글은 보이는데 목록 칸 안에는 하나도 없으면 다른 코드가 목록을 갈아 끼운 것(목록 밖에 토글 몇 개를 따로 꺼내 둔 것은 아님)
 function listSwapped() {
     const box = document.querySelector(CONTAINER);
-    const toggle = box?.querySelector('.prompt-manager-toggle-action');
-    return toggle && !toggle.closest(LIST) ? toggle : null;
+    if (!box || box.querySelector(`${LIST} .prompt-manager-toggle-action`)) return null;
+    return box.querySelector('.prompt-manager-toggle-action');
 }
 const SWAPPED = '프롬프트 목록이 통째로 바뀌어 있어요.';
 // 목록 칸은 그대로 두고 그 안에서 프롬프트 줄을 자기 그룹 칸으로 감싼 경우: 줄과 목록 칸 사이에 breeze 것(etk-)이 아닌 칸이 끼어 있음
@@ -62,17 +64,20 @@ function listWrapped() {
     return null;
 }
 // 목록 칸 안에 프롬프트 줄이 아닌 남의 줄(머리 줄 등)을 끼워 넣은 경우: 실리태번이 두는 줄은 프롬프트 줄(data-pm-identifier) · 머리 줄 · 구분 줄뿐.
-// 줄은 그대로 두고 그룹 머리 줄만 끼우는 꼴(접으면 줄에 클래스를 달아 숨김)이라 감싼 칸이 없어 위 검사에 안 걸림. 둘이 같이 그리면 머리 줄이 두 겹
+// 줄은 그대로 두고 그룹 머리 줄만 끼우는 형식(접으면 줄에 클래스를 달아 숨김)이라 감싼 칸이 없어 위 검사에 안 걸림. 둘이 같이 그리면 머리 줄이 두 겹
 const HEADED = '프롬프트 목록에 그룹 제목 줄이 이미 들어 있어요.';
 const ST_ROW = /(^|_)prompt_manager_(list_head|list_separator)$/;
 function listHeaded() {
     const list = document.querySelector(LIST);
     if (!list) return null;
+    // 프롬프트 줄들 사이에 낀 것만: 목록 맨 위나 맨 아래에 검색칸, 합계 같은 줄 하나를 넣는 것은 그룹이 아님(2026-12-17)
+    let seenPrompt = false, head = null;
     for (const li of list.querySelectorAll('li')) {
         // breeze 그룹 칸(li.etk-pg-group) 안에 끼운 남의 줄도 잡아야 해서, 줄 자신이 breeze 것인지만 봄
-        if (li.hasAttribute('data-pm-identifier') || ours(li)) continue;
+        if (li.hasAttribute('data-pm-identifier')) { if (head) return head; seenPrompt = true; continue; }
+        if (ours(li) || li.parentElement?.closest('li[data-pm-identifier]')) continue;   // 프롬프트 줄 안의 작은 목록은 줄이 아님
         if ([...li.classList].some(c => ST_ROW.test(c))) continue;
-        return li;
+        if (seenPrompt) head ??= li;
     }
     return null;
 }
@@ -91,7 +96,7 @@ function checkList() {
     if (head) backOff(HEADED, null, () => wrapperOwner(head));
 }
 // 감싼 칸을 붙인 쪽: 칸에 남은 표시로 먼저 보고, 모르면(스크립트가 지은 <style> 로만 꾸민 칸) 실리태번이 목록을 한 번 다시 그리게 해서
-// 그 칸을 다시 붙이는 순간의 호출 기록으로 찾는다. 이유를 화면에 보여 줄 때 한 번만 불림(다시 그리기는 화면만, 저장 · 요청 없음)
+// 그 칸을 다시 붙이는 순간의 스택으로 찾는다. 이유를 화면에 보여 줄 때 한 번만 불림(다시 그리기는 화면만, 저장 · 요청 없음)
 async function wrapperOwner(wrap) {
     const byMarks = await fromMarks(wrap);
     if (byMarks.kind !== 'unknown') return byMarks;
@@ -113,11 +118,12 @@ function onWindowClick(e) {
     if (resting || !app) return;
     const btn = e.target?.closest?.('.prompt-manager-toggle-action');
     if (!btn?.closest(CONTAINER)) return;
-    if (!btn.closest(LIST)) { backOff(SWAPPED, fromMarks(btn.closest('li') || btn)); return; }
+    if (!btn.closest(LIST)) { if (listSwapped()) backOff(SWAPPED, fromMarks(btn.closest('li') || btn)); return; }
     const stop = catchStop(e);
     reached = false;
     setTimeout(() => {
-        if (!reached && stop.stack) backOff('프롬프트 토글을 눌러도 택1 그룹의 나머지 토글이 꺼지지 않아요.', fromStack(stop.stack));
+        if (reached) toggleStops.clear();
+        else if (stop.stack) fromStack(stop.stack).then(who => { if (isOther(who) && toggleStops.hit(who)) backOff('프롬프트 토글을 눌러도 택1 그룹의 나머지 토글이 꺼지지 않아요.', who); }).catch(() => {});
     }, 0);
 }
 // breeze 그룹의 토글 처리 바로 뒤에 다는 표시: 여기까지 오면 그 처리도 불린 것
@@ -136,17 +142,21 @@ export async function start(a) {
     if (!wanted) return;
     window.addEventListener('click', onWindowClick, true);
     document.addEventListener('click', onDocClick, true);
-    // 그 확장이 준비 끝 신호보다 늦게 올라왔거나 다른 코드가 목록을 나중에 다시 그린 경우: 목록이 바뀔 때마다 보고 이쪽이 물러난다
+    // 그 확장이 준비 끝 이벤트보다 늦게 올라왔거나 다른 코드가 목록을 나중에 다시 그린 경우: 목록이 바뀔 때마다 보고 이쪽이 물러난다
     watchList();
     checkList();
     // 목록 칸이 아직 없었으면(화면이 늦게 그려짐) 조금 뒤 한 번 더 달아 본다
     recheck = setTimeout(() => { if (wanted && !resting) { watchList(); checkList(); } }, 3000);
+    // '확장 나중에 켜기'로 미룬 따로 깔린 프롬프트 폴더는 3초보다 늦게 켜질 수 있음
+    ov = overlapFor(api);
+    ov.later(() => { if (wanted && !resting) { watchList(); checkList(); } });
 }
 
 export function stop() {
     wanted = false;
     resting = false;
     clearTimeout(recheck);
+    ov?.stop(); ov = null;
     unwatch();
     window.removeEventListener('click', onWindowClick, true);
     document.removeEventListener('click', onDocClick, true);

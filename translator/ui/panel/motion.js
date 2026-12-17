@@ -2,11 +2,11 @@
 //   wire(root, onPick)      root 안의 data-t 누름 → 같은 id 의 .fold 를 펴고 접는다(누른 것에 .up). 고르는 목록(.picks)의 줄을 누르면 onPick(목록 id, 값, 줄)
 //   selHtml / picksHtml     테두리 있는 고르기 칸과 그 아래로 펴지는 목록
 //   wherePick(box, value, onPick, options)   쓰는 곳 셋 고르기(모든 채팅 / 이 캐릭터 / 지금 채팅만)
-// 옛 화면이 쓰는 foldHtml(key, inner) 꼴은 그 화면들이 새로 짜일 때까지 남긴다.
+// 옛 화면이 쓰는 foldHtml(key, inner) 형식은 그 화면들이 새로 짜일 때까지 남긴다.
 
 import { esc, SV, PLACE_NAME, PLACE_ORDER } from './text.js';
 
-/** 펼쳐질 자리. 둘째 값이 글(옛 부름: foldHtml(key, inner))이면 옛 꼴로 그린다 */
+/** 펼쳐질 자리. 둘째 값이 글(옛 부름: foldHtml(key, inner))이면 옛 형식으로 그린다 */
 export function foldHtml(id, on, inner) {
     if (typeof on === 'string' && inner === undefined) return `<div class="btr-fold" data-fold="${id}"><div class="btr-fold-in">${on}</div></div>`;
     return `<div class="fold${on ? ' on' : ''}" data-f="${esc(id)}"><div>${inner}</div></div>`;

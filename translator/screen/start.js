@@ -4,7 +4,7 @@
 // 흐름: 메시지 번역을 시작할 때 그 메시지의 아직 번역 없는 상태창 글을 모아 본문 요청에 같이 실어 보낸다(extrasFor: 답 하나에 요청 한 번).
 //       상태창이 화면에서 본문 위에 있으면 요청에도 본문 앞에, 아니면 본문 뒤에 싣는다(답은 요청 차례로 온다).
 //       상태창 글은 답이 흘러오는 대로 입히고, 번호가 어긋난 답이면 받는 중에 입힌 것을 되돌려 메시지를 다시 그린다. 저장은 답이 끝난 뒤 한 번.
-//       정규식이 본문 조각을 화면 틀(iframe 등)에 옮겨 그린 줄도 그 조각의 번역을 받는 대로 입힌다(본문 문단이 아니라 받는 중 미리 보기가 못 그린다).
+//       정규식이 본문 조각을 화면 프레임(iframe 등)에 옮겨 그린 줄도 그 조각의 번역을 받는 대로 입힌다(본문 문단이 아니라 받는 중 미리 보기가 못 그린다).
 //       같이 보낸 답 뒤에는 따로 묻지 않는다.
 //       같이 보내지 못한 메시지(본문이 전부 번역 기억에서 붙은 답 등)만 번역이 끝난 뒤 화면이 다 그려지기를 기다려 번역이 없는 줄을 한 번에 묻는다.
 //       그 밖에 메시지가 다시 그려질 때는 저장된 번역만 입힌다(요청 없음). 번역이 보이는 메시지에만 입힌다:
@@ -92,7 +92,7 @@ function fileStatus(context) {
  * @param {object} o
  * @param {() => object} o.context 실리태번 getContext
  * @param {object} [o.layers] store/layers.js createLayers 의 것(없으면 캐릭터 · 페르소나만 사람으로 넣는다)
- * @param {(key: string) => Promise<{ rec: object, save: () => void }>} o.status 그 캐릭터의 상태창 번역 저장을 여는 손(store/hands.js 의 status 꼴)
+ * @param {(key: string) => Promise<{ rec: object, save: () => void }>} o.status 그 캐릭터의 상태창 번역 저장을 여는 손(store/hands.js 의 status 형식)
  * @param {(id: number) => Element | null} o.textOf 메시지의 본문 칸  @param {() => boolean} o.busy 답이 써지는 중인가
  * @param {(id: number) => () => void} o.progress 요청이 나가 있는 동안의 표시(끝내는 함수를 돌려준다)
  * @param {(id: number) => { name: string, text: string }[]} [o.regexesOf] 그 메시지에 걸린 정규식(원문이 있던 곳을 적으려고)
@@ -101,7 +101,7 @@ function fileStatus(context) {
 export function createHost({ context, layers, status, textOf: text, busy, progress, regexesOf = () => [], sender = profileSender }) {
     const opened = new Map();   // 파일 이름 → { rec, save, place(원문 → 있던 곳) }
     const key = () => characterKey(context()) || 'none';
-    const openRecord = shared(status);   // 설정 판(ui/panel/open.js)과 같은 기록을 쓴다
+    const openRecord = shared(status);   // 설정 패널(ui/panel/open.js)과 같은 기록을 쓴다
 
     /** 지금 쓰는 곳 셋의 연결 · 사람 · 이름. always: 요청에 늘 넣을 사람 id(캐릭터 · 페르소나) */
     function picked() {
@@ -119,9 +119,12 @@ export function createHost({ context, layers, status, textOf: text, busy, progre
     const host = {
         textOf: text, busy,
         // 숨겨 둔 화면(잠금을 풀어야 보이는 목록 등)은 건너뛰지 않는다: 본문 번역 요청 하나에 같이 실어야 드러날 때 원문이 안 남는다. 숨긴 자료 칸은 inHiddenData 가 막는다
-        skip: el => el.isContentEditable || el.classList?.contains(BUSY) || inHiddenData(el),
+        // 보기 방식이 눌러서 띄운 칸(OURS)의 글은 상태창 글이 아니다
+        skip: el => el.isContentEditable || el.classList?.contains(BUSY) || el.matches?.(OURS) || inHiddenData(el),
+        /** 상태창 조각에 둘 글: 원문 먼저 보기면 'src'(번역은 기록해 두고 누르면 뜬다), 아니면 'tr' */
+        side: () => (layers?.view().settings.view?.main === 'src' ? 'src' : 'tr'),
         recordName: () => statusFile(key()),
-        /** 지금 캐릭터의 저장을 연다(설정 판과 같은 기록) */
+        /** 지금 캐릭터의 저장을 연다(설정 패널과 같은 기록) */
         async open(name) {
             const handle = await openRecord(key());
             const entry = { rec: handle.rec, save: handle.save, place: () => undefined };
@@ -246,7 +249,7 @@ function watchChat({ context, fonts, later }) {
 /**
  * @param {object} o
  * @param {() => object} o.context 실리태번 getContext
- * @param {{ listen: Function }} o.queue 번역 일 줄(job/queue.js): 끝 신호를 듣는다
+ * @param {{ listen: Function }} o.queue 번역 일 줄(job/queue.js): 끝 이벤트를 듣는다
  * @param {object} [o.layers] store/layers.js createLayers 의 것
  * @param {Function} [o.status] store/hands.js 의 status(없으면 여기서 파일을 직접 읽고 쓴다)
  */
@@ -264,8 +267,8 @@ export function startScreen({ context, queue, layers, status }) {
         const picked = new Set(keptKeys(context().extensionSettings).keep);
         engine ??= await regexEngine();
         let all = [];
-        try { all = engine?.getRegexScripts({ allowedOnly: true }) ?? []; } catch { /* 정규식 확장을 못 읽으면 틀 없이 */ }
-        // 정규식을 켜고 끄거나 고친 것도 표에 넣는다: 메시지 글만 보면 새로고침 전까지 옛 틀로 본다
+        try { all = engine?.getRegexScripts({ allowedOnly: true }) ?? []; } catch { /* 정규식 확장을 못 읽으면 템플릿 없이 */ }
+        // 정규식을 켜고 끄거나 고친 것도 표에 넣는다: 메시지 글만 보면 새로고침 전까지 옛 템플릿으로 본다
         const shape = all.map(sc => `${scriptKey(sc)}:${sc?.disabled ? 0 : 1}:${String(sc?.findRegex ?? '').length}:${String(sc?.replaceString ?? '').length}`);
         const sources = [message.mes, message.extra?.display_text].filter(s => typeof s === 'string' && s), sig = [...sources, ...picked, ...shape].join('\u0000');
         if (matched.get(id)?.sig === sig) return matched.get(id);
@@ -312,7 +315,7 @@ export function startScreen({ context, queue, layers, status }) {
         return result;
     }
     /**
-     * 본문 번역을 보내기 전에 부른다(job/run.js translateMessage): 그 메시지의 아직 번역 없는 상태창 글을 본문 요청에 실을 꼴로 준다. 없으면 null.
+     * 본문 번역을 보내기 전에 부른다(job/run.js translateMessage): 그 메시지의 아직 번역 없는 상태창 글을 본문 요청에 실을 형식으로 준다. 없으면 null.
      * 답에서 빠진 글은 못 받은 글로 적는다(번역할 때마다 같은 글을 다시 묻지 않게).
      */
     async function extrasFor(id) {
@@ -346,7 +349,7 @@ export function startScreen({ context, queue, layers, status }) {
         for (let id = chat.length - 1; id >= 0; id--) if (chat[id] && !chat[id].is_user && !chat[id].is_system && messageBody(id)) return id;
         return -1;
     }
-    /** 지금 답에 상태창이 있는가: 그 답에 걸린 화면용 정규식 틀이 있거나 iframe 이 그려져 있다 */
+    /** 지금 답에 상태창이 있는가: 그 답에 걸린 화면용 정규식 템플릿이 있거나 iframe 이 그려져 있다 */
     const hasStatusNow = () => { const id = lastAnswerId(); return id >= 0 && (!!matched.get(id)?.list.length || !!matched.get(id)?.kept || !!messageBody(id).querySelector('iframe')); };
     /** 요청 줄(line)에 세워 차례대로 돌리고 그 결과를 돌려준다 */
     const inLine = work => { const run = line.then(work); line = run.catch(() => {}); return run; };
@@ -391,7 +394,7 @@ export function startScreen({ context, queue, layers, status }) {
     const watchFrames = frameWatcher(later);
 
     // 메시지 번역이 끝났다(받은 데까지만 붙은 것도): 그 메시지의 상태창 번역을 잇는다.
-    // 이 알림 안에서 바로 그 일을 적어 둔다(api.js screenWork): 번역 끝 신호를 받은 쪽이 상태창 번역까지 기다릴 수 있게
+    // 이 알림 안에서 바로 그 일을 적어 둔다(api.js screenWork): 번역 끝 이벤트를 받은 쪽이 상태창 번역까지 기다릴 수 있게
     queue.listen(({ type, job, result, error }) => {
         const id = type === 'end' && (result || error?.kept) ? job.guard?.index?.() : -1;
         if (id < 0) return;
@@ -408,7 +411,7 @@ export function startScreen({ context, queue, layers, status }) {
     // 본문 칸이 다시 그려진 메시지를 지켜보고, 이미 그려져 있는 메시지들에도 한 번 입힌다(watchChat)
     watchChat({ context, fonts, later });
     // 채팅이 바뀌면 앞 채팅의 메시지 번호로 기억한 정규식 견줌(matched)을 비우고, 앞 채팅의 iframe 에 붙인 감시를 뗀다.
-    // matched 는 메시지 글 전체가 든 열쇠를 들고 있어 비우지 않으면 열어 본 채팅마다 쌓였다
+    // matched 는 메시지 글 전체가 든 키를 들고 있어 비우지 않으면 열어 본 채팅마다 쌓였다
     const { eventSource, eventTypes } = context();
     eventSource?.on?.(eventTypes?.CHAT_CHANGED, () => { matched.clear(); dropGone(); });
     /**
@@ -449,7 +452,10 @@ export function startScreen({ context, queue, layers, status }) {
     /** 마지막 답을 다시 그린다(원문으로 볼 정규식을 고른 뒤: 다시 그려야 그 자리가 원문으로 돌아가거나 번역이 입혀진다) */
     const redrawLast = () => redraw(lastAnswerId());
 
-    tools = { redo, askNow, hasStatusNow, applyEdits, redrawLast, missingFor, askPicked, dressFonts: fonts.dress, refreshFonts: fonts.refresh };
+    /** 보기(번역 먼저, 원문 먼저)를 바꾼 뒤: 상태창 조각을 그 보기대로 */
+    const showSide = () => live.showSide(host.side());
+
+    tools = { redo, askNow, hasStatusNow, applyEdits, redrawLast, missingFor, askPicked, showSide, dressFonts: fonts.dress, refreshFonts: fonts.refresh };
     useFonts(fonts);
     return { extrasFor, takeChat, ...tools };
 }

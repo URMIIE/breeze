@@ -1,4 +1,5 @@
 // QR 답 메시지 표시: 출처 표시, 숨기기, 답을 QR 기록으로 옮기기 · 되살리기, 다음 요청에서 빼기
+import { replyShare } from '../lib/reply-share.js';
 import { removeOnPurpose } from '../lib/planned_removal.js';
 import { ctx, SRC_FALLBACK_KEY, LOG, isGenerating, keyOf, S, shelfHooks, shelfState } from './state.js';
 import { shelfItemOf } from './data.js';
@@ -23,7 +24,7 @@ export async function cutIndices(indices) {
         if (last && last[0] === i + 1) last[0] = i; else ranges.push([i, i]);
     }
     // 책장이 메시지를 빼는 일(내 메시지 지우기 · 답을 기록으로 옮기기 · 흔적 정리)은 모두 여기를 지난다.
-    // /cut 이 바로 채팅을 저장하는데, 그 저장은 서버의 마지막 메시지가 빠지는 꼴이라 저장 앞 보관 검사가 덮어쓰기로 보고 사본을 남겼다.
+    // /cut 이 바로 채팅을 저장하는데, 그 저장은 서버의 마지막 메시지가 빠지는 형식이라 저장 앞 보관 검사가 덮어쓰기로 보고 사본을 남겼다.
     // 그래서 빼는 메시지를 알리고 그 /cut 동안만 그 검사가 이 메시지들은 건너뛰게 한다
     // 보던 자리를 지킴: 메시지가 지워지면 다른 확장이 채팅을 다시 그리고 맨 아래로 내림.
     // 긴 채팅에서는 몇 초 걸려 그사이 번역을 누르면 맨 아래로 갔음
@@ -32,7 +33,7 @@ export async function cutIndices(indices) {
     try { await cutRanges(ranges); } finally { cutting--; hold?.done(); }
 }
 let cutting = 0, deletedHold = null;
-/** 책장을 거치지 않고 지워진 것(QR 스크립트 안의 /cut, 휴지통 등)도 같음: 지움 신호의 맨 앞에서 자리를 잡고, 다른 확장이 다 다시 그린 맨 뒤에서 놓음 */
+/** 책장을 거치지 않고 지워진 것(QR 스크립트 안의 /cut, 휴지통 등)도 같음: 지움 이벤트의 맨 앞에서 자리를 잡고, 다른 확장이 다 다시 그린 맨 뒤에서 놓음 */
 export function onDeletedFirst() {
     if (!cutting) deletedHold = holdDuringCut(new Set());
 }
@@ -118,15 +119,13 @@ export async function removeMessage(msgObj) {
     }
     if (c.chat.includes(msgObj) || c.chat.length !== lenBefore - 1) throw new Error('메시지가 지워졌는지 확인되지 않았어요');
 }
-let selfEmit = 0;
 /** Lets renderers (helper iframes, translators, regex HTML) redo a message we redrew. */
 async function emitRenderEvent(id) {
     const c = ctx();
     const msg = c.chat[id];
     if (!msg || !mesElement(id)) return;
     const type = renderOriginOf(msg) === 'user' ? c.eventTypes.USER_MESSAGE_RENDERED : c.eventTypes.CHARACTER_MESSAGE_RENDERED;
-    selfEmit++;
-    try { await c.eventSource.emit(type, id, 'qrshelfplus'); } catch (e) { console.warn(LOG, 'emit', e); } finally { selfEmit--; }
+    try { await c.eventSource.emit(type, id, 'qrshelfplus'); } catch (e) { console.warn(LOG, 'emit', e); }
 }
 export async function redrawBox(box) {
     const id = ctx().chat.indexOf(box);
@@ -506,7 +505,7 @@ export async function restoreEntry(entry, pos, pick = null) {
     await c.saveChat();
     await c.saveMetadata();
     if (middle) await c.reloadCurrentChat();
-    // 끝에 붙인 것은 addOneMessage 로 그리기만 해서 '다 그려짐' 신호가 없음 → 그 신호로 HTML 을 그리는 확장(태번 헬퍼 등)이
+    // 끝에 붙인 것은 addOneMessage 로 그리기만 해서 '다 그려짐' 이벤트가 없음 → 그 이벤트로 HTML 을 그리는 확장(태번 헬퍼 등)이
     // 답을 몰라 코드가 그대로 보였음. 실리태번이 답을 받을 때처럼 하나씩 알림
     else for (const msg of msgs) await emitRenderEvent(c.chat.indexOf(msg));
     shelfHooks.decorateChat();
@@ -550,17 +549,17 @@ function frameTail(fn) {
 }
 /** 메시지를 빼는 동안과 그 뒤 잠깐 보던 자리를 지킴. 답을 받기 시작하거나 다른 QR 이 돌기 시작하면 그만둠 */
 function holdDuringCut(doomed) {
-    if (shelfState.midRerun) return null;   // 자리는 run.js pinMidRerun 이 지키는 중
+    if (replyShare.midRerun) return null;   // 자리는 run.js pinMidRerun 이 지키는 중
     const wasBusy = shelfState.busy;        // QR 실행 끝의 정리(dropSentMessages)는 실행 중에 부름
     // 첫 줄로가 답 첫머리를 지키는 중이면 그 순간 맨 아래여도 그 첫머리를 지킴: 답 끝 무렵 칸이 다시 그려져 잠깐 맨 아래로 간 것을
     // 맨 아래를 보던 중으로 보고 비켜났음
-    const held = shelfState.replyHold;
+    const held = replyShare.replyHold;
     const spot = viewSpot(doomed) ?? (held && !doomed.has(held) ? { msg: held, top: 0 } : null);
     return holdView(spot, { doomed, quit: () => isGenerating() || (!wasBusy && shelfState.busy) });
 }
 /**
  * spot({ msg, top })의 메시지 위 끝을 채팅 칸 위에서 top px 자리에 잠깐(TOP_HOLD_MS) 붙잡음. quit 이 참이면 그만둠.
- * doomed 를 주면(메시지를 빼는 중) done() 을 부를 때까지 시간을 재지 않고, 그 뒤 시간이 다 될 때까지 사람이 스크롤하면 그만두는 대신 옮겨 간 자리를 새로 지킴(맨 아래로 내리는 일이 지움 신호보다 늦게 옴).
+ * doomed 를 주면(메시지를 빼는 중) done() 을 부를 때까지 시간을 재지 않고, 그 뒤 시간이 다 될 때까지 사람이 스크롤하면 그만두는 대신 옮겨 간 자리를 새로 지킴(맨 아래로 내리는 일이 지움 이벤트보다 늦게 옴).
  * 그 밖에는 사람이 스크롤하거나 채팅을 만지면 그만둠
  */
 function holdView(spot, { doomed = null, quit = () => false } = {}) {

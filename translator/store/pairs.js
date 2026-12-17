@@ -25,8 +25,8 @@ function shape(text) {
     return letters ? mark(letters) : '';
 }
 
-/** 글을 엔진과 같은 방식으로 문단(빈 줄 · 태그만 있는 줄에서 나뉜 덩이)으로 자른다. 빈 줄 덩이는 뺀다 */
-function paragraphs(text, hold = []) {
+/** 글을 엔진과 같은 방식으로 문단(빈 줄 · 태그만 있는 줄에서 나뉜 덩어리)으로 자른다. 빈 줄 덩어리는 뺀다 */
+export function paragraphs(text, hold = []) {
     const out = [];
     let at = 0;
     for (const piece of split(text, { hold })) {
@@ -42,11 +42,11 @@ function paragraphs(text, hold = []) {
  * @param {{ kind: string, src: string, out?: string }[]} pieces 엔진의 조각(차례대로, 이으면 원문)
  * @param {(name: string) => string} [nameOf] 이름을 적어 둘 표기로 바꾼다(같은 사람의 원문 이름과 한글 이름을 하나로)
  * @param {(piece: object) => any} [dependsOf] 보낸 조각마다 그 조각에 걸린 것(job/engine.js: 말한 사람 · 사람 줄 · 용어 줄의 지문). 주면 pieces 넷째 칸에 적는다
- * @param {RegExp[]} [hold] 번역에 보내지 않는 블록의 규칙. 찾는 쪽(locate)과 같은 덩이로 문단을 나누려고 준다
+ * @param {RegExp[]} [hold] 번역에 보내지 않는 블록의 규칙. 찾는 쪽(locate)과 같은 덩어리로 문단을 나누려고 준다
  *   (없이 나누면 보호한 블록에 빈 줄 없이 붙은 문단이 블록 속 문단 수만큼 쪼개져 적혀, 원문을 고친 뒤 그 번역을 못 찾았다)
- * @returns {{ v: 1, s: string, units: [number, number, string[], [string[], string[]]?][], pieces: [string, number, number, any?][], doubt?: number[] }}
+ * @returns {{ v: 1, s: string, units: [number, number, string[], [string[], string[]]?][], pieces: [string, number, number, any?][], doubt?: number[], edited?: 1 }}
  *   units: [원문 시작, 원문 끝, 번역 문단 지문들, [말한 사람들, 듣는 사람들(지금은 늘 빔), 사용자가 바로잡았으면 1]]. 넷째 칸은 누가 말했는지 아는 문단에만 있다(모델이 모른다고 한 대사는 '').
- *   보내지 않은 덩이(태그 줄 · 보호한 블록)는 시작이 -1(자리 맞추는 닻으로만 쓴다)
+ *   보내지 않은 덩어리(태그 줄 · 보호한 블록)는 시작이 -1(자리 맞추는 닻으로만 쓴다)
  *   pieces: 보낸 조각마다 [원문 조각 지문, 첫 unit, 끝 unit, 걸린 것?] (다시 번역할 때 글이 같은 조각을 찾는다. 걸린 것은 원문을 고친 뒤 그대로 쓸지 견줄 때)
  */
 export function record(source, pieces, nameOf = name => name, dependsOf = null, hold = []) {
@@ -59,14 +59,14 @@ export function record(source, pieces, nameOf = name => name, dependsOf = null, 
         const done = isSent(piece) && typeof piece.out === 'string';
         if (!done) { units.push([-1, -1, [shape(piece.src)]]); continue; }
         const first = units.length, src = paragraphs(piece.src, hold), out = paragraphs(piece.out, hold);
-        // 조각 하나에 문단이 여럿이고(태그로 감싸 한 덩이로 보낸 본문) 원문과 번역의 문단 수가 같으면 문단마다 짝. 다르면 조각 통째로 한 짝
+        // 조각 하나에 문단이 여럿이고(태그로 감싸 한 덩어리로 보낸 본문) 원문과 번역의 문단 수가 같으면 문단마다 짝. 다르면 조각 통째로 한 짝
         const unit = (start, end, shapes, said) => units.push(said ? [start, end, shapes, said] : [start, end, shapes]);
         if (src.length === out.length) src.forEach((part, i) => unit(from + part.start, from + part.end, [shape(out[i].body)], saidIn(piece, part.body, nameOf, src.length === 1)));
         else unit(from, at, out.map(part => shape(part.body)), saidIn(piece, piece.src, nameOf, true));
         sent.push(dependsOf ? [mark(piece.src), first, units.length - 1, dependsOf(piece)] : [mark(piece.src), first, units.length - 1]);
         if (piece.doubt?.length) for (let u = first; u < units.length; u++) doubt.push(u);
     }
-    // doubt: 받은 뒤 확인(core/checks.js)에 걸린 조각의 unit 번호. 다시 번역 판이 이 문단들을 먼저 골라 둔다(없으면 칸째 없음)
+    // doubt: 받은 뒤 확인(core/checks.js)에 걸린 조각의 unit 번호. 다시 번역 패널이 이 문단들을 먼저 골라 둔다(없으면 칸째 없음)
     return doubt.length ? { v: 1, s: mark(source), units, pieces: sent, doubt } : { v: 1, s: mark(source), units, pieces: sent };
 }
 
@@ -75,8 +75,8 @@ const QUOTE = /["“”「」『』]/;
 
 /**
  * 원문 문단 하나에서 누가 말했는지: 원문의 이름표(이름 | "대사")에서 읽은 이름 + 모델이 그 조각의 머리에 적은 사람.
- * 모델은 조각마다 한 번 적는다. 한 조각에 문단이 여럿이면(태그로 감싸 한 덩이로 보낸 본문) 따옴표가 든 문단에만 그 사람들을 적는다.
- * 듣는 사람은 받지 않는다(읽어 쓰는 곳이 없다): 둘째 칸은 늘 빈 목록이다(기록의 꼴은 그대로).
+ * 모델은 조각마다 한 번 적는다. 한 조각에 문단이 여럿이면(태그로 감싸 한 덩어리로 보낸 본문) 따옴표가 든 문단에만 그 사람들을 적는다.
+ * 듣는 사람은 받지 않는다(읽어 쓰는 곳이 없다): 둘째 칸은 늘 빈 목록이다(기록의 형식은 그대로).
  * @param {{ speakers?: string[] }} piece  @param {string} sourceBody 그 문단의 원문  @param {boolean} whole 조각 통째로 한 문단인가
  * @returns {[string[], string[]] | null} 아는 것이 없으면 null
  */
@@ -126,11 +126,17 @@ function locate(saved, translation, hold) {
     return { parts, unitOf };
 }
 
+/**
+ * 원문을 고친 뒤 아직 번역하지 않은 기록이라고 적는다. 원문 지문(s)은 고친 글의 것이라 지문만으로는 고친 답인지 알 수 없다.
+ * 다음에 번역하면 기록을 새로 만들면서(record) 없어진다
+ */
+const markEdited = pairs => Object.assign(pairs, { edited: 1 });
+
 const isPairRecord = saved => saved && saved.v === 1 && Array.isArray(saved.units) && Array.isArray(saved.pieces);
 
 /**
  * 원문 문단 ↔ 지금 번역문 문단의 짝. 기록이 없거나 원문이 번역할 때와 다르면 null(부르는 쪽이 두 글을 견줘 다시 맞춘다).
- * @param {RegExp[]} [hold] 번역에 보내지 않는 블록의 규칙(번역문을 번역할 때와 같은 덩이로 자르려고)
+ * @param {RegExp[]} [hold] 번역에 보내지 않는 블록의 규칙(번역문을 번역할 때와 같은 덩어리로 자르려고)
  * @returns {{ source: {start: number, end: number, body: string}[], translation: {start: number, end: number, body: string}[], map: number[] } | null}
  *   map[번역 문단 번호] = 원문 문단 번호(짝이 없으면 -1)
  */
@@ -170,7 +176,7 @@ export function told(saved, translation, hold = []) {
 
 /** 사용자가 바로잡은 주인을 기록에 적는다(듣는 사람은 그대로 둔다). @returns {boolean} 적었으면 true */
 /**
- * 짝 기록에 번역 없이 원문 그대로 적힌 덩이(시작 -1)를 그 원문 문단 src 의 짝으로 바꾼다(다시 번역 창에서 그 문단을 번역했을 때).
+ * 짝 기록에 번역 없이 원문 그대로 적힌 덩어리(시작 -1)를 그 원문 문단 src 의 짝으로 바꾼다(다시 번역 창에서 그 문단을 번역했을 때).
  * 보낸 조각 줄도 더해, 뒤에 원문을 고쳐도 이 번역을 다시 찾게 한다. taken: 이번에 이미 바꾼 unit 번호(같은 글 문단이 둘일 때 겹치지 않게)
  * @returns {number} 바꾼 unit 번호(못 찾으면 -1)
  */
@@ -219,7 +225,7 @@ export function reusable(saved, translation, hold = []) {
 
 // ── 원문을 고친 뒤 번역을 남기기 ──
 
-/** 기록에 적힌 옛 원문의 덩이들(차례대로): 보낸 조각 { sent, key 조각 지문, first, last, depends } · 보내지 않은 덩이 { key 문단 지문 } */
+/** 기록에 적힌 옛 원문의 덩어리들(차례대로): 보낸 조각 { sent, key 조각 지문, first, last, depends } · 보내지 않은 덩어리 { key 문단 지문 } */
 function oldBlocks(saved) {
     const startOf = new Map(saved.pieces.map(row => [row[1], row]));
     const out = [];
@@ -231,7 +237,7 @@ function oldBlocks(saved) {
     return out;
 }
 
-/** 옛 덩이와 새 조각이 같은 글인가: 보낸 조각은 조각 지문, 보내지 않은 덩이는 문단 지문으로 */
+/** 옛 덩어리와 새 조각이 같은 글인가: 보낸 조각은 조각 지문, 보내지 않은 덩어리는 문단 지문으로 */
 const sameBlock = (old, fresh) => (old.sent ? old.key === fresh.mark : Boolean(old.key) && old.key === fresh.shape);
 
 /** 그 조각의 말한 사람(옛 기록의 첫 unit 에 적힌 것) */
@@ -281,7 +287,7 @@ export function carry(saved, translation, source, hold = []) {
         else if (item.old.depends !== undefined) row[3] = item.old.depends;
     });
     const text = pieces.map(piece => (typeof piece.out === 'string' ? piece.out : piece.src)).join('');
-    return { text, pairs, ...count };
+    return { text, pairs: markEdited(pairs), ...count };
 }
 
 // ── 한꺼번에 보기에서 번역 문단을 통째로 지웠을 때 그 원문 문단도 지우기 ──
@@ -297,7 +303,7 @@ function overlap(a, b) {
 
 /**
  * 번역문을 before 에서 after 로 고쳤을 때 통째로 사라진 번역 문단의 짝 원문 문단을 원문에서 뺀다.
- * 글이 그대로인 문단끼리 먼저 잇고, 그 사이에서 남은 문단은 글자가 가장 많이 겹치는 옛 문단의 고친 꼴로 본다(일부만 지운 문단은 원문을 두려고).
+ * 글이 그대로인 문단끼리 먼저 잇고, 그 사이에서 남은 문단은 글자가 가장 많이 겹치는 옛 문단의 고친 형식으로 본다(일부만 지운 문단은 원문을 두려고).
  * 한 원문 문단에 번역 문단이 여럿이면 그 가운데 하나라도 남으면 원문은 둔다.
  * @returns {{ source: string, count: number } | null} 짝 기록이 없거나 원문이 번역할 때와 다르면 null(어느 원문이 짝인지 모른다)
  */
@@ -368,7 +374,7 @@ export function wholeRows(saved, source, translation, hold = []) {
         else { gapS.forEach(src => rows.push({ tr: null, src })); gapT.forEach(tr => rows.push({ tr, src: null })); }
         if (e + 1 < edges.length - 1) rows.push({ tr: trs[i1], src: srcs[j1] });
     }
-    // 태그만 있는 줄(<content> 같은 틀)은 줄로 내놓지 않는다: 지우면 글의 틀이 깨진다
+    // 태그만 있는 줄(<content> 같은 프레임)은 줄로 내놓지 않는다: 지우면 글의 프레임이 깨진다
     const tagOnly = part => !part || /^\s*(?:<\/?[A-Za-z][\w-]*(?:\s[^<>]*)?>\s*)+$/.test(part.body);
     return rows.filter(row => !(tagOnly(row.tr) && tagOnly(row.src)));
 }
@@ -404,10 +410,12 @@ export function editParagraphs(saved, source, translation, { drop = [], src = {}
     const srcRanges = picked.map(row => row.src).filter(Boolean).map(r => ({ start: moveS(r.start), end: moveS(r.end) }));
     const trRanges = picked.map(row => row.tr).filter(Boolean).map(r => ({ start: moveT(r.start), end: moveT(r.end) }));
     const next = emptied(source1, dropRanges(source1, srcRanges));
-    const record = isPairRecord(saved) ? movedRecord(saved, translation, trEdits, moveS, source1, hold) : null;
+    const moved = isPairRecord(saved) ? movedRecord(saved, translation, trEdits, moveS, source1, hold) : null;
+    const pairs = moved && trimRecord(moved, source1, srcRanges, next);
+    if (pairs && (saved.edited || next !== source)) markEdited(pairs);
     return {
         translation: emptied(translation1, dropRanges(translation1, trRanges)), source: next, count: srcRanges.length,
-        pairs: record ? trimRecord(record, source1, srcRanges, next) : null,
+        pairs,
     };
 }
 

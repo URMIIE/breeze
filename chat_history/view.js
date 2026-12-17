@@ -1,5 +1,5 @@
 // 채팅 기록 관리 창: 지금 채팅의 메시지 목록에서 골라 숨기기, 보이기, 옮기기, 지우기(되돌리기), 새 메시지 넣기.
-// PC 는 떠 있는 창(위 줄을 끌어 옮기고 오른쪽 아래 모서리로 크기), 휴대폰은 가운데 창. 터미널 기록 창과 같은 틀.
+// PC 는 떠 있는 창(위 줄을 끌어 옮기고 오른쪽 아래 모서리로 크기), 휴대폰은 가운데 창. 터미널 기록 창과 같은 프레임.
 // 목록은 채팅과 같은 차례(위가 옛 메시지)이고 열면 맨 아래(최근)가 보인다. 화면을 어둡게 덮지 않는다.
 // 메시지 하나: 프로필 그림(귀퉁이에 고르기 표시), 이름과 번호와 시각, 답 안의 제목 줄, 본문 두 줄(더 펼치지 않음, 다 보려면 채팅에서).
 // 메시지를 누르면 고르고, 이름 줄 끝의 화살표나 #번호를 누르면 채팅의 그 메시지로 간다.
@@ -7,7 +7,7 @@
 // 고르기: 누르면 하나씩, Shift 를 누른 채 누르거나(PC) 길게 누르면(휴대폰) 마지막으로 고른 칸부터 그 칸까지.
 // 미리보기 글은 화면에 보이는 글(breeze 화면 글 변환: 추론 칸과 화면에서 지우는 정규식을 뺀 글). 줄은 보이는 곳 가까이만 만든다(parts.js, fillNear).
 // 자료 고치기는 ./edit.js. 이 파일은 고르기와 그리기만.
-import { dragWith, fit, bucket } from '../lib/window-drag.js';
+import { dragWith, fit, bucket, windowPos } from '../lib/window-drag.js';
 import { holdAt } from '../lib/chat_jump_resume.js';
 import { eventGroup } from '../lib/events.js';
 import { toScreen, dropReasoning } from '../lib/screen-text.js';
@@ -43,12 +43,7 @@ let screenMemo = new WeakMap();    // 메시지 → { title, body }(목록을 �
 
 export function init(a) { api = a; loadPresetRegex(); }
 
-function savedPos() { return readStore(POS_KEY, {})?.[bucket()] || {}; }
-function remember(patch) {
-    const all = readStore(POS_KEY, {}) || {};
-    all[bucket()] = { ...(all[bucket()] || {}), ...patch };
-    writeStore(POS_KEY, all);
-}
+const { savedPos, remember } = windowPos(POS_KEY);
 
 // getContext() 는 부른 때의 값을 담은 새 객체라(characterId 같은 값은 담긴 그대로 남음) 쓸 때마다 새로 받는다
 const ctx = () => api.ctx();
@@ -321,7 +316,7 @@ function setUndo(removed) {
 /** 지운 뒤 채팅이 그대로일 때만 되돌릴 수 있다(다른 채팅으로 옮겼거나 메시지가 늘고 줄었으면 번호가 맞지 않음) */
 const undoStillFits = () => undo && undo.chatId === chatIdNow() && undo.length === chatNow().length;
 
-// ── 고치기(하나씩만). 목록은 메시지를 바꾼 직후에 바로, 저장과 신호가 끝나면 한 번 더(그 사이 다른 확장이 바꾼 것)
+// ── 고치기(하나씩만). 목록은 메시지를 바꾼 직후에 바로, 저장과 이벤트가 끝나면 한 번 더(그 사이 다른 확장이 바꾼 것)
 function showChanged() {
     try { catchUp(); } catch (e) { console.error('[Breeze] 채팅 기록 관리', e); }   // 목록을 못 그려도 저장은 해야 함
 }
@@ -369,7 +364,7 @@ const doInsert = (text) => run(async () => {
 
 /**
  * 옛 메시지를 불러올 때 실리태번(refreshSwipeButtons)이 메시지마다 스와이프 고르기 버튼을 jQuery toggle 로 켜는데,
- * 켤 때마다 화면 전체의 꼴을 다시 계산해 200개에 2초가 들었다. 불러오는 동안만 그 버튼은 계산 없이 켜고, 끝나면 한 번에 확인한다.
+ * 켤 때마다 화면 전체의 형식을 다시 계산해 200개에 2초가 들었다. 불러오는 동안만 그 버튼은 계산 없이 켜고, 끝나면 한 번에 확인한다.
  * 돌려준 함수를 부르면 원래대로
  */
 function quickSwipeButtons() {
@@ -422,7 +417,7 @@ async function jumpTo(id) {
     }
 }
 
-// ── 누르기: data-act 마다 하는 일. (누른 요소, 그 줄 번호, 신호)
+// ── 누르기: data-act 마다 하는 일. (누른 요소, 그 줄 번호, 이벤트)
 function pickAll() {
     const every = chatNow().length && picked.size === chatNow().length;
     clearPicked();
@@ -502,7 +497,7 @@ function onPressStart(e) {
 const UP_MS = 1500;
 let upTimer = 0;
 function onListScroll() {
-    if (!win || !listEl) return;   // 닫은 직후 밀려 있던 스크롤 신호(없으면 TypeError)
+    if (!win || !listEl) return;   // 닫은 직후 밀려 있던 스크롤 이벤트(없으면 TypeError)
     fillNear();
     const up = win.querySelector('.etk-ch-up'), down = win.querySelector('.etk-ch-down');
     const { scrollTop, clientHeight, scrollHeight } = listEl;
@@ -535,7 +530,7 @@ function onKey(e) {
     else close();
 }
 
-// ── 채팅이 바뀌면 목록도(우리가 고치는 중에 나는 신호는 run 이 끝나고 한 번에 다시 그림)
+// ── 채팅이 바뀌면 목록도(우리가 고치는 중에 나는 이벤트는 run 이 끝나고 한 번에 다시 그림)
 let refreshWait = 0;
 let drawn = [];                 // 목록을 마지막으로 그릴 때의 메시지들(채팅 쪽에서 앞 메시지가 지워져 번호가 당겨질 때 고른 것을 메시지로 따라가려고)
 function onChatChanged() {
@@ -561,7 +556,7 @@ function catchUp() {
     renderList();
 }
 
-// ── 창 틀(터미널 기록 창과 같은 꼴)
+// ── 창 프레임(터미널 기록 창과 같은 형식)
 function place() {
     if (!win) return;
     const narrow = bucket() === 'narrow';

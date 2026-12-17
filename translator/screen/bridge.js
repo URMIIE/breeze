@@ -4,11 +4,11 @@ import { keyOf } from './lines.js';
 import { sentBodies } from '../core/request.js';
 import { finish } from '../core/reply.js';
 
-const openers = new WeakMap();   // 여는 손 → 캐릭터 열쇠마다 한 번만 여는 손
+const openers = new WeakMap();   // 여는 손 → 캐릭터 키마다 한 번만 여는 손
 
 /**
  * 상태창 번역 저장을 여는 손(store/hands.js 의 status)을, 같은 캐릭터면 같은 기록을 돌려주게 감싼다.
- * 그 손은 부를 때마다 파일을 새로 읽어 새 기록을 만든다: 설정 판과 상태창 번역이 따로 열면 한쪽에서 고친 것을 다른 쪽이 모르고,
+ * 그 손은 부를 때마다 파일을 새로 읽어 새 기록을 만든다: 설정 패널과 상태창 번역이 따로 열면 한쪽에서 고친 것을 다른 쪽이 모르고,
  * 나중에 저장한 쪽이 파일을 통째로 덮는다. 같은 손을 감싼 것끼리는 기록 하나를 나눠 쓴다.
  * @param {(key: string) => Promise<object>} status
  * @returns {(key: string) => Promise<object>}

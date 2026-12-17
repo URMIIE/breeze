@@ -19,8 +19,8 @@ const PROPS = {
     opacity: { label: '불투명도', unit: '', min: 0.05, step: 0.05, max: () => 1, now: (r, cs) => Number(cs.opacity) },
 };
 export const isFlex = (cs) => /flex|grid/.test(cs.display);
-export function styleCss(S, x) {
-    const p = x.props || {}, d = [];
+// 폭, 높이, 떠 있는 칸 제자리에 선언
+function pushSizeDecls(p, x, d) {
     // 'auto' = 테마가 고정해 둔 크기(폭 0 · 높이 150px 등)를 풀어 내용에 맞춤
     // 나란히 놓인 칸(flex) 안에서 남은 자리를 채우게 된 칸(입력창 글 칸 등)은 폭을 정해도 그대로 늘어나서, 폭을 정하면 늘고 줄지 않게
     if (p.width != null) d.push(`width: ${p.width === 'auto' ? 'auto' : `${p.width}px`}`, 'max-width: none', 'min-width: 0', ...(p.width !== 'auto' ? ['flex: 0 0 auto'] : []), ...(x.img ? ['height: auto'] : []));
@@ -28,11 +28,9 @@ export function styleCss(S, x) {
     else if (p.minH != null) d.push(`min-height: ${p.minH}px`);
     // 떠 있는 칸 제자리에: 테마가 위치를 고정해 띄운 칸(position absolute 등)을 다른 칸들 차례에 놓음 → 위에 무엇이 끼어들어도 밀려서 안 겹침
     if (p.unfloat) d.push('position: relative', 'inset: auto', 'transform: none');
-    // 세로로 쌓기: 안의 칸들을 옆으로 늘어놓지 않고 위아래로
-    const dir = p.dir || (p.oneLine ? 'row' : p.stack ? 'col' : p.wrap ? 'wrap' : null);
-    if (dir === 'col') d.push('flex-direction: column', 'flex-wrap: nowrap');
-    if (dir === 'row') d.push('flex-direction: row', 'flex-wrap: nowrap', 'align-items: center');
-    if (dir === 'wrap') d.push('flex-wrap: wrap');
+}
+// 이 칸 자리, 글자 크기, 여백, 간격 선언
+function pushBoxDecls(p, d) {
     // 이 칸 자리: 감싸는 칸 안에서 왼쪽 · 가운데 · 오른쪽(바깥 여백 auto). 글자처럼 줄 안에 놓이는 칸은 블록으로 바꿔야 먹음
     // 줄 전체를 차지한 칸만 내용 폭으로 줄임(fit): 폭이 남는 칸까지 줄이면 테마가 준 폭이 사라져 양옆 간격이 좁아졌음
     if (p.place) d.push(`margin-left: ${p.place === 'left' ? '0' : 'auto'}`, `margin-right: ${p.place === 'right' ? '0' : 'auto'}`, 'align-self: auto', ...(p.fit && p.width == null ? ['width: fit-content'] : []));
@@ -42,6 +40,16 @@ export function styleCss(S, x) {
     // 여백 네 방향 따로(상자 그림 · 화면의 여백 띠 끌기)
     for (const [k, css] of [['pt', 'padding-top'], ['pr', 'padding-right'], ['pb', 'padding-bottom'], ['pl', 'padding-left'], ['mt', 'margin-top'], ['mr', 'margin-right'], ['mb', 'margin-bottom'], ['ml', 'margin-left']]) if (p[k] != null) d.push(`${css}: ${p[k]}px`);
     if (p.gap != null) d.push(`gap: ${p.gap}px`);
+}
+export function styleCss(S, x) {
+    const p = x.props || {}, d = [];
+    pushSizeDecls(p, x, d);
+    // 세로로 쌓기: 안의 칸들을 옆으로 늘어놓지 않고 위아래로
+    const dir = p.dir || (p.oneLine ? 'row' : p.stack ? 'col' : p.wrap ? 'wrap' : null);
+    if (dir === 'col') d.push('flex-direction: column', 'flex-wrap: nowrap');
+    if (dir === 'row') d.push('flex-direction: row', 'flex-wrap: nowrap', 'align-items: center');
+    if (dir === 'wrap') d.push('flex-wrap: wrap');
+    pushBoxDecls(p, d);
 
     if (p.order != null) d.push(`order: ${p.order}`);
     if (p.zoom != null) d.push(`zoom: ${p.zoom}`);
@@ -152,10 +160,10 @@ export function hideName(el) {
     if (known && !PLAIN.has(known)) return known;
     // 메시지 안 글은 채팅 내용(인물 이름 · 대사)이라 이름으로 쓰지 않음
     if (el.closest('#chat .mes')) return known ? `메시지 ${known}` : '메시지 안 부분';
-    // 보이는 첫 줄(innerText)을 먼저: textContent 는 드롭다운 목록 글까지 붙어 'Instruct 템플릿 AdventureA…' 꼴이 됐음.
+    // 보이는 첫 줄(innerText)을 먼저: textContent 는 드롭다운 목록 글까지 붙어 'Instruct 템플릿 AdventureA…' 형식이 됐음.
     // 이미 숨긴 안쪽 칸만 글이 있으면(감싼 칸까지 넓힐 때) innerText 가 비어 textContent 로.
-    // 숫자부터는 뺌: 머리 줄 글에 토큰 수처럼 바뀌는 숫자가 붙어 목록 이름이 '프롬프트 총 토큰: 86292' 꼴이 됐음
-    // 제목 같은 칸(h · b · 굵은 머리 줄)이 들어 있으면 그 글을 먼저: 줄 하나에 제목과 고르는 칸 글이 함께 나와 'Instruct 템플릿 AdventureA…' 꼴이 됐음
+    // 숫자부터는 뺌: 머리 줄 글에 토큰 수처럼 바뀌는 숫자가 붙어 목록 이름이 '프롬프트 총 토큰: 86292' 형식이 됐음
+    // 제목 같은 칸(h · b · 굵은 머리 줄)이 들어 있으면 그 글을 먼저: 줄 하나에 제목과 고르는 칸 글이 함께 나와 'Instruct 템플릿 AdventureA…' 형식이 됐음
     const head = [el, ...el.querySelectorAll('h1, h2, h3, h4, h5, h6, b, strong, .standoutHeader, summary')].find(e => e.matches('h1, h2, h3, h4, h5, h6, b, strong, .standoutHeader, summary') && e.textContent.trim());
     const line = (e) => (e?.innerText || '').split('\n').map(x => x.trim()).find(Boolean) || '';
     const txt = (line(head) || (el.innerText || '').split('\n').map(x => x.trim()).find(Boolean) || el.textContent.replace(/\s+/g, ' ').trim() || el.getAttribute('title') || el.getAttribute('aria-label') || '').replace(/\s*\d[\s\S]*$/, '').replace(/[\s:·,(/-]+$/, '').trim();

@@ -37,7 +37,7 @@
 .btr-plan .fillscreen .cand { cursor:pointer; }
 .btr-plan .fillscreen .fend { margin-top:16px; justify-content:flex-end; }
 .btr-plan .fillscreen .fstart { margin-top:12px; }
-/* 찾을 것 체크 줄: 사람 화면의 말투 이어 가기 버튼과 같은 꼴(테두리 둥근 작은 버튼 + 체크). 휴대폰 폭에서도 한 줄에 넷이 들어간다 */
+/* 찾을 것 체크 줄: 사람 화면의 말투 이어 가기 버튼과 같은 형식(테두리 둥근 작은 버튼 + 체크). 휴대폰 폭에서도 한 줄에 넷이 들어간다 */
 .btr-plan .fillscreen .fparts { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px; }
 .btr-plan .fillscreen .fpart { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; height:28px; padding:0 10px; font:500 12.5px/1 inherit; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:14px; cursor:pointer; }
 .btr-plan .fillscreen .fpart .chk { width:14px; height:14px; }
@@ -51,7 +51,7 @@
 .btr-plan.phone.fix:not(.pop) .gloss .gbar .gsel .sv { display:inline; }
 .btr-plan .gloss .gbar .gsel { gap:6px; }
 
-/* 다른 캐릭터에서 가져오기: 캐릭터 목록은 높이를 정해 두고 그 안에서 내린다(캐릭터가 많아도 판이 늘지 않게). 누른 줄 아래에 들어올 것 */
+/* 다른 캐릭터에서 가져오기: 캐릭터 목록은 높이를 정해 두고 그 안에서 내린다(캐릭터가 많아도 패널이 늘지 않게). 누른 줄 아래에 들어올 것 */
 .btr-plan .gloss .gfrom { max-height:264px; overflow-y:auto; overscroll-behavior:contain; margin-top:6px; border:1px solid var(--hair); border-radius:10px; }
 .btr-plan .gloss .gfrom-row { display:grid; grid-template-columns:32px minmax(0, 1fr) auto; align-items:center; gap:10px; min-height:44px; padding:6px 10px; cursor:pointer; }
 .btr-plan .gloss .gfrom-row + .gfrom-row, .btr-plan .gloss .gfrom .gplan + .gfrom-row { border-top:1px solid var(--hair); }

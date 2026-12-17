@@ -1,12 +1,12 @@
-// 이 채팅의 말투를 옛 자리(chat_metadata.llmt_style_profiles_v1)에도 옛 꼴로 같이 적는다.
+// 이 채팅의 말투를 옛 자리(chat_metadata.llmt_style_profiles_v1)에도 옛 형식으로 같이 적는다.
 //
-// 까닭: 번역기 밖의 기능이 그 열쇠에서 "이 사람이 누구에게 존댓말을 쓰는가"를 읽는다. 새 번역기는 사람의 말투를 새 자리에만 적으므로,
+// 까닭: 번역기 밖의 기능이 그 키에서 "이 사람이 누구에게 존댓말을 쓰는가"를 읽는다. 새 번역기는 사람의 말투를 새 자리에만 적으므로,
 // 같이 적지 않으면 그쪽은 고치기 전의 말투를 계속 본다.
 //
-// 옛 꼴: [{ id, speaker, listener, mutual, mode, note }]
+// 옛 형식: [{ id, speaker, listener, mutual, mode, note }]
 //   speaker · listener  이름(쉼표로 여러 표기). listener 가 ''이면 그 사람의 평소 말투
 //   mode                'polite' 존댓말 · 'casual' 반말 · 'custom' 글로 적은 말투(note)
-// 적는 것은 지금 이 채팅에 실제로 쓰이는 말투(쓰는 곳 셋을 합친 값)다: 읽는 쪽은 이 채팅의 열쇠 하나만 본다.
+// 적는 것은 지금 이 채팅에 실제로 쓰이는 말투(쓰는 곳 셋을 합친 값)다: 읽는 쪽은 이 채팅의 키 하나만 본다.
 //
 // 적는 때는 사람을 저장하거나 지울 때뿐이다(읽기만으로는 적지 않는다: 채팅을 열기만 해도 채팅 파일이 저장되면 최근 채팅 차례가 바뀐다).
 // 옛 자리에 적기 전에 이 채팅의 새 자리를 먼저 만든다: 새 자리가 비어 있으면 번역기가 옛 자리를 처음 값으로 읽는데,
@@ -15,7 +15,7 @@
 export const OLD_STYLE_KEY = 'llmt_style_profiles_v1';
 const MODE_WORDS = [['존댓말', 'polite'], ['반말', 'casual']];
 
-/** 말투 글 → 옛 꼴의 mode 와 note. '존댓말, 덧붙인 글'처럼 낱말로 시작하면 그 mode 와 나머지 글 */
+/** 말투 글 → 옛 형식의 mode 와 note. '존댓말, 덧붙인 글'처럼 낱말로 시작하면 그 mode 와 나머지 글 */
 function modeOf(style) {
     const text = String(style ?? '').replace(/\s+/g, ' ').trim();
     for (const [word, mode] of MODE_WORDS) {
@@ -29,7 +29,7 @@ function modeOf(style) {
 const label = person => [...new Set([...(person.names || []), person.ko].filter(Boolean))].join(', ');
 
 /**
- * 새 꼴의 사람들 → 옛 꼴의 말투 줄. 말투가 없는 사람은 줄이 없다.
+ * 새 형식의 사람들 → 옛 형식의 말투 줄. 말투가 없는 사람은 줄이 없다.
  * @param {{ id: string, names: string[], ko?: string, style?: string, to?: { who: string, style: string }[] }[]} people
  */
 export function oldProfiles(people) {

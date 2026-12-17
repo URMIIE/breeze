@@ -8,7 +8,7 @@
 import { pickedIcon } from '../lib/icon-pick.js';
 import { esc } from '../lib/util.js';
 import { floatHead } from '../lib/float-head.js';
-import { makeDraggable } from '../preset_folders/drag.js';
+import { makeDraggable } from '../lib/row-drag.js';
 import { mergeOrder, keyOf, moveEntry, newSepId } from './core.js';
 import { quickButton, keepPlaced } from '../lib/quick-button.js';
 import { hookSelect, placeBelow, onceAFrame, listenWhileOpen } from '../lib/select-popup.js';
@@ -17,7 +17,7 @@ const SELECT_ID = 'connection_profiles';
 const QUICK_ID = 'etk-cp-quick';
 // 입력창 버튼 아이콘 후보(설정에서 고름). 뜻이 닿지 않는 억지 아이콘은 넣지 않음.
 // 연결, 서버, API 와 뜻이 닿지 않는 억지 아이콘(연결망, 길, 연결도, 주고받기, 이은 점, 뇌, 메모리, 저장소, 위성, 기지국, 바꾸기)만 빼고 나머지는 둠. 뜻이 닿는 것(원자, 대화, 전구, 도구 묶음)을 더함. 프리셋 폴더처럼 다양하게: 분위기 묶음
-// 왕관, 보석, 고양이, 잎, 신호, 랜선 빼고 귀여운 것(얼굴, 간식, 동물, 날씨)을 분위기에 더함
+// 왕관, 보석, 고양이, 잎, 이벤트, 랜선 빼고 귀여운 것(얼굴, 간식, 동물, 날씨)을 분위기에 더함
 // 강아지, 새 둘, 종, 케이크, 얼굴은 빼고 하트펄스, 당근, 사과, 레몬을 더함
 // 번개, 페인트 붓을 더하고 놀거리(파라솔, 돛단배, 퍼즐, 게임기, 헤드폰, 기타, 카메라, 벙어리장갑)는 뺌
 // 뺀 것: 구름 해, 구름 달, 무지개, 우산, 선물, 지팡이 셋(요술봉, 마술봉, 반짝 지팡이: 전개지시 버튼과 겹침), 비, 주사위, 원자

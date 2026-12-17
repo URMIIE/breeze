@@ -1,7 +1,7 @@
-// 새 설정 판(승인된 시안 t2-settings-plan-more.html)의 '그 밖의 설정' 화면(more).
+// 새 설정 패널(승인된 시안 t2-settings-plan-more.html)의 '그 밖의 설정' 화면(more).
 // 줄을 누르면 그 자리에서 펴진다(한 번에 하나, 고급 안의 줄은 고급을 편 채로 하나).
 // 값은 그 기능의 store 함수로 읽고 쓴다. 함수가 따로 없는 옛 설정 칸(참고할 대화 수, 텍스트 보호 줄, 멈춤 감지 초)은
-// 번역 설정 칸에 값 하나를 적는 prefs.js 의 write 로 적는다(번역기가 읽는 열쇠 그대로).
+// 번역 설정 칸에 값 하나를 적는 prefs.js 의 write 로 적는다(번역기가 읽는 키 그대로).
 
 import { esc, SV, IC } from './text.js';
 import { limitsOf } from '../../core/model-limits.js';
@@ -37,8 +37,8 @@ const CREDIT_LINK = (name, url) => `<a href="${url}" target="_blank" rel="noopen
 const CREDITS = `<div class="btr-more-credits">
 <p>아래 확장을 바탕으로 개조했어요.</p>
 <p>${CREDIT_LINK('llm-translator', 'https://github.com/1234anon/llm-translator')} (1234anon)<br>${CREDIT_LINK('llm-translator-custom', 'https://github.com/NamelessKkang/llm-translator-custom')} (NamelessKkang)</p>
-<p>용어집, 인물별 말투, 답을 스트리밍으로 받는 아이디어는 Blue Lemonade 의 LLM Translator 애드온을 참고했어요.</p>
-<p>라이선스는 ${CREDIT_LINK('AGPL-3.0', 'https://www.gnu.org/licenses/agpl-3.0.html')} 이에요.</p>
+<p>용어집, 인물별 말투, 답을 스트리밍으로 받는 아이디어는 Blue Lemonade의 LLM Translator 애드온을 참고했어요.</p>
+<p>라이선스는 ${CREDIT_LINK('AGPL-3.0', 'https://www.gnu.org/licenses/agpl-3.0.html')}이에요.</p>
 </div>`;
 
 function lineHtml(id, icon, name, value, body, open) {
@@ -77,7 +77,7 @@ ${talkHtml(o)}
 }
 
 // ── 텍스트 보호 ──
-// 정규식을 처음 쓰는 사람은 빈칸에 무엇을 어떤 꼴로 적는지 알기 어려워, 눌러서 빈칸에 옮겨 적는 예시를 둔다
+// 정규식을 처음 쓰는 사람은 빈칸에 무엇을 어떤 형식으로 적는지 알기 어려워, 눌러서 빈칸에 옮겨 적는 예시를 둔다
 const HOLD_EXAMPLES = [
     { text: 'Name:', note: '\'Name:\'이라는 글자는 번역하지 않아요' },
     { text: String.raw`/\(OOC:.*?\)/`, note: '(OOC: 다음 장면으로) 같은 괄호 글은 번역하지 않아요' },
@@ -173,7 +173,7 @@ const KOREAN_SOURCE = ['她把纸条推到桌子对面。', '"내일 세 시, �
 const KOREAN_RESULT = ['그녀가 쪽지를 탁자 건너편으로 밀었다.', '"내일 세 시, 정문 앞에서 봐요."', '그는 한 번 보고 고개를 끄덕였다.'];
 const koreanLines = lines => lines.map((line, at) => `<p>${at === 1 ? `<mark class="hold">${line}</mark>` : line}</p>`).join('');
 const koreanBody = () => `<div class="ba btr-more-top"><div><small>원문</small>${koreanLines(KOREAN_SOURCE)}</div><div><small>번역</small>${koreanLines(KOREAN_RESULT)}</div></div>
-<div class="note">점선으로 표시한 한국어 문단은 AI 에게 보내지 않고 그대로 둬요.</div>`;
+<div class="note">점선으로 표시한 한국어 문단은 AI에게 보내지 않고 그대로 둬요.</div>`;
 // 이중언어 대사: 원문이 대사 뒤 괄호에 다른 언어로 같은 말을 한 번 더 적어 둔 것
 const parenBody = () => `<div class="ba btr-more-top"><div><small>원문</small><p>"你受伤了吗？" <mark class="hold">(Are you hurt?)</mark></p></div><div><small>번역</small><p>"다쳤어?" <span class="btr-more-gone">(다쳤어?)</span></p></div></div>
 <div class="note">점선으로 표시한 괄호(같은 대사를 다른 언어로 한 번 더 적은 것)는 번역에 넣지 않아요.</div>`;
@@ -390,8 +390,8 @@ function renderMore(box, api) {
     // 메시지에 보일 버튼: 끌어서 차례 바꾸기(짧게 누르면 지금처럼 켜고 끄기). 위 본보기도 다시 그려 같은 차례로
     const offDrag = dragOrder(root, { item: '.btr-more-btnpick .set', key: el => el.dataset.ck.slice(4), onDrop: keys => change(() => setButtonOrder(keys)) });
     paint();
-    // 틀이 다시 그리라고 할 때: 적고 있는 칸이 있으면 그 글을 지우지 않게 건너뛴다
-    // 포커스는 판이 그려진 root(shadow root 또는 문서)에서 읽는다: 문서의 activeElement 는 shadow 의 겉 칸이라 적는 칸을 못 알아본다
+    // 프레임이 다시 그리라고 할 때: 적고 있는 칸이 있으면 그 글을 지우지 않게 건너뛴다
+    // 포커스는 패널이 그려진 root(shadow root 또는 문서)에서 읽는다: 문서의 activeElement 는 shadow 의 겉 칸이라 적는 칸을 못 알아본다
     const typing = () => { const now = root.getRootNode().activeElement; return Boolean(now && root.contains(now) && now.matches('input, textarea')); };
     const refresh = () => { if (!typing()) paint(); };
     // 서버 플러그인에 번역 이어 받기가 있는지 아직 모르면 물어 보고, 있으면 그 줄을 넣어 다시 그린다

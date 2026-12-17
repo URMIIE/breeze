@@ -1,10 +1,10 @@
-// 번역기의 판을 연다: 판의 틀(frame.js)에 첫 화면(home.js)과 등록된 화면들(screens.js)을 끼운다.
-//   번역 설정 판(메시지의 설정 버튼): 휴대폰은 한 칸(화면으로 들어가거나 그 줄 아래로 펴짐), PC 는 두 칸(왼쪽 첫 화면, 오른쪽에 누른 화면).
+// 번역기의 패널을 연다: 패널의 프레임(frame.js)에 첫 화면(home.js)과 등록된 화면들(screens.js)을 끼운다.
+//   번역 설정 패널(메시지의 설정 버튼): 휴대폰은 한 칸(화면으로 들어가거나 그 줄 아래로 펴짐), PC 는 두 칸(왼쪽 첫 화면, 오른쪽에 누른 화면).
 //   breeze 설정 창의 번역 칸(inline.js, mountInline): 연결과 번역 프롬프트만. 채팅을 열지 않아도 보인다.
-//   따로 여는 판 둘: 채팅 전부 번역의 시작 전 확인(batch.js), 다시 번역(redo.js).
-// 화면 파일은 불릴 때 스스로 등록한다(registerScreen). 여기서는 그 파일들을 부르기만 한다: 없는 파일이 있어도 판은 열린다.
+//   따로 여는 패널 둘: 채팅 전부 번역의 시작 전 확인(batch.js), 다시 번역(redo.js).
+// 화면 파일은 불릴 때 스스로 등록한다(registerScreen). 여기서는 그 파일들을 부르기만 한다: 없는 파일이 있어도 패널은 열린다.
 // 한쪽에서 고치면(api.refresh) 열려 있는 자리를 모두 다시 그린다(다른 자리에 옛 값이 남지 않게).
-// 떠 있는 판은 문서 밖 shadow root(#btr-panel-host) 안에 그린다(panelRoot 의 주석). 다른 화면 안의 칸(mountInline)은 문서에 그대로 그린다.
+// 떠 있는 패널은 문서 밖 shadow root(#btr-panel-host) 안에 그린다(panelRoot 의 주석). 다른 화면 안의 칸(mountInline)은 문서에 그대로 그린다.
 //
 // usePanels(api) 의 api (화면에는 api.tools 로 그대로 간다)
 //   layers                     쓰는 곳 셋(store/layers.js)
@@ -33,8 +33,8 @@ const RECT_KEY = 'breeze.translator.settingsRect', SMALL_RECT_KEY = 'breeze.tran
 const STYLES = ['common', 'frame', 'inline', 'prompts', 'settings', 'more', 'terms', 'person', 'status', 'batch', 'redo', 'open'];   // common 이 먼저: 화면별 파일이 그 위에 제 배치를 얹는다
 const SCREEN_FILES = ['settings', 'more', 'terms', 'fill', 'person', 'status'];   // 불릴 때 registerScreen 을 부르는 화면 파일
 const PC_SIZE = { w: 800, h: 640 };   // PC 창 기본 크기(왼쪽 칸 286). 812x723 에서 줄임. 두 칸은 폭 600 이상(frame.js SPLIT_MIN). 옮기거나 늘린 적이 있으면 저장된 크기가 먼저라, 기본값은 제목 줄을 두 번 눌러야 보임
-const PHONE_HEIGHT_KEY = 'breeze.translator.settingsPhoneHeight';   // 번역 설정 판을 휴대폰에서 끌어 정한 높이(px)
-const PHONE_LOW = 150;   // 내용이 짧은 판(다시 번역, 채팅 전부 번역)을 휴대폰에서 낮게 띄울 때의 위 끝(px)
+const PHONE_HEIGHT_KEY = 'breeze.translator.settingsPhoneHeight';   // 번역 설정 패널을 휴대폰에서 끌어 정한 높이(px)
+const PHONE_LOW = 150;   // 내용이 짧은 패널(다시 번역, 채팅 전부 번역)을 휴대폰에서 낮게 띄울 때의 위 끝(px)
 
 const div = (cls, text) => Object.assign(document.createElement('div'), { className: cls, textContent: text ?? '' });
 const button = (cls, text, onClick) => {
@@ -43,14 +43,14 @@ const button = (cls, text, onClick) => {
     return el;
 };
 
-// 판을 문서 밖(shadow root)에 그린다. 실리태번 페이지는 노드가 3만 개 가까이, 스타일시트가 190개 가까이라
-// 판 안을 누를 때마다 문서 전체의 스타일과 배치를 다시 셈해 한 번에 130~200ms 멈췄다.
-// shadow root 안이면 다시 셈하는 범위가 판 안으로 줄어든다. 색 · 글꼴 변수(테마 변수)는 shadow 를 넘어 이어받는다.
+// 패널을 문서 밖(shadow root)에 그린다. 실리태번 페이지는 노드가 3만 개 가까이, 스타일시트가 190개 가까이라
+// 패널 안을 누를 때마다 문서 전체의 스타일과 배치를 다시 셈해 한 번에 130~200ms 멈췄다.
+// shadow root 안이면 다시 셈하는 범위가 패널 안으로 줄어든다. 색 · 글꼴 변수(테마 변수)는 shadow 를 넘어 이어받는다.
 // 아이콘 글꼴(@font-face)은 문서 쪽에 이미 있어서, 아이콘 클래스만 실리태번이 쓰는 같은 css 를 shadow 안에 건다.
 const HOST_ID = 'btr-panel-host';
 const ICON_STYLES = ['css/fontawesome.min.css', 'css/solid.min.css'];
 // shadow 안의 글칸에서 누른 키가 문서로 올라가면 실리태번은 그 키가 shadow 의 겉 칸에서 났다고 보고 글칸에 적는 중인 줄 모른다
-// (입력창이 비어 있으면 좌우 화살표가 메시지 넘기기로 처리된다). 글칸에서 누른 키는 판 안에서 끝낸다
+// (입력창이 비어 있으면 좌우 화살표가 메시지 넘기기로 처리된다). 글칸에서 누른 키는 패널 안에서 끝낸다
 const TYPING = 'input, textarea, [contenteditable=""], [contenteditable="true"]';
 
 const fileThere = new Map();      // css 주소 → 있는가(Promise). 없는 파일을 link 로 걸면 콘솔에 오류가 남아서 먼저 묻는다
@@ -70,19 +70,19 @@ function linkOnce(into, id, href, check) {
     into.append(mark);   // 자리를 먼저 잡는다(차례가 곧 우선순위)
     const loaded = (check ? exists(href) : Promise.resolve(true)).then(there => {
         if (!there) { mark.remove(); return; }
-        // 다 읽힌 뒤에 그린다: 처음 열 때 모습 없는 판이 잠깐 보이지 않게
+        // 다 읽힌 뒤에 그린다: 처음 열 때 모습 없는 패널이 잠깐 보이지 않게
         return new Promise(done => { mark.onload = mark.onerror = done; mark.href = href; });
     });
     linkLoads.set(mark, loaded);
     return loaded;
 }
 
-/** 판 css 묶음을 into 에 건다(common 이 먼저: 화면별 파일이 그 위에 제 배치를 얹는다) */
+/** 패널 css 묶음을 into 에 건다(common 이 먼저: 화면별 파일이 그 위에 제 배치를 얹는다) */
 const loadStyles = (into = document.head) => Promise.all(STYLES.map(name => linkOnce(into, `btr-panel-${name}`, cssHref(name), true)));
 
 /**
- * 판이 열린 동안 실리태번 알림을 판 위로 올린다. 판은 다른 확장이 화면에 띄워 두는 버튼(z-index 200만 대까지 있다)보다 위에 있어야 해서
- * 알림 상자(999999)보다 높아졌다. 판이 열려 있다는 표시(겉 칸의 data-open)가 있을 때만 걸린다
+ * 패널이 열린 동안 실리태번 알림을 패널 위로 올린다. 패널은 다른 확장이 화면에 띄워 두는 버튼(z-index 200만 대까지 있다)보다 위에 있어야 해서
+ * 알림 상자(999999)보다 높아졌다. 패널이 열려 있다는 표시(겉 칸의 data-open)가 있을 때만 걸린다
  */
 function raiseToasts() {
     if (document.getElementById(`${HOST_ID}-toast`)) return;
@@ -92,12 +92,12 @@ function raiseToasts() {
 }
 const markOpen = on => document.getElementById(HOST_ID)?.toggleAttribute('data-open', on);
 
-/** 떠 있는 판을 그릴 shadow root. 한 번 만들어 두고 다시 쓴다(css 를 열 때마다 다시 읽지 않게) */
+/** 떠 있는 패널을 그릴 shadow root. 한 번 만들어 두고 다시 쓴다(css 를 열 때마다 다시 읽지 않게) */
 async function panelRoot() {
     let host = document.getElementById(HOST_ID);
     if (!host) {
         host = Object.assign(document.createElement('div'), { id: HOST_ID });
-        host.style.display = 'contents';   // 겉 칸은 자리를 차지하지 않는다: 판은 안에서 fixed 로 뜬다
+        host.style.display = 'contents';   // 겉 칸은 자리를 차지하지 않는다: 패널은 안에서 fixed 로 뜬다
         host.attachShadow({ mode: 'open' }).addEventListener('keydown', event => { if (event.target.closest?.(TYPING)) event.stopPropagation(); });
         document.body.append(host);
         raiseToasts();
@@ -111,7 +111,7 @@ async function panelRoot() {
 }
 
 let screensLoaded = null;
-/** 화면 파일들을 한 번 부른다. 못 부른 파일은 그 화면만 비고 판은 열린다 */
+/** 화면 파일들을 한 번 부른다. 못 부른 파일은 그 화면만 비고 패널은 열린다 */
 function loadScreens() {
     screensLoaded ??= Promise.all(SCREEN_FILES.map(name => import(`./${name}.js`).catch(error => console.debug(`[번역] 화면 파일 ${name}.js 를 부르지 못했어요`, error))));
     return screensLoaded;
@@ -129,7 +129,7 @@ const keepRect = key => rect => {
 let api = null, layers = null;
 let watching = false, onClosed = null;
 
-/** 떠 있는 판: 틀, 첫 화면, 지금 오른쪽 칸(휴대폰은 맨 위)에 보이는 화면 */
+/** 떠 있는 패널: 프레임, 첫 화면, 지금 오른쪽 칸(휴대폰은 맨 위)에 보이는 화면 */
 const floating = { frame: null, home: null, shown: null, shownArgs: undefined };
 const inlines = new Set();      // 다른 화면 안의 칸들(mountInline)
 
@@ -143,7 +143,7 @@ function refreshAll() {
     }
 }
 
-/** 시작하는 곳이 한 번 부른다: 저장과 번역 일을 넘겨받는다(맨 위 주석의 꼴) */
+/** 시작하는 곳이 한 번 부른다: 저장과 번역 일을 넘겨받는다(맨 위 주석의 형식) */
 export function usePanels(given) {
     api = given;
     layers = given.layers;
@@ -159,7 +159,7 @@ export function close() {
     layers.flush();
 }
 
-// 채팅이 바뀌면 판을 닫고(다른 채팅의 자료를 고치지 않게), 칸은 새 채팅의 것으로 다시 그린다
+// 채팅이 바뀌면 패널을 닫고(다른 채팅의 자료를 고치지 않게), 칸은 새 채팅의 것으로 다시 그린다
 function onChatChanged() {
     close();
     for (const spot of [...inlines]) {
@@ -176,13 +176,13 @@ function listen() {
     eventSource.on(eventTypes.CHAT_CHANGED, onChatChanged);
 }
 
-/** 판을 새로 연다(열려 있던 판은 닫는다). needChat: 채팅이 없으면 열지 않는다 */
+/** 패널을 새로 연다(열려 있던 패널은 닫는다). needChat: 채팅이 없으면 열지 않는다 */
 async function show(page, options = {}, needChat = true) {
     if (needChat && !hasChat(context())) { notice('채팅을 먼저 열어 주세요.'); return false; }
     close();
     listen();
     const [into] = await Promise.all([panelRoot(), layers.ready(), api.memory.ready()]);
-    // 기다리는 사이 다른 누름이 판을 열었으면 닫는다(판이 둘 뜨지 않게)
+    // 기다리는 사이 다른 누름이 패널을 열었으면 닫는다(패널이 둘 뜨지 않게)
     const shownPage = await page();
     close();
     floating.frame = mountFrame(into, { page: shownPage, onClose: close, rect: savedRect(SMALL_RECT_KEY), onRect: keepRect(SMALL_RECT_KEY), ...options });
@@ -190,7 +190,7 @@ async function show(page, options = {}, needChat = true) {
     return true;
 }
 
-// ── 번역 설정 판: 첫 화면과 등록된 화면들 ──
+// ── 번역 설정 패널: 첫 화면과 등록된 화면들 ──
 
 /** context 는 부르거나(context().chat) 칸을 바로 읽거나(context.chat) 둘 다 된다 */
 const contextBoth = new Proxy(context, { get: (_, key) => context()[key] });
@@ -206,7 +206,7 @@ function screenApi(id, args, wide, setHead) {
     };
 }
 
-/** render 가 돌려준 것(정리 함수, { refresh, close }, 없음)을 한 꼴로 */
+/** render 가 돌려준 것(정리 함수, { refresh, close }, 없음)을 한 형식으로 */
 const handleOf = out => (typeof out === 'function' ? { close: out } : out ?? {});
 
 /** 등록된 화면을 box 에 그린다. 등록되지 않은 화면은 비워 두고 알린다 */
@@ -227,7 +227,7 @@ function screenPage(id, args) {
     };
 }
 
-/** 화면을 연다: PC 는 오른쪽 칸이 바뀌고, 휴대폰은 판 안의 다음 화면으로 들어간다 */
+/** 화면을 연다: PC 는 오른쪽 칸이 바뀌고, 휴대폰은 패널 안의 다음 화면으로 들어간다 */
 function openScreen(id, args) {
     if (!floating.frame || !floating.home) return;
     floating.frame.push(screenPage(id, args));
@@ -252,7 +252,7 @@ function homePage() {
 /** 메시지의 설정 버튼. start: 처음부터 열어 둘 화면(PC 는 오른쪽 칸) */
 export async function openSettings(start) {
     await loadScreens();
-    screenOf('status')?.warm?.(screenApi('status', undefined, false));   // 상태창 기록은 처음 읽는 데 몇 초 걸려서, 판을 열 때 한가한 틈에 미리 읽어 둔다
+    screenOf('status')?.warm?.(screenApi('status', undefined, false));   // 상태창 기록은 처음 읽는 데 몇 초 걸려서, 패널을 열 때 한가한 틈에 미리 읽어 둔다
     const opened = await show(async () => homePage(), {
         split: true, size: PC_SIZE, rect: savedRect(RECT_KEY), onRect: keepRect(RECT_KEY),
         phoneHeightKey: PHONE_HEIGHT_KEY,
@@ -262,7 +262,7 @@ export async function openSettings(start) {
             floating.home?.mark(page?.id ?? null, page?.args);
         },
     }, false);
-    // 첫 화면은 틀이 다 서기 전에 그려진다: 한 칸인지 두 칸인지 정해진 지금 한 번 더 맞춘다
+    // 첫 화면은 프레임이 다 서기 전에 그려진다: 한 칸인지 두 칸인지 정해진 지금 한 번 더 맞춘다
     if (opened) floating.frame.refresh();
     if (opened && start) openScreen(start);
     return opened;
@@ -292,7 +292,7 @@ function dropInline(spot) {
 }
 
 /**
- * 넘겨받은 칸에 모든 채팅에 쓰는 설정(연결, 번역 프롬프트)을 그린다(떠 있는 판을 열지 않고 그 자리에서 고친다).
+ * 넘겨받은 칸에 모든 채팅에 쓰는 설정(연결, 번역 프롬프트)을 그린다(떠 있는 패널을 열지 않고 그 자리에서 고친다).
  * 칸이 화면에 보일 때 그린다. 칸이 화면에서 떨어져 나가면 다음에 다시 그릴 때 스스로 치운다.
  * @param {HTMLElement} host  @returns {{ close(): void }}
  */
@@ -326,7 +326,7 @@ async function batchPage(onCancel) {
 
 // ── 다시 번역 ──
 
-/** 다시 번역 판 위의 되돌리기 줄: 다시 번역으로 바꾼 것이 있을 때만 보인다 */
+/** 다시 번역 패널 위의 되돌리기 줄: 다시 번역으로 바꾼 것이 있을 때만 보인다 */
 function undoRow(redo, refresh) {
     const state = redo.undoState();
     if (!state) return null;
@@ -357,7 +357,7 @@ function statusPlaces(at, status, rows, { proseIn, ownText, alignTo }) {
     const body = messageBody(at);
     if (!body || !status.length || !rows.length) return status.map(() => null);
     const els = proseIn(body), ats = alignTo(els.map(ownText), rows.map(row => row.text));
-    // 틀(iframe) 안의 글은 그 틀이 메시지에 놓인 자리로 본다
+    // 프레임(iframe) 안의 글은 그 프레임이 메시지에 놓인 자리로 본다
     const anchorOf = node => { let el = node?.parentElement ?? null; while (el && el.ownerDocument !== document) el = el.ownerDocument.defaultView?.frameElement ?? null; return el; };
     return status.map(line => {
         const anchor = anchorOf(line.node);
@@ -405,8 +405,8 @@ async function redoPage(message, picked, again = null) {
 const openBatch = () => show(() => batchPage(close), { phoneTop: PHONE_LOW });
 
 /**
- * 다시 번역 판. picked = 처음부터 골라 둘 문단 번호(사용자가 누른 대사).
- * again = 실패한 다시 번역에서 보낼 때 고른 것(ui/panel/redo.js onGo 의 꼴): 판에 다시 채운다.
+ * 다시 번역 패널. picked = 처음부터 골라 둘 문단 번호(사용자가 누른 대사).
+ * again = 실패한 다시 번역에서 보낼 때 고른 것(ui/panel/redo.js onGo 의 형식): 패널에 다시 채운다.
  * @param {object} message 번역이 붙은 메시지  @param {{ picked?: number[], again?: object | null, onClosed?: () => void }} [o]
  */
 export async function openRedo(message, { picked = [], again = null, onClosed: closed = null } = {}) {

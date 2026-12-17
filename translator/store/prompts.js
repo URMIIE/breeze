@@ -7,8 +7,8 @@
 //   새 번역기에 든 기본 글(store/prompt-default.js, 원래 번역 확장의 기본값 한 줄): 옛 자리의 기본 칸에 글이 없는 사람에게만
 //     기본 칸('채팅 번역 프롬프트')의 글로 쓰이고 보인다. 옛 자리에 글이 있으면 그 글이 기본 칸이라 목록에 같은 것이 두 번 나오지 않는다.
 //   새 자리(쓰는 곳 '모든 채팅', 고칠 때만 적는다): 고른 것 settings.prompt, 하나로 쓸 때 고른 것 settings.promptOne(언어마다로 바꿔도 남는다), 언어마다 정한 것 promptByLanguage,
-//     prompts[id] = { text 고친 글, title 바꾼 이름, made 새로 만든 것, removed 목록에서 뺀 것, use 쓰임('prefill' | 'redo', 없으면 번역) }.
-//     쓰임은 새 자리에만 적는다: 옛 자리의 꼴은 그대로라 옛 확장으로 돌아가도 프롬프트가 그대로 보인다.
+//     prompts[id] = { text 고친 글, title 바꾼 이름, made 새로 만든 것, removed 목록에서 뺀 것, use 용도('prefill' | 'redo', 없으면 번역) }.
+//     용도는 새 자리에만 적는다: 옛 자리의 형식은 그대로라 옛 확장으로 돌아가도 프롬프트가 그대로 보인다.
 //     옛 자리에서 온 프롬프트를 지우면 옛 자리는 그대로 두고 removed 만 적는다(기본 칸도 같다: 옛 자리의 글은 그대로).
 //     번역용 프롬프트는 어느 것이든 지울 수 있고, 번역용이 하나만 남으면 그 하나는 못 지운다(번역에 쓸 것이 늘 하나는 있다).
 //     고른 것만은 다른 설정처럼 지금 그 값이 있는 쓰는 곳(이 채팅 · 이 캐릭터 전용이면 거기)에 적힌다.
@@ -20,16 +20,16 @@
 // 내보내는 것(es = extension_settings, layers = createLayers 의 값)
 //   AUTO                                   'auto': 언어에 맞춰 고르기
 //   LANGUAGES                              ['en', 'zh', 'ja']: 원문 언어 종류(core/lang.js sourceLanguage 가 돌려주는 값 전부)
-//   USES                                   ['body', 'prefill', 'redo']: 쓰임(번역 · 프리필 · 재번역). 적힌 것이 없으면 'body'
-//   promptList(es, layers)                 → [{ id, title, text, source, use, edited, canRemove, canReset, canMove }]  쓰임이 번역인 것만.
+//   USES                                   ['body', 'prefill', 'redo']: 용도(번역 · 프리필 · 재번역). 적힌 것이 없으면 'body'
+//   promptList(es, layers)                 → [{ id, title, text, source, use, edited, canRemove, canReset, canMove }]  용도가 번역인 것만.
 //                                             기본 칸 → 옛 자리에서 만든 것 → 새로 만든 것 차례, 뺀 것은 없다. 번역에 쓰이는 것 · 고르는 목록은 모두 이 목록이다
 //                                             text 지금 쓰이는 글 · source 'old' 옛 저장 자리 | 'made' 새로 만든 것 | 'builtin' 옛 자리에 글이 없어 기본 글을 쓰는 기본 칸
 //                                             edited 글이나 이름을 고쳤나 · canRemove 지울 수 있나(번역용이 하나만 남으면 그 하나는 못 지움) · canReset 고치기 전으로 되돌릴 수 있나
-//                                             canMove 쓰임을 바꿀 수 있나(기본 칸은 늘 번역)
-//   promptsFor(es, layers, use)            → 그 쓰임의 프롬프트(promptList 와 같은 꼴과 차례)
-//   setPromptUse(es, layers, id, use)      → true | false(목록에 없는 id · 기본 칸 · 모르는 쓰임).  번역에서 빼면 그것을 쓰던 곳은 다음 차례로 넘어간다(지울 때와 같다)
+//                                             canMove 용도를 바꿀 수 있나(기본 칸은 늘 번역)
+//   promptsFor(es, layers, use)            → 그 용도의 프롬프트(promptList 와 같은 형식과 차례)
+//   setPromptUse(es, layers, id, use)      → true | false(목록에 없는 id · 기본 칸 · 모르는 용도).  번역에서 빼면 그것을 쓰던 곳은 다음 차례로 넘어간다(지울 때와 같다)
 //   addPromptText(es, layers, title, text, use) → 새 프롬프트 id | ''(이름이 빔).  글을 그대로 넣어 만든다(프리필 · 재번역 자리의 새로 추가)
-//   keepUnsaved(es, layers, use, text, now?) → 남긴 id | ''.  그 쓰임의 목록에 없는 글이면 '저장 안 된 글 월.일 시:분'으로 남긴다(목록에서 골라 칸을 덮기 전에)
+//   keepUnsaved(es, layers, use, text, now?) → 남긴 id | ''.  그 용도의 목록에 없는 글이면 '저장 안 된 글 월.일 시:분'으로 남긴다(목록에서 골라 칸을 덮기 전에)
 //   chosenPrompt(es, layers)               → { id, from }  id 'auto' 또는 프롬프트 id · from 그 값이 적힌 쓰는 곳 'chat' | 'card' | 'all' | null(적힌 적 없음)
 //   promptInUse(es, layers, lang)          → { id, title, text }  이 언어의 답에 지금 실제로 쓰이는 프롬프트
 //   onePrompt(es, layers)                  → 하나로 쓸 때 마지막에 고른 프롬프트 id | ''(고른 적 없음 · 목록에 없음)
@@ -56,7 +56,7 @@ export const LANGUAGES = ['en', 'zh', 'ja'];
 
 const isAuto = id => !id || id === AUTO;
 
-/** 적힌 쓰임(모르는 값 · 기본 칸은 번역) */
+/** 적힌 용도(모르는 값 · 기본 칸은 번역) */
 const useOf = (id, own) => (id !== CHAT_PROMPT && USES.includes(own?.use) ? own.use : 'body');
 
 /** 새 자리에 적힌 것을 입힌 한 줄(뺀 것은 null) */
@@ -68,13 +68,13 @@ function dressed(base, own) {
     return { ...base, title: title ?? base.title, text: text ?? base.text, use: useOf(base.id, own), edited, canRemove: true, canReset: edited, canMove: !fixed };
 }
 
-/** 번역에 쓰는 목록: 쓰임이 번역인 것만(프리필 · 재번역으로 옮긴 것은 고르지도 쓰이지도 않는다). 하나만 남으면 그 하나는 못 지운다 */
+/** 번역에 쓰는 목록: 용도가 번역인 것만(프리필 · 재번역으로 옮긴 것은 고르지도 쓰이지도 않는다). 하나만 남으면 그 하나는 못 지운다 */
 function listOf(es, view) {
     const body = allOf(es, view).filter(p => p.use === 'body');
     return body.length > 1 ? body : body.map(p => ({ ...p, canRemove: false }));
 }
 
-/** 쓰임과 상관없는 모든 프롬프트: 기본 칸(옛 자리에 글이 없으면 기본 글) → 옛 자리에서 만든 것 → 새로 만든 것. 기본 칸은 늘 있다 */
+/** 용도와 상관없는 모든 프롬프트: 기본 칸(옛 자리에 글이 없으면 기본 글) → 옛 자리에서 만든 것 → 새로 만든 것. 기본 칸은 늘 있다 */
 function allOf(es, view) {
     const own = view.prompts ?? {};
     const old = promptsOf(es).map(p => (p.text ? { ...p, source: 'old' } : { ...p, text: DEFAULT_TEXT, source: 'builtin' }));
@@ -98,7 +98,7 @@ function autoPrompt(es, view, list, lang) {
 }
 
 const brief = p => ({ id: p.id, title: p.title, text: p.text });
-// 고치기 · 지우기 · 되돌리기 · 쓰임 바꾸기는 쓰임과 상관없이 찾는다(프리필 · 재번역 자리에서도 고친다)
+// 고치기 · 지우기 · 되돌리기 · 용도 바꾸기는 용도와 상관없이 찾는다(프리필 · 재번역 자리에서도 고친다)
 const find = (es, layers, id) => allOf(es, layers.view()).find(p => p.id === String(id));
 const findBody = (es, layers, id) => listOf(es, layers.view()).find(p => p.id === String(id));
 
@@ -128,7 +128,7 @@ export function addPromptText(es, layers, title, text, use) {
 }
 
 /**
- * 글 칸의 글이 그 쓰임의 목록 어느 것과도 같지 않으면(어디에도 저장 안 된 글) 목록에 한 줄로 남긴다. 목록에서 다른 것을 골라 칸을 덮기 전에 부른다.
+ * 글 칸의 글이 그 용도의 목록 어느 것과도 같지 않으면(어디에도 저장 안 된 글) 목록에 한 줄로 남긴다. 목록에서 다른 것을 골라 칸을 덮기 전에 부른다.
  * @returns {string} 남긴 프롬프트 id. 빈 글이거나 이미 같은 글이 있으면 ''
  */
 export function keepUnsaved(es, layers, use, text, now = new Date()) {
@@ -196,7 +196,7 @@ export function renamePrompt(es, layers, id, title) {
     return true;
 }
 
-/** 번역용 가운데 마지막 하나인가(지우거나 다른 쓰임으로 옮기면 번역에 쓸 것이 없어진다) */
+/** 번역용 가운데 마지막 하나인가(지우거나 다른 용도로 옮기면 번역에 쓸 것이 없어진다) */
 const lastBody = (es, layers, found) => found.use === 'body' && listOf(es, layers.view()).length <= 1;
 
 export function removePrompt(es, layers, id) {

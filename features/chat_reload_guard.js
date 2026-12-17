@@ -8,21 +8,20 @@
 // 일부러 비우는 경우와 가르는 법(세 겹):
 // 1) 지켜보는 때를 '지금 채팅 다시 읽기'(reloadCurrentChat) 하나로 좁힘. 새 채팅 · 채팅 지우기 · 분기 · 캐릭터 바꾸기 · 다른 채팅 열기는
 //    채팅 이름을 먼저 바꾼 뒤 getChat · getGroupChat 을 직접 부르고 이 다시 읽기를 거치지 않는다.
-//    다시 읽기는 reloadChatMutex.update 가 그 객체의 callback 을 부르는 꼴이라, 그 callback 만 감싼다.
+//    다시 읽기는 reloadChatMutex.update 가 그 객체의 callback 을 부르는 형식이라, 그 callback 만 감싼다.
 // 2) 다시 읽기를 시작할 때의 채팅 이름(단체는 채팅 id, 혼자는 채팅 파일 이름 + 캐릭터 그림 이름)과 받기 요청에 실린 이름이 같을 때만.
 // 3) 받기가 실제로 실패했을 때만: 요청이 끊김, 서버가 오류 응답, 응답이 JSON 이 아님, 메시지 목록이 아닌 것({})이 옴.
 //    서버가 빈 목록([])을 주는 것은 파일이 없거나 비었다는 뜻이라(다른 곳에서 지운 경우 등) 실리태번 동작 그대로 둔다.
-import { chat, chat_metadata, characters, this_chid, getCurrentChatId, reloadChatMutex, saveChatConditional } from '../../../../../script.js';
+import { chat, chat_metadata, characters, this_chid, eventSource, event_types, getCurrentChatId, reloadChatMutex, saveChatConditional } from '../../../../../script.js';
 import { calledByCore } from '../lib/core_caller.js';
 import { wrapMethod } from '../lib/wrap.js';
 import { urlPath, jsonBodyOf } from '../lib/util.js';
 import { fromMadeResponse, isOther } from '../lib/who.js';
 import { restOnce } from '../lib/rest-once.js';
-import { claimsFor } from '../lib/claims.js';
 // 겹침 감지: 다시 읽기의 채팅 받기 요청에 서버가 아닌 다른 확장이 지은 답이 오면(그쪽이 실패를 막아 주거나 채팅을 대신 줌) 같은 일 → 쉼.
 // 지은 쪽은 그 요청 동안만 Response 를 한 겹 거쳐 봄(lib/who.js fromMadeResponse). 다시 읽기 때만이라 평소 비용 없음.
 // 우리 위에 씌운 겹(우리 뒤에 감싼 쪽)이 실패를 고치는지는 우리 다음에 일어나 못 봄. 실리태번 안 확장이나 breeze 가 지은 답은 실리 기본으로 봄
-// 자리 장부(lib/claims.js): 다시 읽기 장치(reloadChatMutex.callback)를 다른 쪽도 감싸면 겹침 알림(breeze 는 계속 함, 같은 일인지는 위 감지가 가름)
+// 자리 안 적음: callback(같은 함수를 감싸도 하는 일은 다를 수 있음. 예: 답을 받는 동안 다시 읽기를 기다리게만 하는 확장. 같은 일은 위의 지은 답 감지가 봄)
 // 자리 안 적음: fetch(여러 확장이 늘 감싸는 공용 길이라 겹쳐도 같은 일이 아님, 같은 일은 위의 지은 답 감지가 봄)
 
 const SOLO_PATH = '/api/chats/get';
@@ -30,7 +29,7 @@ const GROUP_PATH = '/api/chats/group/get';
 const CORE_FILES = ['script.js', 'group-chats.js'];
 const RESTORED_TEXT = '채팅을 다시 불러오지 못해서 원래 채팅으로 되돌렸어요.';   // 화면 글(임시)
 
-let on = false, api = null, claims = null;
+let on = false, api = null;
 const resting = restOnce(() => api);
 let callbackHook = null, fetchHook = null;
 let job = null;   // 지금 지켜보는 다시 읽기 하나(실리태번이 다시 읽기를 한 번에 하나만 돌려서 하나면 됨)
@@ -53,13 +52,21 @@ function capture() {
     };
 }
 
+// 아래 겹이 답을 다 받을 때까지 다시 읽기를 기다리게 하면, 그사이 온 메시지도 잡아 둔 목록에 넣음(빼면 되돌릴 때 새 답이 사라짐)
+const NEW_MESSAGE = [event_types.MESSAGE_SENT, event_types.MESSAGE_RECEIVED];
+function refreshJob() {
+    if (!job || job.used || getCurrentChatId() !== job.id || chat.length <= job.messages.length) return;
+    job.messages = chat.slice();
+    job.meta = chat_metadata;
+}
+
 function sameChat(path, body, j) {
     if (!body) return false;
     if (j.group) return path === GROUP_PATH && body.id === j.id;
     return path === SOLO_PATH && body.file_name === j.id && body.avatar_url === j.avatar;
 }
 
-// 받은 파일과 같은 꼴: 첫 줄은 chat_metadata 를 담은 머리, 그 뒤가 메시지
+// 받은 파일과 같은 형식: 첫 줄은 chat_metadata 를 담은 머리, 그 뒤가 메시지
 const payload = (j) => [{ chat_metadata: j.meta }, ...j.messages];
 
 function restoredResponse(j, why) {
@@ -116,7 +123,7 @@ async function afterRestore() {
 }
 
 // reloadChatMutex.update 가 this.callback 을 부르므로 그 자리를 감쌈. 잡아 두기 전에 await 하지 않아(원래 함수를 같은 흐름에서 바로 부름)
-// 원래 함수를 부른 쪽의 호출 기록이 그대로 이어진다.
+// 원래 함수를 부른 쪽의 스택이 그대로 이어진다.
 async function reloadWithGuard(prevCallback, self, args) {
     if (!on) return prevCallback.apply(self, args);
     const j = capture();
@@ -134,8 +141,7 @@ export function start(a) {
     // 실리태번이 다시 읽기 장치를 바꾸면 조용히 안 먹지 않게: 시작 실패로 던져 설정 창 칸에 오류로 보이게 함
     if (typeof reloadChatMutex?.callback !== 'function') throw new Error('실리태번의 채팅 다시 불러오기 장치를 찾지 못했어요');
     on = true;
-    claims = claimsFor(a);
-    const place = claims.fn(reloadChatMutex, 'callback', { saw: '채팅을 다시 불러오는 방식이 이미 바뀌어 있어요.' });
+    for (const type of NEW_MESSAGE) eventSource.on(type, refreshJob);
     if (!fetchHook?.active()) {
         const hook = wrapMethod(window, 'fetch', (orig) => function (...args) {
             return hook.active() ? guardedFetch(orig, this, args) : orig.apply(this, args);
@@ -148,13 +154,12 @@ export function start(a) {
         });
         callbackHook = hook;
     }
-    place.hook(callbackHook);
 }
 
 // 우리 뒤에 다른 쪽이 fetch · callback 을 또 감쌌으면 그쪽 것을 빼지 않게 그대로 두고 지나가게만 함(false: 새로고침해야 완전히 꺼짐)
 export function stop() {
     on = false;
-    claims?.stop(); claims = null;
+    for (const type of NEW_MESSAGE) eventSource.removeListener(type, refreshJob);
     resting.reset();
     job = null;
     const fetchBack = fetchHook ? fetchHook.unwrap() : true;

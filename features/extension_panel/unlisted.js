@@ -8,13 +8,13 @@
 //      실리태번 화면에 미리 있는 자리에 기본 확장이 넣는 칸은 그 자리 id 를 쓰는 기본 확장(빠른 답장의 qr_container)
 //   2. 1로 못 찾은 줄은 이름 짝짓기(새 버전 표시와 같은 방식). 이름은 실리태번이 번역해 보여 주는 이름까지 견줌('빠른 답장' = Quick Replies)
 // 확장 파일은 처음 한 번 읽어 둠(시작 파일, 그 파일이 부르는 파일 네 단계, 설정 화면 html).
-import { matchInto, bare } from './extension_panel_updates.js';
+import { matchInto, bare } from './updates.js';
 
 const GENERIC = /^(inline-drawer.*|extension_container|extension_settings|extension-block|extensions_block|dark-mode|etk-.*|wide100p|flex-container|flexFlowColumn|menu_button|text_pole|checkbox_label|interactable|fa-.*)$/;
 // 파일마다 '만드는' id 와 클래스를 한 번만 뽑아 둠(줄마다 큰 파일에 식을 돌리면 묶어 만든 확장에서 수십 초 걸렸음)
 const ID_DEF = /\bid\s*[=:]\s*\\?["'`]([\w-]+)\\?["'`]/g;
 const CLASS_DEF = /\bclass(?:Name)?\s*[=:]\s*\\?["'`]([^"'`]*)/g;
-const EL_CLASS = /\(\s*["'][\w-]+["']\s*,\s*["']([\w\s-]+)["']/g;   // el('div', 'a b') 꼴
+const EL_CLASS = /\(\s*["'][\w-]+["']\s*,\s*["']([\w\s-]+)["']/g;   // el('div', 'a b') 형식
 function defsOf(text) {
     const ids = new Set(), classes = new Set();
     for (const m of text.matchAll(ID_DEF)) ids.add(m[1]);

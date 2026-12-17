@@ -1,15 +1,16 @@
 // 캐릭터 목록 창의 본 화면: 보기 셋(선반 · 목록 · 격자)을 위 칸 버튼으로 바꿈. 따로 있는 화면이 아니라 한 화면에서 보기만 바뀜.
-// 선반 = 즐겨찾기 얼굴 줄 · 폴더 줄 · 옆으로 미는 줄 셋, 목록 · 격자 = 고른 정렬 차례의 전부(찾기 · 정렬 · 거르기 · 여러 개 고르기).
+// 선반 = 최근에 대화한 캐릭터 배너 줄 · 즐겨찾기 얼굴 줄 · 폴더 줄 · 옆으로 미는 줄 셋, 목록 · 격자 = 고른 정렬 차례의 전부(찾기 · 정렬 · 걸러내기 · 여러 개 고르기).
 // 줄 · 카드를 누르면 바로 그 채팅으로, 별 · 태그 버튼은 그 자리에서 바꾸고, 정보 버튼은 정보 화면(info.js)을 엶.
 // 누를 때마다 전부 다시 그리면 목록 스크롤이 맨 위로 튀었음: 바뀐 칸(목록 · 위 칸 · 아래 줄)만 다시 그린다.
 import * as data from './data.js';
 import * as tagWork from './tags.js';
+import * as heroRotate from './hero-rotate.js';
 import { koPrepare, koNameHit } from '../lib/ko-match.js';
 import { libraryHtml, libTopHtml, listHtml, bulkHtml, tagPickHtml, shelfMainHtml, favsHtml, checkMark } from './view.js';
 
 const LAYOUTS = ['shelf', 'list', 'grid'];
 
-/** tags = 태그 거르기(실리태번 filters.js 의 태그 거르기 값과 같은 꼴): selected = 붙은 것만, excluded = 붙은 것 빼고 */
+/** tags = 태그 걸러내기(실리태번 filters.js 의 태그 걸러내기 값과 같은 형식): selected = 붙은 것만, excluded = 붙은 것 빼고 */
 const freshFilter = () => ({ fav: false, group: false, folder: false, tags: { selected: [], excluded: [] } });
 
 /**
@@ -26,7 +27,7 @@ export function freshState() {
 const $in = (S, sel) => S.body.querySelector(sel);
 
 // ── 목록 자료 ──
-/** 태그 거르기가 걸렸는지 */
+/** 태그 걸러내기가 걸렸는지 */
 const tagFiltering = ({ selected, excluded }) => selected.length > 0 || excluded.length > 0;
 
 /** 실리태번 목록과 같은 규칙(filters.js tagFilter): 고른 태그는 전부 붙어 있어야 하고(AND), 뺀 태그는 하나라도 붙어 있으면 숨김 */
@@ -44,7 +45,7 @@ function tagBase(S, selected) {
 
 function filtered(S) {
     const L = S.lib, f = L.filter, q = koPrepare(L.query), byTag = tagFiltering(f.tags);
-    // 폴더만 보기: 실리태번처럼 거르기에 건 태그의 폴더는 뺌
+    // 폴더만 보기: 실리태번처럼 걸러내기에 건 태그의 폴더는 뺌
     const tagged = new Set([...f.tags.selected, ...f.tags.excluded]);
     if (f.folder) return { folders: S.data.folders.filter(x => !tagged.has(x.id) && (!q || koNameHit(x, q))) };
     let list = byTag ? tagBase(S, f.tags.selected).filter(e => tagMatch(e, f.tags)) : S.data.shown;
@@ -67,7 +68,7 @@ function topHtml(S) { return libTopHtml(S.lib, data.SORTS, tagWork.allTags()); }
 function shelfPart(S) {
     const q = koPrepare(S.lib.query);
     const hits = q ? S.data.shown.filter(e => koNameHit(e, q)) : null;
-    return `<div class="bcs-shelf-main">${shelfMainHtml(data.shelfOf(S.data), S.data.folders, hits, Date.now())}</div>`;
+    return `<div class="bcs-shelf-main">${shelfMainHtml(data.shelfOf(S.data, S.lib.heroSeed), S.data.folders, hits, Date.now())}</div>`;
 }
 function listPart(S) {
     if (S.lib.layout === 'shelf') return shelfPart(S);
@@ -86,6 +87,7 @@ export function paint(S) {
     S.body.innerHTML = libraryHtml({ top: topHtml(S), list: listPart(S), bulk: bulkPart(S) }, S.lib);
     const box = $in(S, '.bcs-list');
     if (box) box.scrollTop = S.lib.scroll;
+    heroRotate.watch(S.body);
 }
 
 /**
@@ -103,8 +105,9 @@ function paintList(S) {
         const rail = box.querySelector(`[data-rail="${i}"]`);
         if (rail) rail.scrollLeft = left;
     }
+    heroRotate.watch(box);
 }
-/** 위 칸을 다시 그려도 거르기 버튼 줄의 옆 스크롤은 그대로(태그 버튼을 거듭 누를 때 줄이 맨 앞으로 튀지 않게) */
+/** 위 칸을 다시 그려도 걸러내기 버튼 줄의 옆 스크롤은 그대로(태그 버튼을 거듭 누를 때 줄이 맨 앞으로 튀지 않게) */
 // 글자마다 줄 전부를 새로 그리면 캐릭터가 많을 때 치는 동안 끊김(한글은 자모마다 입력이 옴): 치기를 잠깐 멈추면 한 번만 그림
 const LIST_WAIT_MS = 150;   // 정한 값, 잰 값 아님
 let listTimer = 0;
@@ -127,6 +130,8 @@ const focus = (S, name) => { const input = S.body.querySelector(`input[name="${n
 export function enter(S) {
     S.view = 'library';
     S.lib.layout = LAYOUTS.includes(S.o.layout) ? S.o.layout : 'shelf';
+    // 배너의 오랜만인 캐릭터를 고르는 값: 창을 열 때마다 새로, 열려 있는 동안은 그대로
+    S.lib.heroSeed = Math.random();
     S.lib.sort = data.currentSort();
     S.lib.scroll = 0;
 }
@@ -147,6 +152,7 @@ function refresh(S) {
 
 // ── 누름 처리: 처리했으면 true ──
 const ACTIONS = {
+    'hero-dot': (S, H, el) => heroRotate.show(S.body, Number(el.dataset.i)),
     'sort-open': (S) => { S.lib.sortOpen = !S.lib.sortOpen; paintTop(S); },
     layout: (S, H, el) => {
         const layout = LAYOUTS.includes(el.dataset.layout) ? el.dataset.layout : 'shelf';
@@ -296,7 +302,7 @@ function pickRange(S, box, btn) {
     if (!L.anchor || L.anchor.on !== on) return;
     const buttons = [...box.querySelectorAll('.bcs-go[data-act="select"]:not(:disabled)')];
     const from = buttons.findIndex(b => b.dataset.key === L.anchor.key), to = buttons.indexOf(btn);
-    if (from < 0) return;   // 앞에 누른 칸이 찾기 · 거르기로 지금 안 보임
+    if (from < 0) return;   // 앞에 누른 칸이 찾기 · 걸러내기로 지금 안 보임
     for (let i = Math.min(from, to); i <= Math.max(from, to); i++) setPicked(S, buttons[i], on);
     paintBulk(S);
 }

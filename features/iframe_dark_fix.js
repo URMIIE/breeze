@@ -3,7 +3,11 @@
 // 다른 쪽이 이미 iframe 에 dark 가 아닌 color-scheme 을 걸어 두었으면 쉰다: 우리 규칙을 잠깐 끈 채 iframe 값을 봄.
 // 화면이 dark 일 때만 판단할 거리가 있고, 채팅마다 iframe 이 처음 보일 때 한 번만 본다(우리 규칙을 껐다 켜면 화면 전체를 다시 계산하므로)
 import { styledBy } from '../lib/who.js';
+import { overlapFor, nested } from '../lib/overlap.js';
 let style = null, api = null, checkedChat = null, offs = [];
+let ov = null;   // 겹침 판정(lib/overlap.js): 채팅을 열기 전에 CSS 규칙만 보고 미리
+const darkPage = () => /dark/.test(getComputedStyle(document.documentElement).colorScheme + ' ' + getComputedStyle(document.body).colorScheme);
+const SAME = (who) => ({ saw: '메시지 속 상태창 바탕색이 이미 바뀌어 있어요.', who, back: '{who}을 끄고 새로고침하면 다시 작동해요.' });
 
 function check() {
     if (!style || !api) return;
@@ -12,11 +16,12 @@ function check() {
     const frame = document.querySelector('#chat .mes iframe');
     if (!frame) return;
     checkedChat = chatId;
-    if (!/dark/.test(getComputedStyle(document.documentElement).colorScheme + ' ' + getComputedStyle(document.body).colorScheme)) { style.disabled = false; api.rest(null); return; }
+    ov?.settled();
+    if (!darkPage()) { style.disabled = false; api.rest(null); return; }
     style.disabled = true;
     const other = getComputedStyle(frame).colorScheme;
     if (other && !/dark/.test(other)) {
-        api.rest('same', { saw: '메시지 속 상태창 바탕색이 이미 바뀌어 있어요.', who: styledBy(frame, 'color-scheme', v => !!v && !/dark/.test(v)), back: '{who}을 끄고 새로고침하면 다시 작동해요.' });
+        api.rest('same', SAME(styledBy(frame, 'color-scheme', v => !!v && !/dark/.test(v))));
         return;   // 그쪽 것이 이미 같은 일을 해서 우리 규칙은 꺼 둠
     }
     style.disabled = false;
@@ -36,9 +41,12 @@ export function start(a) {
     eventSource.on(eventTypes.CHARACTER_MESSAGE_RENDERED, later);
     offs = [() => eventSource.removeListener(eventTypes.CHAT_CHANGED, onChat), () => eventSource.removeListener(eventTypes.CHARACTER_MESSAGE_RENDERED, later)];
     later();
+    ov = overlapFor(a);
+    ov.css({ place: '#chat', make: () => nested(['mes', 'mes_block', 'mes_text'], 'iframe'), prop: 'color-scheme', test: v => !!v && !/dark/.test(v), when: () => darkPage() && !document.querySelector('#chat .mes iframe') }, SAME);
 }
 
 export function stop() {
+    ov?.stop(); ov = null;
     offs.forEach(f => f()); offs = [];
     style?.remove();
     style = null; checkedChat = null;

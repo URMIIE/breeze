@@ -3,7 +3,7 @@
 // 흐름: 재료 모으기(원문 · 뺄 글 규칙 · 원문 언어 · 프롬프트(앞 대화 자리가 있으면 그 자리에 앞 대화) · 쓰는 곳 셋의 사람 · 이름 · 규칙) → 엔진(job/engine.js)으로 번역 → 대상이 그대로인지 보고 붙이기 → 저장 한 번.
 // 글이 오다 멈추면(send/profile.js 의 idle) 받은 문단은 번역 기억에 남아 있으니, 정해 둔 횟수까지 남은 부분만 다시 보낸다.
 // 끝내 못 받은 문단이 있으면 받은 데까지는 붙이고(원문 그대로 둔 문단과 함께), 못 받은 수와 이어 받는 데 드는 요청 수를 알린다.
-// 실리태번 모듈을 직접 불러오지 않는다(getContext 로 받은 것만 쓴다). 그래서 거절 거르기는 브라우저 없이 시험한다.
+// 실리태번 모듈을 직접 불러오지 않는다(getContext 로 받은 것만 쓴다). 그래서 거절 걸러내기는 브라우저 없이 시험한다.
 // 재료(prepare)와 엔진 한 번(translateOnce)은 다시 번역(job/redo.js)과 채팅 전부 번역(job/batch.js)도 같은 것을 쓴다.
 // 다른 채팅으로 가도 요청을 끊지 않고 끝까지 받는다. 그 채팅이 열려 있지 않으면 붙이지 않고 '그 채팅을 열면 붙일 답'으로 알린다(keep):
 // 받은 문단은 번역 기억에 있어서, 그 채팅을 열면 요청 없이 붙는다(job/away.js).
@@ -51,7 +51,7 @@ const spareMemory = () => (spare ??= createMemory(ramStore()));
 const mostlyHangul = text => { const all = (text.match(/\p{L}/gu) || []).length; return all > 0 && (text.match(/\p{Script=Hangul}/gu) || []).length * 2 > all; };
 
 /**
- * 보내기 함수에 답 꼴 확인을 씌운다(core/refusal.js). 번역이 아닌 조각(긴 원문에 아주 짧은 답)은 답에서 빼서 엔진이 '안 온 조각'으로 보고 원문 그대로 둔다.
+ * 보내기 함수에 답 형식 확인을 씌운다(core/refusal.js). 번역이 아닌 조각(긴 원문에 아주 짧은 답)은 답에서 빼서 엔진이 '안 온 조각'으로 보고 원문 그대로 둔다.
  * 문단 머리가 하나도 없는 답은 번역이 아니라 오류로 끝낸다(받은 글의 첫 줄을 까닭으로).
  * 그렇게 뺀 조각만 다시 묻는 요청은 보내지 않는다: 같은 글을 같은 모델이 또 같은 답을 낸다.
  * 답 끝에 말투 꼬리를 달라고 한 요청(o.onTail, job/engine.js withTail)이면 무엇보다 먼저 꼬리를 뗀다: 붙은 채로 두면 마지막 문단의 글이 되어
@@ -152,19 +152,19 @@ export function prepare({ context, settings, message, picked, memory, holdFor, m
     const prompt = settings.prompt(lang);
     // 대사 뒤 괄호의 다른 언어 글을 빼는 규칙은 켜 둔 때에만 프롬프트에 붙는다(rules/bilingual.js)
     const template = withBilingualRule(prompt.text, context.extensionSettings);
-    // 앞 대화 자리를 비운 프롬프트: 기억의 열쇠와 목표어 판정에 쓴다. 앞 대화가 열쇠에 들면 답마다 열쇠가 달라져 기억이 하나도 맞지 않는다
+    // 앞 대화 자리를 비운 프롬프트: 기억의 키와 목표어 판정에 쓴다. 앞 대화가 키에 들면 답마다 키가 달라져 기억이 하나도 맞지 않는다
     const bare = context.substituteParams(fillSlot(template));
     const before = earlierFor({ context, message, template, hold: holdFor ?? hold });
     // 앞 대화를 넣은 뒤에 매크로를 푼다: 앞 답의 글에 든 이름 매크로도 화면에 보이는 이름으로 간다
     const method = before ? context.substituteParams(fillSlot(template, before)) : bare;
     const { people, always, names, rules } = picked ?? castOnly(context);
     // 내 규칙 글도 프롬프트처럼 앞 대화 자리를 채우고 매크로를 푼다(규칙에 적은 {{user}} · {{char}} 가 글자 그대로 가지 않게).
-    // 기억의 열쇠에는 풀기 전의 규칙 글을 쓴다: 자리에 든 앞 대화가 열쇠에 들지 않게
+    // 기억의 키에는 풀기 전의 규칙 글을 쓴다: 자리에 든 앞 대화가 키에 들지 않게
     const houseRules = rules ? context.substituteParams(fillSlot(rules, earlierFor({ context, message, template: rules, hold: holdFor ?? hold }))) : '';
-    // 기억의 열쇠에 드는 것: 모든 문단에 걸리는 설정(프롬프트, 연결과 모델, 내 규칙). 사람 · 용어는 문단마다 그 문단에 걸린 것만 열쇠에 더한다(job/engine.js keysOf):
+    // 기억의 키에 드는 것: 모든 문단에 걸리는 설정(프롬프트, 연결과 모델, 내 규칙). 사람 · 용어는 문단마다 그 문단에 걸린 것만 키에 더한다(job/engine.js keysOf):
     //   전에는 사람 · 용어 전부를 이 지문에 넣어서, 말투 한 줄을 고치면 모든 문단의 기억이 한꺼번에 안 맞았다.
-    // oldMark: 그렇게 만들던 옛 지문. 바꾸기 전에 넣은 기억을 한 판 동안 이것으로도 찾는다.
-    // 프리필은 켜 둔 때에만 열쇠에 글이 붙는다(꺼져 있으면 빈 글이라 열쇠가 그대로다)
+    // oldMark: 그렇게 만들던 옛 지문. 바꾸기 전에 넣은 기억을 한 회차 동안 이것으로도 찾는다.
+    // 프리필은 켜 둔 때에만 키에 글이 붙는다(꺼져 있으면 빈 글이라 키가 그대로다)
     const model = connectionMark(settings) + prefillMark(context.extensionSettings);
     const mark = setupMark({ prompt: bare, model, rules: [rules] });
     const oldMark = setupMark({ prompt: bare, model, rules: [rules, JSON.stringify(people), JSON.stringify(names)] });
@@ -260,7 +260,7 @@ async function place(context, guard, plan, out, hash, redraw) {
         context.eventSource.emit(context.eventTypes.MESSAGE_UPDATED, guard.index());   // 카드 상태창(iframe)을 그리는 쪽이 다시 그리게
     }
     await context.saveChat();
-    // prompt: 이 번역에 쓴 프롬프트 이름(번역 끝 신호에 실어 다른 기능이 읽는다: api.js)
+    // prompt: 이 번역에 쓴 프롬프트 이름(번역 끝 이벤트에 실어 다른 기능이 읽는다: api.js)
     return { failed: out.failed.length, retryRequests: retryRequests(plan, out.failed), requests: out.requests ?? 0, prompt: plan.promptTitle, ...(out.shifted ? { shifted: true } : {}) };
 }
 
@@ -277,7 +277,7 @@ async function placePartial(context, guard, plan, error, hash, redraw) {
 }
 
 /**
- * 멈춤 신호를 잇고, 번역하는 동안 대상과 연결이 그대로인지 지켜보며 일을 한다. 끊겼으면 끊은 까닭(멈추기 · 그만두기)을 던진다.
+ * 멈춤 이벤트를 잇고, 번역하는 동안 대상과 연결이 그대로인지 지켜보며 일을 한다. 끊겼으면 끊은 까닭(멈추기 · 그만두기)을 던진다.
  * @param {{ guard: object, signal: AbortSignal, connection: () => string, stay?: boolean }} o stay: 다른 채팅으로 가도 끊지 않는다
  * @param {(signal: AbortSignal) => Promise<any>} work
  */
@@ -351,7 +351,7 @@ function connectionOf(context, guard, layers) {
  * @param {object} o
  * @param {object} o.context 실리태번 getContext()
  * @param {object} o.guard job/guard.js capture 의 것
- * @param {AbortSignal} o.signal 줄이 주는 멈춤 신호
+ * @param {AbortSignal} o.signal 줄이 주는 멈춤 이벤트
  * @param {(info: object) => void} o.notify 진행: { type: 'pieces', done, total } · { type: 'retry', count, of }
  * @param {(text: string) => string | number} o.hash 원문 해시(실리태번 getStringHash)
  * @param {object} [o.layers] store/layers.js createLayers 의 것. 있으면 고른 프로필 · 프롬프트 · 사람 줄 · 이름 · 규칙을 쓴다
@@ -364,7 +364,7 @@ function connectionOf(context, guard, layers) {
  * @param {(id: number, message: object, o: { fromSource: boolean }) => void} [o.redraw] 붙인 답을 화면에 다시 그린다(place). 없으면 실리태번의 메시지 다시 그리기만
  * @param {(names: { id: string, ko: string }[]) => void} [o.onNames] 이번 답에서 정해진 이름 표기(그 채팅이 열려 있을 때만 부른다)
  * @param {(speech: { lines: object[], fresh: object[] }) => void} [o.onSpeech] 이번 답의 사람마다 마지막 대사와 사람 목록에 없던 화자(말투 이어 가기를 켰을 때, 그 채팅이 열려 있을 때만 부른다)
- * @param {{ chat: string, batch: boolean, resume: { id: string, fp: string } | null } | null} [o.held] 번역 이어 받기(send/held.js)를 켰을 때: 그 답의 채팅 열쇠(job/away.js chatName),
+ * @param {{ chat: string, batch: boolean, resume: { id: string, fp: string } | null } | null} [o.held] 번역 이어 받기(send/held.js)를 켰을 때: 그 답의 채팅 키(job/away.js chatName),
  *   채팅 전부 번역의 답인가, 새로고침 전에 보낸 요청(다시 붙을 것). 없으면 이어 받기 없이 보낸다
  * @param {(guard: object, plan: object, out?: object) => void} [o.keep] 다 받았는데 그 채팅이 열려 있지 않을 때: 그 채팅을 열면 붙일 답으로 적어 둔다.
  *   out = 받은 번역(translateOnce 의 값: text · pairs). 붙이지 않은 채로 끝났을 때만 넘긴다
@@ -427,7 +427,7 @@ function holdMeta(held, guard, plan) {
     return { chat: held.chat, row, source: fingerprint(plan.original), mark, batch: Boolean(held.batch) };
 }
 
-/** 그 답을 나중에 다시 찾을 줄: 붙잡은 답의 자리 · 보낸 날짜 · 스와이프 · 원문 지문과, 번역할 때의 설정 지문(store/later.js add 의 꼴, job/away.js findRow 로 찾는다) */
+/** 그 답을 나중에 다시 찾을 줄: 붙잡은 답의 자리 · 보낸 날짜 · 스와이프 · 원문 지문과, 번역할 때의 설정 지문(store/later.js add 의 형식, job/away.js findRow 로 찾는다) */
 export function rowOf(guard, plan) {
     const { index, sent, swipe, mes } = guard.note();
     return { index, sent, swipe, hash: fingerprint(mes), mark: plan.memory.mark };

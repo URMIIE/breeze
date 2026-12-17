@@ -1,4 +1,4 @@
-// 번역 설정 화면들이 그릴 자료를 쓰는 곳 셋(store/layers.js)과 채팅에서 만든다: 판 머리 글, 연결 프로필, 나온 사람들과 그 그림.
+// 번역 설정 화면들이 그릴 자료를 쓰는 곳 셋(store/layers.js)과 채팅에서 만든다: 패널 머리 글, 연결 프로필, 나온 사람들과 그 그림.
 // 실리태번 getContext() 의 값만 읽는다(저장하지 않는다).
 
 import { ownerOf, castOf } from '../../job/sources.js';
@@ -14,7 +14,7 @@ import { SETTINGS_KEY } from '../../store/settings.js';
 const isAnswer = m => m && !m.is_user && !m.is_system && String(m.mes ?? '').trim();
 const lastAnswer = chat => [...(chat || [])].reverse().find(isAnswer);
 
-/** 판 머리와 쓰는 곳 글에 쓸 이름 */
+/** 패널 머리와 쓰는 곳 글에 쓸 이름 */
 export function whereOf(context) {
     const owner = ownerOf(context);
     return owner?.group ? { group: owner.name } : { card: owner?.name || context.name2 || '' };
@@ -25,7 +25,7 @@ const langNow = context => sourceLanguage(lastAnswer(context.chat)?.mes ?? '');
 
 const hasChat = context => Boolean(context.getCurrentChatId?.());
 
-/** 사람 하나 → 화면의 꼴 */
+/** 사람 하나 → 화면의 형식 */
 function personRow(person, people, spoken) {
     const nameOf = id => { const p = people.find(x => x.id === id); return p ? (p.ko || p.names?.[0] || '') : String(id ?? ''); };
     // 짝 기록에는 사람 id('@id', core/people.js recordOf)로도, 옛 기록은 이름으로도 적혀 있다
@@ -46,7 +46,7 @@ const byLines = (a, b) => b.lines - a.lines;
 
 /**
  * 나온 사람들: 저장된 사람 + 캐릭터 · 페르소나 + 이 채팅의 번역 기록에서 말한 이름(사람 목록에 없으면 '새 이름'). 대사 많은 차례
- * @returns {object[]} settings.js 의 people 꼴에 person.js 가 쓰는 칸(alts, scope, kind, lines, seen)을 더한 것
+ * @returns {object[]} settings.js 의 people 형식에 person.js 가 쓰는 칸(alts, scope, kind, lines, seen)을 더한 것
  */
 export const peopleOf = (context, view) => gatherPeople(context, view).rows;
 
@@ -122,7 +122,7 @@ function joinSpelling(row, entry) {
 }
 
 /**
- * 사람 화면에서 넘어온 것 → 저장할 사람(core/people.js 꼴).
+ * 사람 화면에서 넘어온 것 → 저장할 사람(core/people.js 형식).
  * cleared: 적혀 있던 말투를 비운 칸('style' 누구에게나, 'to' 상대별). 아래 쓰는 곳의 말투가 그 빈 칸을 다시 채우지 않게 한다(store/layers.js mergeInto)
  */
 export function personFrom(draft, before, people) {
@@ -145,7 +145,7 @@ function withParticle(name) {
     return code < 0 || code > 11171 ? name : `${name}${code % 28 ? '과' : '와'}`;
 }
 
-/** 판 머리의 작은 글: 이 판이 어느 채팅의 것인지 */
+/** 패널 머리의 작은 글: 이 패널이 어느 채팅의 것인지 */
 export function headSub(context) {
     if (!hasChat(context)) return '';
     const where = whereOf(context), name = where.group ?? where.card;

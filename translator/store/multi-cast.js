@@ -12,7 +12,7 @@ const listOf = extensionSettings => {
     return Array.isArray(list) ? list : [];
 };
 
-/** 지금 채팅의 카드 열쇠(avatar). 그룹 채팅은 참가자가 각자 카드라 해당 없음('') */
+/** 지금 채팅의 카드 키(avatar). 그룹 채팅은 참가자가 각자 카드라 해당 없음('') */
 const cardKeyOf = context => (context?.groupId ? '' : String(context?.characters?.[context?.characterId]?.avatar ?? ''));
 
 /** 지금 채팅의 카드를 여러 인물 카드로 골라 두었나 */

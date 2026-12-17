@@ -40,6 +40,7 @@ function characterEntry(character, index) {
     return {
         key: `c:${character.avatar}`, type: 'character', id: index, tagKey: character.avatar, name: character.name || '',
         fav: isFav(character), last: Number(character.date_last_chat) || 0, size: Number(character.chat_size) || 0, luck: Math.random(),
+        created: createdMs(character.create_date),
         faces: picture ? [thumb(character.avatar)] : [],
         // 정보 화면의 큰 사진은 원본: 썸네일(기본 96×144)을 300px 넘게 키우면 뭉개졌음
         photo: picture ? [`characters/${encodeURIComponent(character.avatar)}`] : [],
@@ -51,6 +52,7 @@ function groupEntry(group) {
     return {
         key: `g:${group.id}`, type: 'group', id: group.id, tagKey: String(group.id), name: group.name || '',
         fav: isFav(group), last: Number(group.date_last_chat) || 0, size: Number(group.chat_size) || 0, luck: Math.random(),
+        created: createdMs(group.create_date),
         faces, photo: faces,
     };
 }
@@ -59,7 +61,7 @@ function toEntry(entity) {
     return entity.type === 'group' ? groupEntry(entity.item) : characterEntry(entity.item, entity.id);
 }
 
-/** 닫힌 폴더에 든 것인지: 실리태번 목록이 숨기는 규칙 그대로(tags.js filterByTagState, 태그 거르기에서 그 폴더를 고른 동안은 보임) */
+/** 닫힌 폴더에 든 것인지: 실리태번 목록이 숨기는 규칙 그대로(tags.js filterByTagState, 태그 걸러내기에서 그 폴더를 고른 동안은 보임) */
 function hiddenByClosedFolder(entity, closedIds) {
     if (!closedIds.length) return false;
     const picked = entitiesFilter.getFilterData(FILTER_TYPES.TAG)?.selected || [];
@@ -93,17 +95,42 @@ export function readAll() {
 
 // 선반 줄마다 놓는 칸 수(정한 값, 잰 값 아님): 옆으로 미는 줄이라 이보다 많으면 끝까지 밀 일이 거의 없음
 const RAIL_SIZE = 30;
+// 배너: 최근 대화 몇 명. 오랜만인 캐릭터와 새 캐릭터는 후보의 앞쪽 4분의 1(적어도 5명) 중에서 하나:
+//   캐릭터 수가 사람마다 달라 정한 수로 자르면 많은 사람에겐 늘 같은 몇 명만 뜸(정한 값, 잰 값 아님)
+const HERO_RECENT = 3;
+const HERO_POOL_SHARE = 4;
+const HERO_POOL_MIN = 5;
+const poolOf = (list) => list.slice(0, Math.max(HERO_POOL_MIN, Math.ceil(list.length / HERO_POOL_SHARE)));
+
+/**
+ * 배너 줄: 최근 대화 셋, 오랜만인 캐릭터 하나, 최근에 추가한 캐릭터 하나. 뒤 둘은 seed 로 고름(창을 열 때 정해 두면 열려 있는 동안 같은 캐릭터).
+ * 앞 배너에 나온 캐릭터는 뒤에서 빼고, 맞는 캐릭터가 없는 배너는 뺌
+ */
+function heroesOf(all, recent, seed) {
+    const heroes = recent.slice(0, HERO_RECENT).map(entry => ({ entry, kind: 'recent' }));
+    const used = new Set(heroes.map(h => h.entry));
+    const old = all.filter(e => e.last > 0 && !used.has(e)).sort((a, b) => a.last - b.last);
+    const oldPool = poolOf(old);
+    if (oldPool.length) heroes.push({ entry: oldPool[Math.floor(seed * oldPool.length) % oldPool.length], kind: 'old' });
+    for (const h of heroes) used.add(h.entry);
+    const added = all.filter(e => e.created > 0 && !used.has(e)).sort((a, b) => b.created - a.created);
+    const newPool = poolOf(added);
+    // 오랜만인 캐릭터와 같은 seed 로 고르면 둘이 늘 같이 바뀌니 다른 자리 값으로
+    if (newPool.length) heroes.push({ entry: newPool[Math.floor(((seed * 7919) % 1) * newPool.length) % newPool.length], kind: 'new' });
+    return heroes;
+}
 
 /**
  * 선반: 즐겨찾기(핫스왑과 같은 자료 · 차례)와 세 줄.
  * 세 줄은 대화한 때 · 대화 수로 늘어놓는 줄이라 폴더 정리와 상관없음: 닫힌 폴더에 든 캐릭터도 넣음(all)
  */
-export function shelfOf({ all }) {
+export function shelfOf({ all }, seed = 0) {
     const chatted = all.filter(e => e.last > 0);
     const recent = [...chatted].sort((a, b) => b.last - a.last).slice(0, RAIL_SIZE);
     // 두 줄이 같은 목록을 앞뒤에서 자르므로 위 줄에 든 것을 빼야 캐릭터가 적을 때 두 줄에 겹쳐 나오지 않음
     const shown = new Set(recent);
     return {
+        heroes: heroesOf(all, recent, seed),
         favs: all.filter(e => e.fav),
         rails: [
             { title: '최근에 이야기한', items: recent },
@@ -175,7 +202,7 @@ export function sortEntries(entries, { field, order }) {
 // ── 고르기(실리태번 목록에서 누른 것과 같게) ──
 
 /**
- * 실리태번 목록에서 누른 것과 똑같이 연다. 핫스왑 칸 안에 실리태번이 만드는 것과 같은 꼴의 줄을 잠깐 만들어 누름:
+ * 실리태번 목록에서 누른 것과 똑같이 연다. 핫스왑 칸 안에 실리태번이 만드는 것과 같은 형식의 줄을 잠깐 만들어 누름:
  * 다른 확장이 핫스왑 누름을 잡아(문서 잡기 단계) 채팅 목록을 먼저 띄우는 경우가 있어서, 그런 확장이 있으면 그 확장이,
  * 없으면 실리태번 자체 처리(script.js · RossAscends-mods.js · group-chats.js 의 .character_select · .group_select 누름)가 받는다.
  */
@@ -305,9 +332,15 @@ export function noteOf(entry) {
     return entry.type === 'character' ? noteLine(characters[entry.id]?.data?.creator_notes || '') : '';
 }
 
+/** 캐릭터 설명(그룹은 없음). 가벼운 캐릭터 자료에는 없어 loadFull 로 받은 뒤 다시 그릴 때 채워짐 */
+export function descriptionOf(entry) {
+    const character = entry.type === 'character' ? characters[entry.id] : null;
+    return String(character?.description || character?.data?.description || '').trim();
+}
+
 // ── 정보 화면: 카드 정보 줄(만든 날 · 월드인포 · 그리팅 · 그룹 · 폴더 · 제작자 태그) ──
 
-/** 실리태번이 적어 둔 만든 때(옛 카드는 '2024-1-15 @12h …' 꼴도 있음)를 ms 로. 못 읽으면 0 */
+/** 실리태번이 적어 둔 만든 때(옛 카드는 '2024-1-15 @12h …' 형식도 있음)를 ms 로. 못 읽으면 0 */
 function createdMs(value) {
     const time = timestampToMoment(value);
     return time.isValid() ? time.valueOf() : 0;
@@ -397,14 +430,21 @@ const post = (url, body) => fetch(url, { method: 'POST', headers: getRequestHead
 // 짝 서버 플러그인이 없으면(404) 새로고침할 때까지 다시 묻지 않음: 정보 화면을 열 때마다 헛요청이 가던 것
 let peekMissing = false;
 
+// 마지막 대사를 찾을 캐릭터 메시지 수(정한 값, 잰 값 아님): 마지막 메시지에 따옴표 말이 없으면 그 앞 메시지로
+const SPOKEN_LOOKBACK = 10;
+
+/** 메시지 원문들(가장 최근 것이 앞)에서 대사가 있는 첫 메시지의 대사 */
+const firstSpoken = (texts) => texts.map(spokenLine).find(Boolean) || '';
+
 async function peekLast(body) {
     if (peekMissing) return null;
     try {
-        const response = await pluginPost('chat-peek', { ...body, lastOnly: true, characterOnly: true });
+        const response = await pluginPost('chat-peek', { ...body, lastOnly: true, characterOnly: true, recent: SPOKEN_LOOKBACK });
         if (response.status === 404) peekMissing = true;
         if (!response.ok) return null;
         const json = await response.json();
-        return { text: json?.last?.text ?? '' };
+        // 옛 플러그인은 lasts 를 주지 않음: 마지막 메시지 하나로
+        return { texts: Array.isArray(json?.lasts) ? json.lasts : [json?.last?.text ?? ''] };
     } catch {
         return null;
     }
@@ -424,16 +464,15 @@ export async function chatSummary(entry) {
     if (!Array.isArray(list) || !list.length) return { count: 0, mes: '' };
     if (!character.chat || !list.some(c => c.file_id === character.chat)) return { count: list.length, mes: '' };
     const peek = await peekLast({ avatar_url: character.avatar, file: character.chat });
-    if (peek) return { count: list.length, mes: spokenLine(peek.text) };
+    if (peek) return { count: list.length, mes: firstSpoken(peek.texts) };
     // 플러그인이 없을 때 실리태번 전체 채팅 목록을 받으면 서버가 그 캐릭터 채팅 파일을 전부 끝까지 읽음:
     // 지금 열린 캐릭터만 이미 받아 둔 채팅에서 읽고, 다른 캐릭터는 마지막 대사 칸을 뺌
-    return { count: list.length, mes: isOpenNow(entry) ? spokenLine(lastCharacterLine()) : '' };
+    return { count: list.length, mes: isOpenNow(entry) ? firstSpoken(recentCharacterTexts()) : '' };
 }
 
-/** 지금 열린 채팅에서 캐릭터가 한 마지막 말 */
-function lastCharacterLine() {
-    const last = chat.findLast(m => m && !m.is_user && !m.is_system);
-    return last ? String(last.mes ?? '') : '';
+/** 지금 열린 채팅에서 캐릭터가 한 메시지를 끝에서부터(가장 최근 것이 앞) */
+function recentCharacterTexts() {
+    return chat.filter(m => m && !m.is_user && !m.is_system).slice(-SPOKEN_LOOKBACK).reverse().map(m => String(m.mes ?? ''));
 }
 
 async function groupSummary(id) {
@@ -441,8 +480,8 @@ async function groupSummary(id) {
     const count = Array.isArray(group?.chats) ? group.chats.length : 0;
     if (!group?.chat_id) return { count, mes: '' };
     const peek = await peekLast({ group: true, file: group.chat_id });
-    const raw = peek ? peek.text : await groupLastFromInfo(group.chat_id);
-    return { count, mes: spokenLine(raw) };
+    const texts = peek ? peek.texts : [await groupLastFromInfo(group.chat_id)];
+    return { count, mes: firstSpoken(texts) };
 }
 
 /** 플러그인이 없을 때: 실리태번 그룹 채팅 요약(끝 메시지 하나) */

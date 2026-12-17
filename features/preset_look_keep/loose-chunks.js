@@ -1,4 +1,4 @@
-// 메시지별 정규식 유지: 다른 프리셋의 '그리는' 정규식에 맞는 덩어리만 그 정규식으로 미리 그려 끼우기(looseRenders)와 그 바탕(자리 재기 · 미리 거르기).
+// 메시지별 정규식 유지: 다른 프리셋의 '그리는' 정규식에 맞는 덩어리만 그 정규식으로 미리 그려 끼우기(looseRenders)와 그 바탕(자리 재기 · 미리 걸러내기).
 import { extension_settings } from '../../../../../extensions.js';
 import * as engine from '../../../../regex/engine.js';
 import { nfc } from '../../lib/util.js';
@@ -7,7 +7,7 @@ import { usedFirst } from './guess.js';
 import { synthetic, escapeRe } from './foreign-blocks.js';
 
 // 메타 블록(보낼 때 지우는 태그)이 아닌 머리줄 · 상태창도 AI 가 앞 답 형식을 따라 쓰면 섞인다
-// (태그 없는 ◆1◆ 꼴 머리줄 · 『…』 줄 등, 그 프리셋은 화면에서만 그리고 보낼 때 안 지움).
+// (태그 없는 ◆1◆ 형식 머리줄 · 『…』 줄 등, 그 프리셋은 화면에서만 그리고 보낼 때 안 지움).
 // 답을 그리는 목록(만든 프리셋 · 전역 · 카드)이 건드리지 않은 자리에, 허용된 다른 프리셋의 ‘그리는’ 정규식
 // (바꿀 글이 긴 HTML)이 맞으면 그 덩어리만 그 정규식으로 미리 그려 끼운다.
 // 낱말 바꾸기 · 지우기 · 따옴표 색칠처럼 바꿀 글이 짧은 정규식, 매크로가 든 정규식, 본문 대부분을 감싸는 덩어리는 안 씀.
@@ -41,9 +41,9 @@ function compileAll(s) {
 }
 
 // 같은 정규식을 같은 글에 다시 돌린 자리는 기억해 쓴다: 기록 창은 열고 탭을 바꾸고 항목을 누를 때마다 같은 답들의 목록을 다시 정해
-// 긴 답에 정규식 수십 개를 거듭 돌렸다(한 번 열 때 약 0.8초). 열쇠가 실제로 돌린 식(매크로를 바꾼 뒤) · 글이라, 둘 중 하나가 바뀌면 새로 잰다
-// 답을 받는 동안에는 토큰마다 늘어난 답 글 전체가 새 열쇠가 되어 기억에 쌓였다(글 하나에 수천 자, 4000개까지).
-// 그래서 개수와 함께 기억이 붙든 글자 수(서로 다른 글만 셈)도 상한을 둔다. 기록 창처럼 같은 답들을 거듭 재는 쓰임은 이 안에 든다
+// 긴 답에 정규식 수십 개를 거듭 돌렸다(한 번 열 때 약 0.8초). 키가 실제로 돌린 식(매크로를 바꾼 뒤) · 글이라, 둘 중 하나가 바뀌면 새로 잰다
+// 답을 받는 동안에는 토큰마다 늘어난 답 글 전체가 새 키가 되어 기억에 쌓였다(글 하나에 수천 자, 4000개까지).
+// 그래서 개수와 함께 기억이 붙든 글자 수(서로 다른 글만 셈)도 상한을 둔다. 기록 창처럼 같은 답들을 거듭 재는 용도는 이 안에 든다
 const rangeMemo = new Map();   // 식 → Map(글 → 자리)
 let rangeMemoSize = 0;
 const RANGE_MEMO_MAX = 4000;
@@ -72,7 +72,7 @@ export function rangesOf(s, text) {
     return out;
 }
 
-// 정규식이 맞으려면 글에 꼭 있어야 하는 글자(묶음 밖 · 생략 안 되는 글자 줄 중 가장 긴 것). 없거나 못 찾으면 null(늘 돌림).
+// 정규식이 맞으려면 글에 꼭 있어야 하는 글자(묶음 밖 · 생략 안 되는 글자 줄 중 가장 긴 것). 없거나 못 찾으면 null(늘 실행).
 // 다른 프리셋 정규식을 메시지마다 다 돌리면 긴 답 하나에 수십 ms 라, 이 글자가 없는 정규식은 건너뛴다.
 const anchorMemo = new Map();
 function anchorOf(findRegex) {
@@ -113,7 +113,7 @@ export function mayMatch(s, text, lower) {
 
 export const overlaps = (a, list) => list.some(b => a.start < b.end && a.end > b.start);
 
-// 흔한 꼴(아무 <summary>, HTML 주석, 보통 문단, 표 줄, 목록 줄)에만 걸리는 정규식: 찾는 글에 흔하지 않은 태그나 표시가 하나도 없음
+// 흔한 형식(아무 <summary>, HTML 주석, 보통 문단, 표 줄, 목록 줄)에만 걸리는 정규식: 찾는 글에 흔하지 않은 태그나 표시가 하나도 없음
 const genericMemo = new Map();
 function isGeneric(s) {
     const src = String(s.findRegex);
@@ -136,7 +136,7 @@ function looseCandidates(text, baseList, baseNameValue, depth, pos, used, lower)
     for (const name of allowed) {
         if (seenName0.has(nfc(name))) continue;
         seenName0.add(nfc(name));
-        // 이 채팅에서 그 프리셋으로 만든 답이 없으면 안 빌림. 흔한 꼴에만 걸리는 정규식은 그 프리셋으로 만든 첫 답 뒤의 메시지에만
+        // 이 채팅에서 그 프리셋으로 만든 답이 없으면 안 빌림. 흔한 형식에만 걸리는 정규식은 그 프리셋으로 만든 첫 답 뒤의 메시지에만
         const from = used.first.get(nfc(name));
         if (from === undefined) continue;
         for (const s of presetScripts(name) ?? []) {
@@ -206,7 +206,7 @@ export function looseRenders(text, baseList, baseNameValue, depth, taken, at) {
 
     let low = null;
     const lower = () => (low ??= text.toLowerCase());
-    // 먼저 다른 프리셋 그리는 정규식 중 이 글에 맞을 수 있는 것만: 하나도 없으면 기준 목록도 안 돌림
+    // 먼저 다른 프리셋 그리는 정규식 중 이 글에 맞을 수 있는 것만: 하나도 없으면 기준 목록도 안 실행
     const candidates = looseCandidates(text, baseList, baseNameValue, depth, pos, used, lower);
     if (!candidates.length) { if (looseCache.size > 200) looseCache.clear(); looseCache.set(key, []); return []; }
     const { covered, erased } = claimedRanges(text, baseList, taken, lower);

@@ -4,9 +4,9 @@
 //   · 실리태번이 스스로 물은 답(하루 한 번 알림 · '확장 프로그램 관리' 창)은 지나갈 때 받아 적음(따로 묻지 않음)
 //   · 실리태번이 안 물은 확장만 하루 한 번, 확장 창을 연 뒤에 뒤에서 물음
 // 자리 안 적음: fetch(여러 확장이 늘 감싸는 공용 길이라 겹쳐도 같은 일이 아님. 이 기능이 맡는 것은 주소 몇 개)
-import { wrapMethod } from '../lib/wrap.js';
-import { esc, readStore, writeStore } from '../lib/util.js';
-import { pluginPost } from '../lib/plugin-api.js';
+import { wrapMethod } from '../../lib/wrap.js';
+import { esc, readStore, writeStore } from '../../lib/util.js';
+import { pluginPost } from '../../lib/plugin-api.js';
 
 const KEY = 'breeze.extUpdates', FRESH = 20 * 3600 * 1000;
 let active = false, fetchHook = null, baseFetch = null, notify = null, exts = null, extsAsk = null, checking = false, checkTimer = 0;
@@ -132,7 +132,7 @@ export async function check(force = false) {
 export function checkSoon() { clearTimeout(checkTimer); checkTimer = setTimeout(() => check(false), 2500); }
 
 // 업데이트가 실패하면 실리태번은 'Internal Server Error' 한 줄만 줌 → 서버 플러그인이 그 확장 폴더의 git 상태를 읽어 찾은 까닭과 할 일.
-// 플러그인이 없거나 옛 판이면 null(실리태번 글을 그대로 보임)
+// 플러그인이 없거나 옛 버전이면 null(실리태번 글을 그대로 보임)
 async function failReason(e) {
     try {
         const res = await pluginPost('ext-update-why', { extensionName: e.name, global: e.global });
@@ -149,7 +149,7 @@ async function updateOne(name) {
         const res = await baseFetch('/api/extensions/update', { method: 'POST', headers: headers(), body: JSON.stringify({ extensionName: e.name, global: e.global }) });
         if (!res.ok) {
             const said = (await res.text()) || res.statusText;
-            // 까닭이 길어 읽기 전에 사라지지 않게 오래 띄움(15초는 안 잰 값). 까닭이 두 줄일 수 있어 글은 esc 로 거르고 줄바꿈만 HTML 로
+            // 까닭이 길어 읽기 전에 사라지지 않게 오래 띄움(15초는 안 잰 값). 까닭이 두 줄일 수 있어 글은 esc 로 걸러내고 줄바꿈만 HTML 로
             toastr.error((await failReason(e)) || esc(said), esc(`${e.display || e.name} 업데이트 실패`), { escapeHtml: false, timeOut: 15000, extendedTimeOut: 15000 });
             return false;
         }

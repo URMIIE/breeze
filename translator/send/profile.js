@@ -56,7 +56,7 @@ export function modelOf(context, settings) {
     return String(settings.model || profile?.model || '');
 }
 
-// custom 연결(OpenAI 꼴 주소)에서 추론 강도을 받지 않는다고 거절한 모델. 거절된 요청은 값이 들지 않아 추론 강도을 빼고 한 번 다시 보낸다
+// custom 연결(OpenAI 형식 주소)에서 추론 강도을 받지 않는다고 거절한 모델. 거절된 요청은 값이 들지 않아 추론 강도을 빼고 한 번 다시 보낸다
 const noEffort = new Set();
 
 /** 프로필에 묶인 프리셋의 덧붙이는 본문(실리태번이 그 프리셋으로 요청을 짤 때 싣는 글) */
@@ -72,7 +72,7 @@ function withEffort(body, effort) {
     const text = String(body ?? '').replace(/\s+$/, '');
     if (/^\s*-?\s*reasoning_effort\s*:/m.test(text)) return text;
     if (!text) return `reasoning_effort: ${effort}`;
-    // 목록 꼴('- 칸: 값')로 적은 본문에는 같은 꼴로 잇는다
+    // 목록 형식('- 칸: 값')로 적은 본문에는 같은 형식으로 잇는다
     return /^\s*-\s/.test(text) ? `${text}\n- reasoning_effort: ${effort}` : `${text}\nreasoning_effort: ${effort}`;
 }
 
@@ -112,7 +112,7 @@ async function readStream(stream, { onText, clock, got }) {
     }
 }
 
-/** 오류를 사용자에게 보일 꼴로: 실리태번은 'API request failed' 로 감싸 진짜 까닭을 cause 에 둔다 */
+/** 오류를 사용자에게 보일 형식으로: 실리태번은 'API request failed' 로 감싸 진짜 까닭을 cause 에 둔다 */
 function failure(error) {
     const detail = (error?.cause?.message || error?.message || '').slice(0, 80);
     return Object.assign(new Error(`번역 요청이 실패했어요 (${detail})`), { cause: error });

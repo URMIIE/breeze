@@ -2,7 +2,7 @@
 import { esc } from '../../lib/util.js';
 
 // 알림음 고르기: 이름이 옆으로 늘어선 한 줄에서 가운데에 온 이름이 고른 소리.
-// 밀기 · 끌기 · 화살표 · 휠 · 글쇠 어느 것으로 움직여도 멈춘 자리에서 한 번만 고른다(지나가는 이름마다 소리가 나면 시끄러움).
+// 밀기 · 끌기 · 화살표 · 휠 · 키 어느 것으로 움직여도 멈춘 자리에서 한 번만 고른다(지나가는 이름마다 소리가 나면 시끄러움).
 // 사람이 움직였을 때만 고른다: 창 크기가 바뀌어 줄이 저절로 다시 맞춰질 때 고른 소리가 바뀌면 안 됨
 const SETTLE_MS = 160;   // 마지막 움직임 뒤 이만큼 가만히 있으면 멈춘 것으로 봄
 export function tonePicker(list, start, onPick, onShow) {
@@ -46,7 +46,7 @@ function settled(r) {
     showName(r, i);
     if (i !== r.picked) { r.picked = i; r.onPick(r.list[i]); }
 }
-// 사람이 고른 이름으로 가기(화살표 · 글쇠 · 휠 · 이름 누르기 · 끌다 놓기)
+// 사람이 고른 이름으로 가기(화살표 · 키 · 휠 · 이름 누르기 · 끌다 놓기)
 function aimAt(r, i) {
     r.aim = Math.min(r.names.length - 1, Math.max(0, i));
     r.byHand = true;

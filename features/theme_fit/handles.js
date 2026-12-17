@@ -18,7 +18,7 @@ export function wireHandles(box) {
         const x0 = e.clientX, y0 = e.clientY, entry = styleEntry(el, true), p = entry.props, r = el.getBoundingClientRect(), start = { ...p, w: r.width, h: r.height, rect: r };
         h.setPointerCapture(e.pointerId);
         mode.dragging = true;
-        // 마우스 · 손가락 신호가 한 프레임에 여러 번 와도 마지막 것만 계산(화면 주사율 · 입력 빈도가 높을수록 일이 몇 배로 늘었음)
+        // 마우스 · 손가락 이벤트가 한 프레임에 여러 번 와도 마지막 것만 계산(화면 주사율 · 입력 빈도가 높을수록 일이 몇 배로 늘었음)
         let last = null, raf = 0;
         // 채팅 화면처럼 큰 칸은 끄는 동안 실제로 바꾸면 긴 채팅 전체를 프레임마다 다시 배치해 뚝뚝 끊겼음 → 끄는 동안엔 선택 상자만 놓일 자리로 옮기고, 놓을 때 한 번 바꿈
         // 설정 패널처럼 안에 칸이 많은 칸도 같은 이유로 끊겨서, 화면의 1/5 넘게 차지하거나 안쪽 칸이 300개 넘으면 같은 방식으로
@@ -91,46 +91,59 @@ function wireBands(box, drag, chatEdge) {
         });
     }
 }
+// 처음 끌 때: 옮기는 방식(free, order, margin)과 처음 값을 정함
+function startMove(s, el, ev) {
+    // 떠 있는 칸(설정 패널처럼 position fixed · absolute)은 차례가 없어서 순서 바꾸기 · 여백으로는 안 움직였음 → 위치로 옮김
+    const pos = getComputedStyle(el).position;
+    s.kind = ev?.altKey || opts().freeMove || pos === 'fixed' || pos === 'absolute' ? 'free' : 'margin';
+    // 옆에 보이는 칸이 없으면(아이콘을 골랐는데 그걸 감싼 칸에 그것뿐인 경우 등) 한 칸씩 바깥으로 올라가 옆 칸이 있는 곳에서 순서를 바꿈
+    const shown = (k) => { const q = k.getBoundingClientRect(); return q.width > 0 && q.height > 0 && getComputedStyle(k).visibility !== 'hidden'; };
+    let t = el, par = null, pc = null, sibs = [];
+    for (let i = 0; i < 4 && t && s.kind !== 'free'; i++) {
+        par = t.parentElement;
+        while (par && par !== document.body && getComputedStyle(par).display === 'contents') par = par.parentElement;
+        if (!par || par === document.body) break;
+        pc = getComputedStyle(par);
+        sibs = [...par.children].filter(k => k !== t && shown(k) && !k.closest('.etk-tf-bar, .etk-tf-card, .etk-tf-list, .etk-tf-box'));
+        if (sibs.length) break;
+        t = par;
+    }
+    if (s.kind !== 'free' && sibs.length && isFlex(pc)) {
+        s.target = t; s.rect = t.getBoundingClientRect();
+        s.kind = 'order'; s.row = /grid/.test(pc.display) ? false : !/column/.test(pc.flexDirection);
+        const c = (r) => (s.row ? r.left + r.width / 2 : r.top + r.height / 2);
+        s.sibs = sibs.map(k => ({ k, r: k.getBoundingClientRect() })).sort((a, b) => c(a.r) - c(b.r));
+        s.from = s.sibs.filter(({ r }) => c(r) < c(s.rect)).length;
+    }
+    const cs = getComputedStyle(el);
+    s.m0 = { mt: parseFloat(cs.marginTop) || 0, ml: parseFloat(cs.marginLeft) || 0, mr: parseFloat(cs.marginRight) || 0 };
+}
+// 순서 바꾸기: 놓일 자리에 선을 긋고 잡은 칸이 따라 보이게
+function dragOrder(p, s, dx, dy) {
+    // 순서: 잡은 칸은 손가락을 따라 보이기만 하고, 놓일 자리(옆 칸들 사이)에 선
+    const at = s.row ? s.rect.left + s.rect.width / 2 + dx : s.rect.top + s.rect.height / 2 + dy;
+    const before = s.sibs.filter(({ r }) => (s.row ? r.left + r.width / 2 : r.top + r.height / 2) < at);
+    s.index = before.length;
+    const prev = before[before.length - 1]?.r, next = s.sibs[before.length]?.r;
+    const line = s.row ? (prev && next ? (prev.right + next.left) / 2 : prev ? prev.right + 2 : next.left - 2) : (prev && next ? (prev.bottom + next.top) / 2 : prev ? prev.bottom + 2 : next.top - 2);
+    if (s.row) guides(line, null); else guides(null, line);
+    s.ghost = { moveX: Math.round((p.moveX || 0) + dx), moveY: Math.round((p.moveY || 0) + dy) }; s.dd = [dx, dy];
+}
+// 여백으로 옮기기
+function dragMargin(p, s, dx, dy) {
+    // 여백으로: 아래로 끌면 위 여백이 늘고, 옆으로 끌면 왼쪽 여백을 늘린 만큼 오른쪽을 줄여 폭은 그대로
+    if (Math.round(dy)) p.mt = Math.round(s.m0.mt + dy); else if (s.mt == null) delete p.mt; else p.mt = s.mt;
+    if (Math.round(dx)) { p.ml = Math.round(s.m0.ml + dx); p.mr = Math.round(s.m0.mr - dx); }
+    else { if (s.ml == null) delete p.ml; else p.ml = s.ml; if (s.mr == null) delete p.mr; else p.mr = s.mr; }
+}
 /** 옮기기 손잡이 */
 function wireMove(box, drag) {
     // 옮기기: 나란히 놓인 칸(감싼 칸이 flex · grid) 사이에선 순서를 바꾸고(놓일 자리에 선), 그 밖에선 바깥 여백으로 밀며 옮김(원래 자리가 비지 않고 다른 칸이 따라 밀림).
     // 보이는 자리만 옮기는 방식(translate)은 원래 자리가 비고 감싼 칸은 그대로라 따로 놀았음 → Alt 를 누른 채 끌 때만(겹쳐 놓기)
     drag(box.querySelector('.etk-tf-hmove'), (p, s, dx, dy, el, ev) => {
-        if (!s.kind) {
-            // 떠 있는 칸(설정 패널처럼 position fixed · absolute)은 차례가 없어서 순서 바꾸기 · 여백으로는 안 움직였음 → 위치로 옮김
-            const pos = getComputedStyle(el).position;
-            s.kind = ev?.altKey || opts().freeMove || pos === 'fixed' || pos === 'absolute' ? 'free' : 'margin';
-            // 옆에 보이는 칸이 없으면(아이콘을 골랐는데 그걸 감싼 칸에 그것뿐인 경우 등) 한 칸씩 바깥으로 올라가 옆 칸이 있는 곳에서 순서를 바꿈
-            const shown = (k) => { const q = k.getBoundingClientRect(); return q.width > 0 && q.height > 0 && getComputedStyle(k).visibility !== 'hidden'; };
-            let t = el, par = null, pc = null, sibs = [];
-            for (let i = 0; i < 4 && t && s.kind !== 'free'; i++) {
-                par = t.parentElement;
-                while (par && par !== document.body && getComputedStyle(par).display === 'contents') par = par.parentElement;
-                if (!par || par === document.body) break;
-                pc = getComputedStyle(par);
-                sibs = [...par.children].filter(k => k !== t && shown(k) && !k.closest('.etk-tf-bar, .etk-tf-card, .etk-tf-list, .etk-tf-box'));
-                if (sibs.length) break;
-                t = par;
-            }
-            if (s.kind !== 'free' && sibs.length && isFlex(pc)) {
-                s.target = t; s.rect = t.getBoundingClientRect();
-                s.kind = 'order'; s.row = /grid/.test(pc.display) ? false : !/column/.test(pc.flexDirection);
-                const c = (r) => (s.row ? r.left + r.width / 2 : r.top + r.height / 2);
-                s.sibs = sibs.map(k => ({ k, r: k.getBoundingClientRect() })).sort((a, b) => c(a.r) - c(b.r));
-                s.from = s.sibs.filter(({ r }) => c(r) < c(s.rect)).length;
-            }
-            const cs = getComputedStyle(el);
-            s.m0 = { mt: parseFloat(cs.marginTop) || 0, ml: parseFloat(cs.marginLeft) || 0, mr: parseFloat(cs.marginRight) || 0 };
-        }
+        if (!s.kind) startMove(s, el, ev);
         if (s.kind === 'order') {
-            // 순서: 잡은 칸은 손가락을 따라 보이기만 하고, 놓일 자리(옆 칸들 사이)에 선
-            const at = s.row ? s.rect.left + s.rect.width / 2 + dx : s.rect.top + s.rect.height / 2 + dy;
-            const before = s.sibs.filter(({ r }) => (s.row ? r.left + r.width / 2 : r.top + r.height / 2) < at);
-            s.index = before.length;
-            const prev = before[before.length - 1]?.r, next = s.sibs[before.length]?.r;
-            const line = s.row ? (prev && next ? (prev.right + next.left) / 2 : prev ? prev.right + 2 : next.left - 2) : (prev && next ? (prev.bottom + next.top) / 2 : prev ? prev.bottom + 2 : next.top - 2);
-            if (s.row) guides(line, null); else guides(null, line);
-            s.ghost = { moveX: Math.round((p.moveX || 0) + dx), moveY: Math.round((p.moveY || 0) + dy) }; s.dd = [dx, dy];
+            dragOrder(p, s, dx, dy);
             return;
         }
         let sx = null, sy = null;
@@ -144,10 +157,7 @@ function wireMove(box, drag) {
         guides(sx, sy);
         s.want = { left: s.rect.left + dx, top: s.rect.top + dy, width: s.rect.width, height: s.rect.height };
         if (s.kind === 'free') { p.moveX = Math.round((s.moveX || 0) + dx); p.moveY = Math.round((s.moveY || 0) + dy); return; }
-        // 여백으로: 아래로 끌면 위 여백이 늘고, 옆으로 끌면 왼쪽 여백을 늘린 만큼 오른쪽을 줄여 폭은 그대로
-        if (Math.round(dy)) p.mt = Math.round(s.m0.mt + dy); else if (s.mt == null) delete p.mt; else p.mt = s.mt;
-        if (Math.round(dx)) { p.ml = Math.round(s.m0.ml + dx); p.mr = Math.round(s.m0.mr - dx); }
-        else { if (s.ml == null) delete p.ml; else p.ml = s.ml; if (s.mr == null) delete p.mr; else p.mr = s.mr; }
+        dragMargin(p, s, dx, dy);
     }, (p, s, el) => {
         if (s.kind !== 'order') return;
         // 옆 칸을 넘지 않고 놓으면 순서는 그대로라 아무 일도 없었음(채팅 목록을 옆으로 끌어도 안 움직임) → 끈 만큼 그 자리로

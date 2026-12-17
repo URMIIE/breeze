@@ -187,7 +187,7 @@ function collectButtons() {
                 if (!key || seen.has(key)) continue;
                 // 접힌 메뉴에서는 실리태번 버튼은 견본(#message_template)에서 보고, 견본에 없는 확장 버튼은 목록에 넣는다
                 if (hiddenByOthers(btn) && (!folded || template?.querySelector(`.${CSS.escape(key.split(/[.[]/)[0])}`))) continue;
-                seen.set(key, { key, label: labelOf(btn), mask: maskOf(btn), html: [...btn.classList].some(c => c.startsWith('fa-')) ? '' : (btn.querySelector('svg, img, i[class*="fa-"]')?.outerHTML || ''), icon: btn.classList.contains('etk_swipe_dup') ? 'fa-solid fa-angles-right' : [...btn.classList].filter(c => c.startsWith('fa-')).join(' ') });   // 목록은 모두 글꼴 아이콘이라, 직접 그린 화살표 버튼도 같은 꼴의 글꼴 아이콘으로   // 글꼴 아이콘이 없는 breeze 버튼(가는 선 화살표)는 그 버튼 모양 이름을 그대로 써서 아이콘이 보이게
+                seen.set(key, { key, label: labelOf(btn), mask: maskOf(btn), html: [...btn.classList].some(c => c.startsWith('fa-')) ? '' : (btn.querySelector('svg, img, i[class*="fa-"]')?.outerHTML || ''), icon: btn.classList.contains('etk_swipe_dup') ? 'fa-solid fa-angles-right' : [...btn.classList].filter(c => c.startsWith('fa-')).join(' ') });   // 목록은 모두 글꼴 아이콘이라, 직접 그린 화살표 버튼도 같은 형식의 글꼴 아이콘으로   // 글꼴 아이콘이 없는 breeze 버튼(가는 선 화살표)는 그 버튼 모양 이름을 그대로 써서 아이콘이 보이게
             }
         }
     } finally { if (hideStyle) hideStyle.disabled = false; }
@@ -369,10 +369,10 @@ function watchSheets() {
     sheetObs.observe(document.body, { childList: true });
 }
 
-// 기다리지 않고 지금 하던 일이 끝나는 대로(화면에 나가기 전) 한 번: 신호가 여러 번 와도 한 번만.
+// 기다리지 않고 지금 하던 일이 끝나는 대로(화면에 나가기 전) 한 번: 이벤트가 여러 번 와도 한 번만.
 // 타이머로 미루면 채팅을 열 때처럼 바쁠 때 밀려 버튼 줄이 한참 뒤에 바뀜. 확장이 늦게 붙이는 버튼은 아래 감시가 붙는 순간 바로 옮김
-// 메시지 하나에 대한 신호(그림 · 고침 · 스와이프)는 그 메시지만 다시 놓음: 신호마다 모든 메시지를 다시 놓으면 긴 채팅에서 메시지 수만큼 돌았음.
-// 채팅을 열 때 · 앞 메시지를 더 불러올 때와 번호를 못 알아본 신호는 전부 다시
+// 메시지 하나에 대한 이벤트(그림 · 고침 · 스와이프)는 그 메시지만 다시 놓음: 이벤트마다 모든 메시지를 다시 놓으면 긴 채팅에서 메시지 수만큼 돌았음.
+// 채팅을 열 때 · 앞 메시지를 더 불러올 때와 번호를 못 알아본 이벤트는 전부 다시
 let queued = false, queuedAll = false;
 const queuedIds = new Set();
 function flush() {
@@ -396,7 +396,7 @@ const scheduleAll = () => schedule();
 const scheduleOne = (mesId) => { const id = Number(mesId); if (Number.isInteger(id) && id >= 0) schedule(id); else schedule(); };
 
 // 메시지가 새로 붙거나 다른 확장이 이름 줄에 버튼을 늦게 붙이면 그 메시지만 다시.
-// 우리가 옮기며 생긴 변화(.etk-pinned)는 거르고, 끝난 뒤 남은 기록을 버려(다른 기능에는 넘김) 자기 변화에 다시 반응하지 않음
+// 우리가 옮기며 생긴 변화(.etk-pinned)는 걸러내고, 끝난 뒤 남은 기록을 버려(다른 기능에는 넘김) 자기 변화에 다시 반응하지 않음
 function onAdded(records) {
     const pending = new Set();
     for (const r of records) {
@@ -605,7 +605,7 @@ export function options(box, a) {
                 if (before !== row && row.nextElementSibling !== before) list.insertBefore(row, before);
             }
         };
-        // 신호는 문서에서 받음: 끄는 줄을 목록 안에서 옮기면(insertBefore) 브라우저가 그 줄의 포인터 붙잡기를 풀어서, 줄 밖으로 나가는 순간 움직임 · 놓기가 안 와
+        // 이벤트는 문서에서 받음: 끄는 줄을 목록 안에서 옮기면(insertBefore) 브라우저가 그 줄의 포인터 붙잡기를 풀어서, 줄 밖으로 나가는 순간 움직임 · 놓기가 안 와
         // 끌기가 중간에 멈추고 놓은 것도 못 받아 끄는 모양이 그대로 남았음
         const quit = () => { clearTimeout(timer); document.removeEventListener('pointermove', move, true); document.removeEventListener('pointerup', end, true); document.removeEventListener('pointercancel', end, true); document.removeEventListener('touchmove', noScroll, true); window.removeEventListener('blur', end); };
         const end = () => {

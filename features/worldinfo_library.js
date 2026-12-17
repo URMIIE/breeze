@@ -2,9 +2,9 @@
 // 월드인포가 많으면 고르기 칸 하나로는 무엇을 갖고 있는지 알기 어렵고, 항목이 많으면 편집 목록이 길다(휴대폰은 항목 하나가 화면의 1/4).
 // ① 왼쪽 칸(휴대폰은 위쪽 접는 칸): 내가 만든 폴더 → 그 안의 월드인포. 누르면 실리태번 고르기 칸을 그 월드인포로 바꿔 편집 목록이 그대로 바뀜.
 // ② 편집 목록: 실리태번 항목 칸을 그대로 쓰되 접힌 항목은 한 줄(스위치 · 제목 · 상태 · 토큰 · 표시), 펼치면 실리태번 편집 칸 전부.
-//    위에 거르기(전체 · 켜짐 · 꺼짐 · 방금 발동 · 문제)와 내 묶음(묶음째 켜고 끄기), 여러 개 골라 켜기 · 끄기 · 묶음으로 · 다른 월드인포로 · 지우기.
+//    위에 걸러내기(전체 · 켜짐 · 꺼짐 · 방금 발동 · 문제)와 내 묶음(묶음째 켜고 끄기), 여러 개 골라 켜기 · 끄기 · 묶음으로 · 다른 월드인포로 · 지우기.
 // 실리태번 목록은 끌어서 순서를 바꾸는 목록이라 칸을 옮기지 않고 보이는 순서(CSS order)만 묶음대로 바꿈 → 저장 순서는 그대로.
-// 묶음 · 거르기가 쪽을 넘어 보이도록 이 기능이 켜진 동안 한 쪽에 항목을 전부(쪽 크기를 1000으로, 끄면 원래 값). 항목이 많아도 '보이는 월드인포 항목만 그리기'가 화면 밖은 안 그림.
+// 묶음 · 걸러내기가 쪽을 넘어 보이도록 이 기능이 켜진 동안 한 쪽에 항목을 전부(쪽 크기를 1000으로, 끄면 원래 값). 항목이 많아도 '보이는 월드인포 항목만 그리기'가 화면 밖은 안 그림.
 // 폴더 · 묶음은 breeze 설정에만 적고 월드인포 파일은 바꾸지 않음. 항목을 바꾸는 일은 실리태번 함수(loadWorldInfo · saveWorldInfo · moveWorldInfoEntry ·
 // deleteWorldInfoEntry)로 해서 다른 정리 도구와 같은 파일을 봄. 연결 바꾸기 · 중복 · 백업 같은 정리는 다른 도구에 맡기고 넣지 않음.
 // 자리 안 적음: setItem(겹침을 알아채려고 거는 감시라 실리태번 동작을 바꾸지 않음)
@@ -14,29 +14,32 @@ import { start as lightStart, stop as lightStop } from './light_worldinfo.js';  
 import { chat_metadata } from '../../../../../script.js';
 import { power_user } from '../../../../power-user.js';
 import { esc, idle, nfc } from '../lib/util.js';
+import { overlapFor } from '../lib/overlap.js';
 import { eventGroup } from '../lib/events.js';
 import { WI_FIRED_KEY } from '../lib/shared-keys.js';
 import { wrapMethod } from '../lib/wrap.js';
 import { deepStack } from '../lib/core_caller.js';
 import { fromMarks, fromStack, isOther } from '../lib/who.js';
 import { claimsFor } from '../lib/claims.js';
+import { namesShown, shownInside } from '../lib/other-list.js';
 import { BACK_AFTER_RELOAD } from '../lib/rest-once.js';
 // 겹침 감지(월드인포 창을 열 때 한 번 + 꾸민 뒤 한 번):
-//   ① 창을 열 때 #wi-holder 바로 아래에 이 기능을 켤 때 없던, breeze 것도 아닌 칸이 생겨 있으면 다른 쪽도 창을 다시 짬 → 쉼(이 기능을 걷어냄).
+//   ① 창을 열 때 #wi-holder 바로 아래에 이 기능을 켤 때 없던, breeze 것도 아닌 칸이 생겨 있고, 거기에 월드인포 이름이 절반 넘게(셋 이상) 늘어서 있으면 다른 쪽도 목록을 짬 → 쉼(이 기능을 걷어냄).
+//      칸이 생긴 것만으로는 쉬지 않음(버튼이나 안내 한 줄을 넣는 확장이 있음, 2026-12-17)
 //      누가는 그 칸의 표시(lib/who.js fromMarks), 다른 확장일 때만
-//   ② 열 때 쪽 크기가 우리가 넣은 1000 이 아니고 마지막으로 쓴 쪽이 다른 확장이면(accountStorage.setItem 을 그 열쇠에 한해 거쳐 봄, 쓰기 드묾) → 일부 쉼(쪽 크기는 그쪽 값)
-//   ④ 자리 장부(lib/claims.js): 숨기는 고르는 칸(#world_editor_select)을 다른 쪽이 가로채면(누르기를 막는 CSS, 누르기 신호) 그쪽이 자기 고르기 창을 띄움
+//   ② 열 때 쪽 크기가 우리가 넣은 1000 이 아니고 마지막으로 쓴 쪽이 다른 확장이면(accountStorage.setItem 을 그 키에 한해 거쳐 봄, 쓰기 드묾) → 일부 쉼(쪽 크기는 그쪽 값)
+//   ④ 자리 장부(lib/claims.js): 숨기는 고르는 칸(#world_editor_select)을 다른 쪽이 가로채면(누르기를 막는 CSS, 누르기 이벤트) 그쪽이 자기 고르기 창을 띄움
 //      → 일부 쉼(고르는 칸 숨기기만 그만둬 그쪽 창이 뜨게, 폴더 칸과 한 줄 목록은 그대로). 창을 열 때도 다시 봄
-//      접거나 숨기는 다른 칸(항목 줄, 머리 줄, 페이지 넘기기, 버튼 줄)을 다른 쪽이 가로채면 겹침 알림(breeze 는 계속 함)
+//      접거나 숨기는 다른 칸(항목 줄, 머리 줄, 페이지 넘기기, 버튼 줄)을 다른 쪽이 가로채면 → 일부 쉼(breeze 는 계속 함)
 //   ③ 꾸민 뒤 다음 화면에서 항목 보이는 순서(style.order)가 우리가 넣은 값과 다르면 → 물러남(순서 바꾸기만 그만둠). 인라인 style 은 기록이 없어 누가는 모름
 //   실리태번 자체(쪽 크기 고르기 등), 실리태번 안 확장, breeze 는 실리 기본으로 봄
 
 // 즐겨찾기: 줄의 별을 누른 월드인포는 두 보기(연결별 · 내 폴더) 모두 맨 위 '즐겨찾기'에 늘 보임(원래 폴더에도 그대로 있음)
 const FAV = '::fav';
 const PER_PAGE_KEY = 'WI_PerPage', PREV_KEY = 'breeze_WI_PerPage_before';
-let api = null, offs = [], events = null, listObserver = null, side = null, bar = null, decorating = false, decoTimer = 0;
+let api = null, offs = [], events = null, listObserver = null, side = null, bar = null, decoTimer = 0;
 let holderKids = null, pageWriter = null, pageHook = null, selfPaging = false, noOrder = false, partPage = false, restedSame = false, claims = null;
-let worldTimer = 0, sideTimer = 0;   // 월드인포 · 설정 신호를 잠잠해진 뒤 한 번만 받는 타이머(끌 때 지움)
+let worldTimer = 0, sideTimer = 0;   // 월드인포 · 설정 이벤트를 잠잠해진 뒤 한 번만 받는 타이머(끌 때 지움)
 // 좁은 창의 '월드인포 고르기' 칸을 펼친 채 닫아도 다시 열면(새로고침 포함) 늘 접혀 있었음 → 이 기기에 펼침 상태를 적어 둠
 const SIDE_KEY = 'breeze.wiSideOpen';
 const savedSide = () => { try { return localStorage.getItem(SIDE_KEY) === '1'; } catch { return false; } };
@@ -182,7 +185,7 @@ function focusFolderName() {
     };
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); e.stopPropagation(); });
     inp.addEventListener('blur', () => finish(true));
-    // 치는 대로 이름에 넣어 둠(칸 밖을 눌러 끝낼 때 초점 빠짐 신호가 안 오는 경우에도 친 이름이 남게)
+    // 치는 대로 이름에 넣어 둠(칸 밖을 눌러 끝낼 때 초점 빠짐 이벤트가 안 오는 경우에도 친 이름이 남게)
     let saveT = 0;
     inp.addEventListener('input', () => { const f = opts().folders.find(x => x.id === ui.editFolder); if (f && inp.value.trim()) { f.name = inp.value.trim(); clearTimeout(saveT); saveT = setTimeout(() => api.save(), 400); } });
 }
@@ -251,14 +254,14 @@ function onBookPointerDown(e) {
     };
     // 손가락: 길게 눌러 끌기가 시작되면 화면 스크롤을 막아야 브라우저가 끌기를 가로채지 않음
     const noScroll = (te) => { if (started) te.preventDefault(); };
-    // 신호는 문서에서 받음: 끄는 중에 왼쪽 목록이 다시 그려지면(설정 저장 신호 등) 잡은 줄이 사라져 놓기를 못 받고 끄는 모양이 남았음
+    // 이벤트는 문서에서 받음: 끄는 중에 왼쪽 목록이 다시 그려지면(설정 저장 이벤트 등) 잡은 줄이 사라져 놓기를 못 받고 끄는 모양이 남았음
     if (touch) { timer = setTimeout(() => { begin(); mark(sx, sy); navigator.vibrate?.(10); }, 350); document.addEventListener('touchmove', noScroll, { passive: false, capture: true }); }
     document.addEventListener('pointermove', move, true); document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true); window.addEventListener('blur', up);
 }
 
 function renderSide() {
     if (!side) return;
-    if (side.querySelector('.etk-wip-fname') === document.activeElement) return;   // 폴더 이름을 치는 중엔 다시 그리지 않음(다른 신호로 다시 그리면 친 글이 사라졌음)
+    if (side.querySelector('.etk-wip-fname') === document.activeElement) return;   // 폴더 이름을 치는 중엔 다시 그리지 않음(다른 이벤트로 다시 그리면 친 글이 사라졌음)
     const o = opts(), names = [...world_names], cur = currentBook();
     for (const f of o.folders) f.books = f.books.filter(n => names.includes(n));
     const inFolder = new Set(o.folders.flatMap(f => f.books));
@@ -375,7 +378,7 @@ function addAdvButton(row) {
     ab.className = 'etk-wip-advbtn interactable'; ab.tabIndex = 0;
     ab.innerHTML = '<span>고급 설정</span><i class="fa-solid fa-chevron-down"></i>';
     edit.append(ab);
-    // 재귀 체크 넷은 실리태번 틀에서 '내용' 줄 안에 있어 고급 설정을 펴면 내용 위에 나타났음 → 고급 설정 버튼 바로 아래로 옮김(칸째 옮겨서 체크 처리는 그대로)
+    // 재귀 체크 넷은 실리태번 프레임에서 '내용' 줄 안에 있어 고급 설정을 펴면 내용 위에 나타났음 → 고급 설정 버튼 바로 아래로 옮김(칸째 옮겨서 체크 처리는 그대로)
     const recur = edit.querySelector('input[name="excludeRecursion"]')?.closest('label')?.parentElement?.parentElement;
     if (recur && !recur.classList.contains('etk-wip-recur')) { recur.classList.add('etk-wip-recur'); ab.after(recur); }
 }
@@ -408,17 +411,14 @@ async function decorate() {
     bar.hidden = false;
     const data = await loadWorldInfo(book);
     if (!data || currentBook() !== book) return;
-    decorating = true;
     if (!headJudged) judgeLater();
-    try {
-        const view = entriesView(book, data);
-        renderBar(l, view);
-        const heads = renderGroupHeads(l, view);
-        decorateRows(l, view, heads);
-        l.classList.toggle('etk-wip-selecting', ui.selecting);
-        l.classList.toggle('etk-wip-adv', !!opts().advOpen);
-        if (view.uncounted.length) countLater(seq, book, view.uncounted, view.toks, heads.noted);
-    } finally { decorating = false; }
+    const view = entriesView(book, data);
+    renderBar(l, view);
+    const heads = renderGroupHeads(l, view);
+    decorateRows(l, view, heads);
+    l.classList.toggle('etk-wip-selecting', ui.selecting);
+    l.classList.toggle('etk-wip-adv', !!opts().advOpen);
+    if (view.uncounted.length) countLater(seq, book, view.uncounted, view.toks, heads.noted);
 }
 // 꾸미기 1: 그 월드인포의 항목으로 셀 것 · 거를 기준을 한 번에 만든다
 function entriesView(book, data) {
@@ -437,7 +437,7 @@ function entriesView(book, data) {
     const filtering = !!q || ui.chip !== 'all';
     return { entries, g, toks, uncounted, probs, isFired, counts, match, filtering };
 }
-// 꾸미기 2: 위 막대(거르기 · 묶음 추가 · 선택, 고르는 중엔 할 일). 찾기는 실리태번 찾기 칸(내용까지 찾음)을 그대로 씀
+// 꾸미기 2: 위 막대(걸러내기 · 묶음 추가 · 선택, 고르는 중엔 할 일). 찾기는 실리태번 찾기 칸(내용까지 찾음)을 그대로 씀
 function renderBar(l, { counts }) {
     const chip = (k, label) => `<span class="etk-wip-chip${ui.chip === k ? ' etk-on' : ''}" data-chip="${k}" tabindex="0">${label} ${counts[k]}</span>`;
     const n = ui.picked.size, dis = n ? '' : ' disabled';
@@ -523,7 +523,7 @@ function checkOrder(rows) {
         claims?.tell('clash', { saw: 'breeze가 정한 월드인포 항목 순서가 바로 다시 바뀌어요.', who: { kind: 'unknown', name: '' } });
     }));
 }
-// ②: 쪽 크기 열쇠를 쓰는 쪽(breeze 자신이 쓰는 것은 뺌)
+// ②: 쪽 크기 키를 쓰는 쪽(breeze 자신이 쓰는 것은 뺌)
 function watchPageWrites() {
     const h = pageHook = wrapMethod(accountStorage, 'setItem', (orig) => function (key, value) {
         if (h.active() && key === PER_PAGE_KEY && !selfPaging) { const stack = deepStack(); fromStack(stack).then(w => { pageWriter = w; }).catch(() => {}); }
@@ -531,8 +531,14 @@ function watchPageWrites() {
     });
     return () => { pageHook?.unwrap(); pageHook = null; };
 }
-// 창을 열 때 한 번: ① 남의 칸, ② 쪽 크기, ④ 고르는 칸
-function checkOnOpen() {
+// 월드인포 이름을 절반 넘게(셋 이상) 늘어놓은 칸인지
+// within: 창이 닫혀 있어도 열면 보일 글로 셈(확장이 다 켜진 뒤 미리 볼 때)
+function listsBooks(el, within = null) {
+    const need = Math.max(3, Math.ceil(world_names.length / 2));
+    return world_names.length >= need && namesShown(el, world_names, need, within) >= need;
+}
+// 창을 열 때 한 번: ① 남의 칸, ② 쪽 크기, ④ 고르는 칸. early: 확장이 다 켜진 뒤 창을 열기 전에 미리(창이 닫혀 있어 '열면 보일 것'으로 봄)
+function checkOnOpen(early = false) {
     setTimeout(() => {
         if (!api || restedSame) return;
         if (!partPage && accountStorage.getItem(PER_PAGE_KEY) !== '1000' && isOther(pageWriter)) {
@@ -542,8 +548,8 @@ function checkOnOpen() {
         claims?.recheck();
         // 늦게 끝난 확인이 그사이 끄거나 다시 켠 기능에 붙지 않게: 확인을 시작한 켜짐(start 마다 새로 만드는 holderKids)에서만 반영
         const run = holderKids;
-        const holder = document.getElementById('wi-holder');
-        const fresh = holderKids && [...(holder?.children || [])].find(el => !holderKids.has(el) && !/(^|\s)etk-/.test(String(el.className)) && el.getClientRects().length > 0);
+        const holder = document.getElementById('wi-holder'), box = document.getElementById('WorldInfo');
+        const fresh = holderKids && [...(holder?.children || [])].find(el => !holderKids.has(el) && !/(^|\s)etk-/.test(String(el.className)) && (early ? !!box && shownInside(el, box) : el.getClientRects().length > 0) && listsBooks(el, early ? box : null));
         if (!fresh) return;
         fromMarks(fresh).then(who => {
             if (!isOther(who) || restedSame || !api || !run || holderKids !== run) return;
@@ -608,7 +614,7 @@ async function act(kind) {
     scheduleDecorate();
 }
 
-// 그 항목 열기(답 옆 표시에서): 월드인포 창을 열고 그 월드인포를 고른 뒤, 거르기 · 접은 묶음을 풀고 그 항목을 펼침
+// 그 항목 열기(답 옆 표시에서): 월드인포 창을 열고 그 월드인포를 고른 뒤, 걸러내기 · 접은 묶음을 풀고 그 항목을 펼침
 export async function openInEditor(book, uid) {
     if (!$('#WorldInfo').is(':visible')) $('#WIDrawerIcon').trigger('click');
     if (currentBook() !== book) { const i = world_names.indexOf(book); if (i < 0) return; $('#world_editor_select').val(i).trigger('change'); }
@@ -626,6 +632,33 @@ export async function openInEditor(book, uid) {
 }
 
 // ── 누르기
+// 고른 월드인포를 고른 폴더로 옮기기
+async function moveBooksToFolder(o) {
+    // 폴더는 옮길 때만 필요해서 따로 '폴더 추가' 버튼을 두지 않고 여기서 만듦(버튼이 둘이면 오른쪽 묶음 버튼과 헷갈렸음)
+    let to = await choose('어느 폴더로 옮길까요?', [...o.folders.map(f => [f.id, f.name]), ['', '폴더 없음'], [NEW, '+ 새 폴더 만들기']], o.folders.length ? undefined : NEW);
+    if (to === null) return;
+    if (to === NEW) { const n = await ask('새 폴더 이름'); if (!n) return; to = newId(); o.folders.push({ id: to, name: n, books: [], collapsed: false }); }
+    for (const f of o.folders) f.books = f.books.filter(n => !ui.pickedBooks.has(n));
+    if (to) o.folders.find(f => f.id === to).books.push(...ui.pickedBooks);
+    ui.pickBooks = false; ui.pickedBooks.clear(); o.view = 'mine'; api.save();
+    return renderSide();
+}
+// 폴더 제목 누르기: 접고 펼치기
+function toggleFolderHead(folder, o) {
+    const id = folder.dataset.folder, auto = folder.dataset.auto;
+    // 지금 고른 월드인포가 든 폴더를 누르면 고르기를 풀고 접음(그 폴더는 고른 월드인포 때문에 늘 펼쳐져 있어 접을 수 없었음)
+    const cur = currentBook();
+    if (cur && auto !== FAV && folder.querySelector(`.etk-wip-book.etk-on`)) {
+        if (auto) o.autoCollapsed[auto] = true; else if (id) o.folders.find(x => x.id === id).collapsed = true; else o.looseCollapsed = true;
+        api.save(); ui.query = ''; ui.chip = 'all'; ui.selecting = false; ui.picked.clear();
+        $('#world_editor_select').val('').trigger('change');
+        ui.sideOpen = true;
+        return renderSide();
+    }
+    if (auto) { const now = folder.querySelector('.etk-wip-fhead i').classList.contains('fa-chevron-down'); o.autoCollapsed[auto] = now; }
+    else if (id) { const f = o.folders.find(x => x.id === id); f.collapsed = !f.collapsed; } else o.looseCollapsed = !o.looseCollapsed;
+    api.save(); return renderSide();
+}
 async function onSideClick(e) {
     const t = e.target, o = opts(), hit = (s) => t.closest(s);
     if (hit('.etk-wip-more')) { ui.moreOpen = !ui.moreOpen; return renderSide(); }
@@ -636,14 +669,7 @@ async function onSideClick(e) {
     if (hit('.etk-wip-pickbooks')) { ui.pickBooks = !ui.pickBooks; ui.pickedBooks.clear(); return renderSide(); }
     if (hit('.etk-wip-tofolder')) {
         if (hit('.disabled')) return;
-        // 폴더는 옮길 때만 필요해서 따로 '폴더 추가' 버튼을 두지 않고 여기서 만듦(버튼이 둘이면 오른쪽 묶음 버튼과 헷갈렸음)
-        let to = await choose('어느 폴더로 옮길까요?', [...o.folders.map(f => [f.id, f.name]), ['', '폴더 없음'], [NEW, '+ 새 폴더 만들기']], o.folders.length ? undefined : NEW);
-        if (to === null) return;
-        if (to === NEW) { const n = await ask('새 폴더 이름'); if (!n) return; to = newId(); o.folders.push({ id: to, name: n, books: [], collapsed: false }); }
-        for (const f of o.folders) f.books = f.books.filter(n => !ui.pickedBooks.has(n));
-        if (to) o.folders.find(f => f.id === to).books.push(...ui.pickedBooks);
-        ui.pickBooks = false; ui.pickedBooks.clear(); o.view = 'mine'; api.save();
-        return renderSide();
+        return moveBooksToFolder(o);
     }
     const star = hit('.etk-wip-star');
     if (star) { const n = star.closest('.etk-wip-book').dataset.book; o.favs = o.favs.includes(n) ? o.favs.filter(x => x !== n) : [...o.favs, n]; api.save(); return renderSide(); }
@@ -660,21 +686,7 @@ async function onSideClick(e) {
         else if (fold) { const id = folder.dataset.folder, auto = folder.dataset.auto; if (auto) o.autoCollapsed[auto] = false; else if (id) o.folders.find(x => x.id === id).collapsed = false; else o.looseCollapsed = false; renderSide(); return onSideClick(e); }
         return renderSide();
     }
-    if (hit('.etk-wip-fhead')) {
-        const id = folder.dataset.folder, auto = folder.dataset.auto;
-        // 지금 고른 월드인포가 든 폴더를 누르면 고르기를 풀고 접음(그 폴더는 고른 월드인포 때문에 늘 펼쳐져 있어 접을 수 없었음)
-        const cur = currentBook();
-        if (cur && auto !== FAV && folder.querySelector(`.etk-wip-book.etk-on`)) {
-            if (auto) o.autoCollapsed[auto] = true; else if (id) o.folders.find(x => x.id === id).collapsed = true; else o.looseCollapsed = true;
-            api.save(); ui.query = ''; ui.chip = 'all'; ui.selecting = false; ui.picked.clear();
-            $('#world_editor_select').val('').trigger('change');
-            ui.sideOpen = true;
-            return renderSide();
-        }
-        if (auto) { const now = folder.querySelector('.etk-wip-fhead i').classList.contains('fa-chevron-down'); o.autoCollapsed[auto] = now; }
-        else if (id) { const f = o.folders.find(x => x.id === id); f.collapsed = !f.collapsed; } else o.looseCollapsed = !o.looseCollapsed;
-        api.save(); return renderSide();
-    }
+    if (hit('.etk-wip-fhead')) return toggleFolderHead(folder, o);
     const book = hit('.etk-wip-book');
     if (book && dragBook && Date.now() < dragBook.until) { dragBook = null; return; }
     if (book) {
@@ -690,7 +702,7 @@ async function onSideClick(e) {
         return pickBook(n);
     }
 }
-/** 전체 선택: 지금 보이는 항목만(거르기 · 검색 · 접힌 묶음으로 숨긴 것은 빼야 지우기 때 안 보이던 항목이 같이 지워지지 않음). 다 골라져 있으면 풂 */
+/** 전체 선택: 지금 보이는 항목만(걸러내기 · 검색 · 접힌 묶음으로 숨긴 것은 빼야 지우기 때 안 보이던 항목이 같이 지워지지 않음). 다 골라져 있으면 풂 */
 function pickAllShown() {
     const rows = [...(list()?.querySelectorAll(':scope > .world_entry:not(.etk-wip-hide)') ?? [])];
     const uids = rows.map(row => row.getAttribute('uid'));
@@ -699,7 +711,7 @@ function pickAllShown() {
     refreshPicks(rows);
 }
 async function onBarClick(e) {
-    const t = e.target, o = opts(), hit = (s) => t.closest(s), book = currentBook();
+    const t = e.target, hit = (s) => t.closest(s);
     if (hit('.etk-wip-legend-x')) { try { localStorage.setItem(LEGEND_KEY, '1'); } catch { /* 이번만 */ } hit('.etk-wip-legend')?.remove(); return; }
     if (hit('.etk-wip-all')) { pickAllShown(); return; }
     if (hit('.etk-wip-pick')) { ui.selecting = !ui.selecting; ui.picked.clear(); document.activeElement?.blur?.(); return decorate(); }
@@ -757,9 +769,13 @@ export function start(a) {
         onTaken: () => document.getElementById('WorldInfo')?.classList.add('etk-wip-pickother'),
     });
     claims.el(['#WIEntryHeaderTitlesPC', '.WIEntryHeaderTitleMobile', '#world_info_pagination', '#world_popup > .flex-container:has(#world_create_button)', '#world_popup_entries_list .world_entry', '#world_popup_entries_list .world_entry_edit', '#world_popup_entries_list .WIEnteryHeaderControls', '#world_popup_entries_list .world_entry .menu_button', '#world_popup_entries_list .world_entry .inline-drawer'], {
+        give: 'part',
         saw: '월드인포 창의 항목 줄이나 버튼 줄이 이미 바뀌어 있어요.',
     });
     holderKids = new Set(document.getElementById('wi-holder')?.children || []);
+    const ov = overlapFor(a);
+    ov.later(() => checkOnOpen(true));
+    offs.push(() => ov.stop());
     offs.push(watchPageWrites());
     offs.push(setupWidthWatch());
     offs.push(setupSide(a, popupEl));
@@ -786,17 +802,17 @@ function setupWidthWatch() {
     return () => ro.disconnect();
 }
 
-// 왼쪽 칸 + 실리태번 편집 칸을 나란히. 편집 칸은 옮기지 않음(예전엔 우리 틀 안으로 옮겨 담아, 그 칸의 자리를 보고 꾸미는 테마 · 스크립트와 어긋날 수 있었음)
+// 왼쪽 칸 + 실리태번 편집 칸을 나란히. 편집 칸은 옮기지 않음(예전엔 우리 프레임 안으로 옮겨 담아, 그 칸의 자리를 보고 꾸미는 테마 · 스크립트와 어긋날 수 있었음)
 // → 왼쪽 칸만 편집 칸 앞에 끼우고, 둘을 품은 실리태번 칸(#wi-holder)을 CSS 로 가로 배치
 function setupSide(a, popupEl) {
     side = document.createElement('div');
     side.className = 'etk-wip-side';
     popupEl.before(side);
-    lightStart(a);
+    lightStart(a, true);
     side.addEventListener('click', onSideClick);
     side.addEventListener('pointerdown', onBookPointerDown);
     side.addEventListener('input', (e) => { if (e.target.matches('.etk-wip-find')) renderSide(); });
-    return () => { lightStop(); side?.remove(); side = null; };
+    return () => { lightStop(true); side?.remove(); side = null; };
 }
 
 // 편집 목록 위 막대와 목록 안 누르기 · 바꾸기
@@ -836,7 +852,7 @@ function setupListWatch(l) {
 
 // 월드인포 고르기 칸 · 새 항목 버튼 · 창 열기
 function setupBookSelect() {
-    // 다른 도구(월드인포 찾기 스크립트 등)가 고르기 칸을 바꿔도 거르기 · 고르는 중은 처음으로(전 월드인포의 거르기가 남아 항목이 숨어 보였음)
+    // 다른 도구(월드인포 찾기 스크립트 등)가 고르기 칸을 바꿔도 걸러내기 · 고르는 중은 처음으로(전 월드인포의 걸러내기가 남아 항목이 숨어 보였음)
     // 고른 월드인포는 새로고침하면 실리태번이 비워서, 이름을 적어 두고 월드인포 창을 처음 열 때 다시 고름
     // (페이지를 열 때 바로 고르면 창을 안 열어도 그 월드인포 항목을 다 그려서 시작이 느려짐)
     let restored = false;
@@ -890,12 +906,12 @@ function setupOptionWatch() {
     return () => optWatch.disconnect();
 }
 
-// 실리태번 신호: '방금 발동' · 월드인포 바뀜 · 설정 바뀜
+// 실리태번 이벤트: '방금 발동' · 월드인포 바뀜 · 설정 바뀜
 function setupSignals() {
     const ev = events = eventGroup(ctx());
-    // '방금 발동': 마지막 답에 적힌 기록('답에 들어간 월드인포'가 답마다 적음)이 있으면 그걸로 셈. 없으면 실리태번 신호로.
-    // 신호만 쓰니 ① 들어간 항목이 0개면 신호가 안 와서 그 전 답 목록이 남았고 ② 다른 확장의 숨은 생성(quiet)도 같은 신호를 보내 마지막 답과 달랐음
-    // → 생성이 시작되면 비우고, 숨은 생성의 신호는 무시
+    // '방금 발동': 마지막 답에 적힌 기록('답에 들어간 월드인포'가 답마다 적음)이 있으면 그걸로 셈. 없으면 실리태번 이벤트로.
+    // 이벤트만 쓰니 ① 들어간 항목이 0개면 이벤트가 안 와서 그 전 답 목록이 남았고 ② 다른 확장의 숨은 생성(quiet)도 같은 이벤트를 보내 마지막 답과 달랐음
+    // → 생성이 시작되면 비우고, 숨은 생성의 이벤트는 무시
     let genType = null;
     const fromLastReply = (clearIfNone) => {
         const chat = ctx().chat || [];
@@ -909,13 +925,13 @@ function setupSignals() {
         if (clearIfNone) fired.clear();
     };
     const refreshFired = (clearIfNone) => { fromLastReply(clearIfNone); if (document.getElementById('WorldInfo')?.classList.contains('openDrawer')) scheduleDecorate(); };
-    // 기록은 같은 신호에서 적히니 한 박자 뒤에 봄. 신호마다 따로 잡고 끌 때 다 지움(끈 뒤에 꾸미기가 돌지 않게)
+    // 기록은 같은 이벤트에서 적히니 한 박자 뒤에 봄. 이벤트마다 따로 잡고 끌 때 다 지움(끈 뒤에 꾸미기가 돌지 않게)
     const firedTimers = new Set();
     const refreshSoon = (clearIfNone) => { const id = setTimeout(() => { firedTimers.delete(id); refreshFired(clearIfNone); }, 50); firedTimers.add(id); };
     const onStart = (type, _o, dryRun) => { if (dryRun) return; genType = type; if (type !== 'quiet') fired.clear(); };
     const onFire = (entries) => { if (genType === 'quiet') return; fired.clear(); for (const e of entries || []) fired.add(`${e.world}|${e.uid}`); };
     const onWorld = () => { clearTimeout(worldTimer); worldTimer = setTimeout(async () => { await loadSummary(); renderSide(); scheduleDecorate(); }, 400); };
-    // 캐릭터 편집 · 채팅 바꾸기 신호는 자주 옴(캐릭터 칸에 글자를 칠 때마다) → 월드인포 창이 닫혀 있으면 그리지 않고(창을 열 때 다시 그림), 열려 있으면 잠잠해진 뒤 한 번
+    // 캐릭터 편집 · 채팅 바꾸기 이벤트는 자주 옴(캐릭터 칸에 글자를 칠 때마다) → 월드인포 창이 닫혀 있으면 그리지 않고(창을 열 때 다시 그림), 열려 있으면 잠잠해진 뒤 한 번
     const onSettings = () => { clearTimeout(sideTimer); if (!document.getElementById('WorldInfo')?.classList.contains('openDrawer')) return; sideTimer = setTimeout(renderSide, 150); };
     ev.on('GENERATION_STARTED', onStart);
     ev.on('WORLD_INFO_ACTIVATED', onFire);

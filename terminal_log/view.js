@@ -4,7 +4,7 @@
 // 줄 글은 textContent 로만 넣는다(기록에 HTML 이 섞여 있어도 그리지 않게). 서버 창 줄의 ANSI 색은 테마 색 번호(etk-tl-c0..15)로 바꾼다.
 // 줄은 .etk-tl-log 의 그림자 영역(shadow root)에 넣는다: 페이지에 :has( 규칙이 많으면(497개에서 잼) 1만 줄 옆에 20줄만 붙여도
 //   0.4초씩 스타일을 다시 셈. 그림자 영역 안은 바깥 규칙이 안 닿아 12ms. 줄 꾸밈은 LINE_CSS 하나로 그 안에 붙인다(색 변수는 창에서 이어받음).
-import { dragWith, fit, bucket } from '../lib/window-drag.js';
+import { dragWith, fit, bucket, windowPos } from '../lib/window-drag.js';
 import { pluginPost, pluginStatus } from '../lib/plugin-api.js';
 import { esc, readStore, writeStore } from '../lib/util.js';
 import { themeOf, themePicker } from './themes.js';
@@ -34,7 +34,7 @@ const ERRORS = {
 
 let api = null;
 let win = null, logBox = null, offFrame = null, timer = 0, polling = false;
-const states = new Map();   // 탭 열쇠 → { lines: [{ s, e, m }], error, loaded, since, boot, pos, ino }
+const states = new Map();   // 탭 키 → { lines: [{ s, e, m }], error, loaded, since, boot, pos, ino }
 let tabs = [], current = SERVER;
 let follow = true, unseen = 0;
 let logHeight = 0, sizeWatch = null;
@@ -57,12 +57,7 @@ const find = { q: '', hits: [], at: -1 };
 
 export function init(a) { api = a; }
 
-function savedPos() { return readStore(POS_KEY, {})?.[bucket()] || {}; }
-function remember(patch) {
-    const all = readStore(POS_KEY, {}) || {};
-    all[bucket()] = { ...(all[bucket()] || {}), ...patch };
-    writeStore(POS_KEY, all);
-}
+const { savedPos, remember } = windowPos(POS_KEY);
 
 /** 설정의 기록 파일 목록에서 탭을 만든다. 경로가 빈 줄은 뺀다 */
 function readTabs() {
@@ -227,7 +222,7 @@ function pushLines(st, list) {
     if (st.lines.length > KEEP) st.lines.splice(0, st.lines.length - KEEP);
 }
 
-// 주소가 없을 때(404) 까닭: 플러그인이 아예 없음 / 새 판을 받아 두고 아직 안 다시 켬 / 이 기능이 없는 옛 판
+// 주소가 없을 때(404) 까닭: 플러그인이 아예 없음 / 새 버전을 받아 두고 아직 안 다시 켬 / 이 기능이 없는 옛 버전
 const verNum = (v) => String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0);
 async function whyMissing() {
     const d = await pluginStatus();
@@ -322,10 +317,9 @@ function setFindOpen(open) {
     refindAll();
 }
 
-// ── 창 틀
+// ── 창 프레임
 function place() {
     if (!win) return;
-    // 폰도 PC 처럼 떠 있는 창. 자리와 크기는 폰과 PC 를 따로 기억
     const narrow = bucket() === 'narrow';
     const s = savedPos();
     const w = s.w || (narrow ? innerWidth - 16 : Math.min(760, innerWidth - 48));

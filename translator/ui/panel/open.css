@@ -1,9 +1,9 @@
-/* 다시 번역 판의 위쪽(open.js 가 그리는 것). 색, 버튼은 common.css 의 옛 한 벌을 쓴다. */
-/* 다시 번역 판: 위에 되돌리기 줄(있을 때만), 그 아래가 다시 번역 화면. 판 높이는 그대로 두고 화면 쪽이 줄어든다 */
+/* 다시 번역 패널의 위쪽(open.js 가 그리는 것). 색, 버튼은 common.css 의 옛 한 벌을 쓴다. */
+/* 다시 번역 패널: 위에 되돌리기 줄(있을 때만), 그 아래가 다시 번역 화면. 패널 높이는 그대로 두고 화면 쪽이 줄어든다 */
 .btr-open-redo { display: flex; flex-direction: column; }
 .btr-open-redo .btr-open-redotop:empty { display: none; }
 .btr-open-redo .btr-open-redotop { flex: none; padding: 4px 16px 8px; }
-/* 화면을 담는 칸이 높이 없는 블록이면 화면(높이 100%)이 대사 수만큼 늘고 판이 그 아래를 잘라, 대사 목록이 스크롤되지 않았다.
+/* 화면을 담는 칸이 높이 없는 블록이면 화면(높이 100%)이 대사 수만큼 늘고 패널이 그 아래를 잘라, 대사 목록이 스크롤되지 않았다.
    담는 칸이 남은 높이를 받아야 화면 안의 대사 목록(redo.css .rrows)만 그 안에서 스크롤된다 */
 .btr-open-redo .btr-open-redohost { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .btr-open-redo .btr-open-redohost > .btr-redo-root { flex: 1; min-height: 0; }

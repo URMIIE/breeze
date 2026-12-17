@@ -118,7 +118,7 @@ async function onSave(request, isInstalled) {
     const api = canonical(String(body.apiId || ''));
     const name = sanitize(String(body.name || ''));
     if (!checkName(api, name)) return;
-    // 실리태번이 파일에 쓰는 글과 같은 꼴(presets.js: JSON.stringify(preset, null, 4))
+    // 실리태번이 파일에 쓰는 글과 같은 형식(presets.js: JSON.stringify(preset, null, 4))
     const file = await snapshot(user, api, name, JSON.stringify(body.preset, null, 4));
     if (file) prune(user, api, name, settingsOf(user).keep);
 }

@@ -1,6 +1,6 @@
 // 프리필: 켜 두면 번역 요청의 맨 끝에 모델의 말로 시작 글을 붙여 보낸다(모델이 그 글에 이어 답을 쓴다).
 //
-// 저장은 옛 번역 확장과 같은 자리 · 같은 열쇠: llm_prefill_toggle(기본 꺼짐) · llm_prefill_content.
+// 저장은 옛 번역 확장과 같은 자리 · 같은 키: llm_prefill_toggle(기본 꺼짐) · llm_prefill_content.
 // 번역 요청이면 종류를 가리지 않고 싣는다(첫 요청 · 끊긴 뒤 이어 받기 · 다시 번역 · 상태창 글): 옛 번역 확장도 번역 요청에는 전부 실었다.
 // 요청에 싣는 것은 send/profile.js 가 한다(설정의 prefill 글을 보고). 여기서는 그 글을 설정에 얹고, 답 머리에 되풀이된 글을 뗀다.
 // 떼는 까닭: 답은 줄 머리의 번호 표시로 문단을 읽는데(core/reply.js), 모델이 프리필 글을 되풀이하고 같은 줄에 첫 문단을 이어 쓰면
@@ -25,7 +25,7 @@ export function prefillText(extensionSettings) {
     return now.on ? now.text || WHEN_EMPTY : '';
 }
 
-/** 번역 기억의 열쇠에 덧붙일 글: 꺼져 있으면 ''(열쇠가 그대로) */
+/** 번역 기억의 키에 덧붙일 글: 꺼져 있으면 ''(키가 그대로) */
 export function prefillMark(extensionSettings) {
     const text = prefillText(extensionSettings);
     return text ? `|prefill:${text}` : '';
@@ -46,7 +46,7 @@ export function stripEcho(raw, prefill, final) {
 }
 
 /**
- * send/profile.js profileSender 와 같은 꼴의 보내기 함수. 프리필이 켜져 있으면 그 글을 실어 보내고 답 머리의 되풀이를 뗀다.
+ * send/profile.js profileSender 와 같은 형식의 보내기 함수. 프리필이 켜져 있으면 그 글을 실어 보내고 답 머리의 되풀이를 뗀다.
  * 꺼져 있으면 profileSender 그대로다.
  */
 export function prefillSender(context, settings) {

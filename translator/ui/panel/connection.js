@@ -1,5 +1,5 @@
 // 연결: 연결 프로필 고르기와 모델 · 온도 · 추론 강도(시안 t2-settings-plan.html 의 modelPart).
-// 판의 '연결' 화면과 breeze 설정 창의 번역 칸(inline.js)이 같은 것을 그린다.
+// 패널의 '연결' 화면과 breeze 설정 창의 번역 칸(inline.js)이 같은 것을 그린다.
 // 연결 프로필은 쓰는 곳 층(layers 의 설정 model)에 적는다. 모델 · 온도 · 추론 강도은 번역이 읽는 자리(옛 번역 확장의 저장 자리,
 // store/settings.js readSettings 의 profile_model · profile_temperature · profile_reasoning)에 그대로 적는다.
 //
@@ -85,7 +85,7 @@ export function drawConnection(box, api, options = {}) {
 
     let typeModel = false;   // 모델을 목록 대신 직접 적는 중
     function paint() {
-        // 적는 중에는 다시 그리지 않는다. 포커스는 판이 그려진 root 에서 읽는다(판이 shadow root 안이면 문서의 activeElement 는 그 겉 칸)
+        // 적는 중에는 다시 그리지 않는다. 포커스는 패널이 그려진 root 에서 읽는다(패널이 shadow root 안이면 문서의 activeElement 는 그 겉 칸)
         const now = root.getRootNode().activeElement;
         if (now && root.contains(now) && now.matches('input')) return;
         const open = openFolds(root);

@@ -1,9 +1,9 @@
 // 답에 들어간 월드인포를 채팅에서 바로 보기.
 // 어떤 항목이 이번 답에 들어갔는지 보려면 월드인포 창을 열어 찾아야 했다 → 답마다 이름 줄(시각 옆)에 '월드인포 n' 표시, 누르면 이번에 들어간 항목 목록.
-// 실리태번이 프롬프트를 만들 때 내는 신호(world_info_activated: 들어간 항목 전부)를 받아 두었다가, 그 생성으로 붙는 답(message_received)에 적는다
-// (메시지 extra.breeze_wi, 지금 스와이프 기록에도 → 스와이프를 넘겨도 그 답의 것). 미리 보기 계산(dry run)은 신호가 안 와서 섞이지 않음.
+// 실리태번이 프롬프트를 만들 때 내는 이벤트(world_info_activated: 들어간 항목 전부)를 받아 두었다가, 그 생성으로 붙는 답(message_received)에 적는다
+// (메시지 extra.breeze_wi, 지금 스와이프 기록에도 → 스와이프를 넘겨도 그 답의 것). 미리 보기 계산(dry run)은 이벤트가 안 와서 섞이지 않음.
 // 답이 늦게 붙는 경우(채팅을 나간 사이 다른 확장이 답을 받아 나중에 채팅에 넣는 경우)를 위해, 받은 목록은 채팅 · 답 자리별로 이 기기에 적어 두고
-// 그 자리에 답이 나타나면(바로 · 다시 열 때 · 새로고침 뒤) 그 목록을 붙임. 다른 확장의 숨은 생성(quiet)도 같은 신호를 보내서 그건 받지 않음.
+// 그 자리에 답이 나타나면(바로 · 다시 열 때 · 새로고침 뒤) 그 목록을 붙임. 다른 확장의 숨은 생성(quiet)도 같은 이벤트를 보내서 그건 받지 않음.
 // 목록의 항목을 누르면 실리태번 편집 칸에서 그 항목을 엶. 손가락 기기도 누르기만으로 됨(마우스 올리기 없음).
 import { openInEditor } from './worldinfo_library.js';
 import { itemizedPrompts } from '../../../../itemized-prompts.js';
@@ -15,9 +15,9 @@ import { WI_FIRED_KEY } from '../lib/shared-keys.js';
 import { chipPainted, chipText, useChips, rivalInNameLine } from '../lib/name-chips.js';
 import { listenersOf, isOther } from '../lib/who.js';
 import { restOnce } from '../lib/rest-once.js';
-// 겹침 감지(둘 다일 때만 같은 일로 봄: 신호만 듣는 확장은 다른 일일 수 있음):
-//   ① 이름 줄에 남의 칸이 처음 보였을 때 한 번, 월드인포 발동 신호(world_info_activated)를 듣는 다른 확장 함수(lib/who.js listenersOf)가 있으면 후보
-//   ② 후보가 있을 때만, 답을 받은 뒤 그 답 이름 줄에 실리태번 틀에도 breeze 것도 아닌 칸이 새로 붙어 있으면(lib/name-chips.js) 같은 일 → 쉼
+// 겹침 감지(둘 다일 때만 같은 일로 봄: 이벤트만 듣는 확장은 다른 일일 수 있음):
+//   ① 이름 줄에 남의 칸이 처음 보였을 때 한 번, 월드인포 발동 이벤트(world_info_activated)를 듣는 다른 확장 함수(lib/who.js listenersOf)가 있으면 후보
+//   ② 후보가 있을 때만, 답을 받은 뒤 그 답 이름 줄에 실리태번 프레임에도 breeze 것도 아닌 칸이 새로 붙어 있으면(lib/name-chips.js) 같은 일 → 쉼
 //   실리태번 자체나 실리태번 안 확장이 듣는 것은 실리 기본으로 봄
 
 // 예전 답(이 기능을 켜기 전에 만든 답): 실리태번이 이 기기 브라우저에 남긴 프롬프트 내역(그 답을 만들 때 보낸 프롬프트 전체)에
@@ -102,10 +102,10 @@ function attachStored(id) {
     arr.splice(i, 1); st[k] = arr; writeStore(st);
     return true;
 }
-const RV = 2;   // 예전 답 찾기 방식 판(바꾸면 예전 방식으로 찾아 둔 목록을 다시 찾음)
+const RV = 2;   // 예전 답 찾기 방식 버전(바꾸면 예전 방식으로 찾아 둔 목록을 다시 찾음)
 let api = null, pending = null, events = null, observer = null, genType = null, releaseChips = null;
 const resting = restOnce(() => api);
-// 후보(월드인포 발동 신호를 듣는 다른 확장)는 이름 줄에 남의 칸이 보였을 때 처음 한 번만 찾음(함수마다 확장 파일을 훑어 비쌈)
+// 후보(월드인포 발동 이벤트를 듣는 다른 확장)는 이름 줄에 남의 칸이 보였을 때 처음 한 번만 찾음(함수마다 확장 파일을 훑어 비쌈)
 let rivalsAsk = null;
 const rivalsOf = () => (rivalsAsk ??= listenersOf(ctx().eventTypes.WORLD_INFO_ACTIVATED).then(list => list.filter(isOther)).catch(() => []));
 function checkRival(id) {
@@ -198,7 +198,7 @@ export function start(a) {
     ev.on('MESSAGE_UPDATED', onRendered);
     ev.on('CHAT_CHANGED', () => { pop.close(); candidates = null; restoreQueue = []; setTimeout(paintAll, 0); });
     // 예전 답 찾기(월드인포 목록을 다 훑음)는 채팅을 다 연 뒤 한가할 때(늦어도 3초)
-    ev.on('ITEMIZED_PROMPTS_LOADED', () => idle(queueOld, { timeout: 3000, fallbackMs: 300 }));   // 이 실리태번 판에 없는 신호면 넘김
+    ev.on('ITEMIZED_PROMPTS_LOADED', () => idle(queueOld, { timeout: 3000, fallbackMs: 300 }));   // 이 실리태번 버전에 없는 이벤트면 넘김
     document.getElementById('chat')?.addEventListener('click', onChatClick, true);
     // 옛 메시지를 더 불러오면(위로 스크롤) 새로 붙은 메시지에도
     observer = new MutationObserver(ms => { let more = false; for (const m of ms) m.addedNodes.forEach(n => { if (n.nodeType === 1 && n.classList.contains('mes')) { paint(n); const id = Number(n.getAttribute('mesid')); if (Number.isInteger(id)) { restoreQueue.push(id); more = true; } } }); if (more) restoreOld(); });

@@ -3,8 +3,8 @@ import { FEATURES } from '../features.js';
 import { esc, readStore as readLocal, writeStore as writeLocal } from '../lib/util.js';
 
 // index.js 가 가진 것(설정 · 창 · 목록): 순환 import 를 만들지 않게 index.js 가 읽힐 때 connect 로 넘겨 받음
-let dialog, settings;
-export function connect(host) { ({ dialog, settings } = host); }
+let settings;
+export function connect(host) { ({ settings } = host); }
 
 
 // 문제 보고: 설정 창과 따로 떠 있는 작은 칸(#breeze_report). 설정 창을 닫아도 남고, 머리줄을 끌어 옮기며, 접으면 상태 한 줄만 보인다.
@@ -98,7 +98,7 @@ export async function openReport() {
         window.addEventListener('resize', placeReport);
     }
     paintReport();
-    // 기록 중엔 상태 줄(접었으면 머리줄)의 시간 · 신호 수만 1초마다 고침. 칸이 닫히면 멈춤
+    // 기록 중엔 상태 줄(접었으면 머리줄)의 시간 · 이벤트 수만 1초마다 고침. 칸이 닫히면 멈춤
     clearInterval(reportTimer);
     reportTimer = setInterval(() => {
         const b = reportBox();

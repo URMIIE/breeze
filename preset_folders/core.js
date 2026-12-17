@@ -45,7 +45,7 @@ export function newerFirst(a, b) {
     return nfc(a).localeCompare(nfc(b), undefined, { numeric: true });
 }
 
-/** 같은 계열 열쇠: 버전 숫자, 'v', 끝의 '(1)' 같은 복사 표시를 뗀 이름. 계열이 같으면 지난 버전 접기에서 하나로 묶는다 */
+/** 같은 계열 키: 버전 숫자, 'v', 끝의 '(1)' 같은 복사 표시를 뗀 이름. 계열이 같으면 지난 버전 접기에서 하나로 묶는다 */
 export function familyKey(name) {
     return nfc(name).normalize('NFKC').toLowerCase()
         .replace(EMOJI, ' ')
@@ -58,7 +58,7 @@ export function familyKey(name) {
 
 // ───────── 이름별 폴더 ─────────
 const MAX_GRAM = 4;
-/** 이름 속 쓸 만한 낱말들: { w: 쓰인 꼴, k: 열쇠(소문자) }. '@만든이' 표시는 뺀다(시리즈가 아니라 만든 사람이라) */
+/** 이름 속 쓸 만한 낱말들: { w: 쓰인 형식, k: 키(소문자) }. '@만든이' 표시는 뺀다(시리즈가 아니라 만든 사람이라) */
 function tokens(name) {
     const plain = nfc(name).normalize('NFKC').replace(EMOJI, ' ').replace(/@\S+/g, ' ');
     return (plain.match(/\p{L}+/gu) || []).map(w => ({ w, k: w.toLowerCase() })).filter(t => useful(t.k));
@@ -69,7 +69,7 @@ const hasRun = (t, run) => (` ${t.map(x => x.k).join(' ')} `).includes(` ${run} 
  * 이름만으로 폴더를 짓는다(시리즈 기준).
  * 1) 이름마다 붙은 낱말 묶음(연속 1~4개) 가운데 다른 이름에도 가장 많이 나오는 것을 고르고, 같으면 긴 것.
  * 2) 혼자 남은 이름은, 고른 묶음이 어떤 폴더 항목의 60% 넘게에 들어 있으면 그 폴더로(Frankenstein 3.6 → Freaky Frankenstein).
- * 3) 폴더 이름은 모든 항목에 함께 있는 가장 긴 연속 낱말 묶음, 낱말마다 가장 많이 쓰인 꼴로(RE Celia, DEUS EX MACHINA).
+ * 3) 폴더 이름은 모든 항목에 함께 있는 가장 긴 연속 낱말 묶음, 낱말마다 가장 많이 쓰인 형식으로(RE Celia, DEUS EX MACHINA).
  * 두 개 이상 모인 것만 폴더, 나머지는 폴더 밖. 돌려주는 것: { groups: [{ key, label, items }], loose: [names] }
  */
 export function autoGroups(names) {
@@ -139,7 +139,7 @@ function scriptOf(w) {
     return 'other';
 }
 
-/** 이름별 보기: 자동 폴더에 사용자가 끌어 넣은 예외(fixed: 이름 → 열쇠, '' 은 폴더 밖), 폴더 순서(order), 폴더 안 순서(itemOrder), 바꾼 이름(labels)을 입힌다 */
+/** 이름별 보기: 자동 폴더에 사용자가 끌어 넣은 예외(fixed: 이름 → 키, '' 은 폴더 밖), 폴더 순서(order), 폴더 안 순서(itemOrder), 바꾼 이름(labels)을 입힌다 */
 export function nameView(names, { fixed = {}, order = [], itemOrder = {}, labels = {} } = {}) {
     const { groups, loose } = autoGroups(names);
     const byKey = new Map(groups.map(g => [g.key, { ...g, items: g.items.slice() }]));
@@ -163,7 +163,7 @@ export function nameView(names, { fixed = {}, order = [], itemOrder = {}, labels
     return { groups: list, loose: out };
 }
 /**
- * 이름별 폴더 순서 기록(nameItems: 열쇠 → 이름 목록)에서 지금 그 폴더에 없는 이름을 뺀다. 그 자리에서 고치고, 바뀌었으면 true.
+ * 이름별 폴더 순서 기록(nameItems: 키 → 이름 목록)에서 지금 그 폴더에 없는 이름을 뺀다. 그 자리에서 고치고, 바뀌었으면 true.
  * 휴지통에 간 것처럼 지금 없는 프리셋은 되살렸을 때를 위해 자리를 남겨 둔다
  */
 export function pruneNameItems(nameItems, names, fixed = {}) {
@@ -292,14 +292,14 @@ export function folderTree(folders) {
 /** 규칙: emoji 그림 글자 빼기, underscore 밑줄을 빈칸으로, copy 끝의 '(1)' 떼기, find/replace 글자 바꾸기 */
 export function tidyName(name, { emoji = false, underscore = false, copy = false, find = '', replace = '' } = {}) {
     let s = String(name);
-    // 한글 파일 이름은 NFD 로 올 때가 있어 찾을 글자와 비교는 NFC 로(찾는 글자가 없으면 이름 꼴은 그대로 둬 바뀐 것으로 잡히지 않게)
+    // 한글 파일 이름은 NFD 로 올 때가 있어 찾을 글자와 비교는 NFC 로(찾는 글자가 없으면 이름 형식은 그대로 둬 바뀐 것으로 잡히지 않게)
     if (find) { const n = nfc(s), f = nfc(find); if (n.includes(f)) s = n.split(f).join(replace); }
     if (emoji) s = s.replace(EMOJI, '');
     if (underscore) s = s.replace(/_+/g, ' ');
     if (copy) s = s.replace(/\s*\(\d+\)\s*$/, '');
     return s.replace(/\s+/g, ' ').trim();
 }
-// 서버가 파일 이름으로 받는 꼴과 같게(실리태번 sanitize-filename: 못 쓰는 글자, 제어 글자, 점만, 윈도 예약 이름, 끝 점 · 띄어쓰기, 255바이트).
+// 서버가 파일 이름으로 받는 형식과 같게(실리태번 sanitize-filename: 못 쓰는 글자, 제어 글자, 점만, 윈도 예약 이름, 끝 점 · 띄어쓰기, 255바이트).
 // 좁으면 화면에선 통과하고 서버에서 막혀 알림에 'name' 이 그대로 떴음
 const BAD_CHARS = /[\\/:*?"<>|\u0000-\u001f\u0080-\u009f]/;
 const RESERVED = /^(\.+|(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?)$/i;

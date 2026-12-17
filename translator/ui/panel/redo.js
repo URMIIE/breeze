@@ -1,4 +1,4 @@
-// 다시 번역 판의 안쪽 화면.
+// 다시 번역 패널의 안쪽 화면.
 // 그 답의 문단을 한 줄씩(대사는 말한 사람, 서술은 '서술' 표시와 함께) 보여 주고 무엇을 다시 번역할지 고르게 한다.
 // 맨 앞 '글 전체'는 답을 처음부터 다시 번역하고, '대사 전부' · '서술 전부'와 사람 버튼은 누를 때마다 그 문단들을 더한다(다 들어 있으면 뺀다).
 // 줄은 하나씩 넣고 뺀다. 대사만 보여 주면 서술 문단은 고를 수 없는 줄 알았다(보내는 쪽 job/redo.js 는 문단 번호만 본다).
@@ -6,12 +6,12 @@
 // 한 사람 것만 골랐으면 그 사람의 적어 둔 말투를 보여 주고, 이번에 적은 말투를 그 사람 말투로 적어 두게 한다.
 // 화면만 다룬다: 저장과 번역 요청은 api 를 넘겨준 쪽이 한다.
 //
-// api 꼴
+// api 형식
 //   data(): {
 //     rows: { at: number, said: boolean, who: string[] | string, text: string }[]
 //           그 답의 번역 문단. at = 문단 번호, said = 대사가 든 문단, who = 말한 사람(비었으면 누구 말인지 모름), text = 번역 글
 //     picked?: number[]            처음부터 골라 둘 문단 번호(사용자가 누른 대사)
-//     again?: object | null        실패한 다시 번역을 다시 열 때 그때 보낸 것(onGo 의 꼴). 글 전체, 상태창 줄, 부탁, 말투 적어 두기, 앞 번역 보내기를 다시 채운다
+//     again?: object | null        실패한 다시 번역을 다시 열 때 그때 보낸 것(onGo 의 형식). 글 전체, 상태창 줄, 부탁, 말투 적어 두기, 앞 번역 보내기를 다시 채운다
 //     names?: string[]             이 채팅에 나온 다른 사람(이 답에 나온 사람은 저절로 들어간다)
 //     tones?: { [name]: string }   사람마다 적어 둔 말투
 //     guessed?: boolean            누가 말했는지 적어 두기 전에 번역한 답이라 이름으로 짐작했으면 true
@@ -20,11 +20,11 @@
 //                                  before 는 화면에서 그 글 바로 뒤에 오는 문단 번호(그 문단 앞에 놓는다. 없으면 맨 아래)
 //   }
 //   setHead?({ title: string, sub: string, back: { label: string, onBack: () => void } | null })
-//           판 머리의 글. back 이 있으면 머리의 뒤로 가기를 이 화면이 맡고, null 이면 틀이 하던 대로 둔다
+//           패널 머리의 글. back 이 있으면 머리의 뒤로 가기를 이 화면이 맡고, null 이면 프레임이 하던 대로 둔다
 //   onWho(ats: number[], who: string)   누구 말인지 바로잡았을 때(바로 저장할 것)
 //   onGo({ whole: boolean, ats: number[], tone: string, keepTone: string | null, withBefore: boolean, status: string[] })
 //           status = 고른 상태창 글의 key(글 전체일 때는 빈 목록: 글 전체 번역이 상태창 글도 같이 묻는다)
-//           다시 번역. whole = 글 전체, ats = 고른 문단 번호, tone = 이번에 지킬 말투나 부탁(두 갈래 모두에 실린다),
+//           다시 번역. whole = 글 전체, ats = 고른 문단 번호, tone = 이번에 지킬 말투나 부탁(두 분류 모두에 실린다),
 //           keepTone = 이번 말투를 적어 둘 사람(없으면 null), withBefore = 앞 번역문을 모델에게 같이 보낼지(기본은 안 보냄)
 // 돌려주는 값: { refresh(), close() }. refresh 는 data() 를 다시 읽어 그리고(고른 것은 남긴다), close 는 듣기를 떼고 비운다.
 
@@ -32,8 +32,8 @@ import { fold as foldName } from '../../core/find.js';
 import { el, iconNode as icon } from '../dom.js';
 
 const UNKNOWN = '누구 말인지 모름';
-const ALL = '*';          // '대사 전부' 묶음의 열쇠
-const NARRATION = '#';    // '서술 전부' 묶음의 열쇠
+const ALL = '*';          // '대사 전부' 묶음의 키
+const NARRATION = '#';    // '서술 전부' 묶음의 키
 const NAMES_AT_ONCE = 6;  // 이름 고르기에서 한 번에 보이는 사람 수. 넘으면 이 답에 나온 사람만 보이고 나머지는 '다른 사람 N명'으로 접는다
 
 const button = (cls, act, props, ...kids) => el('button', { type: 'button', class: cls, 'data-act': act, ...props }, ...kids);
@@ -58,12 +58,12 @@ function nameJoiner(people = []) {
     return name => byKey.get(foldName(name)) ?? name;
 }
 
-/** 넘겨받은 문단을 읽기 좋은 꼴로. 한 사람의 여러 이름은 join 으로 한 이름에 모은다. 서술 문단은 말한 사람이 없다 */
+/** 넘겨받은 문단을 읽기 좋은 형식으로. 한 사람의 여러 이름은 join 으로 한 이름에 모은다. 서술 문단은 말한 사람이 없다 */
 function listRows(rows = [], join = name => name) {
     return rows.map(row => ({ at: Number(row.at), said: Boolean(row.said), who: row.said ? [...new Set(namesOf(row.who).map(join))] : [], text: plain(row.text) }));
 }
 
-/** 묶음: 사람마다(그 사람 대사 전부)와 누구 말인지 모르는 것을 대사 많은 차례로. 열쇠는 이름, 모름은 '' */
+/** 묶음: 사람마다(그 사람 대사 전부)와 누구 말인지 모르는 것을 대사 많은 차례로. 키는 이름, 모름은 '' */
 function peopleGroups(rows) {
     const byKey = new Map();
     for (const row of rows.filter(item => item.said)) {
@@ -85,12 +85,12 @@ function setGroups(rows) {
 }
 
 /**
- * @param {HTMLElement} host 판 안에서 이 화면이 들어갈 자리(높이가 정해진 상자)
- * @param {object} api 맨 위 주석의 꼴
+ * @param {HTMLElement} host 패널 안에서 이 화면이 들어갈 자리(높이가 정해진 상자)
+ * @param {object} api 맨 위 주석의 형식
  */
 export function mount(host, api) {
     const state = { rows: [], data: {}, picked: new Set(), status: [], statusPicked: new Set(), whole: false, asking: null, askingAll: false, keep: false, decide: null, decideName: '' };
-    // 공통 모습은 판의 뿌리(.btr-plan)에 걸려 있다. 다시 번역은 따로 여는 판이라 그 뿌리가 없으면 이 화면이 뿌리를 겸한다
+    // 공통 모습은 패널의 뿌리(.btr-plan)에 걸려 있다. 다시 번역은 따로 여는 패널이라 그 뿌리가 없으면 이 화면이 뿌리를 겸한다
     const root = el('div', { class: `btr-redo-root${host.closest('.btr-plan') ? '' : ' btr-plan phone fix'}` });
     const parts = buildShell(root);
     host.replaceChildren(root);
@@ -122,7 +122,7 @@ export function mount(host, api) {
     const onInput = event => inputAct(ctx, event.target);
     const onFocusIn = event => typingMode(ctx, event.target, true);
     const onFocusOut = event => typingMode(ctx, event.target, false);
-    // 판 안을 누르는 중인지: 누르면 켜고, 누름이 끝나거나(click) 스크롤로 바뀌면(pointercancel) 끈다
+    // 패널 안을 누르는 중인지: 누르면 켜고, 누름이 끝나거나(click) 스크롤로 바뀌면(pointercancel) 끈다
     const onPointerDown = () => { ctx.pressing = true; };
     const onPointerCancel = () => { ctx.pressing = false; };
     const events = [['click', onClick], ['input', onInput], ['focusin', onFocusIn], ['focusout', onFocusOut], ['pointerdown', onPointerDown], ['pointercancel', onPointerCancel]];
@@ -141,7 +141,7 @@ export function mount(host, api) {
     };
 }
 
-/** 한 번만 만드는 틀. 입력 칸은 다시 그리지 않는다(쓰는 중에 커서가 날아가지 않게) */
+/** 한 번만 만드는 프레임. 입력 칸은 다시 그리지 않는다(쓰는 중에 커서가 날아가지 않게) */
 function buildShell(root) {
     const tone = el('input', { class: 'input', type: 'text', maxlength: 200, 'data-role': 'tone', placeholder: '이번에 지킬 말투나 부탁 (비워도 돼요)', 'aria-label': '이번에 지킬 말투나 부탁' });
     const before = el('input', { type: 'checkbox', 'data-role': 'with-before' });
@@ -283,7 +283,7 @@ function rowNode(ctx, row) {
             button('rq', 'toggle', { 'data-at': row.at }, row.text)));
 }
 
-/** 상태창 글 한 줄(번역이 없는 글): 문단 줄과 같은 꼴에 '상태창' 표시 */
+/** 상태창 글 한 줄(번역이 없는 글): 문단 줄과 같은 형식에 '상태창' 표시 */
 function statusNode({ state }, line, i) {
     const on = !state.whole && state.statusPicked.has(i);
     return el('div', { class: `rrow${on ? ' on' : ''}` },
@@ -490,7 +490,7 @@ function inputAct(ctx, target) {
 }
 
 /**
- * 휴대폰에서 말투 칸을 누르면 키보드가 판을 가리므로 목록을 한 줄로 접고, 말투 칸과 큰 버튼만 남긴다.
+ * 휴대폰에서 말투 칸을 누르면 키보드가 패널을 가리므로 목록을 한 줄로 접고, 말투 칸과 큰 버튼만 남긴다.
  * 마우스가 있는 기기(hover 가 되는 기기)에서는 키보드가 화면을 가리지 않으니 접지 않는다
  */
 function typingMode(ctx, target, on) {
@@ -499,12 +499,12 @@ function typingMode(ctx, target, on) {
         if (globalThis.matchMedia?.('(hover: none)').matches) ctx.root.classList.add('typing');
         return;
     }
-    // 판 안을 눌러서 칸을 떠난 것이면 접힌 목록을 누름이 끝난 뒤에 편다(먼저 펴면 누른 자리에 다른 버튼이 와서 그것이 눌린다)
+    // 패널 안을 눌러서 칸을 떠난 것이면 접힌 목록을 누름이 끝난 뒤에 편다(먼저 펴면 누른 자리에 다른 버튼이 와서 그것이 눌린다)
     if (ctx.pressing) return;
     ctx.root.classList.remove('typing');
 }
 
 /** 누름이 끝났는데 말투 칸에서 벗어나 있으면 접은 목록을 편다 */
 function endTyping(ctx) {
-    if (ctx.root.getRootNode().activeElement !== ctx.parts.tone) ctx.root.classList.remove('typing');   // 판이 shadow root 안이면 포커스는 그 root 에서 읽는다
+    if (ctx.root.getRootNode().activeElement !== ctx.parts.tone) ctx.root.classList.remove('typing');   // 패널이 shadow root 안이면 포커스는 그 root 에서 읽는다
 }

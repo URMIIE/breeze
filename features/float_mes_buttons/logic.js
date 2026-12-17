@@ -7,7 +7,7 @@ const ICON_STYLE = /^fa-(solid|regular|brands|light|thin|duotone|fw|lg|xs|sm)$/;
 
 /**
  * 버튼 종류 이름: 실리태번, 확장이 붙인 첫 클래스. 같은 메시지 안에 같은 클래스 버튼이 또 있으면(한 확장이 버튼 여럿에 같은 클래스)
- * 아이콘(없으면 data 값)까지 붙여 가른다. 꼴은 버튼 숨기고 꺼내기의 이름과 같아 CSS 선택자로 그대로 쓸 수 있다('.' + 이름).
+ * 아이콘(없으면 data 값)까지 붙여 가른다. 형식은 버튼 숨기고 꺼내기의 이름과 같아 CSS 선택자로 그대로 쓸 수 있다('.' + 이름).
  * @param {string[]} classes 버튼의 클래스들
  * @param {number} sameInScope 같은 메시지 안에서 첫 클래스가 같은 버튼 수
  * @param {[string, string][]} attrs 버튼의 속성들 [이름, 값]
@@ -20,7 +20,7 @@ export function keyFrom(classes, sameInScope, attrs = []) {
     const data = attrs.find(([n, v]) => n.startsWith('data-') && v && /^[\w-]+$/.test(v));
     return data ? `${base}[${data[0]}="${data[1]}"]` : base;
 }
-/** 저장된 종류 이름이 버튼 숨기고 꺼내기가 만드는 꼴인지(아니면 선택자로 쓰지 않음) */
+/** 저장된 종류 이름이 버튼 숨기고 꺼내기가 만드는 형식인지(아니면 선택자로 쓰지 않음) */
 export const validKey = k => typeof k === 'string' && /^[\w-]+(\.[\w-]+|\[data-[\w-]+="[\w-]+"\])?$/.test(k);
 
 // 메시지 상태에 따라 둘 중 하나만 보이는 짝 버튼: 목록엔 앞 이름 하나로 두고, 누를 땐 지금 보이는 쪽을 누른다
@@ -72,7 +72,7 @@ export function moveKey(list, from, to) {
     out.splice(Math.min(Math.max(0, to), out.length), 0, k);
     return out;
 }
-/** 저장된 목록을 쓸 수 있는 꼴로: 이름 꼴이 맞는 것만, 짝은 앞 이름으로, 겹침 없이 */
+/** 저장된 목록을 쓸 수 있는 형식으로: 이름 형식이 맞는 것만, 짝은 앞 이름으로, 겹침 없이 */
 export const cleanList = list => (Array.isArray(list) ? [...new Set(list.filter(validKey).map(leadOf))] : null);
 
 /** 처음 켰을 때 펼칠 버튼: 이 기능을 만든 까닭인 문단 재생성과 자주 쓰는 편집, 복사(이 중 이름을 아는 것만 넣음) */

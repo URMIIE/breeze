@@ -26,7 +26,7 @@ function earlyStylesPatch(feature, job) {
     };
 }
 
-// claims-early.js 를 첫 스크립트 맨 앞에 붙이는 조각: 자리 장부의 받침(칸에 붙는 브라우저 신호, breeze 를 거치지 않은 fetch 를 적음)
+// claims-early.js 를 첫 스크립트 맨 앞에 붙이는 조각: 자리 장부의 받침(칸에 붙는 브라우저 이벤트, breeze 를 거치지 않은 fetch 를 적음)
 const CLAIMS_EARLY_MARK = '/* breeze claims-early */';
 const CLAIMS_EARLY_PATCH = {
     feature: 'claims_early',
@@ -42,10 +42,162 @@ const CLAIMS_EARLY_PATCH = {
     ],
 };
 
+// 확장 나중에 켜기: /scripts/extensions.js 안에 들어가 확장마다 켜는 데 걸린 시간을 적고, 고른 확장은 화면이 뜬 뒤에 켬.
+// 글로 바꿔 끼우므로(toString) 이 함수는 넘겨받은 host 와 브라우저 것만 씀. 시간 적기는 늘, 미루기는 breeze 설정에서 고른 것만
+export function extensionLater(host) {
+    const rows = [], marks = {}, waiting = [], held = new Set();
+    const now = () => performance.now();
+    const settings = () => host.settings().breeze;
+    // breeze 가 꺼졌거나 없으면 고를 화면도 없으므로 미루지 않음(폴더 이름은 바뀔 수 있어 manifest 의 함수 이름으로 찾음)
+    const isBreeze = (manifest) => manifest?.generate_interceptor === 'breezeGenerateInterceptor';
+    const enabledEntries = () => Object.entries(host.manifests()).filter(([name]) => !host.settings().disabledExtensions?.includes(name));
+    const breezeOn = () => enabledEntries().some(([, manifest]) => isBreeze(manifest));
+    /** 미룰 수 없는 까닭: 'breeze' 이 확장 | 'core' 기본 확장 | 'needed' 다른 확장이 필요로 함 | null 미룰 수 있음.
+     *  보내는 글을 바꾸는 확장(generate_interceptor)은 막지 않음: 같은 일을 이벤트로 하는 확장은
+     *  manifest 로 알 수 없어 그쪽만 고를 수 있었음. 켜지기 전에 보낸 답에 그 확장 몫이 빠질 뿐 오류는 없음(실리태번은 없는 함수를 건너뜀) */
+    function fixed(name) {
+        const manifest = host.manifests()[name];
+        if (isBreeze(manifest)) return 'breeze';
+        if (!name.startsWith('third-party/')) return 'core';
+        return enabledEntries().some(([, other]) => Array.isArray(other.dependencies) && other.dependencies.includes(name)) ? 'needed' : null;
+    }
+    // 끝은 그다음 타이머 차례에 적음: 확장 대부분의 초기화(jQuery(() => …))가 파일을 읽은 바로 뒤 타이머로 돌아 다음 확장 몫으로 찍히지 않게
+    function begin(name, later = false) {
+        const row = { name, later, start: now(), loaded: null, end: null };
+        rows.push(row);
+        return row;
+    }
+    function end(row) {
+        row.loaded = now();
+        setTimeout(() => { row.end ??= now(); });
+    }
+
+    // 나중에 켠 확장은 그사이 열린 채팅의 '채팅 열림'을 못 받음 → 새로 건 처리기에만 한 번 알림
+    const { eventSource, event_types } = host;
+    const listeners = () => eventSource.events[event_types.CHAT_CHANGED] || [];
+    let known = new Set(), chat = null;
+    const onChat = (id) => { chat = id; known = new Set(listeners()); };
+    async function tellChat() {
+        for (const listener of [...listeners()]) {
+            if (known.has(listener)) continue;
+            known.add(listener);
+            if (!chat || host.chatId() !== chat) continue;
+            try { await listener.call(eventSource, chat); } catch (error) { console.error('[Breeze] 나중에 켠 확장에 열린 채팅 알리기', error); }
+        }
+    }
+    // 화면을 그릴 틈을 주고 다음 확장으로. 길게 잡으면 움직이는 테마처럼 늘 바쁜 화면에서 확장마다 그만큼 늦게 켜짐(1초일 때 10개에 5~7초)
+    const rest = () => new Promise(done => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => done(), { timeout: 200 }) : setTimeout(done, 50)));
+    async function run() {
+        known = new Set(listeners());
+        for (const { name, manifest, style } of waiting.splice(0)) {
+            await rest();
+            const row = begin(name, true);
+            try {
+                await host.load(name, manifest, style);
+            } catch (error) {
+                row.failed = true;
+                host.failed(name, manifest, error);
+            }
+            end(row);
+            await new Promise(done => setTimeout(done));
+            await tellChat();
+        }
+        marks.laterDone = now();
+        for (const ms of [1000, 3000]) setTimeout(tellChat, ms);   // 파일을 더 읽은 뒤 처리기를 거는 확장
+    }
+    /** 미룰 확장이면 CSS 만 제자리에 넣고 true. 실리태번이 확장을 다시 훑을 때(Extras 연결)도 두 번 켜지지 않게 계속 true */
+    function hold(name, manifest) {
+        if (held.has(name)) return true;
+        if (marks.ready != null) return false;
+        const s = settings();
+        if (!s?.enabled?.extension_later || !s.options?.extension_later?.names?.includes(name) || fixed(name) || !breezeOn()) return false;
+        held.add(name);
+        const style = host.style(name, manifest);
+        style.catch(() => {});   // 실패는 켤 때(load) 다룸
+        waiting.push({ name, manifest, style });
+        return true;
+    }
+    function loop(phase) {
+        if (marks.ready != null) return;
+        marks[phase] ??= now();
+        if (phase !== 'done') return;
+        // 마지막 확장 뒤에는 실리태번이 남은 준비를 곧바로 이어서 하므로 그 몫을 빼고 적음
+        const last = rows.at(-1);
+        if (last) last.end ??= last.loaded;
+    }
+    eventSource.on(event_types.CHAT_CHANGED, onChat);
+    const onReady = () => {
+        if (marks.ready != null) return;
+        marks.ready = now();
+        if (waiting.length) setTimeout(run);
+        else eventSource.removeListener(event_types.CHAT_CHANGED, onChat);
+    };
+    eventSource.on(event_types.APP_READY, onReady);
+
+    const report = () => {
+        let before = 0;
+        const list = rows.map((row) => {
+            const until = row.end ?? now(), ms = Math.max(0, until - Math.max(row.start, before));
+            before = Math.max(before, until);
+            return { name: row.name, title: host.manifests()[row.name]?.display_name || row.name.replace('third-party/', ''), ms, later: row.later, failed: !!row.failed, fixed: fixed(row.name) };
+        });
+        return { list, marks: { ...marks }, waiting: waiting.length };
+    };
+    globalThis.__breezeExtensionTimes = report;
+    return { hold, begin, end, loop };
+}
+const EXTENSION_LATER_PATCH = {
+    feature: 'extension_later',
+    url: '/scripts/extensions.js',
+    steps: [
+        {
+            find: 'async function activateExtensions() {\n    extensionLoadErrors.clear();\n',
+            replace: `${extensionLater.toString()}
+let breezeLater = null;
+const getBreezeLater = () => (breezeLater ??= extensionLater({
+    eventSource, event_types,
+    settings: () => extension_settings,
+    manifests: () => manifests,
+    chatId: () => getContext().chatId,
+    style: addExtensionStyle,
+    async load(name, manifest, style) {
+        await addExtensionLocale(name, manifest).catch(() => {});
+        await Promise.all([addExtensionScript(name, manifest), style]);
+        activeExtensions.add(name);
+        await callExtensionHook(name, 'activate');
+    },
+    failed(name, manifest, err) {
+        console.log('Could not activate extension', name, err);
+        extensionLoadErrors.add(t\`Extension "\${manifest.display_name || name}" failed to load: \${err}\`);
+        $('#extensions_details').addClass('warning');
+    },
+}));
+
+async function activateExtensions() {
+    extensionLoadErrors.clear();
+    getBreezeLater().loop('start');
+`,
+        },
+        {
+            find: "            try {\n                console.debug('Activating extension', name);\n",
+            replace: "            if (breezeLater.hold(name, manifest)) continue;\n            const breezeRow = breezeLater.begin(name);\n            try {\n                console.debug('Activating extension', name);\n",
+        },
+        {
+            find: '                promises.push(promise);\n            } catch (error) {\n                console.error(\'Could not activate extension\', name, error);\n            }\n',
+            replace: '                promises.push(promise);\n            } catch (error) {\n                console.error(\'Could not activate extension\', name, error);\n            }\n            breezeLater.end(breezeRow);\n',
+        },
+        {
+            find: '    await Promise.allSettled(promises);\n    $(\'#extensions_details\').toggleClass(\'warning\', extensionLoadErrors.size > 0);\n',
+            replace: '    breezeLater.loop(\'done\');\n    await Promise.allSettled(promises);\n    $(\'#extensions_details\').toggleClass(\'warning\', extensionLoadErrors.size > 0);\n',
+        },
+    ],
+};
+
 export const CLIENT_PATCHES = [
     CLAIMS_EARLY_PATCH,
-    // 메시지 꾸미기 고리(MessageFormatter)의 목록을 읽고, 메시지 하나를 그릴 때 고리를 건너뛸 자리. 실리태번은 고리 목록을 밖에서 못 보게 막아 둠.
-    // 메시지별 정규식 유지가 씀: 글만 보고 저장해 둔 모양을 내주는 고리가 다른 프리셋으로 그릴 메시지에 옛 모양을 내주면 그 메시지에서만 건너뜀
+    EXTENSION_LATER_PATCH,
+    // 메시지 꾸미기 훅(MessageFormatter)의 목록을 읽고, 메시지 하나를 그릴 때 훅을 건너뛸 자리. 실리태번은 훅 목록을 밖에서 못 보게 막아 둠.
+    // 메시지별 정규식 유지가 씀: 글만 보고 저장해 둔 모양을 내주는 훅이 다른 프리셋으로 그릴 메시지에 옛 모양을 내주면 그 메시지에서만 건너뜀
     {
         feature: 'format_hooks',
         url: '/scripts/message-formatter.js',
@@ -76,7 +228,7 @@ export const CLIENT_PATCHES = [
             },
         ],
     },
-    // body:has(X) 꼴 규칙은 그 규칙이 처음 따져질 때 body 에 표시가 붙어 새로고침까지 화면 전체를 자주 다시 계산하게 함.
+    // body:has(X) 형식 규칙은 그 규칙이 처음 따져질 때 body 에 표시가 붙어 새로고침까지 화면 전체를 자주 다시 계산하게 함.
     // 확장 스타일이 붙기 전에 돌아야 해서 페이지의 첫 스크립트 맨 앞에 붙임(코드는 light-has.js)
     // breeze 모양 먼저(추론 칸 · 확장 창 · 로딩 화면)도 같은 코드가 같은 훑기에서 함: 여러 기능이 켜져도 코드는 한 번만 넣고, 맨 앞에 켜진 일 표시만 더함
     earlyStylesPatch('light_has', 'has'),

@@ -1,4 +1,4 @@
-// 다시 번역: 다시 번역 판에 줄 것을 만들고, 판을 열기 전에 열 수 있는지 본다.
+// 다시 번역: 다시 번역 패널에 줄 것을 만들고, 패널을 열기 전에 열 수 있는지 본다.
 
 import { openRedo as redoOf, undoRedo, undoState } from './redo.js';
 import { refusalFilter } from './run.js';
@@ -22,7 +22,7 @@ import { createPlace } from '../../lib/keep-place.js';
  * @param {Function} deps.saveSpeech 사람마다 이번 답의 마지막 대사를 적는다
  * @param {(message: object) => object[]} deps.spacersFor 띄어쓰기 대신 쓴 글자를 되돌리는 정규식
  * @param {(id: number, message?: object) => boolean} deps.redrawMessage  @param {() => void} deps.paintAll
- * @param {(message: object, options: object) => void} deps.openPanel 다시 번역 판을 연다(ui/panel/open.js openRedo)
+ * @param {(message: object, options: object) => void} deps.openPanel 다시 번역 패널을 연다(ui/panel/open.js openRedo)
  */
 export function createRedoLink(deps) {
     const { context, layers, queue, guards, notice } = deps;
@@ -36,12 +36,12 @@ export function createRedoLink(deps) {
         layers.savePerson({ ...plain, style: tone }, place === 'chat' ? 'chat' : 'card');
     }
 
-    /** 다시 번역 판에 줄 것(ui/panel/open.js 의 api.redo 꼴) */
+    /** 다시 번역 패널에 줄 것(ui/panel/open.js 의 api.redo 형식) */
     async function redoFor(message) {
         await layers.ready();
         const c = context(), settings = deps.gathered().settings;
         // 받은 번역으로 그 답을 통째로 다시 그리면 높이가 바뀌어 읽던 자리를 놓쳤다:
-        // 그리기 전에 화면 맨 위 문단을 적어 두고 그린 뒤 그 문단으로 돌린다(늦게 커지는 상태창 틀도 잠깐 따라 맞춘다)
+        // 그리기 전에 화면 맨 위 문단을 적어 두고 그린 뒤 그 문단으로 돌린다(늦게 커지는 상태창 프레임도 잠깐 따라 맞춘다)
         const save = async target => {
             const chat = document.getElementById('chat');
             place ??= chat ? createPlace(chat) : null;

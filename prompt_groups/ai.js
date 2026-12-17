@@ -32,7 +32,7 @@ export const TRANS_RULES = 'Translate each group label into short, natural Korea
 export function promptSets() {
     const s = settings();
     if (!Array.isArray(s.promptSets)) s.promptSets = [];
-    // 예전 판(지시문 하나만 고치던 것)에서 이어받기
+    // 예전 버전(지시문 하나만 고치던 것)에서 이어받기
     if (s.aiGroupRules || s.transRules) {
         const id = newId();
         s.promptSets.push({ id, name: tr`My instructions`, group: s.aiGroupRules || AI_GROUP_RULES, trans: s.transRules || TRANS_RULES });
@@ -172,21 +172,23 @@ function aiModelsOf(source) {
     return { list: [...new Set(list)], current, loading: fetching.has(cacheKeyOf(source)) };
 }
 
+// 연결 프로필로 보내는 AI 요청
+async function aiCallProfile(c, s, o, messages, signal) {
+    const profile = aiProfiles().find(p => p.id === s.aiProfile);
+    if (!profile) throw new Error(tr`Pick a connection profile.`);
+    if (!c.ConnectionManagerRequestService) throw new Error(tr`Turn on SillyTavern's Connection Manager extension.`);
+    const payload = { custom_prompt_post_processing: 'merge', reasoning_effort: 'low' };
+    if (String(s.aiModel || '').trim()) payload.model = String(s.aiModel).trim();
+    if (profile.api === 'vertexai') Object.assign(payload, { vertexai_auth_mode: o.vertexai_auth_mode || 'express', ...(o.vertexai_express_project_id ? { vertexai_express_project_id: o.vertexai_express_project_id } : {}) });
+    const res = await c.ConnectionManagerRequestService.sendRequest(profile.id, messages, 8192, { stream: false, signal, extractData: true, includePreset: true }, payload);
+    return String(res?.content ?? res ?? '');
+}
 /** AI 요청: 연결 방식: 지금 채팅 연결 / 연결 프로필(+모델) / 공급자 직접(+모델). 그룹 나누기는 깊이 추론할 일이 아니라 추론 수준은 낮게 */
 async function aiCall(system, prompt, signal) {
     const c = SillyTavern.getContext(), s = settings();
     const messages = [{ role: 'system', content: system }, { role: 'user', content: prompt }];
     const o = c.chatCompletionSettings || {};
-    if (s.aiMode === 'profile') {
-        const profile = aiProfiles().find(p => p.id === s.aiProfile);
-        if (!profile) throw new Error(tr`Pick a connection profile.`);
-        if (!c.ConnectionManagerRequestService) throw new Error(tr`Turn on SillyTavern's Connection Manager extension.`);
-        const payload = { custom_prompt_post_processing: 'merge', reasoning_effort: 'low' };
-        if (String(s.aiModel || '').trim()) payload.model = String(s.aiModel).trim();
-        if (profile.api === 'vertexai') Object.assign(payload, { vertexai_auth_mode: o.vertexai_auth_mode || 'express', ...(o.vertexai_express_project_id ? { vertexai_express_project_id: o.vertexai_express_project_id } : {}) });
-        const res = await c.ConnectionManagerRequestService.sendRequest(profile.id, messages, 8192, { stream: false, signal, extractData: true, includePreset: true }, payload);
-        return String(res?.content ?? res ?? '');
-    }
+    if (s.aiMode === 'profile') return aiCallProfile(c, s, o, messages, signal);
     let source = o.chat_completion_source, model = c.getChatCompletionModel?.();
     if (s.aiMode === 'provider') {
         source = s.aiSource || source;

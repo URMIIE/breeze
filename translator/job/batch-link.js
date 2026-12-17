@@ -27,7 +27,7 @@ export function linkBatch(deps) {
     const { context } = deps;
     let label = '';   // 채팅 전부 번역을 시작한 채팅의 이름(끝 알림에 쓴다)
     let shown = null;   // 채팅 전부 번역 중 진행 표시에 줄 것: { answers: { at, total }, onStop, onJump }
-    let home = '';   // 채팅 전부 번역을 시작한 채팅(job/away.js chatName): 이어 받기의 셈을 그 채팅 열쇠로 적는다
+    let home = '';   // 채팅 전부 번역을 시작한 채팅(job/away.js chatName): 이어 받기의 셈을 그 채팅 키로 적는다
     let beat = null;   // 이어 받기를 켠 채 도는 동안 셈을 다시 적는 시계(다른 탭이 도는 중인 셈을 가져가지 않게: store/held-batch.js)
 
     /** 이어 받기를 켰으면 채팅 전부 번역의 셈을 적어 둔다(새로고침 뒤 그 채팅을 열면 이어 간다) */

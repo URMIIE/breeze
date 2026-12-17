@@ -4,10 +4,10 @@
 //   → 찾기 칸 → 걸러 보기 → 줄 목록. 줄을 누르면 그 줄 바로 아래에 고치는 칸이 펼쳐진다. 여러 줄 고르기, 전부 비우기 확인, 빈 화면.
 // 화면만 다룬다: 줄의 저장, 지우기, 번역 요청은 api 를 넘겨준 쪽이 한다(글꼴 · 정규식 고르기만 설정에 바로 적는다).
 //
-// api 꼴
+// api 형식
 //   data(): {
 //     lines: {
-//       id: string,            줄의 열쇠
+//       id: string,            줄의 키
 //       text: string,          저장된 번역
 //       src: string,           원문
 //       kind: 'message' | 'regex' | 'worldinfo' | '',   원문이 적혀 있던 곳의 종류. 모르면 ''(그 칸을 비워 둔다. 짐작해 적지 않는다)
@@ -21,9 +21,9 @@
 //     nowHasStatus?: boolean   지금 답에 상태창이 있는지(빈 화면에서 '지금 답의 상태창 번역하기'를 보일지)
 //   }
 //   context?: () => object     실리태번 getContext. 주면 한글 글꼴 · 원문으로 볼 정규식 줄이 보인다
-//   titled?: boolean           false 면 화면 이름 줄을 그리지 않는다(틀이 머리에 이름을 그리는 자리)
+//   titled?: boolean           false 면 화면 이름 줄을 그리지 않는다(프레임이 머리에 이름을 그리는 자리)
 //   setHead?({ title, sub, back: { label, onBack } | null })
-//           판 머리의 글. back 이 있으면 머리의 뒤로 가기를 이 화면이 맡는다. 이 함수가 없으면 화면 안에 뒤로 가기 줄을 그린다
+//           패널 머리의 글. back 이 있으면 머리의 뒤로 가기를 이 화면이 맡는다. 이 함수가 없으면 화면 안에 뒤로 가기 줄을 그린다
 //   onSave(id: string, text: string)        줄 번역을 직접 고쳐 저장(여러 조각 줄은 조각 사이를 | 로 나눈 글)
 //   onRetranslate(ids: string[])            고른 줄을 묶어 재번역(요청 1번)
 //   onRemove(ids: string[])                 줄 지우기(다음에 나오면 새로 번역)
@@ -67,7 +67,7 @@ function placeMark(line) {
     return messagePlace(line.name) || '메시지에 있던 글';
 }
 
-/** '채팅 이름 #번호'(store/status.js placeName 의 꼴) → '채팅 이름 채팅의 12번 메시지' */
+/** '채팅 이름 #번호'(store/status.js placeName 의 형식) → '채팅 이름 채팅의 12번 메시지' */
 function messagePlace(name) {
     const cut = String(name || '').lastIndexOf(' #');
     return cut > 0 ? `${name.slice(0, cut)} 채팅의 ${name.slice(cut + 2)}번 메시지` : '';
@@ -83,8 +83,8 @@ function whereRows(line) {
 }
 
 /**
- * @param {HTMLElement} host 판 안에서 이 화면이 들어갈 자리
- * @param {object} api 맨 위 주석의 꼴
+ * @param {HTMLElement} host 패널 안에서 이 화면이 들어갈 자리
+ * @param {object} api 맨 위 주석의 형식
  */
 export function mount(host, api) {
     const state = { data: {}, lines: [], counts: {}, filter: 'now', query: '', mode: 'list', cur: null, picked: new Set(), confirm: null, keepManual: true, shown: null, heights: new Map(), rowH: new Map(), win: [0, 0], scrollY: 0, groupTop: 0, viewH: 0, nodes: new Map() };
@@ -93,7 +93,7 @@ export function mount(host, api) {
     const ctx = { state, parts, root };
     ctx.paint = () => paintAll(ctx);
     const place = (where, given) => {
-        // 공통 모습은 판의 뿌리(.btr-plan)에 걸려 있다. 그 뿌리 없이 그려지는 자리에서는 이 화면이 뿌리를 겸한다
+        // 공통 모습은 패널의 뿌리(.btr-plan)에 걸려 있다. 그 뿌리 없이 그려지는 자리에서는 이 화면이 뿌리를 겸한다
         root.className = `btr-status-root${where.closest('.btr-plan') ? '' : ' btr-plan phone fix'}`;
         Object.assign(ctx, { api: given, tools: given.context ? optionTools(given.context) : null, wide: given.wide ?? Boolean(where.closest('.rcol')) });
         where.replaceChildren(root);
@@ -114,7 +114,7 @@ export function mount(host, api) {
     ctx.paint();
     return {
         refresh() { load(ctx, false); ctx.paint(); },
-        /** 떼어 두기: 열린 고치는 칸 · 고르기 · 확인 판은 접는다(다시 열면 목록 맨 위부터) */
+        /** 떼어 두기: 열린 고치는 칸 · 고르기 · 확인 패널은 접는다(다시 열면 목록 맨 위부터) */
         park() {
             leaveSub(ctx);
             Object.assign(state, { mode: 'list', cur: null, confirm: null, query: '' });
@@ -158,7 +158,7 @@ function load({ state, api }, first) {
     if (first || !state.counts.now) state.filter = state.counts.now ? 'now' : 'all';
 }
 
-/** 한 번만 만드는 틀. 입력 칸은 다시 그리지 않는다(쓰는 중에 커서가 날아가지 않게) */
+/** 한 번만 만드는 프레임. 입력 칸은 다시 그리지 않는다(쓰는 중에 커서가 날아가지 않게) */
 function buildShell(root) {
     const parts = {
         list: el('div', { class: 'slist' }),
@@ -200,8 +200,8 @@ function paintAll(ctx) {
 
 /**
  * 글꼴 · 정규식 화면과 여러 줄 고르기에서는 뒤로 가기가 목록으로 돌아온다.
- * 머리는 한 줄: 판 머리(휴대폰) · 오른쪽 칸 이름(PC)에 '뒤로 + 지금 화면 이름'. 판 머리를 못 받는 자리에서만 화면 안에 그 줄을 그린다
- * (판 머리 · 화면 안 뒤로 줄 · 화면 제목이 따로 있으면 같은 머리가 세 겹이었다)
+ * 머리는 한 줄: 패널 머리(휴대폰) · 오른쪽 칸 이름(PC)에 '뒤로 + 지금 화면 이름'. 패널 머리를 못 받는 자리에서만 화면 안에 그 줄을 그린다
+ * (패널 머리 · 화면 안 뒤로 줄 · 화면 제목이 따로 있으면 같은 머리가 세 겹이었다)
  */
 function paintHead(ctx) {
     const { state, api, parts } = ctx;
@@ -215,7 +215,7 @@ function paintHead(ctx) {
 
 const findLine = (state, id) => state.byId.get(id) ?? null;
 
-/** 지금 보이는 줄: 찾는 글이 있으면 늘 전부에서 찾고, 없으면 고른 버튼으로 거른다. 같은 조건이면 앞서 거른 것을 다시 쓴다 */
+/** 지금 보이는 줄: 찾는 글이 있으면 늘 전부에서 찾고, 없으면 고른 버튼으로 걸러낸다. 같은 조건이면 앞서 걸러낸 것을 다시 쓴다 */
 function visibleLines(state) {
     const key = `${state.filter}|${state.query}`;
     if (state.shown?.key === key) return state.shown.lines;
@@ -491,7 +491,7 @@ function leaveSub(ctx) {
     ctx.leaveSub = null;
 }
 
-// ---------- 지우기 확인: 판 아래에서 올라오는 작은 판 ----------
+// ---------- 지우기 확인: 패널 아래에서 올라오는 작은 패널 ----------
 
 function paintLayer({ state, parts }) {
     const ask = state.confirm;
@@ -594,7 +594,7 @@ function inputAct(ctx, target) {
     });
 }
 
-// ---------- 판에 잇기 ----------
+// ---------- 패널에 잇기 ----------
 
 /** 맨 끝 답의 화면 글자(목록의 '지금 답'을 가리려고) */
 function lastShownText(context) {
@@ -616,7 +616,7 @@ function redoneText({ asked, learned }, skipped) {
 }
 
 /**
- * 상태창 번역의 기록과 요청을 화면의 api 꼴로 묶는다.
+ * 상태창 번역의 기록과 요청을 화면의 api 형식으로 묶는다.
  * 기록은 상태창 번역(screen/start.js)과 같은 것을 연다: 여기서 고친 것과 그쪽이 새로 받은 번역이 서로를 덮지 않게.
  * @param {{ rec: object, save: () => void }} book  @param {object | null} screen screenTools()  @param {object} api 화면 등록이 받는 api
  */
@@ -680,7 +680,7 @@ function statusApi({ rec, save }, screen, api) {
 
 // 캐릭터마다 한 번 만든 화면을 떼어 두었다가 다시 열 때 그대로 붙인다(기록 읽기 · 줄 만들기를 여는 순간에 하지 않게).
 // 붙인 뒤 한가할 때 기록을 다시 읽어 바뀐 것만큼 다시 그린다
-const views = new Map();   // 캐릭터 열쇠 → Promise<{ book, screen, handle }>
+const views = new Map();   // 캐릭터 키 → Promise<{ book, screen, handle }>
 const built = new WeakMap();   // 그 Promise → 다 만든 것(만들어졌으면 기다리지 않고 바로 붙인다)
 const idle = fn => (globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 500 }) : setTimeout(fn, 50));
 
@@ -707,7 +707,7 @@ registerScreen('status', {
     title: '상태창 번역',
     icon: 'table-list',
     summary: () => '',
-    /** 판이 열릴 때 한가한 틈에 미리 만들어 둔다(틀이 부른다). 누른 순간에는 붙이기만 한다 */
+    /** 패널이 열릴 때 한가한 틈에 미리 만들어 둔다(프레임이 부른다). 누른 순간에는 붙이기만 한다 */
     warm(api) { idle(() => viewOf(api).view.catch(() => {})); },
     render(box, api) {
         let view = null, closed = false;

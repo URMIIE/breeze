@@ -1,11 +1,11 @@
-/* 번역 설정 판의 공통 모습. 두 덩이다.
+/* 번역 설정 패널의 공통 모습. 두 덩어리다.
    1) 승인된 시안(t2-settings-plan.html, t2-settings-plan-more.html)의 스타일을 클래스 이름 그대로 옮긴 것.
       뿌리 요소(class="btr-plan phone fix") 아래로만 걸린다. 색 변수 이름도 시안 그대로이고(--ink --paper --rose --line --page
-      --field --mute --edge --wash --hair --soft --on --roseline), 값은 이 덩이 끝에서 실리태번 테마 변수로 바꾼다.
+      --field --mute --edge --wash --hair --soft --on --roseline), 값은 이 덩어리 끝에서 실리태번 테마 변수로 바꾼다.
       처음엔 변환으로 만들었지만 그 변환은 남아 있지 않아 지금은 손으로 고친다. 화면마다의 배치는 되도록 그 화면의 css 파일에.
    2) 아직 새로 짜지 않은 화면(다시 번역 · 채팅 전부 번역 등)이 쓰는 옛 한 벌. 그 화면들이 시안 클래스로 옮겨 가면 지운다. */
 
-/* ══ 시안 t2-settings-plan.html 의 스타일 덩이 0 ══ */
+/* ══ 시안 t2-settings-plan.html 의 스타일 덩어리 0 ══ */
 .btr-plan .phone {--page:#E2E7EE; --paper:#F8F5EF; --ink:#30394B; --mute:#5E5D70; --rose:#875467; --line:#CDD1DB; --field:#FFFFFF; --edge:#8F9DB5; --on:#FFFFFF;
   --wash: color-mix(in srgb, var(--rose) 10%, var(--paper)); --hair: color-mix(in srgb, var(--line) 70%, transparent); }
 /* 한국어 설명이 낱말 한가운데서 끊기지 않게('그 줄은'이 '그 줄 / 은'으로 갈렸다). 긴 영어 이름은 넘치지 않게 아무 데서나 끊는다 */
@@ -112,7 +112,7 @@
 .btr-plan .head small, .btr-plan .line .k small {max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .btr-plan .line .k {min-width:0; flex:none; max-width:64%; }
 
-/* ══ 시안 t2-settings-plan.html 의 스타일 덩이 1 ══ */
+/* ══ 시안 t2-settings-plan.html 의 스타일 덩어리 1 ══ */
 /* 여기부터는 고친 쪽(.fix)에만 걸리는 것: 원래 시안의 규칙은 위에 그대로 있다 */
 .btr-plan .cap {min-height:80px; }
 .btr-plan .side {font-size:13px; font-weight:600; color:#222; margin:0 0 4px; }
@@ -208,7 +208,7 @@
 .btr-plan .tr .plist .rule {padding:0; }
 .btr-plan .tr .plist .rule > i {color:var(--mute); width:36px; height:36px; display:grid; place-items:center; font-size:14px; }
 .btr-plan .tr .plist {padding-left:21px; }
-/* 고친 PC 판 */
+/* 고친 PC 버전 */
 .btr-plan.fix .lcol {display:flex; flex-direction:column; }
 .btr-plan.fix .lcol .line {cursor:pointer; }
 .btr-plan.fix .lcol .line .k {max-width:none; flex:1; }
@@ -224,8 +224,8 @@
 .btr-plan .three > div {min-width:0; }
 .btr-plan .why b {display:inline-block; width:20px; height:20px; border-radius:50%; background:#d9480f; color:#fff; font-size:12px; line-height:20px; text-align:center; margin-right:6px; }
 
-/* ══ 시안 t2-settings-plan.html 의 스타일 덩이 2 ══ */
-/* 한 페이지 틀: 탭 줄, 화면마다 휴대폰 | PC 나란히, 번호 옆 한 줄, 접어 둔 견줌 */
+/* ══ 시안 t2-settings-plan.html 의 스타일 덩어리 2 ══ */
+/* 한 페이지 프레임: 탭 줄, 화면마다 휴대폰 | PC 나란히, 번호 옆 한 줄, 접어 둔 견줌 */
 .btr-plan [data-rp][hidden] {display:none; }
 /* 줄 아이콘: breeze 기능 줄과 같은 값(폭 24 가운데, 16px, 글자 색의 70%) */
 .btr-plan .lic {flex:none; width:24px; text-align:center; font-size:16px; opacity:.7; color:var(--ink); }
@@ -238,13 +238,13 @@
 .btr-plan.fix .rcol .two {grid-template-columns:128px 1fr; }
 .btr-plan.fix .lcol .line .k small {max-width:170px; }
 
-/* ══ 시안 t2-settings-plan-more.html 의 스타일 덩이 2 ══ */
-/* 한 페이지 틀: 탭 줄, 화면마다 휴대폰 | PC 나란히, 번호 옆 한 줄, 접어 둔 견줌 */
+/* ══ 시안 t2-settings-plan-more.html 의 스타일 덩어리 2 ══ */
+/* 한 페이지 프레임: 탭 줄, 화면마다 휴대폰 | PC 나란히, 번호 옆 한 줄, 접어 둔 견줌 */
 .btr-plan .sub {font-size:13px; font-weight:600; color:#222; margin:26px 0 8px; }
 .btr-plan .pcwrap {width:auto; height:auto; background:none; border:0 !important; border-radius:0; overflow:visible; }
 
-/* ══ 시안 t2-settings-plan.html 의 스타일 덩이 3 ══ */
-/* ── 모습: 테마 값(색 넷, 프리텐다드 14px)과 번역 판 common.css · breeze style.css 의 값 ──
+/* ══ 시안 t2-settings-plan.html 의 스타일 덩어리 3 ══ */
+/* ── 모습: 테마 값(색 넷, 프리텐다드 14px)과 번역 패널 common.css · breeze style.css 의 값 ──
    색은 common.css 와 같은 식으로 테마 색 넷에서만 만든다. 글자 크기 15 · 14 · 13, 간격 4의 배수, 테두리 1px, 그림자는 창 하나에만. */
 .btr-plan.phone.fix {--ink:rgb(73,62,53); --paper:rgb(252,246,233); --rose:rgb(138,81,73); --line:rgb(211,191,167); --page:rgb(228,212,191);
   --field:color-mix(in srgb, var(--ink) 5%, var(--paper)); --mute:color-mix(in srgb, var(--ink) 72%, var(--paper)); --edge:color-mix(in srgb, var(--ink) 38%, var(--line));
@@ -252,7 +252,7 @@
   --roseline:color-mix(in srgb, var(--rose) 55%, var(--line)); --etkline:color-mix(in srgb, var(--ink) 12%, transparent); --soft:color-mix(in srgb, var(--ink) 6%, transparent);
   --story:"Pretendard","Apple SD Gothic Neo",sans-serif; font-family:var(--story); font-size:14px; line-height:1.45; color:var(--ink); }
 .btr-plan.phone.fix:not(.pcwrap):not(.candbox) {border-color:var(--line); }
-/* 뒤의 채팅: 이 테마의 메시지 꼴(바탕색 한 겹, 테두리 없음, 이름 굵게) */
+/* 뒤의 채팅: 이 테마의 메시지 형식(바탕색 한 겹, 테두리 없음, 이름 굵게) */
 .btr-plan.fix .who {font-size:14px; font-weight:600; color:var(--ink); margin-bottom:4px; }
 .btr-plan.fix .tools span {width:32px; height:28px; font-size:13px; }
 .btr-plan.fix .dim {background:rgb(0 0 0 / .18); }
@@ -372,7 +372,7 @@
 .btr-plan .tr .two.solo {grid-template-columns:1fr; }
 .btr-plan .tr .two.solo .sel {justify-content:space-between; }
 .btr-plan .tr .two.solo .prow .sel {justify-content:space-between; }
-/* 첫 화면의 용어집 묶음, 채우기 버튼, 찾은 것 목록(용어집 탭과 같은 꼴) */
+/* 첫 화면의 용어집 묶음, 채우기 버튼, 찾은 것 목록(용어집 탭과 같은 형식) */
 .btr-plan.fix .term {display:grid; grid-template-columns:minmax(0, 1fr) 16px minmax(0, 1fr); gap:8px; align-items:center; min-height:36px; padding:0 12px 0 16px; font-size:14px; }
 .btr-plan.fix .term + .term, .btr-plan.fix .term + .fold, .btr-plan.fix .fold + .line, .btr-plan.fix .term + .line {border-top:1px solid var(--hair); }
 .btr-plan.fix .term > span:first-child {color:var(--mute); font-size:13px; }
@@ -458,7 +458,7 @@
 .btr-plan.fix .pop:not(.etkpc) > .head .x {width:24px; height:24px; }
 .btr-plan.fix .rt {font-size:17px; margin-bottom:12px; }
 
-/* ══ 시안 t2-settings-plan-more.html 의 스타일 덩이 4 ══ */
+/* ══ 시안 t2-settings-plan-more.html 의 스타일 덩어리 4 ══ */
 /* 원래 시안 mock4 · mock5 의 규칙 그대로(용어집, 상태창 번역, PC 창이 쓰는 것) */
 .btr-plan .chipx {display:inline-flex; align-items:center; gap:8px; height:40px; padding:0 12px; border-radius:10px; border:1px solid var(--line); background:var(--field); font-size:14px; }
 .btr-plan .chipx svg {color:var(--mute); font-size:13px; }
@@ -492,6 +492,8 @@
 .btr-plan.fix .body {scrollbar-width:none; }
 .btr-plan.fix .line {cursor:pointer; }
 .btr-plan.fix .line .k {flex:0 1 auto; max-width:74%; line-height:1.3; }
+/* 값이 길면 이름도 같이 줄어 두 글자 이름이 세로로 꺾였다: 이름은 제 폭을 지키고 값만 줄어든다(넘치면 …). 체크칸은 고정 폭이라 뺀다 */
+.btr-plan.fix .line .k:has(+ .v:not(.btr-more-flip)) {flex-shrink:0; }
 .btr-plan.fix .line .v i {margin-left:8px; font-size:13px; color:var(--ink); opacity:.75; }
 .btr-plan.fix .fold + .line, .btr-plan.fix .fold.on > div > .open {border-top:1px solid var(--hair); }
 .btr-plan.fix .back {height:40px; }
@@ -560,7 +562,7 @@
 .btr-plan.fix .danger {color:var(--rose); }
 .btr-plan.fix .pop .go {white-space:nowrap; }
 .btr-plan.fix .rtitle {font-size:17px; font-weight:600; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; }
-/* 덩이(화면 하나 = 탭 하나) */
+/* 덩어리(화면 하나 = 탭 하나) */
 .btr-plan .it {flex:none; }
 .btr-plan .it .side {max-width:600px; margin-bottom:8px; font-weight:500; color:#444; }
 .btr-plan .it > .phone {display:block; }
@@ -638,7 +640,7 @@
 .btr-plan.fix .go.sm.fillb {height:28px !important; max-height:28px; padding:0 10px !important; font-size:13px !important; }
 .btr-plan [hidden] {display:none !important; }
 
-/* ══ 시안 t2-settings-plan-more.html 의 스타일 덩이 5 ══ */
+/* ══ 시안 t2-settings-plan-more.html 의 스타일 덩어리 5 ══ */
 /* 맨 아래 두 줄: 테두리 없는 줄, 들이지 않는다(아이콘 왼쪽 끝은 묶음 머리 글의 왼쪽 선, 화살표는 오른쪽 끝 선) */
 .btr-plan.fix .frows {margin-top:4px; border:0; }
 .btr-plan.fix .frows .line {min-height:40px; border-top:0; cursor:pointer; padding-left:4px; padding-right:4px; gap:12px; }
@@ -646,7 +648,7 @@
 .btr-plan.fix .lcol .frows.lfoot {display:block; margin-top:auto; padding-top:8px; }
 .btr-plan.fix .frows .line .k {flex:1; max-width:none; }
 
-/* ══ 시안 t2-settings-plan-more.html 의 스타일 덩이 6 ══ */
+/* ══ 시안 t2-settings-plan-more.html 의 스타일 덩어리 6 ══ */
 /* ── 모습 가: 묶음 테두리 없이 옅은 바탕 면, 둥글기 14, 줄 사이는 양쪽을 띄운 아주 옅은 선, 버튼은 선 없이 옅은 강조 바탕. 값은 t2-look-variants.html 의 .lookA ── */
 .btr-plan.phone.fix {--hair:color-mix(in srgb, var(--ink) 7%, transparent); --etkline:transparent; }
 /* 묶음: 면 하나 */
@@ -664,7 +666,7 @@
 .btr-plan.fix .group > :not(:first-child) {border-image:linear-gradient(90deg, transparent 16px, var(--hair) 16px, var(--hair) calc(100% - 16px), transparent calc(100% - 16px)) 1 / 1px 0 0 0 / 0 stretch; border-top-color:transparent; }
 .btr-plan.fix .picks {border-top-color:transparent; }
 .btr-plan.fix .rcol .group.at > :not(:first-child), .btr-plan.fix .card > :not(:first-child) {border-image:none; border-top-color:var(--hair); }
-/* 창과 판: 테두리 없이 그림자, 둥글기 20 */
+/* 창과 패널: 테두리 없이 그림자, 둥글기 20 */
 .btr-plan.fix .page, .btr-plan.fix .etk, .btr-plan.fix .pop, .btr-plan.fix .pop {border:0 !important; border-radius:20px 20px 0 0; box-shadow:0 12px 32px rgba(73,62,53,.16); }
 .btr-plan.fix .pop, .btr-plan.fix .pop, .btr-plan.fix .pop {border-radius:20px !important; }
 .btr-plan.fix .pop .rcol {padding-left:4px !important; }
@@ -683,7 +685,7 @@
 .btr-plan.fix .body .sec {margin-top:20px; }
 .btr-plan.phone.fix:not(.pop) .frows .line {min-height:36px; }
 
-/* ══ 시안 t2-settings-plan-more.html 의 스타일 덩이 7 ══ */
+/* ══ 시안 t2-settings-plan-more.html 의 스타일 덩어리 7 ══ */
 /* ── 용어집: 한 번에 한 가지 일만 보이게. 평소에는 머리 · 걸러 보기 한 줄 · 낱말 목록 · 아래 세 줄 ── */
 .btr-plan.fix .rtitle small {margin-left:8px; font-size:13px; font-weight:400; color:var(--mute); }
 .btr-plan.fix .gbar {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; }
@@ -746,11 +748,11 @@
 .btr-plan [hidden] { display: none !important; }
 
 /* ══ 옛 한 벌(아직 새로 짜지 않은 화면용) ══ */
-/* 번역기 판의 화면들이 같이 쓰는 한 벌: 색, 버튼, 펼침, 움직임.
+/* 번역기 패널의 화면들이 같이 쓰는 한 벌: 색, 버튼, 펼침, 움직임.
    화면마다의 파일(settings.css 등)에는 그 화면에만 있는 배치만 둔다. 색은 실리태번 테마 값 넷에서만 만든다.
    크기는 휴대폰과 PC 가 같다: 테두리 버튼 32. */
 
-/* ── 색과 바탕 글자. 화면이 틀(떠 있는 판, 칸) 없이 그려져도 같은 값을 쓰게 화면의 맨 바깥에도 건다 ── */
+/* ── 색과 바탕 글자. 화면이 프레임(떠 있는 패널, 칸) 없이 그려져도 같은 값을 쓰게 화면의 맨 바깥에도 건다 ── */
 .btr-frame, .btr-inline, .btr-batch {
     --btr-ink: var(--SmartThemeBodyColor);
     --btr-paper: var(--SmartThemeBlurTintColor);
@@ -764,7 +766,7 @@
     --btr-roseline: color-mix(in srgb, var(--btr-rose) 55%, var(--btr-line));
     --btr-story: var(--mainFontFamily, inherit);
     --btr-fast: .18s ease;
-    /* 목록 갈래 화면(상태창 번역, 채팅 전부 번역, 다시 번역)이 쓰는 짧은 이름: 같은 값을 가리킨다 */
+    /* 목록 분류 화면(상태창 번역, 채팅 전부 번역, 다시 번역)이 쓰는 짧은 이름: 같은 값을 가리킨다 */
     --ink: var(--btr-ink); --paper: var(--btr-paper); --rose: var(--btr-rose); --line: var(--btr-line);
     --field: var(--btr-field); --mute: var(--btr-mute); --edge: var(--btr-edge); --wash: var(--btr-wash);
     --hair: var(--btr-hair); --on: var(--btr-paper); --story: var(--btr-story);
@@ -773,7 +775,7 @@
     line-height: 1.45;
 }
 :is(.btr-frame, .btr-inline, .btr-batch) :is(*, *::before, *::after) { box-sizing: border-box; }
-/* 반투명이 심한 테마: 번역 판에는 실리태번 판처럼 뒤를 흐리게 하는 것이 없어 뒤 채팅이 그대로 비쳤다.
+/* 반투명이 심한 테마: 번역 패널에는 실리태번 패널처럼 뒤를 흐리게 하는 것이 없어 뒤 채팅이 그대로 비쳤다.
    바탕색의 불투명도를 0.9 아래로는 내리지 않는다(불투명한 테마는 그대로). 이 문법을 모르는 브라우저는 위의 값 그대로 */
 @supports (color: rgb(from red r g b / max(alpha, .9))) {
     .btr-plan.btr-plan.btr-plan.btr-plan { --paper: rgb(from var(--SmartThemeBlurTintColor) r g b / max(alpha, .9)); }

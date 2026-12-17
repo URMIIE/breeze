@@ -12,7 +12,7 @@ export function serverControlRoutes(router, { busyCount, busyList, boot: BOOT, s
     let stopping = null;   // null · 'restart' · 'shutdown'. 다시 켜기를 기다리는 동안 끄기가 오면 끄기로 바뀜(새 서버를 띄우지 않음). boot 는 화면이 '새 서버로 바뀌었는지' 알아보는 데 씀
     const RESTART_WAIT_MS = 5 * 60 * 1000;
     const IDLE_CHECK_MS = 500;   // 처리 중인 요청이 끝났는지 다시 보는 간격
-    const EXIT_DELAY_MS = 300;   // 끄기 신호(SIGINT)를 보내기 전 기다림
+    const EXIT_DELAY_MS = 300;   // 끄기 이벤트(SIGINT)를 보내기 전 기다림
     // 윈도우: detached 로 띄운 프로세스는 콘솔 창이 없는데 옛 창의 출력을 물려받으면 첫 기록에서 EBADF 로 바로 꺼짐.
     //   detached 를 빼면 옛 서버가 꺼질 때 같이 꺼짐 → cmd 의 start 로 새 창을 열어 그 창에서 돌게 함
     const spawnInNewWindow = (args, env) => {

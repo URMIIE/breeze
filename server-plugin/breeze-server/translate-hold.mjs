@@ -106,7 +106,7 @@ function newJob(dir, { id, meta }) {
     return job;
 }
 
-// 일 정보 파일의 내용(화면에 주는 목록과 같은 꼴). 몸통 · 머리글은 없다
+// 일 정보 파일의 내용(화면에 주는 목록과 같은 형식). 몸통 · 머리글은 없다
 function infoOf(job) {
     return { id: job.id, state: job.state, head: job.head, bytes: job.bytes, createdAt: job.createdAt, endedAt: job.endedAt, error: job.error, claim: job.claim, meta: job.meta };
 }

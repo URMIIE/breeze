@@ -1,13 +1,13 @@
 // 번역 수정 화면: 원문과 번역을 문단마다 같이 보며 고친다(메시지의 수정 버튼). 메시지 본문 자리에 놓인다.
-// 실리태번을 직접 부르지 않는다: 글을 넘겨받아 그리고, 저장할 꼴을 돌려준다(실제 저장은 넘겨받은 함수가 한다).
+// 실리태번을 직접 부르지 않는다: 글을 넘겨받아 그리고, 저장할 형식을 돌려준다(실제 저장은 넘겨받은 함수가 한다).
 //
 // mount(host, api) → { refresh, close, value }
 //   host  이 화면을 넣을 요소(메시지 본문 자리의 빈 상자)
 //   api
 //     translation  저장된 번역문 전체
 //     source       원문 전체(매크로를 푼 것)
-//     rules?       화면용 정규식 규칙(core/shown.js 의 ScreenRule[]). 맨 앞, 맨 뒤의 안 그려지는 덩이를 떼는 데 쓴다
-//     kept?        { pairs, hash } 지금 메시지에 적힌 문단 짝 기록과 원문 해시. 저장 꼴에 그대로 실어 돌려준다
+//     rules?       화면용 정규식 규칙(core/shown.js 의 ScreenRule[]). 맨 앞, 맨 뒤의 안 그려지는 덩어리를 떼는 데 쓴다
+//     kept?        { pairs, hash } 지금 메시지에 적힌 문단 짝 기록과 원문 해시. 저장 형식에 그대로 실어 돌려준다
 //     offset?      열 때 보여 줄 자리(번역문 전체에서 몇 글자째). 읽던 문단의 시작을 주면 그 문단이 맨 위에 오게 열린다
 //     onRedo?()    문단 골라 다시 번역 버튼(위 막대)
 //     wholeRows?()  문단 줄(store/pairs.js wholeRows: 상태창까지 모든 문단을 원문과 번역으로 이은 것, 한쪽만 있는 줄도). null 이면 번역문 한 칸으로 보인다
@@ -21,7 +21,7 @@
 //   close()    화면을 떼고 듣기를 멈춘다
 //   value()    번역문 한 칸의 글(그려지는 부분만)
 //
-// 고치는 칸에는 본문에 그려지는 글만 보인다: 맨 앞, 맨 뒤의 숨김 주석과 화면에서 지워지는 덩이(추론 글 등)는 떼어 뒀다가
+// 고치는 칸에는 본문에 그려지는 글만 보인다: 맨 앞, 맨 뒤의 숨김 주석과 화면에서 지워지는 덩어리(추론 글 등)는 떼어 뒀다가
 // 저장할 때 원래대로 붙인다. 보이지 않는 글을 칸에 두면 지우거나 깨뜨리기 쉽다.
 //
 // 문단 줄(원문도 같이 고침, 원문과 나란히 보이지는 않음):
@@ -77,7 +77,7 @@ export function parts(text) {
 export const joinParts = ({ lead, trail, paras, seps }) => lead + paras.map((para, i) => para + (seps[i] ?? '')).join('') + trail;
 
 /**
- * 저장할 꼴. 메시지와 지금 스와이프 사본에 같이 넣는 것(store/message.js 의 attach 가 받는 꼴)에 erase, same 을 더했다.
+ * 저장할 형식. 메시지와 지금 스와이프 사본에 같이 넣는 것(store/message.js 의 attach 가 받는 형식)에 erase, same 을 더했다.
  * @param {string} edited 고치는 칸의 글
  * @param {{ head: string, body: string, tail: string }} ends 열 때 떼어 둔 것
  * @param {{ pairs?: object | null, hash?: string }} [kept] 문단 짝 기록과 원문 해시
@@ -117,12 +117,12 @@ function canList(ui, api) {
     return Array.isArray(ui.list);
 }
 
-/** 문단 줄: 줄마다 원문(흐리게)과 번역, 둘 다 고치는 칸. 화면에서 떼어 둔 앞뒤 덩이 밖의 문단만, 지운 줄은 빼고 */
+/** 문단 줄: 줄마다 원문(흐리게)과 번역, 둘 다 고치는 칸. 화면에서 떼어 둔 앞뒤 덩어리 밖의 문단만, 지운 줄은 빼고 */
 function showList(ui) {
     const inBody = (part, ends) => part.start >= ends.head.length && part.end <= ends.head.length + ends.body.length;
     const hint = Object.assign(document.createElement('p'), { className: 'btr-list-hint', textContent: LIST_HINT, contentEditable: 'false' });
     const rows = ui.list.flatMap(({ tr, src }, at) => {
-        // 화면에서 떼어 둔 앞뒤 덩이(추론 글 등)에 든 문단은 보이지 않는 글이라 줄에 넣지 않는다
+        // 화면에서 떼어 둔 앞뒤 덩어리(추론 글 등)에 든 문단은 보이지 않는 글이라 줄에 넣지 않는다
         if (ui.dropped.has(at) || (tr ? !inBody(tr, ui.ends) : !inBody(src, ui.src))) return [];
         const row = Object.assign(document.createElement('div'), { className: src && tr ? 'btr-list-row' : 'btr-list-row btr-list-nopair' });
         row.dataset.at = String(at);
@@ -283,7 +283,7 @@ function press(ui, api, button) {
     }
 }
 
-/** 문단 줄에서 고치고 지운 것의 저장 꼴. 아무것도 안 했거나 넣을 수 없게 됐으면 바뀐 것 없음으로 */
+/** 문단 줄에서 고치고 지운 것의 저장 형식. 아무것도 안 했거나 넣을 수 없게 됐으면 바뀐 것 없음으로 */
 function changeShape(ui, api) {
     const unchanged = () => saveShape(ui.ends.body, ui.ends, api.kept, null);
     const change = changeOf(ui);

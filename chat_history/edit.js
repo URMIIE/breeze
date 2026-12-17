@@ -1,11 +1,11 @@
 // 채팅 기록 관리의 자료 고치기: 지우기, 되살리기, 옮기기, 넣기, 숨기기.
-// 실리태번 deleteMessage(script.js)와 같은 차례로 고친다: chat 을 바꾸고 → 화면 칸을 지우거나 다시 그리고 → 칸 번호를 다시 매기고 → 저장 → 신호.
-// 저장(채팅 전체)과 신호(다른 확장이 차례로 처리)는 긴 채팅에서 오래 걸린다. 그 전에 changed() 를 불러 창이 목록을 먼저 바꾸게 한다.
+// 실리태번 deleteMessage(script.js)와 같은 차례로 고친다: chat 을 바꾸고 → 화면 칸을 지우거나 다시 그리고 → 칸 번호를 다시 매기고 → 저장 → 이벤트.
+// 저장(채팅 전체)과 이벤트(다른 확장이 차례로 처리)는 긴 채팅에서 오래 걸린다. 그 전에 changed() 를 불러 창이 목록을 먼저 바꾸게 한다.
 // 칸 번호: 실리태번은 채팅 끝부분만 그린다(불러올 메시지 수). 그 앞(화면 밖)에서 지우거나 넣으면 그려진 칸의 첫 번호가 그만큼 바뀌므로
 //   바뀐 첫 번호를 계산해 updateViewMessageIds 에 직접 넘긴다. 넘기지 않으면 지금 칸의 첫 번호를 그대로 써서, 화면 밖 메시지를 지운 만큼
 //   칸 번호가 chat 과 어긋나고, 어긋난 칸을 다시 그릴 때 없는 메시지를 읽다 오류가 난다.
 // 다시 그리기는 내용이 바뀐 첫 칸부터 끝까지만 redisplayChat 으로(채팅 다시 열기는 무거워서 쓰지 않음).
-import * as stScript from '../../../../../script.js';   // isGenerating 은 판마다 있을 수도 없을 수도 있어서 이름공간으로
+import * as stScript from '../../../../../script.js';   // isGenerating 은 버전마다 있을 수도 없을 수도 있어서 이름공간으로
 import { chat, chat_metadata, eventSource, event_types, saveChatConditional, updateViewMessageIds, getFirstDisplayedMessageId, redisplayChat, refreshSwipeButtons, system_avatar, name1, name2 } from '../../../../../script.js';
 import { deleteItemizedPromptForMessage } from '../../../../itemized-prompts.js';
 import { power_user } from '../../../../power-user.js';
@@ -129,7 +129,7 @@ function nearest(at, test) {
     return null;
 }
 
-/** role: 'user' | 'char' | 'narrator'. 실리태번 /send, /sendas, /sys 가 만드는 메시지와 같은 꼴 */
+/** role: 'user' | 'char' | 'narrator'. 실리태번 /send, /sendas, /sys 가 만드는 메시지와 같은 형식 */
 function newMessage(at, role, text) {
     const base = { is_user: false, is_system: false, send_date: getMessageTimeStamp(), mes: text, extra: { api: 'manual' } };
     if (role === 'user') {
@@ -149,7 +149,7 @@ function newMessage(at, role, text) {
     return message;
 }
 
-/** at 번호 자리에 새 메시지를 넣는다(at = chat.length 면 맨 끝). 실리태번이 메시지를 넣을 때와 같은 신호를 낸다 */
+/** at 번호 자리에 새 메시지를 넣는다(at = chat.length 면 맨 끝). 실리태번이 메시지를 넣을 때와 같은 이벤트를 낸다 */
 export async function insertMessage(at, role, text, changed) {
     if (!(at >= 0 && at <= chat.length) || !String(text).trim()) return false;
     const message = newMessage(at, role, String(text));

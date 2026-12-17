@@ -11,6 +11,7 @@ import { extension_settings } from '../../../../extensions.js';
 import { power_user } from '../../../../power-user.js';
 import { createPresetStamp, SHOW_ROWS } from '../lib/preset-stamp-core.js';
 import { fromInsert, fromStarter, isOther } from '../lib/who.js';
+import { twice } from '../lib/stopped.js';
 import { shareStyle, unshareStyle } from '../lib/util.js';
 import * as marks from '../preset_stamp/marks.js';
 
@@ -73,15 +74,18 @@ export function start(a) {
 }
 
 // 같은 일을 하는 다른 쪽 감지(남의 이름이나 칸 id 를 적지 않음): AI 이름을 누른 뒤 잠깐 동안
-// 다른 확장 파일이 알림(.toast)을 붙이면 그쪽도 이름 누름에 답 정보를 띄우는 것 → 두 번 뜨지 않게 쉼
+// 다른 확장 파일이 알림(.toast)을 붙이는 일이 두 번 이어지면 그쪽도 이름 누름에 답 정보를 띄우는 것 → 두 번 뜨지 않게 쉼
+// (한 번은 그때 마침 뜬 저장, 번역 알림일 수 있음)
 let watching = false;
+const toasts = twice();
 function watchOther(e) {
     const name = e.target.closest?.('#chat .mes .name_text');
     if (!on || watching || !name || name.closest('.mes')?.getAttribute('is_user') === 'true') return;
     watching = true;
     fromInsert((n) => n.matches?.('.toast'), async () => { }, 800, fromStarter)   // 알림을 처음 띄운 쪽(사이에 낀 알림 감싸개는 건너뜀)
         .then((who) => {
-            if (!on || !isOther(who)) return;
+            if (!isOther(who)) { toasts.clear(); return; }
+            if (!on || !toasts.hit(who)) return;
             stop();
             api.rest('same', { saw: '캐릭터 이름을 누르면 알림이 하나 더 떠요.', who, back: '{who}을 끄고 새로고침하면 다시 작동해요.' });
         })

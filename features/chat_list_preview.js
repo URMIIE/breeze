@@ -20,13 +20,17 @@ const PREVIEW_LEN = 400;
 let fetchHook = null, on = false;
 // 우리가 바꾼 글이 화면에 그대로 나오는지: 실리태번이 목록을 그린 조금 뒤 미리보기 칸을 우리가 만든 글과 견줌.
 // 칸 두 개 이상이 전부 우리 글이 아니면 다른 쪽이 그린 뒤에 고쳐 쓰는 것(그쪽 글이 보이므로 우리 일은 헛일) → 쉬는 중 표시만(바꾸기는 계속, 그쪽이 꺼지면 바로 보이게)
-const PREVIEW_CELLS = '.select_chat_block_mes, .recentChat .chatMessage';
+// 방금 받은 목록이 그려지는 칸만 봄: 다른 목록의 칸까지 견줘서, 뒤에서 채팅 목록만 읽어도 '다시 바뀌었다'고 잘못 알렸음(2026-12-17).
+// 채팅 파일 창 기능이 켜져 있으면 그 창의 줄은 breeze 가 따로 그리므로 보지 않음
+const CELLS_OF = { '/api/chats/recent': '.recentChat .chatMessage', '/api/chats/search': '.select_chat_block_mes' };
 const flat = (t) => String(t || '').replace(/\s+/g, ' ').trim();
 let produced = new Set(), lookTimer = 0;
-function lookLater() {
+function lookLater(path) {
+    const sel = CELLS_OF[path];
+    if (!sel || (path === '/api/chats/search' && globalThis[Symbol.for('breeze.chatFileList')])) return;
     clearTimeout(lookTimer);
     lookTimer = setTimeout(() => {
-        const cells = [...document.querySelectorAll(PREVIEW_CELLS)].map(el => flat(el.textContent)).filter(Boolean);
+        const cells = [...document.querySelectorAll(sel)].map(el => flat(el.textContent)).filter(Boolean);
         if (cells.length < 2 || !produced.size) return;
         const ours = cells.filter(t => produced.has(t) || [...produced].some(p => p.endsWith(t.replace(/^\.\.\./, '')))).length;
         if (ours) { claims ? claims.clear() : api?.rest(null); return; }   // 장부가 띄운 겹침은 남김
@@ -53,7 +57,7 @@ export function start(a) {
             const data = await res.clone().json();
             if (!Array.isArray(data)) return res;
             const body = jsonBodyOf(init, {});
-            produced = new Set();
+            if (CELLS_OF[path]) produced = new Set();   // 뒤에서 읽기만 하는 목록이 견줄 글을 비우지 않게
             const memo = new Map();
             for (const item of data) {
                 if (!item || typeof item !== 'object') continue;
@@ -72,7 +76,7 @@ export function start(a) {
                     produced.add(flat(item.mes));
                 }
             }
-            lookLater();
+            lookLater(path);
             return new Response(JSON.stringify(data), { status: res.status, statusText: res.statusText, headers: res.headers });
         } catch (error) {
             console.warn('[Breeze] 미리보기 다듬기', error);
@@ -80,7 +84,7 @@ export function start(a) {
         }
     });
     fetchHook = hook;
-    claims.route(PATHS, { saw: '채팅 목록을 이미 따로 불러오고 있어요.' }).hook(hook);
+    claims.route(PATHS, { give: 'part', saw: '채팅 목록을 이미 따로 불러오고 있어요.' }).hook(hook);
 }
 
 // 다른 확장이 그 뒤에 fetch 를 또 감쌌으면 우리 것만 빼낼 수 없어, 그땐 감싼 채로 두고 그냥 지나가게 한다(false: 새로고침해야 완전히 꺼짐)

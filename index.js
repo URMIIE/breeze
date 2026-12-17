@@ -1,13 +1,14 @@
 // breeze: 설정 창과 기능 불러오기. 기능 코드는 features/ 아래 파일마다 하나씩.
 import { saveUserFile } from './lib/files.js';
 import { FEATURES, PLACES, SERVER_FEATURES } from './features.js';
+import { knowFeatureIds } from './lib/who.js';
 import { onThemeCss } from './lib/theme-css.js';
 // readStore · writeStore 는 이 파일의 설정 파일 읽기 · 쓰기와 이름이 같아 브라우저 저장 쪽을 readLocal · writeLocal 로 부름
 import { esc, readStore as readLocal, writeStore as writeLocal } from './lib/util.js';
 import { isObj, same, clone, merge3, applyInPlace } from './lib/settings-merge.js';
 import { pluginPost } from './lib/plugin-api.js';
-// 설정 창(목록 · 세부 설정)과 그 바깥 갈래(서버 플러그인 화면, 문제 보고 창, 창 틀, 업데이트 내역, 런처)는 panel/ 에. 그쪽이 쓰는 이 파일의 것은 아래 connect 로 넘김
-// 시작할 때 쓰는 것(서버 상태 · 다시 켜기 알림, 런처 버튼, 업데이트 내역)만 바로 불러오고, 설정 창 목록 · 창 틀 · 문제 보고 창은 아래 loadDialog 가 창을 처음 열 때 불러옴
+// 설정 창(목록 · 세부 설정)과 그 바깥 분류(서버 플러그인 화면, 문제 보고 창, 창 프레임, 업데이트 내역, 런처)는 panel/ 에. 그쪽이 쓰는 이 파일의 것은 아래 connect 로 넘김
+// 시작할 때 쓰는 것(서버 상태 · 다시 켜기 알림, 런처 버튼, 업데이트 내역)만 바로 불러오고, 설정 창 목록 · 창 프레임 · 문제 보고 창은 아래 loadDialog 가 창을 처음 열 때 불러옴
 import * as serverPanel from './panel/server-plugin.js';
 import { askServer, isOn, serverData, serverOf, setServer, setServerNames, usable, autoRestartServer, showRestartNotice } from './panel/server-plugin.js';
 import * as changelog from './panel/changelog.js';
@@ -124,7 +125,7 @@ const STATE_HEAD_WHO = {
 };
 // 기능이 넘긴 글 속의 상대를 상대 종류에 맞는 말로 바꿈. 테마만 받침이 없어 조사를 고침
 //   {who}: 상대 이름. '그 확장': 상대가 테마나 실리태번 자체면 '이 테마', '실리태번'으로
-//   '그쪽': 서버가 보내 준 글처럼 예전 꼴로 남은 글('그쪽'은 말이 거칠게 들림)
+//   '그쪽': 서버가 보내 준 글처럼 예전 형식으로 남은 글('그쪽'은 말이 거칠게 들림)
 const THEM = { ext: '이 확장', theme: '이 테마', core: '실리태번' };
 const OFF_WAY = { theme: '다른 테마로 바꾸면', core: '실리태번 설정에서 그 기능을 끄면' };
 const VOWEL_JOSA = { 이: '가', 을: '를', 은: '는', 과: '와' };
@@ -142,7 +143,7 @@ function callThem(text, w) {
 }
 // 셋째 줄(되돌리는 법): 이름이 들어갈 줄인데 이름을 못 찾았으면 정해 둔 글로
 const backText = (text, w) => (String(text).includes('{who}') && !nameKnown(w) ? BACK_NO_NAME : callThem(text, w));
-// 상대 이름: 셋째 줄은 'X' 확장 꼴(받침과 상관없이 '{who}을'이 맞게). 머리글은 확장 'X' 꼴. 못 찾았으면 빈 글
+// 상대 이름: 셋째 줄은 'X' 확장 형식(받침과 상관없이 '{who}을'이 맞게). 머리글은 확장 'X' 형식. 못 찾았으면 빈 글
 function whoText(w) {
     if (!nameKnown(w)) return '';
     if (w.kind === 'ext') return `'${w.name}' 확장`;
@@ -169,7 +170,7 @@ function stateHtml(id) {
     }
     if (st === 'error') return `<div class="etk-card-state etk-state-error"><b>${esc(STATE_HEAD.error)}</b></div>`;
     if (st === 'server') return `<div class="etk-card-state etk-state-server"><i class="fa-solid fa-plug"></i><span>${esc(info.saw || '')}</span><span class="menu_button etk-go-server" tabindex="0">서버 플러그인 설치하는 법</span></div>`;
-    // 글 꼴: '누가' 줄에서 이름을 밝히고, 아래 줄들은 그 상대를 '그쪽'이라고 부름('누가'에서 이미 밝혔으니 밑에서 '다른 확장'이라고 모르는 것처럼 쓰지 않음)
+    // 글 형식: '누가' 줄에서 이름을 밝히고, 아래 줄들은 그 상대를 '그쪽'이라고 부름('누가'에서 이미 밝혔으니 밑에서 '다른 확장'이라고 모르는 것처럼 쓰지 않음)
     // 세 줄: 머리글(누가까지) / 본 것 / 되돌리는 법. '누가' 줄을 따로 두면 네 줄이 됨
     const who = headWho(info.who), head = who ? STATE_HEAD_WHO[st](who) : STATE_HEAD[st];
     const { saw, back } = restLines(info, st);
@@ -292,7 +293,7 @@ async function startFeature(id) {
     } catch (e) {
         loading.delete(id);
         console.error(`[Breeze] ${id} 불러오기 실패`, e);
-        setState(id, 'error');   // 파일을 못 읽어도(실리태번 판이 달라 가져올 것이 없음) 켜진 것처럼 보이지 않게
+        setState(id, 'error');   // 파일을 못 읽어도(실리태번 버전이 달라 가져올 것이 없음) 켜진 것처럼 보이지 않게
         return;
     }
     const want = loading.get(id);
@@ -325,9 +326,10 @@ const LOGO = '';
 const SERVER_TAB = '서버 플러그인';
 // 목록 줄 전부: breeze 기능 + 서버 플러그인 기능(features.js 순서 그대로)
 const ALL = [...FEATURES, ...SERVER_FEATURES];
+knowFeatureIds(FEATURES.map(f => f.id));
 const isServer = (f) => !!f?.server;
 const serverOn = (v) => v !== 'off' && !String(v).startsWith('off (');
-// 마지막으로 본 화면(목록 · 기능) · 고른 갈래 · 목록 스크롤 · 창 자리(PC) · 창 높이(휴대폰, 화면 높이에 대한 비율)는 브라우저에 기억
+// 마지막으로 본 화면(목록 · 기능) · 고른 분류 · 목록 스크롤 · 창 자리(PC) · 창 높이(휴대폰, 화면 높이에 대한 비율)는 브라우저에 기억
 const UI_KEY = 'breeze.ui';
 const uiSaved = readLocal(UI_KEY, {}) || {};
 const ui = {
@@ -436,8 +438,8 @@ async function openOptions(id) {
 }
 
 
-// 새로 생긴 기능 N: features.js 의 added(그 기능이 들어온 판)가 기준 판보다 높고 아직 안 열어 본 것. 그 줄 · 묶음 줄 · 갈래 버튼에 표시, 세부 화면을 열거나 켜고 끄면 사라짐.
-// 기준 판(newBase)은 처음 한 번 정함: 이미 쓰던 사람은 마지막으로 본 내역 판(seenLog), 처음 설치한 사람은 지금 있는 기능 중 가장 새 판(설치할 때 있던 기능은 NEW 아님)
+// 새로 생긴 기능 N: features.js 의 added(그 기능이 들어온 버전)가 기준 버전보다 높고 아직 안 열어 본 것. 그 줄 · 묶음 줄 · 분류 버튼에 표시, 세부 화면을 열거나 켜고 끄면 사라짐.
+// 기준 버전(newBase)은 처음 한 번 정함: 이미 쓰던 사람은 마지막으로 본 내역 버전(seenLog), 처음 설치한 사람은 지금 있는 기능 중 가장 새 버전(설치할 때 있던 기능은 NEW 아님)
 const verNum = (v) => String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0);
 function newBase() {
     const s = settings();
@@ -464,13 +466,13 @@ function markServerSeen(names) {
 }
 
 
-// 서버 플러그인도 잠시 끄기 · 다시 켜기. 플러그인이 없거나 이 주소를 모르는 옛 판이면 false(안내하지 않음)
+// 서버 플러그인도 잠시 끄기 · 다시 켜기. 플러그인이 없거나 이 주소를 모르는 옛 버전이면 false(안내하지 않음)
 async function pauseServer(on) {
     try {
         const res = await pluginPost('pause', { on });
         if (!res.ok) return false;
         const d = await res.json();
-        // /pause 는 기능 상태만 돌려줌: 통째로 바꾸면 판 정보(plugin 등)가 빠져 서버 화면이 '다시 설치해야 해요'로 보임
+        // /pause 는 기능 상태만 돌려줌: 통째로 바꾸면 버전 정보(plugin 등)가 빠져 서버 화면이 '다시 설치해야 해요'로 보임
         setServer(d?.features ? { ...serverData, ...d } : serverData);
         return true;
     } catch { return false; }
@@ -535,7 +537,7 @@ async function setBundle(name, on, list) {
     renderDialog();   // 바뀐 기능이 없었어도 줄 모양(체크 · '일부만 켜짐')을 지금 상태로
 }
 
-// 설정 창 목록 · 창 틀 · 문제 보고 창: 처음 열 때 한 번 불러와 이 파일의 것을 넘김. 설정 창이 떠 있으면(dialog()) 이미 불러온 것이라,
+// 설정 창 목록 · 창 프레임 · 문제 보고 창: 처음 열 때 한 번 불러와 이 파일의 것을 넘김. 설정 창이 떠 있으면(dialog()) 이미 불러온 것이라,
 // 창이 열려 있을 때만 하는 일(다시 그리기 · 줄 그리기)은 불러오지 않았으면 할 일이 없다
 let dlg = null, dlgLoading = null;
 function loadDialog() {
@@ -608,7 +610,7 @@ jQuery(async () => {
         return d?.features?.tab_icon === 'on' && !d.paused && m.hasTabIcon();
     }, (stack) => import(`${BASE}lib/server-overlap.js`).then(o => o.tabIconTaken(setState, stack)))).catch(e => console.warn('[Breeze] 탭 그림 지키기', e));
     // 서버 플러그인 기능도 다른 쪽과 겹치는지(서버가 알아챈 것 + 화면에서 보는 것). 전부 잠시 끈 동안은 서버 기능이 안 돌아 보지 않음
-    if (!settings().paused?.length) askServer().then(d => d && import(`${BASE}lib/server-overlap.js`).then(o => o.checkServerOverlap(d, { report: setState, askAgain: () => askServer(true) })))
+    if (!settings().paused?.length) askServer().then(d => d && import(`${BASE}lib/server-overlap.js`).then(o => o.checkServerOverlap(d, { report: setState, serverFeatures: SERVER_FEATURES, askAgain: () => askServer(true) })))
         .catch(e => console.warn('[Breeze] 서버 기능 겹침 보기', e));
     addLauncher();
     syncWand();

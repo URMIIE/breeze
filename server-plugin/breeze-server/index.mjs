@@ -19,20 +19,20 @@ export const info = {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
 const TAG = '[breeze]';
-// 우리 주소 처리기 감싸기: 처리기가 던지거나(async 면 거절하면) 500 { error } 로 답함(화면이 이 꼴을 읽음)
+// 우리 주소 처리기 감싸기: 처리기가 던지거나(async 면 거절하면) 500 { error } 로 답함(화면이 이 형식을 읽음)
 const route = (handler) => (req, res, next) => {
     const fail = (e) => res.status(500).send({ error: e.message });
     try { const out = handler(req, res, next); if (typeof out?.catch === 'function') out.catch(fail); } catch (e) { fail(e); }
 };
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 따로 매김. 서버 플러그인이 바뀐 배포에서만 올림.
-// 화면과 자동 업데이트가 이 값으로 새 판을 견주고, versionOf 가 이 줄을 글자 꼴로 읽으므로 꼴(const PLUGIN_VERSION = '…';)을 바꾸지 않음
-const PLUGIN_VERSION = '1.2.17';
+// 화면과 자동 업데이트가 이 값으로 새 버전을 견주고, versionOf 가 이 줄을 글자 형식으로 읽으므로 형식(const PLUGIN_VERSION = '…';)을 바꾸지 않음
+const PLUGIN_VERSION = '1.2.18';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
-// 이 줄은 새 판의 applyUpdate 가 글자 꼴로 읽어 복사할 파일을 정함(filesOf). 꼴(한 줄, 작은따옴표 파일 이름)을 바꾸지 않음
+// 이 줄은 새 버전의 applyUpdate 가 글자 형식으로 읽어 복사할 파일을 정함(filesOf). 형식(한 줄, 작은따옴표 파일 이름)을 바꾸지 않음
 const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'list-memo.mjs', 'package.json'];
 let updatedTo = 0;
-// 디스크에 있는 플러그인 파일 내용의 지문. /status 가 보내고, 화면은 새 버전으로 저절로 다시 켤 때 같은 까닭으로 두 번 켜지 않게 이 값을 열쇠로 쓴다.
+// 디스크에 있는 플러그인 파일 내용의 지문. /status 가 보내고, 화면은 새 버전으로 저절로 다시 켤 때 같은 까닭으로 두 번 켜지 않게 이 값을 키로 쓴다.
 // /status 는 자주 불려서 파일마다 수정 시각 · 크기가 그대로면 지난번 지문을 다시 씀
 let codeStampMemo = { key: null, hash: '' };
 function codeStamp() {
@@ -48,8 +48,8 @@ function codeStamp() {
     codeStampMemo = { key, hash: hash.digest('hex') };
     return codeStampMemo.hash;
 }
-// 새로고침 때 저절로 다시 켤지는 판 번호로만 정함: 파일 내용이 바뀔 때마다(손으로 고치는 중에도) 켜면 새로고침할 때마다 서버가 다시 켜짐.
-// 자동 업데이트가 새 판을 이 폴더에 덮어썼으면(디스크의 판 번호가 지금 도는 판과 다름) 참.
+// 새로고침 때 저절로 다시 켤지는 버전 번호로만 정함: 파일 내용이 바뀔 때마다(손으로 고치는 중에도) 켜면 새로고침할 때마다 서버가 다시 켜짐.
+// 자동 업데이트가 새 버전을 이 폴더에 덮어썼으면(디스크의 버전 번호가 지금 도는 버전과 다름) 참.
 // /status 마다 index.mjs 를 통째로 읽지 않게 수정 시각 · 크기가 그대로면 지난번 답을 다시 씀
 let diskVersionMemo = { key: null, changed: false };
 function newVersionOnDisk() {
@@ -60,10 +60,10 @@ function newVersionOnDisk() {
     return diskVersionMemo.changed;
 }
 // 이 서버가 화면의 다시 켜기로 뜬 것인지: 새 서버를 띄울 때 환경 변수를 붙임.
-// 그 표시가 없던 판이 띄운 서버도 알아보게, 입력은 끊기고(stdio 'ignore') 출력은 창에 그대로인 모양도 같이 봄(창에서 바로 켜면 입력 · 출력이 다 창)
+// 그 표시가 없던 버전이 띄운 서버도 알아보게, 입력은 끊기고(stdio 'ignore') 출력은 창에 그대로인 모양도 같이 봄(창에서 바로 켜면 입력 · 출력이 다 창)
 const RESTARTED_ENV = 'BREEZE_RESTARTED';
 const RESTARTED_BY_BREEZE = process.env[RESTARTED_ENV] === '1' || (!!process.stdout.isTTY && !process.stdin.isTTY);
-// 안드로이드 앱이 자기 안에 든 node 로 직접 띄운 서버인지. 앱에 넣는 실행 파일은 lib….so 꼴이라야 하고, 이름은 앱마다 달라 node 가 든 것을 봄. 이런 앱은 자기가 띄운 프로세스 하나만 지켜봐서,
+// 안드로이드 앱이 자기 안에 든 node 로 직접 띄운 서버인지. 앱에 넣는 실행 파일은 lib….so 형식이라야 하고, 이름은 앱마다 달라 node 가 든 것을 봄. 이런 앱은 자기가 띄운 프로세스 하나만 지켜봐서,
 // 새로 띄운 서버는 앱에서 끌 수 없고 앱에서 다시 시작하면 포트가 겹침 → 다시 켜기를 받아도 끄기만 하고, 켜는 건 앱에 맡김
 const STOP_ONLY = /^lib\w*node\w*\.so$/.test(path.basename(process.execPath)) && (process.platform === 'android' || !!process.env.ANDROID_ROOT);
 // 처리 중인 요청 수: 서버를 다시 켜면 실리태번 끄기 처리가 process.exit 로 끝나 받는 중인 답 · 저장이 그 자리에서 끊김
@@ -71,7 +71,7 @@ const STOP_ONLY = /^lib\w*node\w*\.so$/.test(path.basename(process.execPath)) &&
 // 끝나지 않은 요청: 주소는 다시 켜기를 기다리는 동안 화면이 무엇을 기다리는지 보여 주려고(주소 뒤 ? 이하는 뺌)
 const pending = new Map();
 let pendingSeq = 0;
-// 실리태번의 몇몇 답 받기 요청(Claude 등)은 처음에 연결의 close 신호를 모두 떼고 자기 것만 달아서(socket.removeAllListeners('close')),
+// 실리태번의 몇몇 답 받기 요청(Claude 등)은 처음에 연결의 close 이벤트를 모두 떼고 자기 것만 달아서(socket.removeAllListeners('close')),
 //   브라우저가 끊은 요청은 res 의 close 가 오지 않아 끝난 줄 모르고 며칠씩 남았음 → 셀 때 브라우저와의 연결이 이미 끊긴 요청은 뺌
 function busyCount() {
     for (const [id, p] of pending) if (p.socket?.destroyed) pending.delete(id);
@@ -98,11 +98,11 @@ function holdWhile(label, job) {
 }
 
 // 업데이트: 확장을 업데이트해도 실리태번 plugins 폴더의 이 사본은 그대로라, 새 기능을 쓰려면 사람이 다시 복사해야 했음.
-// 확장 폴더들 안의 server-plugin/breeze-server 중 버전이 가장 높은 것을 찾아 이 폴더를 덮어씀(지금 도는 코드는 그대로, 서버를 다시 켜면 새 판).
+// 확장 폴더들 안의 server-plugin/breeze-server 중 버전이 가장 높은 것을 찾아 이 폴더를 덮어씀(지금 도는 코드는 그대로, 서버를 다시 켜면 새 버전).
 // 버전이 같거나 낮으면 손대지 않음(사용자 폴더가 여럿이고 옛 확장이 남아 있어도 내려가지 않게). 설정(config.json) · 아이콘은 건드리지 않음.
 // 설정 창의 '지금 업데이트'(POST /update) 또는 '자동 업데이트'(config.json autoUpdate)
 function versionOf(file) {
-    // 예전 꼴(숫자 3 · 4)도 읽음: 숫자는 버전 꼴(1.2.0)보다 늘 낮게 견줘짐
+    // 예전 형식(숫자 3 · 4)도 읽음: 숫자는 버전 형식(1.2.0)보다 늘 낮게 견줘짐
     try { const m = fs.readFileSync(file, 'utf8').match(/const PLUGIN_VERSION = (?:'([\d.]+)'|(\d+));/); return m ? (m[1] || Number(m[2])) : 0; } catch { return 0; }
 }
 function pluginCopies() {
@@ -130,8 +130,8 @@ function newestCopy() {
     }
     return best ? { dir: best, version: bestVersion } : null;
 }
-// 새 판이 가진 파일 목록: 그 판의 index.mjs 에 적힌 PLUGIN_FILES 를 읽는다. 지금 도는 판의 목록으로 복사하면
-// 새 판에서 늘어난 파일이 빠져, 다시 켤 때 그 파일을 못 찾아 플러그인 전체가 안 뜸. 못 읽으면 지금 판의 목록
+// 새 버전이 가진 파일 목록: 그 버전의 index.mjs 에 적힌 PLUGIN_FILES 를 읽는다. 지금 도는 버전의 목록으로 복사하면
+// 새 버전에서 늘어난 파일이 빠져, 다시 켤 때 그 파일을 못 찾아 플러그인 전체가 안 뜸. 못 읽으면 지금 버전의 목록
 function filesOf(dir) {
     try {
         const m = fs.readFileSync(path.join(dir, 'index.mjs'), 'utf8').match(/const PLUGIN_FILES = \[([^\]]*)\]/);
@@ -157,7 +157,7 @@ function updateInfo(cfg = readConfig()) {
 }
 
 // 나눠 둔 파일(chat-preview · express-hooks · server-control · third-party-patches)은 정적 import 하지 않음:
-// 1.2.11 이하 판의 업데이트는 자기 판의 PLUGIN_FILES 만 복사해서, 그 판에서 올라오면 이 index.mjs 만 새것이고 나눠 둔 파일은 없음
+// 1.2.11 이하 버전의 업데이트는 자기 버전의 PLUGIN_FILES 만 복사해서, 그 버전에서 올라오면 이 index.mjs 만 새것이고 나눠 둔 파일은 없음
 // → 정적 import 면 플러그인 전체가 안 뜸. 읽기 전에 빠진 파일을 같은 버전의 확장 폴더 사본에서 채우고(있는 파일은 건드리지 않음),
 // 그래도 못 읽으면 서버 창에 한 줄 알리고 그 파일이 맡은 기능만 쉼
 function fillMissingFiles() {
@@ -178,7 +178,7 @@ const chatPreview = await optionalModule('chat-preview.mjs');
 const expressHooks = await optionalModule('express-hooks.mjs');
 const serverControl = await optionalModule('server-control.mjs');
 const listMemo = await optionalModule('list-memo.mjs');   // 테마 이름표, 봇 목록 기억. 없으면 예전처럼 전부 읽음
-const FEATURES = ['lazy_load', 'folder_cache', 'theme_cache', 'character_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold', 'preset_files', 'claims_early', 'format_hooks'];
+const FEATURES = ['lazy_load', 'folder_cache', 'theme_cache', 'character_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold', 'preset_files', 'claims_early', 'format_hooks', 'extension_later'];
 /** 기능 → 'on' | 'off' | 'mismatch: 까닭' | 'same: 까닭'(다른 쪽이 같은 일을 이미 해서 쉼, 까닭은 화면에 그대로 보이는 글) */
 const status = {};
 // 잠시 끔: breeze 설정 창의 '전부 잠시 끄기'가 켜고 끔. 켜져 있으면 가로챈 요청을 전부 원래 처리기로 넘기고 파일도 원본 그대로 보냄
@@ -192,7 +192,8 @@ let terminalLog = null;     // 터미널 기록 창(terminal-log.mjs). 못 불�
 // translate_hold 는 번역기 설정 창의 '번역 이어 받기'가 켜고 끈다(표시 칸을 실은 요청만 맡으므로 서버 쪽은 늘 켜 둠)
 // claims_early 는 자리 장부(겹침 감지)가 쓰는 받침이라 늘 켬
 // format_hooks 는 메시지별 정규식 유지가 쓰는 받침이라 늘 켬
-const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold', 'claims_early', 'format_hooks']);
+// extension_later 는 화면 쪽 '확장 나중에 켜기'가 켜고 끔(서버를 다시 켜지 않아도 되게). 서버 쪽은 늘 켜 두고, 꺼져 있으면 시간만 적음
+const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold', 'claims_early', 'format_hooks', 'extension_later']);
 // cfg: 이미 읽은 config.json(여러 기능을 한 번에 볼 때 파일을 한 번만 읽게)
 // character_cache 는 config.json 에 적힌 값이 없으면 실리태번 config.yaml 의 얕은 봇 목록 값을 따름(켜고 끄면 그 값도 같이 바꿈)
 const ST_CONFIG = path.resolve(globalThis.COMMAND_LINE_ARGS?.configPath || path.join(ROOT, 'config.yaml'));
@@ -261,13 +262,13 @@ function folderStamp(dir, ext = '.json') {
 // ───────── 설정 묶음: 바뀌지 않은 폴더는 다시 안 읽기 + 프리셋 · 테마는 쓸 때만 ─────────
 // 실리태번은 켤 때마다(그리고 여러 확장이 따로) 설정 묶음을 통째로 받는데, 그때마다 프리셋 · 테마 등 폴더 열몇 개의 파일을 전부 다시 읽는다.
 // 폴더마다 내용이 그대로면 지난번에 만든 그 폴더 몫 글을 다시 쓰고, 화면이 청하면(lazy…) 지금 쓰는 프리셋 · 테마만 내용째 보낸다.
-const PRESET_DIRS = [   // [폴더, 내용 열쇠, 이름 열쇠]
+const PRESET_DIRS = [   // [폴더, 내용 키, 이름 키]
     ['koboldAI_Settings', 'koboldai_settings', 'koboldai_setting_names'],
     ['novelAI_Settings', 'novelai_settings', 'novelai_setting_names'],
     ['openAI_Settings', 'openai_settings', 'openai_setting_names'],
     ['textGen_Settings', 'textgenerationwebui_presets', 'textgenerationwebui_preset_names'],
 ];
-const PARSED_DIRS = [   // [폴더, 열쇠]
+const PARSED_DIRS = [   // [폴더, 키]
     ['themes', 'themes'], ['movingUI', 'movingUIPresets'], ['quickreplies', 'quickReplyPresets'],
     ['instruct', 'instruct'], ['context', 'context'], ['sysprompt', 'sysprompt'], ['reasoning', 'reasoning'],
 ];
@@ -331,7 +332,7 @@ function scanInstalled(roots) {
     return false;
 }
 
-// 폴더 몫 글 기억. 열쇠에 지금 프리셋 · 테마 이름이 들어가 바꿀 때마다 늘어서, 이 수를 넘으면 가장 오래 안 쓴 것부터 뺌
+// 폴더 몫 글 기억. 키에 지금 프리셋 · 테마 이름이 들어가 바꿀 때마다 늘어서, 이 수를 넘으면 가장 오래 안 쓴 것부터 뺌
 const partMemo = new Map();
 const PART_MEMO_MAX = 64;
 function part(key, stamp, build) {
@@ -551,7 +552,7 @@ export async function init(router) {
     // breeze가 상태를 물어보는 주소. 여기까지 온 첫 요청으로도 앱을 찾음
     // wanted = config.json 에 적힌 켜짐(다음에 서버를 켤 때 쓸 값, ALWAYS_ON 기능은 적힌 값과 상관없이 늘 참). 지금 상태(features)와 다르면 서버를 다시 켜야 바뀜
     // codeChanged: 디스크의 플러그인 버전이 지금 도는 버전과 다른지(화면이 새로고침 때 서버를 저절로 다시 켤지 정함), codeStamp: 디스크 파일 지문, busy: 처리 중인 요청 수
-    // canShutdown: POST /shutdown 이 있는 판, restartedByBreeze: 이 서버가 다시 켜기로 뜬 것(켰던 창에서 Ctrl+C 로 안 꺼짐, 화면이 안내 한 줄)
+    // canShutdown: POST /shutdown 이 있는 버전, restartedByBreeze: 이 서버가 다시 켜기로 뜬 것(켰던 창에서 Ctrl+C 로 안 꺼짐, 화면이 안내 한 줄)
     // stopOnly: 다시 켜기를 받아도 끄기만 하는 서버. 이때 codeChanged 는 늘 거짓(저절로 다시 켜기를 모르고 시키는 예전 화면이 서버를 꺼 버리지 않게)
     router.get('/status', (req, res) => {
         withApp(req.app);

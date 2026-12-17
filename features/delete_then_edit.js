@@ -80,7 +80,7 @@ function onDeleted() {
     chat.scrollTop += offsetOf(mes) - held.offset;
 }
 
-// 기다리는 동안 사람이 스크롤하면 그 자리를 새 기준으로(맨 아래로 내리는 실리태번 스크롤의 신호는 돌려 둔 뒤에 옴)
+// 기다리는 동안 사람이 스크롤하면 그 자리를 새 기준으로(맨 아래로 내리는 실리태번 스크롤의 이벤트는 돌려 둔 뒤에 옴)
 function onChatScroll() {
     if (!deleting || !editHeld) return;
     const mes = mesById(chat, editHeld.id);

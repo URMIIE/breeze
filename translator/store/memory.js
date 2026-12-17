@@ -1,8 +1,8 @@
 // 문단 번역 기억(하나). 같은 첫 메시지 다시 쓰기, 끊긴 번역 이어 받기, 다시 보내기가 전부 이것을 쓴다.
-// 열쇠 = 문단 지문(원문 문단 + 번역을 바꾸는 설정의 지문). 값 = 그 문단의 번역. 크기 상한을 넘으면 오래 안 쓴 것부터 지운다.
+// 키 = 문단 지문(원문 문단 + 번역을 바꾸는 설정의 지문). 값 = 그 문단의 번역. 크기 상한을 넘으면 오래 안 쓴 것부터 지운다.
 // 글만 다룬다: 저장소는 넘겨받는다(브라우저는 store/memory-idb.js, 시험은 가짜).
 //
-// 저장소 꼴(store)
+// 저장소 형식(store)
 //   index(): Promise<{ key, size, time, chats }[]>     줄마다 작은 기록(글은 빼고). 처음 한 번 읽어 메모리에 둔다
 //   read(keys): Promise<Map<key, text>>
 //   write(rows): Promise<void>    rows: { key, size, time, chats, text? }[]  text 가 없으면 작은 기록만 바꾼다(쓴 시각)
@@ -35,11 +35,11 @@ export function fingerprint(text) {
  */
 export const setupMark = ({ prompt = '', model = '', rules = '' } = {}) => fingerprint(JSON.stringify([String(prompt), String(model), [rules].flat().map(String)]));
 
-/** 문단 지문(기억의 열쇠) */
+/** 문단 지문(기억의 키) */
 export const paragraphKey = (paragraph, mark) => fingerprint(`${mark}\u0000${paragraph}`);
 
 /**
- * @param {object} store 위의 꼴
+ * @param {object} store 위의 형식
  * @param {{ chars?: number, rows?: number, now?: () => number }} [options]
  */
 export function createMemory(store, { chars = LIMITS.chars, rows = LIMITS.rows, now = Date.now } = {}) {
@@ -59,7 +59,7 @@ export function createMemory(store, { chars = LIMITS.chars, rows = LIMITS.rows, 
 
     return {
         ready,
-        /** 여러 문단을 한 번에 찾는다 → Map(열쇠 → 번역). 찾은 것은 쓴 것으로 적는다 */
+        /** 여러 문단을 한 번에 찾는다 → Map(키 → 번역). 찾은 것은 쓴 것으로 적는다 */
         async getMany(keys, { chat } = {}) {
             await ready();
             const want = [...new Set(keys)].filter(k => meta.has(k));
@@ -75,7 +75,7 @@ export function createMemory(store, { chars = LIMITS.chars, rows = LIMITS.rows, 
             return found;
         },
         async get(key, options) { return (await this.getMany([key], options)).get(key); },
-        /** 넣는다(같은 열쇠는 덮어쓴다). 저장은 flush 때 한 번에 */
+        /** 넣는다(같은 키는 덮어쓴다). 저장은 flush 때 한 번에 */
         put(key, text, { chat } = {}) {
             if (typeof text !== 'string' || !text.trim()) return;
             const old = meta.get(key);
@@ -140,7 +140,7 @@ function overflow(meta, chars, rows) {
     return drop;
 }
 
-/** 메모리에만 두는 저장소(브라우저 저장소를 못 쓰는 곳 · 시험). 위의 저장소 꼴 그대로 */
+/** 메모리에만 두는 저장소(브라우저 저장소를 못 쓰는 곳 · 시험). 위의 저장소 형식 그대로 */
 export function ramStore() {
     const rows = new Map();
     return {

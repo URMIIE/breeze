@@ -3,7 +3,7 @@
 //
 //   mode 'setup'       캐릭터 카드, 페르소나, 월드인포, 첫 메시지에서(번역을 시작하기 전)
 //   mode 'translated'  위 재료 + 이미 번역된 답의 대사 짝에서(그 번역이 쓴 표기와 말씨를 설정으로 굳힌다)
-// parts: 무엇을 찾을지(PARTS 가운데 고른 것). 고르지 않은 것은 지시문과 답 꼴에서 빼서 묻지도 받지도 않는다.
+// parts: 무엇을 찾을지(PARTS 가운데 고른 것). 고르지 않은 것은 지시문과 답 형식에서 빼서 묻지도 받지도 않는다.
 //
 // 후보의 규칙: 이미 있는 사람은 빈 칸만 채운다. 사용자가 적어 둔 값(표기, 말투, 번역어)은 덮지 않는다.
 // 요청이 끝났을 때 채팅이나 캐릭터가 바뀌어 있으면 넣지 않는다(다른 캐릭터의 자료에 섞이지 않게).
@@ -30,7 +30,7 @@ export const LINES_MAX = 12000;
 export const LINES_PER_PERSON = 4;
 
 /**
- * 재료 갈래: 캐릭터 카드(설명 · 성격 · 시나리오), 예시 대화, 그리팅, 페르소나, 월드인포, 작가 노트, 캐릭터 노트, 번역된 대사.
+ * 재료 분류: 캐릭터 카드(설명 · 성격 · 시나리오), 예시 대화, 그리팅, 페르소나, 월드인포, 작가 노트, 캐릭터 노트, 번역된 대사.
  * 채우기 화면에서 고른 것만 싣는다(옛 번역 확장의 설정 칸 fill_sources, 없으면 전부). 사람 화면의 말투 채우기도 같은 고름을 따른다.
  */
 export const SOURCES = ['card', 'example', 'first', 'persona', 'world', 'author_note', 'char_note', 'lines'];
@@ -50,10 +50,10 @@ export function worldOffOf(context) {
     return Array.isArray(list) ? list.map(String) : [];
 }
 
-/** 항목 하나를 가리키는 열쇠: 실리태번이 항목마다 붙인 목록 이름(entry.world)과 그 목록 안의 번호(uid) */
+/** 항목 하나를 가리키는 키: 실리태번이 항목마다 붙인 목록 이름(entry.world)과 그 목록 안의 번호(uid) */
 export const entryKey = entry => `${entry?.world ?? ''}::${entry?.uid ?? ''}`;
 
-/** 켜진 월드인포 항목 가운데 뺀 항목을 거른다 */
+/** 켜진 월드인포 항목 가운데 뺀 항목을 걸러낸다 */
 export const pickEntries = (entries, context) => {
     const off = new Set(worldOffOf(context));
     return (entries || []).filter(entry => !off.has(entryKey(entry)));
@@ -73,7 +73,7 @@ export function partsOf(list) {
     return picked.length ? picked : [...PARTS];
 }
 
-// [카드 칸, 머리 글, 재료 갈래]
+// [카드 칸, 머리 글, 재료 분류]
 const CARD_FIELDS = [['description', 'Description', 'card'], ['personality', 'Personality', 'card'], ['scenario', 'Scenario', 'card'], ['first_mes', 'Opening message', 'first'], ['mes_example', 'Example dialogue', 'example']];
 const QUOTE = /["“”„‟「」『』«»]/;
 const UNKNOWN_SPEAKER = new Set(['', '?', '？']);
@@ -91,7 +91,7 @@ function cardsOf(context) {
 /** 매크로({{user}} 등)를 푼 글 */
 const substituted = (context, value) => text(context.substituteParams ? context.substituteParams(String(value ?? '')) : value);
 
-/** 카드와 페르소나의 덩이들: [{ kind, head, body }] 차례가 곧 싣는 차례. kind 는 재료 갈래(SOURCES) */
+/** 카드와 페르소나의 덩어리들: [{ kind, head, body }] 차례가 곧 싣는 차례. kind 는 재료 분류(SOURCES) */
 export function cardParts(context) {
     const parts = [];
     for (const card of cardsOf(context)) {
@@ -105,7 +105,7 @@ export function cardParts(context) {
     return parts;
 }
 
-/** 작가 노트(이 채팅의 chat_metadata.note_prompt)와 캐릭터 노트(캐릭터 카드의 data.extensions.depth_prompt.prompt) 덩이들 */
+/** 작가 노트(이 채팅의 chat_metadata.note_prompt)와 캐릭터 노트(캐릭터 카드의 data.extensions.depth_prompt.prompt) 덩어리들 */
 export function noteParts(context) {
     const parts = [];
     const author = substituted(context, context.chatMetadata?.note_prompt);
@@ -117,10 +117,10 @@ export function noteParts(context) {
     return parts;
 }
 
-/** 월드인포 항목의 낱말 열쇠(정규식 열쇠는 뺀다) */
+/** 월드인포 항목의 낱말 키(정규식 키는 뺀다) */
 const keysOf = entry => [...(entry.key || []), ...(entry.keysecondary || [])].map(text).filter(k => k && !/^\/.*\/[a-z]*$/i.test(k));
 
-/** 켜진 월드인포 항목의 덩이들. 열쇠가 카드 · 페르소나 · 첫 메시지 글에 나오는 항목을 앞에 둔다(이 채팅에 나올 사람과 낱말이 먼저 실리게) */
+/** 켜진 월드인포 항목의 덩어리들. 키가 카드 · 페르소나 · 첫 메시지 글에 나오는 항목을 앞에 둔다(이 채팅에 나올 사람과 낱말이 먼저 실리게) */
 export function worldParts(entries, cardText) {
     const hay = cardText.toLowerCase(), near = [], far = [];
     for (const entry of entries || []) {
@@ -134,15 +134,15 @@ export function worldParts(entries, cardText) {
     return [...near, ...far];
 }
 
-/** 태그와 추론 덩이를 뺀 글에서 따옴표가 든 문단만(말투를 보는 데는 대사면 된다) */
+/** 태그와 추론 덩어리를 뺀 글에서 따옴표가 든 문단만(말투를 보는 데는 대사면 된다) */
 export function dialogue(value) {
     const plain = String(value ?? '').replace(/<(thinking|think|thought|style|script)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ');
     return plain.split(/\n+/).map(line => line.replace(/[ \t]+/g, ' ').trim()).filter(line => QUOTE.test(line)).join('\n');
 }
 
 /**
- * 기록에 적힌 주인 → 한 사람에 하나인 열쇠와 보일 이름. 기록에는 사람 id('@id')와 모델이 적은 이름(원문 표기 · 한글 표기)이 섞여 있어
- * 같은 사람이 '@id, 한글 이름'처럼 두 번 적힌 문단이 있다. 사람 목록으로 열쇠를 '@id' 하나로 모은다.
+ * 기록에 적힌 주인 → 한 사람에 하나인 키와 보일 이름. 기록에는 사람 id('@id')와 모델이 적은 이름(원문 표기 · 한글 표기)이 섞여 있어
+ * 같은 사람이 '@id, 한글 이름'처럼 두 번 적힌 문단이 있다. 사람 목록으로 키를 '@id' 하나로 모은다.
  */
 function speakersOf(names, people) {
     const out = new Map();
@@ -160,7 +160,7 @@ function speakersOf(names, people) {
  * 한 답의 대사를 말한 사람별로: 번역할 때 적어 둔 대사 주인 기록(extra.llmt_pairs)이 있으면 문단마다 그 주인으로 적는다.
  * 한 캐릭터 카드에 여럿이 나오는 채팅은 메시지 이름이 캐릭터 카드 이름뿐이라, 기록 없이는 누가 한 대사인지 모델이 짐작해야 했다.
  * 기록이 없는 답은 메시지 이름을 주인으로 본다. 주인을 모르는 문단은 뺀다.
- * @returns {{ key: string, label: string, text: string }[]} key: 사람 열쇠(함께 말한 문단은 열쇠들을 이은 것)
+ * @returns {{ key: string, label: string, text: string }[]} key: 사람 키(함께 말한 문단은 키들을 이은 것)
  */
 function spokenRows(message, korean, people) {
     const saved = message?.extra?.llmt_pairs;
@@ -194,11 +194,11 @@ function spokenBy(chat, people) {
 }
 
 /**
- * 이미 번역된 답의 대사를 사람별 덩이로. 사람마다 최근 문단부터 each 개까지, 돌아가며 한 문단씩 채워 몫(room)이 차면 멈춘다
- * (한 사람 대사가 몫을 다 쓰면 다른 사람의 말투를 볼 재료가 없었다). 덩이 안은 이야기 차례대로.
+ * 이미 번역된 답의 대사를 사람별 덩어리로. 사람마다 최근 문단부터 each 개까지, 돌아가며 한 문단씩 채워 몫(room)이 차면 멈춘다
+ * (한 사람 대사가 몫을 다 쓰면 다른 사람의 말투를 볼 재료가 없었다). 덩어리 안은 이야기 차례대로.
  * @param {object[]} chat
  * @param {{ room?: number, each?: number, mine?: ((key: string) => boolean) | null, people?: object[] }} [o]
- *   each: 한 사람 몫(문단 수). mine: 주면 그 사람이 말한 덩이만(받는 것은 사람 열쇠: 목록에 있는 사람은 '@id', 없으면 이름).
+ *   each: 한 사람 몫(문단 수). mine: 주면 그 사람이 말한 덩어리만(받는 것은 사람 키: 목록에 있는 사람은 '@id', 없으면 이름).
  *   people: 사람 목록(layers.view().people): 기록의 '@id' 를 이름으로 풀고 같은 사람의 표기들을 하나로 모은다
  */
 export function lineParts(chat, { room = LINES_MAX, each = Infinity, mine = null, people = [] } = {}) {
@@ -218,8 +218,8 @@ export function lineParts(chat, { room = LINES_MAX, each = Infinity, mine = null
 }
 
 /**
- * 덩이들을 몫 안에서 차례대로 싣는다. 덩이는 통째로만 싣는다(가운데를 자르면 문장이 끊긴 채 읽힌다). 넘치는 덩이는 빼고 센다.
- * @returns {{ text: string, sizes: Record<string, number>, left: Record<string, number> }} sizes: 갈래마다 실은 글자 수, left: 못 실은 덩이 수
+ * 덩어리들을 몫 안에서 차례대로 싣는다. 덩어리는 통째로만 싣는다(가운데를 자르면 문장이 끊긴 채 읽힌다). 넘치는 덩어리는 빼고 센다.
+ * @returns {{ text: string, sizes: Record<string, number>, left: Record<string, number> }} sizes: 분류마다 실은 글자 수, left: 못 실은 덩어리 수
  */
 export function pack(parts, max = MATERIAL_MAX) {
     const sizes = Object.fromEntries(SOURCES.map(source => [source, 0])), left = { ...sizes }, out = [];
@@ -235,15 +235,15 @@ export function pack(parts, max = MATERIAL_MAX) {
 }
 
 /**
- * 요청에 실을 재료를 모은다(고른 갈래만).
+ * 요청에 실을 재료를 모은다(고른 분류만).
  * @param {object} context 실리태번 getContext()
  * @param {{ entries?: object[], mode?: 'setup' | 'translated', max?: number, people?: object[], sources?: string[] }} [o] entries: 켜진 월드인포 항목(getSortedEntries 의 것),
- *   people: 사람 목록(대사 주인 이름 풀기), sources: 실을 갈래(SOURCES 가운데)
+ *   people: 사람 목록(대사 주인 이름 풀기), sources: 실을 분류(SOURCES 가운데)
  */
 export function material(context, { entries = [], mode = 'setup', max = MATERIAL_MAX, people = [], sources = SOURCES } = {}) {
     const cards = cardParts(context);
     const lines = mode === 'translated' ? lineParts(context.chat, { each: LINES_PER_PERSON, people }) : [];
-    // 월드인포 항목의 앞뒤를 가리는 글(열쇠가 나오는가)은 고름과 상관없이 카드 글 전부로 본다
+    // 월드인포 항목의 앞뒤를 가리는 글(키가 나오는가)은 고름과 상관없이 카드 글 전부로 본다
     const world = worldParts(entries, cards.map(p => p.body).join('\n'));
     return pack([...cards, ...noteParts(context), ...lines, ...world].filter(part => sources.includes(part.kind)), max);
 }
@@ -251,7 +251,7 @@ export function material(context, { entries = [], mode = 'setup', max = MATERIAL
 // ── 지시문 ──
 
 // 말투 규칙은 채우기와 사람 화면의 말투 채우기(job/speech-find.js)가 같이 쓴다(두 곳의 결과가 같은 기준이 되게).
-// '누구에게나'에는 말의 꼴만: 한 사람을 향한 감정(독점욕 등)까지 적게 두니 누구에게나 줄에 user 를 향한 태도가 섞였다
+// '누구에게나'에는 말의 형식만: 한 사람을 향한 감정(독점욕 등)까지 적게 두니 누구에게나 줄에 user 를 향한 태도가 섞였다
 export const SPEECH_GENERAL = 'how this person talks to anyone, written in Korean, one or two short sentences a translator can follow: the speech level (존댓말, 반말, or another such as 하오체), the first-person word (나, 저, …), typical sentence endings, verbal habits, the tone of voice that holds with everyone. If nearly every line is addressed to one person, keep only the endings and the first-person word here. Only the form of speech: feelings or attitudes toward one particular person (possessiveness, jealousy, affection, contempt) do not go here, they go in that person\'s "to" row. Mention age or standing only when it decides the speech level. Write only what the material shows, and leave "" when it shows nothing. Never decide the speech level from gender alone.';
 export const SPEECH_TO = 'one row for each person this person talks to in the material, and always one for the user (the [User persona] person; write their name, never the word "user") when the material shows how they talk to the user. speech: written in Korean, one short sentence: the speech level toward them, what this person calls them, and any attitude that shows only toward them.';
 

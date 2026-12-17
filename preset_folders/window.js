@@ -1,4 +1,4 @@
-// 프리셋 폴더: 자세히 보기 창의 틀. breeze 설정 창과 같은 꼴로 뒤를 어둡게 하지 않는다.
+// 프리셋 폴더: 자세히 보기 창의 프레임. breeze 설정 창과 같은 형식으로 뒤를 어둡게 하지 않는다.
 // PC 는 위 줄(.etk-pf-top)을 끌어 옮기고 오른쪽 아래 모서리(.etk-pf-rz)로 크기를 바꾼다. 휴대폰은 아래에서 올라오고 손잡이로 높이를 바꾼다.
 // 자리와 크기는 화면 너비별(bucket)로 기억한다. 창 안의 내용은 detail.js 가 그린다.
 import { dragWith, fit, bucket } from '../lib/window-drag.js';
@@ -19,7 +19,7 @@ function remember(patch) {
 }
 
 /**
- * win 에 틀을 붙인다: 처음 자리, 옮기기와 크기, 휴대폰 시트, 화면 크기가 바뀌면 다시 맞추기.
+ * win 에 프레임을 붙인다: 처음 자리, 옮기기와 크기, 휴대폰 시트, 화면 크기가 바뀌면 다시 맞추기.
  * close: 휴대폰 시트를 아래로 끌어 닫을 때 부름. onMode: 시트와 창 사이를 오갈 때 부름. 돌려주는 것: 떼어 내는 함수
  */
 export function frame(win, { close, onMode }) {
@@ -27,7 +27,7 @@ export function frame(win, { close, onMode }) {
         const s = saved();
         const was = win.classList.contains('etk-pf-sheet');
         win.classList.toggle('etk-pf-sheet', narrow());
-        if (was !== narrow()) onMode?.();   // 시트와 창 사이를 오가면 그 모양에만 있는 것(폰 폴더 판)을 다시 그리게
+        if (was !== narrow()) onMode?.();   // 시트와 창 사이를 오가면 그 모양에만 있는 것(폰 폴더 패널)을 다시 그리게
         if (narrow()) {
             Object.assign(win.style, { left: '0px', top: '', width: '', height: `${Math.round(innerHeight * Math.min(0.94, Math.max(0.5, s.sheet || 0.86)))}px` });
             return;

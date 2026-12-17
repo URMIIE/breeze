@@ -2,6 +2,7 @@
 // 저장 자리는 예전부터 쓰던 그대로: extension_settings.qrShelf, chat_metadata.qrShelfArchive · qrShelfTarget, 메시지 extra.qrShelf.
 // 이벤트 · 슬래시 명령 감싸기를 실리태번에 달아서 새로고침 없이 끌 수 없다(stop 없음 → breeze 가 '새로고침해야 꺼져요').
 // 따로 깔린 QR 책장(같은 뿌리의 확장)이 이미 올라와 있으면 쉰다: 둘 다 돌면 같은 id 의 책장이 두 개 생기고 QR 답 표시를 두 번 붙인다.
+import { overlapFor } from '../lib/overlap.js';
 let api = null, shelf = null, resting = null;
 
 // 같은 뿌리의 책장 확장은 올라오면서 manifest 의 generate_interceptor 함수를 전역에 둔다
@@ -23,6 +24,9 @@ export function start(a) {
 async function onReady() {
     const c = api.ctx();
     c.eventSource.removeListener(c.eventTypes.APP_READY, onReady);
+    // 같은 뿌리 책장을 '확장 나중에 켜기'로 미뤄 두면 앱 준비 때는 아직 없어 둘 다 돌았음(책장 두 개). 이 기능은 새로고침 없이 못 끄므로,
+    // 미룬 확장 중에 책장(manifest 의 generate_interceptor 가 그 이름)이 있을 때만 그것이 켜질 때까지 기다렸다 정함
+    await overlapFor(api).waitFor(m => OTHER_SHELVES.includes(m.generate_interceptor));
     if (otherShelf()) { resting = REST_INFO; api.rest('same', resting); return; }
     const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('../qr_shelf/style.css', import.meta.url).href, id: 'bqs-style' });
     document.head.append(link);

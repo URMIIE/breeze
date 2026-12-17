@@ -51,7 +51,7 @@ function unhookInsert() {
     return slots.every(s => !s.w);
 }
 // 모은 버튼 묶음이 하는 일(설정 목록에 보일 이름): ⋯ 메뉴에 나오는 줄 이름을 그대로 쉼표로 이음.
-// 전에는 버튼의 글만 따로 읽어서, 글이 title · aria-label 에만 있거나 버튼 꼴이 아닌 칸이면 이름을 못 읽고 무조건 색 고르기로 적었음
+// 전에는 버튼의 글만 따로 읽어서, 글이 title · aria-label 에만 있거나 버튼 형식이 아닌 칸이면 이름을 못 읽고 무조건 색 고르기로 적었음
 const UNNAMED = '이름 모를 버튼', COLORS = '색 고르기 버튼';
 function doesOf(pop) {
     const { named, dots, isColors } = sortButtons(pop);
@@ -67,7 +67,7 @@ const known = () => (api.options().known ??= []);
 const skipped = () => {
     const o = api.options();
     o.skip ??= [];
-    // 예전 판에서 ✕ 로 지운 버튼은 목록에서만 사라지고 기억(info)에는 남아 있음: 한 번 ‘원래 자리에 두는 버튼’으로 되살림
+    // 예전 버전에서 ✕ 로 지운 버튼은 목록에서만 사라지고 기억(info)에는 남아 있음: 한 번 ‘원래 자리에 두는 버튼’으로 되살림
     if (!o.skipFromInfo) {
         o.skipFromInfo = true;
         for (const sel of Object.keys(o.info || {})) if (!(o.known || []).some(l => selectorOf(l) === sel) && !o.skip.includes(sel)) o.skip.push(sel);
@@ -204,21 +204,28 @@ function keep(el) {
     found.add(el);
 }
 
-// 겹침 알아채기(알리기만, breeze 는 계속 함): 우리가 모았던 떠 있는 버튼이 우리 숨김이 아닌 방식으로 안 보이게 되는 같은 때(이미 보고 있는 감시 한 번) 새 떠 있는 버튼이 하나 생기면
-// 다른 쪽도 같은 일(떠 있는 버튼 모으기)을 하는 것. 누구는 그 새 요소를 붙인 확장(붙이는 순간 기록한 origins), 기록이 없으면 그 요소의 CSS 클래스나 표시로 찾음.
+// 겹침 알아채기: 글을 고른 채로, 우리가 모았던 떠 있는 버튼이 서로 다른 확장 것 둘 넘게 한꺼번에 우리 숨김이 아닌 방식으로 안 보이게 되고
+// 그때 제삼의 확장이 새 떠 있는 버튼을 하나 띄우면 다른 쪽도 같은 일(떠 있는 버튼 모으기)을 하는 것 → 쉼.
+// 버튼 하나가 닫히고 다른 버튼이 뜨는 것은 그 확장이 다음 단계로 넘어간 것이라 아님(전에는 그것만으로 쉬었음, 2026-12-17)
+// 누구는 그 새 요소를 붙인 확장(붙이는 순간 기록한 origins), 기록이 없으면 그 요소의 CSS 클래스나 표시로 찾음.
 // 평소엔 비용 없음: 감시 콜백에서 기록 몇 개를 훑을 뿐이고, 요소를 재는 건 숨겨진 버튼이 있을 때만
 const seenShown = new WeakSet();   // 지금까지 ⋯ 로 모을 버튼으로 보인 것
 let noticed = false;
+const ownerOf = (el) => origins.get(el) || [...el.querySelectorAll('*')].map(x => origins.get(x)).find(Boolean) || '';
 function lookOther(records) {
-    let gone = null;
+    const gone = new Set();
     for (const r of records) {
         const t = r.target;
-        if (r.type === 'attributes' && seenShown.has(t) && t.isConnected && !t.classList.contains(`${OURS}-hidden`) && !isGone(t) && !shownRect(t)) { gone = t; break; }
+        if (r.type === 'attributes' && seenShown.has(t) && t.isConnected && !t.classList.contains(`${OURS}-hidden`) && !isGone(t) && !shownRect(t)) gone.add(t);
     }
-    if (!gone) return;
-    const fresh = records.flatMap(r => (r.type === 'attributes' ? [r.target] : [...r.addedNodes])).find(n => n.nodeType === 1 && n !== gone && !gone.contains(n) && !n.contains(gone) && !seenShown.has(n) && !String(n.className || '').includes(OURS) && isPopup(n));
+    if (gone.size < 2 || getSelection()?.isCollapsed !== false) return;
+    const owners = new Set([...gone].map(ownerOf));
+    if (owners.size < 2) return;
+    const touches = (n) => [...gone].some(g => g === n || g.contains(n) || n.contains(g));
+    const fresh = records.flatMap(r => (r.type === 'attributes' ? [r.target] : [...r.addedNodes])).find(n => n.nodeType === 1 && !touches(n) && !seenShown.has(n) && !String(n.className || '').includes(OURS) && isPopup(n));
     if (!fresh) return;
-    const from = origins.get(fresh) || [...fresh.querySelectorAll('*')].map(x => origins.get(x)).find(Boolean);
+    const from = ownerOf(fresh);
+    if (from && owners.has(from)) return;
     if (from === OWN_PART || fresh.id === REGEN_ID) return;   // breeze 번역 기능, 문단 재생성이 띄운 버튼
     noticed = true;
     const who = from ? extensionName(from).then(name => ({ kind: 'ext', name, folder: from })) : fromClasses(fresh);
@@ -365,7 +372,7 @@ function iconOf(b) {
     return c.outerHTML;
 }
 
-// 떠 있는 창 안의 누를 것: 버튼 꼴(button · role · interactable)이 없으면 손가락 모양(cursor: pointer) 칸 가운데 가장 바깥 것만
+// 떠 있는 창 안의 누를 것: 버튼 형식(button · role · interactable)이 없으면 손가락 모양(cursor: pointer) 칸 가운데 가장 바깥 것만
 function pressables(pop) {
     if (pop.matches(clickable)) return [pop];
     const real = [...pop.querySelectorAll(clickable)];
@@ -472,7 +479,7 @@ function showChip() {
     dodge(); setTimeout(dodge, 150); setTimeout(dodge, 450);
 }
 
-// 휴대폰은 길게 누르면 낱말 하나가 먼저 골라지고, 그 순간 다른 확장들이 그 낱말을 기억해 둠. 그 뒤 손잡이로 넓힌 건 화면 신호(손 뗌)가 없어서
+// 휴대폰은 길게 누르면 낱말 하나가 먼저 골라지고, 그 순간 다른 확장들이 그 낱말을 기억해 둠. 그 뒤 손잡이로 넓힌 건 화면 이벤트(손 뗌)가 없어서
 //   확장들이 모름 → 메뉴에서 형광펜을 골라도 처음 낱말에만 칠해졌음. 고른 글이 바뀌고 잠깐 멈추면 그 끝에서 손을 뗀 것처럼 알려 다시 읽게 함
 let resyncT = 0, resyncedKey = '';
 function resyncTouchPick() {
@@ -494,7 +501,7 @@ function resyncTouchPick() {
     }, 450);
 }
 
-// 입력칸에 글자를 칠 때마다 오는 신호: 띄운 것도 지켜보는 것도 없고 고른 글도 없으면 할 일이 없음
+// 입력칸에 글자를 칠 때마다 오는 이벤트: 띄운 것도 지켜보는 것도 없고 고른 글도 없으면 할 일이 없음
 const typingIdle = () => !chip && !menu && !watcher && !hidden.size && !!document.activeElement?.matches?.('textarea, input') && getSelection()?.isCollapsed !== false;
 function onSelection() {
     if (!active || typingIdle()) return;
@@ -527,7 +534,7 @@ function onPointerDown(e) {
     if (menu && !menu.contains(e.target) && !chip?.contains(e.target)) { menu.remove(); menu = null; }
 }
 // 채팅을 스크롤하는 동안은 ⋯ 를 치우고, 멈추면 같은 고른 글 끝에 다시 띄움(전에는 치우기만 해서 고른 글을 바꾸기 전엔 다시 안 떴음).
-// 멈춘 때: scrollend 신호. 그 신호가 없는 브라우저는 스크롤 신호 없이 화면이 두 번 그려진 때
+// 멈춘 때: scrollend 이벤트. 그 이벤트가 없는 브라우저는 스크롤 이벤트 없이 화면이 두 번 그려진 때
 const hasScrollEnd = 'onscrollend' in window;
 let reshow = false, quietFrames = 0, quietRaf = 0;
 function onScroll() {
@@ -707,7 +714,7 @@ export function options(box, a) {
         row.querySelector('.etk-unskip').addEventListener('click', () => { o.gone.splice(i, 1); if (!o.known.some(l => selectorOf(l) === sel)) o.known.push(sel); commit(); render(); });
         return row;
     };
-    // 정리: 예전 판에서 지운 버튼을 '원래 자리에 두는 버튼'으로 되살리고(skipped), 줄마다 메뉴 이름 칸을 둘지 정함
+    // 정리: 예전 버전에서 지운 버튼을 '원래 자리에 두는 버튼'으로 되살리고(skipped), 줄마다 메뉴 이름 칸을 둘지 정함
     const prepare = () => {
         skipped();
         return o.known.map(line => line.split(' = ')).map(([sel, name]) => takesName(sel.trim(), (name || '').trim()));

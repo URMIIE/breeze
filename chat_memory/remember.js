@@ -21,7 +21,7 @@ function merged(prev, snap, extra = {}) {
 
 // 채팅을 바꾸는 중·맞추는 중·프리셋을 바꾸는 중에는 기억하지 않음 (다른 채팅·다른 프리셋 상태가 섞이지 않게)
 
-// 기억을 시작한 채팅: 실리태번이 '지금 채팅'을 먼저 바꾸고 '채팅 바뀜' 신호는 늦게 보내서, 그 틈에 앞 채팅 상태가 새 채팅 기억으로 들어가지 않게
+// 기억을 시작한 채팅: 실리태번이 '지금 채팅'을 먼저 바꾸고 '채팅 바뀜' 이벤트는 늦게 보내서, 그 틈에 앞 채팅 상태가 새 채팅 기억으로 들어가지 않게
 
 const sameChat = () => S.ready && S.readyChat === ctx().getCurrentChatId();
 
@@ -65,7 +65,7 @@ const sameAsMemory = (mem, snap) => !!mem && nfc(mem.preset) === nfc(snap.preset
 
 /** 바꿀 때마다 기억 (이 채팅 기억을 끈 경우는 제외) */
 
-// 설정이 잇달아 바뀌어도(프리셋 저장 한 번에 여러 신호) 몰아서 한 번만 기억하는 기다림
+// 설정이 잇달아 바뀌어도(프리셋 저장 한 번에 여러 이벤트) 몰아서 한 번만 기억하는 기다림
 const REMEMBER_DELAY_MS = 150;
 
 export function remember() {
@@ -181,7 +181,7 @@ async function restore(mem, label, my) {
 // ② 맞춘 뒤: CLASH_AFTER_MS 안에 breeze 가 맞춘 토글을 다른 쪽이 다시 바꿨으면 → S.onToggleClash(바뀐 프롬프트 이름들)
 // 프리셋이 바뀐 맞추기, 캐릭터별 순서(activeCharacter)가 바뀐 경우는 다른 목록이라 안 봄
 const CLASH_AFTER_MS = 1500;
-// 누가: 다른 쪽이 토글 값을 그냥 써 넣으면(entry.enabled = …) 호출 기록이 남지 않음 → 채팅이 바뀌는 순간(app.js 맨 먼저)부터
+// 누가: 다른 쪽이 토글 값을 그냥 써 넣으면(entry.enabled = …) 스택이 남지 않음 → 채팅이 바뀌는 순간(app.js 맨 먼저)부터
 // 이 확인이 끝날 때까지만 지금 프롬프트 순서 항목의 enabled 를 쓰는 길에 기록을 남김. 값은 그대로 두고, 끝나면 보통 칸으로 되돌림
 const SPY_MAX_MS = 8000;   // 맞추기가 안 불려도(쉬는 중 등) 이만큼 뒤엔 뗌
 export function spyToggles() {
@@ -226,7 +226,7 @@ function watchToggleClash(mem, atSwitch, before, presetBefore, stale) {
             if (before[id] !== atSwitch.toggles[id] && want[id] !== before[id]) { clash.add(nameOf(id)); clashIds.add(id); }
         }
     }
-    // 다 본 뒤 감시를 떼고, 부딪친 프롬프트에 남은 호출 기록을 같이 넘김(누구인지는 받는 쪽이 찾음)
+    // 다 본 뒤 감시를 떼고, 부딪친 프롬프트에 남은 스택을 같이 넘김(누구인지는 받는 쪽이 찾음)
     const report = () => {
         const stacks = S.toggleSpy?.stacks;
         const found = stacks ? [...clashIds].flatMap(id => stacks.get(id) || []) : [];

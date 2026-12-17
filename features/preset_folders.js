@@ -6,10 +6,12 @@
 import { iconPicker, pickedIcon } from '../lib/icon-pick.js';
 import * as qp from '../lib/quick-place.js';
 import { appReady, shareStyle, unshareStyle } from '../lib/util.js';
+import { overlapFor } from '../lib/overlap.js';
 const LOG = '[Breeze] 프리셋 폴더';
 const BUTTON_ID = 'etk-pf-button';
 const STYLE_ID = 'etk-pf-style';
 let api = null, M = null, list = null, detail = null, quick = null, wanted = false, barOn = true;
+let ov = null;   // 겹침 판정(lib/overlap.js): 미룬 확장('확장 나중에 켜기')까지 켜진 뒤 프롬프트 박스를 한 번 더 봄
 
 const REST_INFO = Object.freeze({
     saw: '따로 설치한 프롬 정리함 확장이 켜져 있어요.',
@@ -45,6 +47,8 @@ export async function start(a) {
     await appReady(api.ctx());
     if (!wanted) return;
     if (promptBoxOn()) { api.rest('same', REST_INFO); return; }
+    ov = overlapFor(api);
+    ov.later(() => { if (wanted && promptBoxOn()) api.rest('notice', REST_INFO); });   // 뒤늦게 켜졌으면 멈추고 쉼
     [M, list, detail] = await Promise.all([import('../preset_folders/model.js'), import('../preset_folders/list.js'), import('../preset_folders/detail.js')]);
     if (!wanted) return;
     shareStyle(STYLE_ID, new URL('../preset_folders/style.css', import.meta.url).href, 'pf');   // 연결 프로필 목록도 같은 CSS 를 씀
@@ -53,11 +57,14 @@ export async function start(a) {
     setNoIcon(api.options().noIcon === true);
     setNoColor(api.options().noColor === true);
     let noted = false;
-    const other = (el) => {
+    const other = async (el) => {
         if (noted || !api) return;
+        const { fromMarks, isCoreOrBuiltIn } = await import('../lib/who.js');
+        const who = await fromMarks(el).catch(() => null);
+        if (noted || !api || !wanted || isCoreOrBuiltIn(who)) return;   // 실리태번이 띄운 목록은 같은 일이 아님
         noted = true;
         list?.quietOther?.();
-        api.rest('notice', { saw: '프리셋 목록을 누르면 프리셋 목록 창이 하나 더 떠요.', who: { kind: 'unknown' }, whoLater: () => import('../lib/who.js').then(w => w.fromMarks(el)) });
+        api.rest('notice', { saw: '프리셋 목록을 누르면 프리셋 목록 창이 하나 더 떠요.', who: who || { kind: 'unknown' } });
     };
     list.start({ detail: (o) => detail.open(o), other });
     addButton();
@@ -76,6 +83,7 @@ export async function start(a) {
 
 export function stop() {
     wanted = false;
+    ov?.stop(); ov = null;
     qp.unregister('preset');
     quick?.unmount();
     list?.stop();

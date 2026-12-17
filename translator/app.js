@@ -1,6 +1,6 @@
-// 새 번역기가 시작하는 곳. 부분들을 묶는다: 저장(store/hands.js), 일 줄(job), 메시지 버튼과 보기 방식(ui/message), 판과 아래 한 줄(ui/panel).
+// 새 번역기가 시작하는 곳. 부분들을 묶는다: 저장(store/hands.js), 일 줄(job), 메시지 버튼과 보기 방식(ui/message), 패널과 아래 한 줄(ui/panel).
 // 저장하는 손은 여기서 한 번 만들어 번역 일과 화면에 넘겨준다(화면은 저장에 직접 닿지 않는다).
-// 여기에는 시작, 실리태번 신호 잇기, 메시지 버튼만 둔다. 번역은 job/translate-flow.js, 다시 그리기는 job/redraw.js,
+// 여기에는 시작, 실리태번 이벤트 잇기, 메시지 버튼만 둔다. 번역은 job/translate-flow.js, 다시 그리기는 job/redraw.js,
 // 진행 표시는 job/progress-display.js, 메시지 바뀜은 job/message-updates.js, 다시 번역은 job/redo-link.js, 뺄 글 규칙은 rules/message-rules.js.
 // features/translator.js 가 불러온다.
 
@@ -40,7 +40,7 @@ const queue = createQueue();
 const guards = createGuards(context);
 let ui = null, show = null;
 let screen = null;   // 상태창 번역(screen/start.js startScreen 이 내준 것). 켜지 못했으면 null
-let api = null;   // 번역 끝 신호(api.js). 켠 뒤에 채운다
+let api = null;   // 번역 끝 이벤트(api.js). 켠 뒤에 채운다
 const later = createLater();   // 다른 채팅에 있는 동안 받아, 그 채팅을 열면 붙일 답(store/later.js)
 const regexScripts = () => getRegexScripts({ allowedOnly: true });   // 지금 켜진 화면용 정규식 목록
 
@@ -78,7 +78,7 @@ const writing = (id, message) => booking.writing(id, message);
 /** 함께 켠 다른 번역 확장 감싸기와 지워진 우리 번역 되살리기(job/other-translators.js) */
 const others = createOtherTranslatorGuards({ context, hash: getStringHash, sourceOf: message => sourceOf(message), redraw: id => redrawMessage(id) });
 
-/** 메시지가 바뀌었다는 신호와 실리태번 메시지 수정(job/message-updates.js) */
+/** 메시지가 바뀌었다는 이벤트와 실리태번 메시지 수정(job/message-updates.js) */
 const updates = createMessageUpdates({ context, queue, hash: getStringHash, sourceOf, skipRulesFor, paintMessage, redrawMessage });
 
 // ── 번역(job/translate-flow.js) ──
@@ -170,7 +170,7 @@ async function erase(id) {
     await c.saveChat();
 }
 
-/** 이 채팅 번역 모두 지우기(job/clear.js). 번역 기억은 그대로 둔다: 설정 판의 '이 채팅 것 비우기'가 따로 있다 */
+/** 이 채팅 번역 모두 지우기(job/clear.js). 번역 기억은 그대로 둔다: 설정 패널의 '이 채팅 것 비우기'가 따로 있다 */
 const clearAll = createClear({
     chat: () => context().chat,
     busy: () => queue.size() > 0 || Boolean(batch.running()) || booking.any(),
@@ -196,7 +196,7 @@ function mountMessages() {
     });
 }
 
-// ── 실리태번 신호 ──
+// ── 실리태번 이벤트 ──
 
 /** 쓰는 곳 셋을 다 읽은 뒤: 보기 설정을 읽고 메시지들을 다시 그린다 */
 const showAgain = () => { readView(); paintAll(); };
@@ -247,7 +247,7 @@ function listen() {
     // 메시지를 지우면 번호가 밀린다: 열어 둔 번역 수정 창이 다른 메시지 칸에 그려지지 않게 닫는다
     eventSource.on(eventTypes.MESSAGE_DELETED, () => { show?.closeEdit({ back: false }); paintAll(); });
     eventSource.on(eventTypes.MORE_MESSAGES_LOADED, paintAll);
-    // 답을 멈추면 예약한 번역도 푼다. 다른 확장이 자기 생성을 멈춘 것은 거른다(job/reply-booking.js)
+    // 답을 멈추면 예약한 번역도 푼다. 다른 확장이 자기 생성을 멈춘 것은 걸러낸다(job/reply-booking.js)
     eventSource.on(eventTypes.GENERATION_STOPPED, booking.onGenerationStopped);
     eventSource.on(eventTypes.GENERATION_STARTED, booking.onGenerationStarted);
     // 실리태번 메시지 수정(연필)에 들어가는 것: 잡는 단계에서 번호만 적는다(job/message-updates.js onMessageUpdated 가 읽는다)
@@ -277,13 +277,13 @@ async function start() {
     store.startFromOrigin();   // 원작 확장의 설정만 있는 설치본이면 그 설정으로 시작한다(store/migrate.js)
     installWordReplacements(context());   // 번역문에서 바꿀 낱말 목록을 번역문 붙이는 길에 잇는다(store/word-replacements.js). 목록은 쓸 때마다 설정에서 읽는다
     installUnderscore(context);   // 번역문의 낱말 사이 밑줄을 글자로 보이기(ui/message/underscore.js)
-    panels.usePanels({ layers, memory, status: store.status, books: store.books, batch, redo: redo.redoFor, clearAll, onView: () => { readView(); show?.refresh(); } });
+    panels.usePanels({ layers, memory, status: store.status, books: store.books, batch, redo: redo.redoFor, clearAll, onView: () => { readView(); show?.refresh(); screen?.showSide?.(); } });
     mountMessages();
     queue.listen(progress.onQueue);
-    import('./api.js').then(module => { api = module; api.start({ queue, context, layers, inBatch: () => Boolean(batch.running()), holdFor: skipRulesFor }); import('./ui/message/jump-top.js').then(m => m.startJumpTop({ context, wait: module.waitScreen }), error => console.warn('[번역] 번역 끝나면 첫 줄로를 켜지 못했어요', error)); }, error => console.warn('[번역] 번역 끝 신호를 켜지 못했어요', error));   // 다른 기능이 듣는 번역 끝 신호(api.js). 못 켜도 번역은 돈다
+    import('./api.js').then(module => { api = module; api.start({ queue, context, layers, inBatch: () => Boolean(batch.running()), holdFor: skipRulesFor }); import('./ui/message/jump-top.js').then(m => m.startJumpTop({ context, wait: module.waitScreen }), error => console.warn('[번역] 번역 끝나면 첫 줄로를 켜지 못했어요', error)); }, error => console.warn('[번역] 번역 끝 신호를 켜지 못했어요', error));   // 다른 기능이 듣는 번역 끝 이벤트(api.js). 못 켜도 번역은 돈다
     import('./screen/start.js').then(module => { screen = module.startScreen({ queue, context, layers, status: store.status }); }, error => console.warn('[번역] 상태창 번역을 켜지 못했어요', error));   // 상태창 번역과 카드 한글 글꼴(screen/start.js). 못 켜도 본문 번역은 돈다
     import('./ui/rename.js').then(rename => rename.startRename({ context, hash: getStringHash, hold: skipRulesFor }), error => console.warn('[번역] 채팅 기록 이름 바꾸기를 켜지 못했어요', error));   // 채팅 글 속 이름 바꾸기(ui/rename.js). 못 켜도 번역은 돈다
-    import('./screen/held.js').then(held => held.startHeld({ context, viewOf }), error => console.warn('[번역] 스크립트가 그리는 덩이 번역을 켜지 못했어요', error));   // 프리셋 스크립트가 원문에서 그리는 덩이를 번역 보기에서도(screen/held.js)
+    import('./screen/held.js').then(held => held.startHeld({ context, viewOf }), error => console.warn('[번역] 스크립트가 그리는 덩이 번역을 켜지 못했어요', error));   // 프리셋 스크립트가 원문에서 그리는 덩어리를 번역 보기에서도(screen/held.js)
     import('./store/mirror.js').then(mirror => mirror.mirrorStyles(layers, context), error => console.warn('[번역] 옛 자리에 말투를 같이 적는 것을 켜지 못했어요', error));   // 사람의 말투를 옛 자리에도 같이 적기(store/mirror.js)
     startInput();
     listen();
@@ -295,7 +295,7 @@ async function start() {
 
 /**
  * 번역 설정 첫 화면을 넘겨받은 칸에 그린다(breeze 설정 창의 번역 칸, 확장 창의 '번역' 줄).
- * 떠 있는 판을 열지 않고 그 자리에서 고친다. 칸이 화면에 보일 때 그린다(ui/panel/open.js mountInline).
+ * 떠 있는 패널을 열지 않고 그 자리에서 고친다. 칸이 화면에 보일 때 그린다(ui/panel/open.js mountInline).
  * @param {HTMLElement} host  @returns {{ close(): void }}
  */
 export function fillOptions(host) {

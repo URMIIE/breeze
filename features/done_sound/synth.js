@@ -16,7 +16,7 @@ export const TONES = {
     wood: { name: '나무 두드림', notes: [[784, 0], [784, 0.15]], attack: 0.004, len: 0.07 },
     chord: { name: '잔잔한 화음', notes: [[392, 0], [494, 0.06], [587, 0.12]], attack: 0.07, len: 1.3, gain: 0.5 },
 };
-// 내 소리 파일도 알림음 소리 길(Web Audio)로 튼다: 파일을 그냥 틀면(new Audio) 아이폰은 크기를 못 바꾸고(늘 기기 음량) 듣던 노래도 멈춤.
+// 내 소리 파일도 알림음 오디오 컨텍스트(Web Audio)로 튼다: 파일을 그냥 틀면(new Audio) 아이폰은 크기를 못 바꾸고(늘 기기 음량) 듣던 노래도 멈춤.
 // 한 번 읽은 파일은 기억해 둠. 읽지 못하는 파일(다른 사이트 주소 등)만 예전처럼 그냥 튼다
 const fileBuffers = new Map();
 // playOurs(a): 우리가 트는 소리라고 표시하고 a.play() 를 부름(다른 코드가 튼 소리와 가리려고, done_sound 의 playSilently)

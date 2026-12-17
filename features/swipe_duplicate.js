@@ -1,4 +1,6 @@
+import { readySwipes } from '../lib/swipes.js';
 import { commandOwner } from '../lib/who.js';
+import { overlapFor } from '../lib/overlap.js';
 // 지금 보는 답을 새 스와이프로 하나 더: 글만이 아니라 메시지 정보(extra: 번역 등)까지.
 // 글만 복사하면 복사한 쪽으로 넘겼다 오면 번역 같은 덧붙은 정보가 사라진다.
 // 메시지 ⋯ 메뉴 버튼과 명령 /dup(예전 이름 /swipe-dup 도 됨) 둘 다.
@@ -10,22 +12,12 @@ async function duplicateSwipe(messageId) {
     if (!Number.isInteger(messageId)) while (id >= 0 && (chat[id]?.is_user || chat[id]?.is_system)) id--;
     const m = chat[id];
     if (!m || m.is_user) { toastr.info('복사할 AI 메시지가 없어요.'); return ''; }
-    if (!Array.isArray(m.swipes) || !m.swipes.length) {
-        m.swipes = [m.mes]; m.swipe_id = 0;
-        m.swipe_info = [{ send_date: m.send_date, gen_started: m.gen_started ?? null, gen_finished: m.gen_finished ?? null, extra: structuredClone(m.extra || {}) }];
-    }
-    if (!Array.isArray(m.swipe_info)) m.swipe_info = m.swipes.map(() => ({ extra: {} }));
-    // 기록 칸이 스와이프보다 짧은 답이 있음: 그대로 push 하면 새 정보가 새 스와이프가 아닌 앞쪽 빈 번호에 들어감
-    while (m.swipe_info.length < m.swipes.length) m.swipe_info.push({ extra: {} });
-    const cur = Number.isInteger(m.swipe_id) ? m.swipe_id : 0;
-    // 지금 보는 답의 최신 글 · 정보는 mes / extra 에 있음 → 원래 칸에도 맞춰 두고 그대로 복사
-    m.swipes[cur] = m.mes;
-    m.swipe_info[cur] = { ...(m.swipe_info[cur] || {}), extra: structuredClone(m.extra || {}) };
+    readySwipes(m);
     m.swipes.push(m.mes);
     m.swipe_info.push({ send_date: m.send_date, gen_started: m.gen_started ?? null, gen_finished: m.gen_finished ?? null, extra: structuredClone(m.extra || {}) });
     m.swipe_id = m.swipes.length - 1;
     c.updateMessageBlock(id, m);
-    try { c.swipe?.refresh?.(true, false); } catch { /* 스와이프 버튼 없는 판 */ }
+    try { c.swipe?.refresh?.(true, false); } catch { /* 스와이프 버튼 없는 버전 */ }
     await c.saveChat();
     await c.eventSource.emit(c.eventTypes.MESSAGE_UPDATED, id);
     toastr.success(`#${id} 메시지를 새 스와이프(${m.swipe_id + 1}/${m.swipes.length})로 복사했어요.`);
@@ -35,7 +27,7 @@ async function duplicateSwipe(messageId) {
 let active = false, commandAdded = false;
 const BTN = 'etk_swipe_dup';
 
-// ⋯ 메뉴 버튼은 메시지 틀(#message_template)에 넣어 두면 새로 그리는 메시지마다 따라온다. 이미 그려진 메시지엔 직접.
+// ⋯ 메뉴 버튼은 메시지 프레임(#message_template)에 넣어 두면 새로 그리는 메시지마다 따라온다. 이미 그려진 메시지엔 직접.
 function addButtons() {
     const make = () => {
         const b = document.createElement('div');
@@ -66,7 +58,7 @@ function checkTaken(c) {
     const now = cmds.dup || cmds['swipe-dup'];
     if (now && now.callback !== ourCallback) partRest(now);
 }
-let api = null, ourCallback = null;
+let api = null, ourCallback = null, ov = null;   // ov: 겹침 판정(lib/overlap.js)
 export function start(a) {
     api = a;
     active = true;
@@ -88,12 +80,15 @@ export function start(a) {
         }));
         commandAdded = true;
         setTimeout(() => active && checkTaken(c), 10000);   // 늦게 켜지는 확장이 같은 이름을 덮어쓴 경우
+        ov?.stop(); ov = overlapFor(api);
+        ov.later(() => active && checkTaken(c));   // '확장 나중에 켜기'로 미룬 확장은 10초보다 늦을 수 있음
     } catch (error) { console.warn('[Breeze] /dup', error); }
 }
 
 // 명령은 실리태번에서 지울 수 없어 남지만, 꺼져 있으면 아무 일도 안 함
 export function stop() {
     active = false;
+    ov?.stop(); ov = null;
     document.removeEventListener('click', onClick);
     document.querySelectorAll(`.${BTN}`).forEach(b => b.remove());
     document.dispatchEvent(new Event('etk-buttons-changed'));

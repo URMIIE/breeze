@@ -1,4 +1,4 @@
-// 프리셋 폴더: 자세히 보기 창의 내용(프리셋 칸 옆 폴더 버튼, 칸 밑 목록의 폴더 버튼으로 엶). 창 틀(자리, 옮기기, 크기, 휴대폰 시트)은 window.js.
+// 프리셋 폴더: 자세히 보기 창의 내용(프리셋 칸 옆 폴더 버튼, 칸 밑 목록의 폴더 버튼으로 엶). 창 프레임(자리, 옮기기, 크기, 휴대폰 시트)은 window.js.
 // 왼쪽은 폴더(휴대폰은 위에 옆으로 미는 버튼 줄), 오른쪽은 고른 폴더의 머리(이름, 메모)와 프리셋 줄. 프리셋 줄을 누르면 그 자리에서 펼쳐져
 // 이름 바꾸기, 폴더 옮기기, 메모, 휴지통을 다 한다. 묻는 것도 따로 뜨는 창 없이 그 자리(펼친 줄, 아래 줄)에서.
 import { esc } from '../lib/util.js';
@@ -6,7 +6,7 @@ import * as M from './model.js';
 import { memoHtml, renamePlan, olderVersions, foldVersions, FOLDER_COLORS } from './core.js';
 import { dropped, dot, FAV_MARK, tintNames } from './rows.js';
 import { viewChips, searchBox } from './list.js';
-import { makeDraggable } from './drag.js';
+import { makeDraggable } from '../lib/row-drag.js';
 import { frame, narrow } from './window.js';
 
 const ALL = ':all', DUP = ':dup', TRASH = ':trash';
@@ -14,7 +14,7 @@ const PROBLEM = { empty: '바꿀 이름이 비어 있어요', bad: '파일 이�
 
 let win = null, dragger = null, unlisten = null, unframe = null;
 let scope = ALL, openName = null, editFolder = false, selecting = false, query = '';
-let picking = false;   // 폰: 폴더 판을 펼쳤는지(가로로 넘기지 않고 펼치는 판)
+let picking = false;   // 폰: 폴더 패널을 펼쳤는지(가로로 넘기지 않고 펼치는 패널)
 let ask = null;          // 그 자리에서 묻는 것: { kind: 'trash', names, skipped } | { kind: 'delfolder', id }
 let renaming = false;    // 고른 것 이름 정리 칸
 const checked = new Set();
@@ -97,7 +97,7 @@ function sideHtml(data) {
 }
 // 휴대폰: 왼쪽 목록 대신 위에 옆으로 미는 버튼 줄
 const scopeChip = (id, label, count, lead = '', cls = '') => `<button type="button" class="etk-pf-chip${cls}${scope === id ? ' etk-pf-on' : ''}" data-scope="${esc(id)}" data-id="${esc(id)}" data-drop="zone">${lead}<span class="etk-pf-cname">${esc(label)}</span> <small>${count}</small></button>`;
-// 폰 폴더 줄: 전체, 즐겨찾기, 지금 폴더, 폴더 판 버튼만(폴더가 많으면 가로로 한참 넘겨야 했음)
+// 폰 폴더 줄: 전체, 즐겨찾기, 지금 폴더, 폴더 패널 버튼만(폴더가 많으면 가로로 한참 넘겨야 했음)
 function scopeButtons(data) {
     const f = data.folders.find(x => x.id === scope);
     const now = f ? scopeChip(f.id, f.label, f.items.length, dot(f.color))
@@ -105,7 +105,7 @@ function scopeButtons(data) {
     return scopeChip(ALL, '전체', M.names().length) + scopeChip(M.FAV, '즐겨찾기', data.favorites.length, FAV_MARK) + now
         + `<button type="button" class="etk-pf-chip etk-pf-pickbtn${picking ? ' etk-pf-on' : ''}" data-act="pickfolder" aria-expanded="${picking}">폴더 <small>${data.folders.length}</small><i class="fa-solid fa-chevron-${picking ? 'up' : 'down'}" aria-hidden="true"></i></button>`;
 }
-// 폰 폴더 판: 모든 폴더를 두 칸씩, 누르면 그 폴더로 가며 닫힘
+// 폰 폴더 패널: 모든 폴더를 두 칸씩, 누르면 그 폴더로 가며 닫힘
 function folderGrid(data) {
     return `<div class="etk-pf-fgrid">${data.folders.map(f => scopeChip(f.id, f.label, f.items.length, dot(f.color), ' etk-pf-fcell')).join('')}${scopeChip(M.LOOSE, '폴더 밖', data.loose.length, dot('', ' etk-pf-dot-none'), ' etk-pf-fcell')}</div>`;
 }
@@ -401,6 +401,45 @@ function onChange(e) {
     if (el.closest('.etk-pf-rename')) drawRename();
 }
 
+// 전체 고르기와 전체 풀기
+function actAll() {
+    if (checked.size) checked.clear();
+    else for (const r of win.querySelectorAll('.etk-pf-plist [data-name]')) checked.add(r.dataset.name);
+    render();
+    return drawRename();
+}
+// 새 폴더를 만들고 이름 칸에 커서
+function actNewFolder(data) {
+    const id = M.addFolder('새 폴더', data.folders.some(f => f.id === scope) ? scope : '');
+    M.setOpen(id, true);
+    scope = id; editFolder = true; openName = null;
+    render();
+    const input = win.querySelector('[data-field="fname"]');
+    input?.focus(); input?.select();
+    return;
+}
+// 폴더를 넣을 위 폴더 고르는 목록
+function actParent(el, data) {
+    const items = [{ label: '맨 위', run: () => M.editFolder(scope, { parentId: '' }) }];
+    for (const f of data.folders) if (f.id !== scope) items.push({ label: `${'  '.repeat(f.depth)}${f.label}`, color: f.color, run: () => M.editFolder(scope, { parentId: f.id }) });
+    return menu(el, items);
+}
+// 열린 프리셋 하나 이름 바꾸기
+function actRename1() {
+    const to = win.querySelector('[data-field="pname"]')?.value.replace(/\s+/g, ' ').trim() || '';
+    if (to === openName) return;
+    const plan = renamePlan([openName], M.names(), { find: openName, replace: to }).map(p => ({ ...p, to, problem: to ? p.problem : 'empty' }));
+    return runRename(plan);
+}
+// 고른 프리셋을 휴지통으로 옮길지 묻기
+function actTrash() {
+    if (!checked.size) return toast()?.info('고른 프리셋이 없어요');
+    const cur = M.current();
+    const names = [...checked].filter(n => n !== cur);
+    if (!names.length) return toast()?.info('지금 쓰는 프리셋은 휴지통으로 옮길 수 없어요');
+    ask = { kind: 'trash', names, skipped: checked.has(cur) ? cur : null };
+    return render();
+}
 async function action(act, el) {
     const data = M.build();
     switch (act) {
@@ -411,48 +450,19 @@ async function action(act, el) {
         case 'trashview': return scope === TRASH ? (scope = ALL, ask = null, render()) : showTrash();
         case 'purgeall': ask = { kind: 'purge', all: true }; return render();
         case 'purgeyes': return doPurge();
-        case 'all': {
-            if (checked.size) checked.clear();
-            else for (const r of win.querySelectorAll('.etk-pf-plist [data-name]')) checked.add(r.dataset.name);
-            render();
-            return drawRename();
-        }
-        case 'newfolder': {
-            const id = M.addFolder('새 폴더', data.folders.some(f => f.id === scope) ? scope : '');
-            M.setOpen(id, true);
-            scope = id; editFolder = true; openName = null;
-            render();
-            const input = win.querySelector('[data-field="fname"]');
-            input?.focus(); input?.select();
-            return;
-        }
+        case 'all': return actAll();
+        case 'newfolder': return actNewFolder(data);
         case 'editfolder': flushMemo(); editFolder = !editFolder; ask = null; return render();
-        case 'parent': {
-            const items = [{ label: '맨 위', run: () => M.editFolder(scope, { parentId: '' }) }];
-            for (const f of data.folders) if (f.id !== scope) items.push({ label: `${'  '.repeat(f.depth)}${f.label}`, color: f.color, run: () => M.editFolder(scope, { parentId: f.id }) });
-            return menu(el, items);
-        }
+        case 'parent': return actParent(el, data);
         case 'delfolder': ask = { kind: 'delfolder', id: scope }; return render();
         case 'delfolderyes': M.removeFolder(scope); scope = ALL; editFolder = false; ask = null; return render();
         case 'askno': ask = null; return render();
         case 'use': M.choose(openName); return render();
         case 'fav': return M.toggleFav(openName);
         case 'move1': return menu(el, moveTargets(data, [openName]));
-        case 'rename1': {
-            const to = win.querySelector('[data-field="pname"]')?.value.replace(/\s+/g, ' ').trim() || '';
-            if (to === openName) return;
-            const plan = renamePlan([openName], M.names(), { find: openName, replace: to }).map(p => ({ ...p, to, problem: to ? p.problem : 'empty' }));
-            return runRename(plan);
-        }
+        case 'rename1': return actRename1();
         case 'trash1': ask = { kind: 'trash', names: [openName], single: openName }; return render();
-        case 'trash': {
-            if (!checked.size) return toast()?.info('고른 프리셋이 없어요');
-            const cur = M.current();
-            const names = [...checked].filter(n => n !== cur);
-            if (!names.length) return toast()?.info('지금 쓰는 프리셋은 휴지통으로 옮길 수 없어요');
-            ask = { kind: 'trash', names, skipped: checked.has(cur) ? cur : null };
-            return render();
-        }
+        case 'trash': return actTrash();
         case 'trashyes': return doTrash(ask?.names || []);
         case 'moveto': return menu(el, moveTargets(data, [...checked]));
         case 'favall': M.batch(() => { for (const n of checked) M.toggleFav(n, true); }); return;

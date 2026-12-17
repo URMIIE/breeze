@@ -1,19 +1,19 @@
-// 프리셋이나 캐릭터 카드에 든 스크립트가 메시지 원문(mes)에서 읽어 그리는 태그 덩이(예: <hc>…</hc>)를 번역 보기에서도 그리게 한다.
-// 그런 스크립트는 원문에서 덩이를 찾고, 화면(.mes_text)에서 그 덩이 글자를 찾아 그 자리에 칸을 넣는다. 번역 보기에선 화면 글자가
-// 번역문이라 자리를 못 찾아, 덩이 글이 '폭소|412|…'처럼 그대로 드러났다.
-//   1. 번역 보기에서 화면에 글자 그대로 드러난 덩이(태그가 없어진 한 줄 덩이)를 원문 글자로 바꿔 둔다. 스크립트가 자리를 찾아 칸을 그린다
+// 프리셋이나 캐릭터 카드에 든 스크립트가 메시지 원문(mes)에서 읽어 그리는 태그 덩어리(예: <hc>…</hc>)를 번역 보기에서도 그리게 한다.
+// 그런 스크립트는 원문에서 덩어리를 찾고, 화면(.mes_text)에서 그 덩어리 글자를 찾아 그 자리에 칸을 넣는다. 번역 보기에선 화면 글자가
+// 번역문이라 자리를 못 찾아, 덩어리 글이 '폭소|412|…'처럼 그대로 드러났다.
+//   1. 번역 보기에서 화면에 글자 그대로 드러난 덩어리(태그가 없어진 한 줄 덩어리)를 원문 글자로 바꿔 둔다. 스크립트가 자리를 찾아 칸을 그린다
 //   2. 잠시 뒤에도 그 원문 글자가 그대로 보이면(그리는 스크립트가 없음) 번역문으로 되돌린다
-//   3. 스크립트가 그린 칸과 창(열린 그림자 칸 안까지)의 글 조각 가운데 덩이 원문의 조각과 똑같은 것을 번역문의 같은 자리 조각으로 바꾼다
+//   3. 스크립트가 그린 칸과 창(열린 그림자 칸 안까지)의 글 조각 가운데 덩어리 원문의 조각과 똑같은 것을 번역문의 같은 자리 조각으로 바꾼다
 // 저장된 글(mes, display_text)은 건드리지 않고 화면만 바꾼다. 원문 보기에선 아무것도 하지 않는다(스크립트가 원문 그대로 그린다).
 
-const BLOCK = /<([a-z][\w-]*)\s*>([^\n<>]+?)<\/\1\s*>/gi;   // 한 줄짜리 태그 덩이
+const BLOCK = /<([a-z][\w-]*)\s*>([^\n<>]+?)<\/\1\s*>/gi;   // 한 줄짜리 태그 덩어리
 const CHECK_MS = 3000;   // 바꿔 둔 뒤 스크립트가 그렸는지 보는 때. 본 스크립트는 1.8초 안에 다시 그린다(그 스크립트의 재시도 120~1800ms)
 const LETTER = /\p{L}/u;
 
 let context = () => null, viewOf = () => 'none';
 const unknown = new Map();   // 태그 이름 → 표준 HTML 태그가 아닌가
-const off = new Set();   // 바꿔 봤지만 그리는 스크립트가 없던 덩이(메시지 번호 + 원문 덩이)
-const tries = new Map();   // 그 덩이를 다시 해 본 수. 스크립트가 breeze 보다 늦게 켜지거나 프리셋을 바꿔 켜질 수 있어 조금 뒤 다시 해 본다
+const off = new Set();   // 바꿔 봤지만 그리는 스크립트가 없던 덩어리(메시지 번호 + 원문 덩어리)
+const tries = new Map();   // 그 덩어리를 다시 해 본 수. 스크립트가 breeze 보다 늦게 켜지거나 프리셋을 바꿔 켜질 수 있어 조금 뒤 다시 해 본다
 const RETRY_MS = [8000, 30000];
 let queue = () => {};   // 메시지 하나를 다시 보게 맡긴다(watchChat 이 채운다)
 const maps = new Map();   // 메시지 번호 → 원문 조각 → 번역문 조각(지금 번역 보기로 바꿔 둔 메시지만)
@@ -25,20 +25,20 @@ function isUnknownTag(tag) {
     return unknown.get(name);
 }
 
-/** 글 속 한 줄짜리 낯선 태그 덩이들: { tag, inner, at } */
+/** 글 속 한 줄짜리 낯선 태그 덩어리들: { tag, inner, at } */
 function blocksOf(text) {
     const out = [];
     for (const m of String(text ?? '').matchAll(BLOCK)) if (isUnknownTag(m[1]) && m[2].trim()) out.push({ tag: m[1].toLowerCase(), inner: m[2], at: m.index });
     return out;
 }
 
-/** 덩이 앞의 마지막 줄(스크립트가 인용으로 보여 주는 글과 같은 셈) */
+/** 덩어리 앞의 마지막 줄(스크립트가 인용으로 보여 주는 글과 같은 셈) */
 function lineBefore(text, at, tag) {
     const before = text.slice(0, at).replace(new RegExp(`<${tag}\\s*>[\\s\\S]*?<\\/${tag}\\s*>`, 'gi'), '').replace(/<[^>]*>/g, '').trim();
     return (before.split(/\n\s*\n|\n/).pop() || '').slice(-180).trim();
 }
 
-/** 덩이 글을 | ： 【】 로 나눈 조각들. 원문과 번역문이 같은 수로 나뉘어야 짝을 짓는다 */
+/** 덩어리 글을 | ： 【】 로 나눈 조각들. 원문과 번역문이 같은 수로 나뉘어야 짝을 짓는다 */
 function piecesOf(inner) {
     const out = [];
     out.names = [];   // 닉네임들(프로필 동그라미에 첫 글자를 따로 그리는 스크립트가 있다)
@@ -59,7 +59,7 @@ function piecesOf(inner) {
 
 const found = new WeakMap();   // 메시지 → { mes, shown, pairs, map }. 칸이 바뀔 때마다 불려 1~2만 자 글을 거듭 훑지 않게, 글이 그대로면 다시 쓴다
 
-/** 이 메시지의 원문 덩이와 번역문 덩이 짝과 조각 짝. 태그 순서와 수가 같을 때만 짝이 있다 */
+/** 이 메시지의 원문 덩어리와 번역문 덩어리 짝과 조각 짝. 태그 순서와 수가 같을 때만 짝이 있다 */
 function pairsOf(message) {
     const shown = message.extra?.display_text ?? '', was = found.get(message);
     if (was && was.mes === message.mes && was.shown === shown) return was;
@@ -99,7 +99,7 @@ function textNodes(root) {
 }
 
 /**
- * 보이는 글에서 from 을 to 로. 덩이 안의 따옴표 대사는 실리태번이 따로 꾸며(<q>) 글 조각이 여럿으로 나뉘므로,
+ * 보이는 글에서 from 을 to 로. 덩어리 안의 따옴표 대사는 실리태번이 따로 꾸며(<q>) 글 조각이 여럿으로 나뉘므로,
  * 이어 붙인 글에서 찾아 첫 조각에 to 를 넣고 뒤 조각들에서는 걸친 글만 지운다. 바꿨으면 true
  */
 function swapText(root, from, to) {
@@ -120,7 +120,7 @@ function swapText(root, from, to) {
 
 const shownText = root => textNodes(root).map(n => n.nodeValue).join('');
 
-/** 메시지 하나: 번역 보기면 드러난 덩이를 원문으로 바꾸고, 잠시 뒤 그려졌는지 본다 */
+/** 메시지 하나: 번역 보기면 드러난 덩어리를 원문으로 바꾸고, 잠시 뒤 그려졌는지 본다 */
 function fixMessage(mes) {
     const id = Number(mes.getAttribute('mesid')), message = context()?.chat?.[id], body = mes.querySelector('.mes_text');
     if (!message || message.is_user || !body || mes.querySelector('.edit_textarea') || viewOf(message) !== 'shown') { maps.delete(id); return; }
@@ -142,7 +142,7 @@ function fixMessage(mes) {
         }
     }
     const live = pairs.filter(p => !off.has(`${id}\u0000${p.src.inner}`));
-    if (!hit.map || hit.map.count !== live.length) { hit.map = mapOf(live); hit.map.count = live.length; }   // 되돌린 덩이가 생길 때만 다시 짓는다
+    if (!hit.map || hit.map.count !== live.length) { hit.map = mapOf(live); hit.map.count = live.length; }   // 되돌린 덩어리가 생길 때만 다시 짓는다
     maps.set(id, hit.map);
     if (swapped || maps.get(id).size) dress(mes);
 }
@@ -225,8 +225,7 @@ export function startHeld(p) {
     watchChat();
     const c = context(), types = c?.eventTypes;
     if (types?.CHAT_CHANGED) c.eventSource.on(types.CHAT_CHANGED, () => { maps.clear(); off.clear(); tries.clear(); });
-    // 프리셋을 바꾸면 그 프리셋의 스크립트가 켜진다: 그리는 스크립트가 없던 덩이도 다시 해 본다
+    // 프리셋을 바꾸면 그 프리셋의 스크립트가 켜진다: 그리는 스크립트가 없던 덩어리도 다시 해 본다
     if (types?.OAI_PRESET_CHANGED_AFTER) c.eventSource.on(types.OAI_PRESET_CHANGED_AFTER, () => { off.clear(); tries.clear(); setTimeout(() => document.querySelectorAll('#chat .mes[mesid]').forEach(mes => queue(mes)), 1500); });
 }
 
-export const _test = { blocksOf, piecesOf, mapOf, lineBefore };

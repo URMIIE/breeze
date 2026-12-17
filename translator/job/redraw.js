@@ -13,7 +13,7 @@ import { DEFAULT_VIEW } from '../store/settings.js';
 export function createRedraw(deps) {
     const { context, layers } = deps;
 
-    // 보기 설정. 문단을 그릴 때마다 쓰는 곳 셋을 합쳐 읽지 않게 여기 두고, 채팅이 바뀌거나 설정 판에서 바꿨을 때만 다시 읽는다
+    // 보기 설정. 문단을 그릴 때마다 쓰는 곳 셋을 합쳐 읽지 않게 여기 두고, 채팅이 바뀌거나 설정 패널에서 바꿨을 때만 다시 읽는다
     let viewSetting = DEFAULT_VIEW;
 
     /** 그 메시지의 버튼과 보기 방식을 다시 그린다 */
@@ -29,9 +29,9 @@ export function createRedraw(deps) {
     /**
      * 번역이 막 붙은 답을 화면에 한 번에 그린다(job/run.js place 가 부른다).
      * 원문 먼저 보기이고 본문이 아직 원문 그대로면 다시 그리지 않고 그 본문에 붙이기만 한다: 번역문으로 다시 그렸다가 문단을 원문으로 되돌리면
-     *   글과 높이가 두 번 바뀌고, 카드 화면 틀(iframe)도 새로 만들어져 출렁였다.
+     *   글과 높이가 두 번 바뀌고, 카드 화면 프레임(iframe)도 새로 만들어져 출렁였다.
      * 그 밖에는 실리태번의 메시지 다시 그리기 뒤 같은 차례 안에서 보기 방식을 그리고 메시지가 바뀌었다고 알린다:
-     *   실리태번의 메시지 다시 그리기는 알림을 내지 않아, 코드 칸에 든 카드 화면 틀을 iframe 으로 그리는 쪽이 다음 알림까지 HTML 글을 그대로 두었다.
+     *   실리태번의 메시지 다시 그리기는 알림을 내지 않아, 코드 칸에 든 카드 화면 프레임을 iframe 으로 그리는 쪽이 다음 알림까지 HTML 글을 그대로 두었다.
      */
     function drawPlaced(id, message, { fromSource }) {
         if (sourceEditingNow(id) || (fromSource && viewSetting.main === 'src' && deps.show()?.keepDrawn(id))) return;

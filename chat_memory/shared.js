@@ -3,7 +3,7 @@
 import { promptManager } from '../../../../openai.js';
 
 export const MODULE = 'chatPresetMemory';
-// 콘솔 줄 머리: breeze 다른 기능과 같은 꼴(저장 열쇠가 아니라 바꿔도 이어지는 값이 없음)
+// 콘솔 줄 머리: breeze 다른 기능과 같은 형식(저장 키가 아니라 바꿔도 이어지는 값이 없음)
 export const LOG = '[Breeze] 이 채팅 기억';
 // 버튼 순서 = 두 묶음: 프롬프트 · 연결 · 정규식 | 월드인포 · 페르소나 AU · 캐릭터 AU
 export const KINDS = ['toggles', 'connection', 'regex', 'world', 'persona', 'card'];
@@ -16,7 +16,7 @@ export const nfc = (s) => String(s ?? '').normalize('NFC');
 
 
 let KO = {};
-/** 화면 글 사전(영어 열쇠 → 한국어)을 읽음 */
+/** 화면 글 사전(영어 키 → 한국어)을 읽음 */
 export async function loadKo() {
     try { KO = await (await fetch(new URL('ko.json', import.meta.url))).json(); } catch { KO = {}; }
 }
@@ -35,7 +35,7 @@ export function settings() {
     return s && s === prepared ? s : prepareSettings();
 }
 
-/** 빠진 칸을 기본값으로 채우고 옛 설정을 지금 꼴로 옮김 */
+/** 빠진 칸을 기본값으로 채우고 옛 설정을 지금 형식으로 옮김 */
 export function prepareSettings() {
     const all = ctx().extensionSettings;
     if (!all[MODULE] || typeof all[MODULE] !== 'object') all[MODULE] = {};
@@ -95,7 +95,7 @@ export const setBarPainter = (fn) => { paintBar = fn; };
 export const repaintBar = () => paintBar();
 
 // 지금 도는 일의 상태(여러 파일이 같이 읽고 씀).
-// ready · readyChat: 기억을 시작한 채팅. 실리태번이 '지금 채팅'을 먼저 바꾸고 '채팅 바뀜' 신호는 늦게 보내서, 그 틈에 앞 채팅 상태가 새 채팅 기억으로 들어가지 않게 한다.
+// ready · readyChat: 기억을 시작한 채팅. 실리태번이 '지금 채팅'을 먼저 바꾸고 '채팅 바뀜' 이벤트는 늦게 보내서, 그 틈에 앞 채팅 상태가 새 채팅 기억으로 들어가지 않게 한다.
 // restoring: 기억한 설정으로 맞추는 중, switching: 프리셋을 바꾸는 중(둘 다 그동안은 기억하지 않는다: 다른 채팅 · 다른 프리셋 상태가 섞이지 않게).
 // lastChanged: 채팅을 열며 기억대로 바꾼 월드인포 항목(로어북\u0000uid) · 정규식 id. ⓘ 창이 그 줄에 '바뀜'을 붙임 { chat, entries, regex }
 // lastEntries: 미리 읽어 둔 로어북 항목 켜짐 상태, lastToggleChanges: 방금 맞추며 바꾼 토글 이름(알림에서 펼쳐 봄)

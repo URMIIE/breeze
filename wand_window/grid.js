@@ -8,7 +8,7 @@ export const folderToken = (id) => `${FOLDER_PREFIX}${id}`;
 export const folderOf = (o, key) => o.folders.find(f => f.items.includes(key));
 export const nameOf = (o, item) => o.names[item.key] || item.label;
 
-/** 맨 위 격자에 놓일 것의 차례(열쇠 · 폴더 표시). 숨긴 것 · 폴더 안의 것은 빠짐. 차례에 없는 새 줄은 메뉴 차례대로 뒤에 */
+/** 맨 위 격자에 놓일 것의 차례(키 · 폴더 표시). 숨긴 것 · 폴더 안의 것은 빠짐. 차례에 없는 새 줄은 메뉴 차례대로 뒤에 */
 export function topLevel(o, items) {
     const live = new Set(items.map(i => i.key));
     const inFolder = new Set(o.folders.flatMap(f => f.items));
@@ -21,7 +21,7 @@ export function topLevel(o, items) {
     return out;
 }
 
-/** 지금 보이는 차례를 저장할 차례로 굳힘(끌어서 옮기기 전에). 화면에 없는 열쇠(지금 꺼진 확장)는 원래 자리 근처에 남김 */
+/** 지금 보이는 차례를 저장할 차례로 굳힘(끌어서 옮기기 전에). 화면에 없는 키(지금 꺼진 확장)는 원래 자리 근처에 남김 */
 export function settleOrder(o, items) {
     const shown = topLevel(o, items);
     const shownSet = new Set(shown);

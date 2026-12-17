@@ -4,8 +4,8 @@
 //   번역 그림은 번역이 없을 때만: 번역이 한 번 생기면 계속 바꾸기 그림(원문을 볼 때 번역 버튼으로 돌아가 헷갈림)
 // 버튼은 실리태번 메시지의 덧버튼 칸(.extraMesButtons) 맨 앞에 붙인다(옛 번역 버튼과 같은 자리).
 // 새 메시지는 #chat 의 바로 아래 자식으로만 들어오므로 그것만 지켜본다(subtree 를 켜면 답이 오는 동안 글자 조각마다 콜백이 돈다).
-// 버튼 그림은 같은 줄의 다른 버튼이 그려진 꼴에 맞춘다(look.js): 메시지가 붙을 때와 테마를 고를 때 옆 버튼을 잰다.
-// 실리태번은 테마가 바뀌었다는 신호를 따로 내지 않아, 테마 고르는 칸(#themes)의 바뀜을 듣는다(다른 길로 테마가 바뀌면 다음 메시지가 붙을 때 맞춰진다).
+// 버튼 그림은 같은 줄의 다른 버튼이 그려진 형식에 맞춘다(look.js): 메시지가 붙을 때와 테마를 고를 때 옆 버튼을 잰다.
+// 실리태번은 테마가 바뀌었다는 이벤트를 따로 내지 않아, 테마 고르는 칸(#themes)의 바뀜을 듣는다(다른 길로 테마가 바뀌면 다음 메시지가 붙을 때 맞춰진다).
 
 import { matchNeighbors, themeDraws } from './look.js';
 import { allSettings, saved, write } from './prefs.js';
@@ -86,16 +86,16 @@ function hiddenChanged() {
 // 숨김과 같은 규칙으로 한 곳에만 적는다: '메시지 버튼 관리'가 켜져 있으면 그 기능의 두 순서 목록(바로 표시 pins, ⋯ 메뉴 menuOrder) 안에서
 // 번역 버튼끼리 자리만 바꾸고(다른 확장 버튼 자리 · 두 칸 구분은 그대로, button-order.js), 꺼져 있으면 번역 설정의 button_order 에 적고
 // 여기서 CSS order 로만 놓는다(버튼을 옮기지 않는다: 다른 확장이 건 처리가 그대로 남게). 그 기능을 켠 채 순서를 바꾸면 button_order 는 지운다
-// (켜진 동안 따로 남은 순서가 끈 뒤 엇갈려 살아나지 않게). 맨 앞 버튼의 두 종류는 한 덩이로 같이 움직인다
+// (켜진 동안 따로 남은 순서가 끈 뒤 엇갈려 살아나지 않게). 맨 앞 버튼의 두 종류는 한 덩어리로 같이 움직인다
 const UNITS = { [FIRST_KEY]: [TRANSLATE, TOGGLE], ...Object.fromEntries(OTHERS.map(other => [other[0], [other[0]]])) };
 const pinsLists = () => pins.getOrder() ?? { pins: listOf(allSettings().breeze?.options?.message_pins?.pins), menuOrder: listOf(allSettings().breeze?.options?.message_pins?.menuOrder) };
 const ownOrder = () => { const own = listOf(saved().button_order).filter(key => key in UNITS); return [...own, ...Object.keys(UNITS).filter(key => !own.includes(key))]; };
-/** 지금 보이는 차례(덩이 이름들) */
+/** 지금 보이는 차례(덩어리 이름들) */
 const orderNow = () => (pinsOn() ? orderOf(pinsLists(), UNITS) : ownOrder());
 
 let orderStyle = null;
 /**
- * 그 기능이 돌지 않는 동안: ⋯ 메뉴 안에서 번역 버튼끼리의 차례를 CSS order 로. 번역 버튼 넷은 한 덩이로 붙어 있고 그 앞뒤에 다른 확장 버튼이 붙는다
+ * 그 기능이 돌지 않는 동안: ⋯ 메뉴 안에서 번역 버튼끼리의 차례를 CSS order 로. 번역 버튼 넷은 한 덩어리로 붙어 있고 그 앞뒤에 다른 확장 버튼이 붙는다
  * (번역 버튼은 맨 앞에 넣지만 다른 확장이 나중에 그 앞에 넣기도 한다). 앞의 것은 그대로(order 0), 번역 버튼은 1부터 새 차례, 그 뒤의 것은 그다음 수로 두어
  * 다른 버튼 자리는 그대로 두고 번역 버튼끼리만 바꾼다
  */
@@ -110,7 +110,7 @@ function applyOrder() {
     if (!orderStyle.isConnected) document.head.append(orderStyle);
 }
 
-/** 버튼 순서를 바꾸고 저장한다(덩이 이름들: 'first' · 수정 · 번역 지우기 · 설정의 종류 이름). 화면의 버튼은 바로 바뀐다 @returns {boolean} */
+/** 버튼 순서를 바꾸고 저장한다(덩어리 이름들: 'first' · 수정 · 번역 지우기 · 설정의 종류 이름). 화면의 버튼은 바로 바뀐다 @returns {boolean} */
 export function setButtonOrder(order) {
     const next = [...new Set(order.filter(unit => unit in UNITS))];
     if (next.length !== Object.keys(UNITS).length) return false;

@@ -475,7 +475,7 @@ body[data-qrs-fav-rows="0"] #qrs_favstrip,
 .qrs-order-row .qrs-mini:disabled { opacity: 0.25; cursor: default; }
 .qrs-mini-ghost { border-style: dashed; opacity: 0.5; cursor: default; }
 
-/* 판은 책장 안을 덮는 높이 그대로(책장 높이 · 끌어 바꾼 높이를 따름). 예전엔 판이 열리면 책장을 520px 까지 키워서 책장 높이를 안 따랐다 */
+/* 패널은 책장 안을 덮는 높이 그대로(책장 높이 · 끌어 바꾼 높이를 따름). 예전엔 패널이 열리면 책장을 520px 까지 키워서 책장 높이를 안 따랐다 */
 
 /* modals (archive, cleanup): above ST's own bars, sized to the visible screen on phones */
 .qrs-modal { z-index: 10050; height: 100vh; height: 100dvh; box-sizing: border-box; }
@@ -942,13 +942,13 @@ body.salty #qsp_line {
 #qsp_line .qln-pair-o { padding: 8px 0 8px 12px !important; border-left: 2px solid color-mix(in srgb, var(--SmartThemeQuoteColor, var(--qln-rail)) 55%, transparent); color: color-mix(in srgb, var(--SmartThemeBodyColor, var(--qln-ink)) 72%, transparent) !important; font-size: max(13px, var(--btr-orig-size, .88em)); line-height: 1.6; }
 #qsp_line .qln-pair-o * { color: inherit; }
 /* 칸 앞뒤 간격도 채팅과 같게(채팅에서 잰 값: 번역 문단 → 칸 14px, 칸 → 다음 문단 16px). 채팅은 문단 여백과 칸 여백이 겹쳐 정해지는데,
-   기록 창은 문단마다 따로 감싼 .mes_text 라 여백이 겹치는 꼴이 달라 어긋났다 → 안쪽 끝 여백은 0, 간격은 칸과 짝 사이 여백 하나로만 */
+   기록 창은 문단마다 따로 감싼 .mes_text 라 여백이 겹치는 형식이 달라 어긋났다 → 안쪽 끝 여백은 0, 간격은 칸과 짝 사이 여백 하나로만 */
 #qsp_line .qln-pair > .mes_text:not(.qln-pair-o) > :last-child, #qsp_line .qln-pair-o > :last-child { margin-bottom: 0 !important; }
-/* 화면 정규식이 만든 덩이(접는 칸 등)는 앞뒤에 빈 <p> 가 붙고 덩이에도 위아래 여백이 있어, 원문 칸 안쪽이 위아래로 10px 씩 더 떴다 → 빈 문단은 숨기고, 칸의 첫 · 끝 덩이 여백은 0, 덩이 사이만 10px */
+/* 화면 정규식이 만든 덩어리(접는 칸 등)는 앞뒤에 빈 <p> 가 붙고 덩어리에도 위아래 여백이 있어, 원문 칸 안쪽이 위아래로 10px 씩 더 떴다 → 빈 문단은 숨기고, 칸의 첫 · 끝 덩어리 여백은 0, 덩어리 사이만 10px */
 #qsp_line .qln-pair > .mes_text > p:empty { display: none !important; }
 #qsp_line .qln-pair > .mes_text > * { margin-top: 0 !important; margin-bottom: 0 !important; }
 #qsp_line .qln-pair > .mes_text > :not(style):not(p:empty) ~ :not(style):not(p:empty) { margin-top: 10px !important; }
-/* 큰 덩이 안에 끼운 원문 칸 */
+/* 큰 덩어리 안에 끼운 원문 칸 */
 #qsp_line .qln-pair .mes_text.qln-pair-o.qln-pair-in.qln-pair-in.qln-pair-in { margin: 14px 0 16px !important; }   /* 앞 문단 여백과 겹쳐 위 14px, 아래 16px(채팅의 원문 칸과 같게) */
 #qsp_line .qln-pair-in > :last-child { margin-bottom: 0 !important; }
 #qsp_line .qln-pair > .mes_text { margin: 0 !important; }   /* 테마가 .mes_text 에 거는 여백이 짝 사이 간격을 흔들지 않게 */
@@ -971,7 +971,7 @@ body.salty #qsp_line {
 #qsp_line .qln-title-pen { font-size: 12px; opacity: 0; margin-left: 4px; vertical-align: middle; transition: opacity .15s; }
 #qsp_line .qln-title:hover .qln-title-pen { opacity: .45; }
 @media (hover: none) { #qsp_line .qln-title-pen { opacity: .35; } }
-/* 이름 바꾸기 칸은 제목 자리에 그대로 들어가므로 글자 꼴도 제목 그대로: 입력칸에 걸리는 다른 글자 규칙에 밀려 작아졌다 */
+/* 이름 바꾸기 칸은 제목 자리에 그대로 들어가므로 글자 형식도 제목 그대로: 입력칸에 걸리는 다른 글자 규칙에 밀려 작아졌다 */
 #qsp_line .qln-title-in { width: 100%; font: inherit !important; letter-spacing: inherit !important; line-height: inherit !important; color: inherit; background: transparent; border: 0; border-bottom: 1px solid var(--qln-line); padding: 0 0 2px; outline: none; box-shadow: none; }
 #qsp_line .qln-nav .qln-delone { margin-left: 4px; opacity: .55; }
 #qsp_line .qln-nav .qln-delone:hover { opacity: 1; color: #d9534f; }
@@ -1059,8 +1059,8 @@ body.salty #qsp_line {
 
 
 
-/* ---------- 정리 · 설정 판: 넓은 화면은 왼쪽 세로 메뉴 + 오른쪽 내용, 좁은 화면은 메뉴 → 화면 ---------- */
-/* 어느 칸이든 판 높이를 같게: 판은 고정 높이, 내용만 안에서 스크롤 */
+/* ---------- 정리 · 설정 패널: 넓은 화면은 왼쪽 세로 메뉴 + 오른쪽 내용, 좁은 화면은 메뉴 → 화면 ---------- */
+/* 어느 칸이든 패널 높이를 같게: 패널은 고정 높이, 내용만 안에서 스크롤 */
 .qrs-sheet-inner.qrs-settings { height: 100%; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 .qrs-settings > .qrs-detail-name { flex: none; }
 .qrs-set-wrap { flex: 1 1 auto; min-height: 0; display: flex; gap: 12px; }
@@ -1176,13 +1176,13 @@ body.salty #qsp_line {
     #qsp_line .qln-top .qln-search { order: 5; flex: 1 1 100%; }
     #qsp_line .qln-top .qln-cur { order: 4; flex: 1 1 100%; max-width: none; }   /* 휴대폰: 캐릭터 이름 · 개수는 찾기 칸 바로 위 한 줄 */
     #qsp_line .qln-back { display: inline-flex; padding: 4px 6px 4px 0; font-size: 16px; color: var(--qln-ink); }
-    /* 상세가 목록 위를 덮는데 판 색(--qln-panel)이 반투명이라 아래 연표가 비쳐 보였다 → 창 바탕색 위에 판 색 */
+    /* 상세가 목록 위를 덮는데 패널 색(--qln-panel)이 반투명이라 아래 연표가 비쳐 보였다 → 창 바탕색 위에 패널 색 */
     #qsp_line .qln-detail { background: linear-gradient(var(--qln-panel), var(--qln-panel)), var(--qln-bg); }
     #qsp_line .qln-head { padding: 12px 14px 8px; }
     #qsp_line .qln-body { padding: 8px 14px 16px; }
     #qsp_line .qln-wide { display: none; }
     #qsp_line .qln-narrow { display: flex; }
-    /* 머리 줄: 여러 개 지우기는 그림만, 닫기는 첫 줄 끝. 답을 여는 동안은 머리 줄과 거르기 줄을 숨기고 답 머리의 닫기를 씀 */
+    /* 머리 줄: 여러 개 지우기는 그림만, 닫기는 첫 줄 끝. 답을 여는 동안은 머리 줄과 걸러내기 줄을 숨기고 답 머리의 닫기를 씀 */
     #qsp_line .qln-pickbtn > span { display: none; }
     #qsp_line :is(.qln-pickbtn, .qln-expbtn) i { font-size: 15px; }
     #qsp_line .qln-top .qln-x { margin-left: 0; }
@@ -1204,7 +1204,7 @@ body.salty #qsp_line {
 #qrs_drawer.qrs-sized { margin: 0 auto; }
 @media (max-width: 768px) { .qrs-rz { display: none; } }
 
-/* 다른 확장의 떠 있는 버튼(z-index 190만 · 200만)이 책장 · 판 · 기록 창 위에 떠서 글을 가렸다.
+/* 다른 확장의 떠 있는 버튼(z-index 190만 · 200만)이 책장 · 패널 · 기록 창 위에 떠서 글을 가렸다.
    책장은 #sheld(z-index 30, 쌓임 맥락) 안이라 책장만 올려서는 못 넘음 → 책장이 열린 동안 #sheld 를 그 위로 */
 body:has(#qrs_root.qrs-open) #sheld { z-index: 2147481000; }
 /* 알림은 그보다 위. 기록 창 · 모달만 열려 있을 때도 그 층(아래 줄)이 실리태번 알림 층보다 높아 알림이 뒤에 가려졌다 */
@@ -1235,7 +1235,7 @@ body:has(#qrs_root.qrs-open, #qsp_line, .qrs-modal) #toast-container { z-index: 
 .qrs-view-tabs > button.on { opacity: 1; font-weight: 600; background: color-mix(in srgb, currentColor 8%, transparent); }
 .qrs-view-meta label { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 0.88em; }
 .qrs-view-meta .qrs-actions { justify-content: flex-end; margin-top: 10px; }
-/* 휴대폰에서 기록 창 높이를 줄이면 아래에 붙는다(책장 · 아래 판처럼 머리를 끌어 맞춤) */
+/* 휴대폰에서 기록 창 높이를 줄이면 아래에 붙는다(책장 · 아래 패널처럼 머리를 끌어 맞춤) */
 @media (max-width: 760px) { #qsp_line .qln-pop[style*="height"] { align-self: end; border-radius: 16px 16px 0 0; } }
 /* 출처 고치기 칸 · 더 보기 줄은 누를 때만 펼친다(.qrs-hidden 은 곳마다 따로 정해 둔 이름이라 이 창에도 둠) */
 .qrs-view-sheet .qrs-hidden { display: none !important; }
@@ -1338,6 +1338,6 @@ body:has(#qrs_root.qrs-open, #qsp_line, .qrs-modal) #toast-container { z-index: 
 /* QR 을 보낸 뒤 답 칸이 생기기 전까지 입력창 위에 뜨는 줄(wait-line.js). 위치는 스크립트가 입력창에 맞춰 넣음 */
 .qrs-wait { position: fixed; z-index: 3000; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 0.85em; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; color: var(--SmartThemeBodyColor); background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); box-shadow: 0 2px 8px rgb(0 0 0 / 0.15); }
 .qrs-wait .qrs-wait-text { overflow: hidden; text-overflow: ellipsis; opacity: 0.85; }
-/* QR 이름 칸: 회색 바탕은 눌린 버튼처럼 보여서 글자 아래 절반만 테마 인용 색으로 칠한 형광펜 꼴 */
+/* QR 이름 칸: 회색 바탕은 눌린 버튼처럼 보여서 글자 아래 절반만 테마 인용 색으로 칠한 형광펜 형식 */
 .qrs-wait .qrs-wait-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; padding: 0 2px; background: linear-gradient(transparent 58%, color-mix(in srgb, var(--SmartThemeQuoteColor) 28%, transparent) 58%); }
 .qrs-wait i { opacity: 0.6; flex: none; }

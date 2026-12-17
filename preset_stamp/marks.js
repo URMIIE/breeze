@@ -7,7 +7,7 @@ import * as view from './view.js';
 
 const CHIP = 'etk-pst-chip';
 const BTN = 'etk_answer_info';
-const FALLBACK_PAINT_MS = 1800;   // 속 파일이 '답 받음' 신호 없이 1.5초 뒤 찍는 도장까지 기다림
+const FALLBACK_PAINT_MS = 1800;   // 속 파일이 '답 받음' 이벤트 없이 1.5초 뒤 찍는 도장까지 기다림
 
 let core = null, api = null, releaseChips = null, observer = null, listeners = [], paintTimer = 0;
 const ctx = () => SillyTavern.getContext();
@@ -54,7 +54,7 @@ function paintLater(mesEl) {
 }
 const paintId = (id) => paint(document.querySelector(`#chat > .mes[mesid="${id}"]`));
 
-// 메시지 버튼은 메시지 틀(#message_template)에 넣어 두면 새로 그리는 메시지마다 따라온다. 이미 그려진 메시지엔 직접. 사람 메시지에서는 CSS 로 숨김
+// 메시지 버튼은 메시지 프레임(#message_template)에 넣어 두면 새로 그리는 메시지마다 따라온다. 이미 그려진 메시지엔 직접. 사람 메시지에서는 CSS 로 숨김
 function addButtons() {
     for (const extra of document.querySelectorAll('#message_template .extraMesButtons, #chat .mes .extraMesButtons')) {
         if (extra.querySelector(`.${BTN}`)) continue;

@@ -51,7 +51,7 @@ function isTranslation(text, info, context) {
 let hooked = false;        // 그리는 길에 이었나
 let inChat = null;         // 채팅의 번역문에도 걸 때의 실리태번 getContext(번역기가 돌 때만)
 let drawingOther = false;  // 채팅 밖에서 번역문을 그리는 중인가
-// 지금 그리는 글의 밑줄을 가리나. 아래 세 고리가 글 하나를 그리는 동안 끊김 없이 차례로 불린다고 가정하고 한 칸으로 넘긴다:
+// 지금 그리는 글의 밑줄을 가리나. 아래 세 훅이 글 하나를 그리는 동안 끊김 없이 차례로 불린다고 가정하고 한 칸으로 넘긴다:
 // 실리태번이 글 하나를 그리는 일(messageFormatting)은 동기라 그 사이에 다른 글이 끼지 않는다. 그리는 길이 비동기가 되면 글마다 따로 들고 있어야 한다
 let guarding = false;
 

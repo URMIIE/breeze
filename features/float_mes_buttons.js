@@ -1,7 +1,7 @@
 // 플로팅 메시지 버튼: 채팅 화면에 늘 떠 있는 버튼 하나. 누르면 고른 메시지 버튼만 펼쳐지고, 그중 하나를 누르면 화면 가운데쯤 보이는 메시지의 진짜 버튼을 눌러 준다.
 // 까닭: 메시지 버튼(⋯ 메뉴 등)은 메시지 위쪽에만 있어서, 긴 답은 맨 위로 올라가야 누를 수 있었음.
 // 버튼을 복제하지 않고 그 메시지 안의 버튼을 click() 하므로 실리태번, 확장이 건 처리가 그대로 돈다. 메시지 DOM 은 건드리지 않고, 목록을 연 동안 고른 메시지에 표시 클래스 하나만 붙인다.
-// 옵션 열쇠: list(펼칠 버튼 종류 이름 차례), known({ 종류: { label, icon, html } } 본 버튼 이름표), place({ narrow|wide: { fx, fy } } 버튼 오른쪽, 아래 여백 px), icon(떠 있는 버튼 아이콘)
+// 옵션 키: list(펼칠 버튼 종류 이름 차례), known({ 종류: { label, icon, html } } 본 버튼 이름표), place({ narrow|wide: { fx, fy } } 버튼 오른쪽, 아래 여백 px), icon(떠 있는 버튼 아이콘)
 // 겹침: 없음(떠 있는 버튼 하나와 그 목록만 더함. 버튼 숨기고 꺼내기의 이름표 기억은 읽기만 함)
 import { shareStyle, unshareStyle } from '../lib/util.js';
 import { eventGroup } from '../lib/events.js';
@@ -321,7 +321,7 @@ function onRowPointer(e) {
         if (lastY < lr.top + 20) scroller.scrollTop -= 6; else if (lastY > lr.bottom - 20) scroller.scrollTop += 6;
         if (!raf) raf = requestAnimationFrame(() => { raf = 0; place(); });
     };
-    // 신호는 문서에서 받음: 끄는 줄을 옮기면(insertBefore) 브라우저가 포인터 붙잡기를 풀어 줄 밖에서 움직임, 놓기가 안 왔음(버튼 숨기고 꺼내기에서 겪은 것)
+    // 이벤트는 문서에서 받음: 끄는 줄을 옮기면(insertBefore) 브라우저가 포인터 붙잡기를 풀어 줄 밖에서 움직임, 놓기가 안 왔음(버튼 숨기고 꺼내기에서 겪은 것)
     const quit = () => { clearTimeout(timer); document.removeEventListener('pointermove', move, true); document.removeEventListener('pointerup', end, true); document.removeEventListener('pointercancel', end, true); document.removeEventListener('touchmove', noScroll, true); };
     const end = () => {
         quit();

@@ -1,21 +1,28 @@
 // 캐릭터 목록 창의 정보 화면: 카드 · 목록 줄의 정보 버튼으로 연다(카드 · 줄 자체를 누르면 바로 그 채팅으로 감).
-// 제작자 · 버전, 대화 수 · 마지막으로 대화한 때 · 대화 용량, 카드 정보 줄(그룹 · 폴더에 넣기 포함), 제작자 메모, 마지막 대사,
+// 제작자 · 버전, 대화 수 · 마지막으로 대화한 때 · 대화 용량, 캐릭터 설명, 카드 정보 줄(그룹 · 폴더에 넣기 포함), 제작자 메모, 마지막 대사,
 // 태그 붙이고 떼기, 즐겨찾기, 더 보기, 이어서 대화 · 새 대화.
 import * as data from './data.js';
 import * as tagWork from './tags.js';
+import { growFrom } from './motion.js';
 import { infoHtml, tagPickHtml, placeOptsHtml, infoPickHave } from './view.js';
 
 /** pick = 펼친 그룹 · 폴더 고르기('group' | 'folder' | null), pickQuery = 그 찾기 칸 글 */
-const fresh = (key, from) => ({ key, from, tagOpen: false, tagQuery: '', moreOpen: false, pick: null, pickQuery: '' });
+const fresh = (key, from) => ({ key, from, tagOpen: false, tagQuery: '', moreOpen: false, pick: null, pickQuery: '', descOpen: false });
 const entryOf = (S) => S.data.byKey.get(S.info?.key) || null;
 const entryTags = (e) => { const ids = data.tagIdsOf(e); return tagWork.allTags().filter(t => ids.includes(t.id)); };
 const focus = (S, name) => S.body.querySelector(`input[name="${name}"]`)?.focus();
 
 export function paint(S) {
     const e = entryOf(S);
-    const shown = e && { ...e, note: data.noteOf(e) };
+    const shown = e && { ...e, note: data.noteOf(e), desc: data.descriptionOf(e) };
     const facts = e && data.factsOf(e);
+    // 설명 펼치기 · 늦게 온 대화 수로 다시 그려도 보던 자리 그대로
+    const top = S.body.querySelector('.bcs-pre')?.scrollTop || 0;
     S.body.innerHTML = `<div class="bcs-info-view">${infoHtml(shown, e && S.summaries.get(e.key), e ? entryTags(e) : [], tagWork.allTags(), S.info, Date.now(), facts)}</div>`;
+    const box = S.body.querySelector('.bcs-pre');
+    if (box) box.scrollTop = top;
+    const text = S.body.querySelector('.bcs-desc p');
+    if (text && !S.info.descOpen && text.scrollHeight <= text.clientHeight) text.nextElementSibling.remove();
 }
 
 /** 지금도 그 캐릭터 정보 화면이면 다시 그림(받는 동안 창을 닫았거나 다른 화면으로 갔으면 그대로) */
@@ -99,6 +106,12 @@ const ACTIONS = {
         refresh(S, H);
     },
     more: (S) => { S.info.moreOpen = !S.info.moreOpen; paint(S); },
+    desc: (S) => {
+        const from = S.body.querySelector('.bcs-desc p')?.offsetHeight;
+        S.info.descOpen = !S.info.descOpen;
+        paint(S);
+        growFrom(S.body.querySelector('.bcs-desc p'), from);
+    },
     continue: closing(data.continueChat),
     new: async (S, H, e) => {
         H.close();

@@ -1,0 +1,45 @@
+// 겹침: 없음(시간은 적기만 하고, 미루기는 고른 확장에만 함. 다른 확장이 로딩 시간을 따로 재도 서로 안 건드림)
+// 확장 나중에 켜기. 시간 적기와 미루기는 서버 플러그인이 /scripts/extensions.js 에 끼운 코드가 함(client-patches.mjs extensionLater).
+// 여기서는 적힌 시간을 보여 주고 어느 확장을 나중에 켤지 고름. 실리태번이 확장을 켜기 시작할 때 settings.json 의 이 설정을 바로 읽음
+// 옵션: names = 나중에 켤 확장의 실리태번 안쪽 이름('third-party/폴더') 목록
+import { esc } from '../lib/util.js';
+
+// prompt: 서버 플러그인이 옛 버전이면 보내는 글에 끼어드는 확장을 아직 막아서 보냄(체크칸 없이 까닭만). 새 버전은 막지 않고 줄에 표시도 없음:
+//   어느 확장이 끼어드는지 코드로 다 가릴 수 없어서, 줄마다 표시하면 표시 없는 줄은 괜찮은 것처럼 읽힘 → 창 위 안내 한 곳으로
+const FIXED = { breeze: '', core: '기본 확장', needed: '다른 확장이 써요', prompt: '보내는 글을 바꿔요' };
+const sec = (ms) => `${(ms / 1000).toFixed(2)}초`;
+const report = () => globalThis.__breezeExtensionTimes?.() ?? null;
+
+export function start(api) {
+    // 서버 플러그인이 없거나 이 기능이 없는 예전 버전이면 적힌 시간이 아예 없음
+    if (!report()) api.rest('server', { saw: '서버 플러그인을 설치하거나 새 버전으로 업데이트해야 쓸 수 있어요', short: '서버 플러그인을 설치하거나 새 버전으로 업데이트해야 쓸 수 있어요' });
+}
+// 이미 켜진 확장은 그대로라 바로 끌 수 있음. 다음 새로고침부터 미루지 않음
+export function stop() {}
+
+/** 걸린 시간 요약: 새로고침 전체, 그중 화면이 뜨기 전에 확장을 켠 시간 */
+export function summary({ list, marks }) {
+    const first = list.filter(x => !x.later), later = list.filter(x => x.later);
+    const total = (rows) => rows.reduce((sum, x) => sum + x.ms, 0);
+    return { ready: marks.ready ?? null, first: first.length, firstMs: total(first), later: later.length, laterMs: total(later) };
+}
+export function options(box, api) {
+    const data = report();
+    if (!data) return;   // 위의 서버 플러그인 안내(start)가 대신 보임
+    if (!data.list.length) { box.innerHTML = '<div class="etk-empty-line">아직 잰 시간이 없어요</div>'; return; }
+    const opt = api.options();
+    const names = () => (Array.isArray(opt.names) ? opt.names : []);
+    data.list.sort((a, b) => b.ms - a.ms);
+    const s = summary(data), max = Math.max(1, data.list[0].ms);
+    box.innerHTML = `<div class="etk-exl-sum"><span>새로고침 <b>${s.ready == null ? '재는 중' : sec(s.ready)}</b></span><span>그중 확장 ${s.first}개 <b>${sec(s.firstMs)}</b></span>${s.later ? `<span>나중에 켠 확장 ${s.later}개 <b>${sec(s.laterMs)}</b></span>` : ''}</div>
+        <div class="etk-exl-note"><p>체크한 확장은 다음 새로고침부터 화면이 뜬 뒤에 켜지고, 버튼도 그만큼 늦게 나타나요.</p><p>새로고침하자마자 메시지를 보내면 아직 켜지지 않은 확장은 적용되지 않습니다. 답변에 영향을 주는 확장은 체크하지 않는 걸 추천해요.</p></div>
+        <div class="etk-sub">확장별 로딩 시간 (대략)</div>
+        <div class="etk-exl-list">${data.list.map(x => `<label class="etk-exl-row${x.fixed ? ' etk-exl-fixed' : ''}" style="--exl:${(x.ms / max * 100).toFixed(1)}%">${x.fixed ? '<i></i>' : `<input type="checkbox" data-name="${esc(x.name)}"${names().includes(x.name) ? ' checked' : ''}>`}<span>${esc(x.title)}</span>${x.failed ? '<small>켜지 못했어요</small>' : FIXED[x.fixed] ? `<small>${FIXED[x.fixed]}</small>` : ''}<b>${sec(x.ms)}</b></label>`).join('')}</div>`;
+    box.querySelector('.etk-exl-list').addEventListener('change', (e) => {
+        const name = e.target.dataset?.name;
+        if (!name) return;
+        opt.names = names().filter(x => x !== name);
+        if (e.target.checked) opt.names.push(name);
+        api.save();
+    });
+}

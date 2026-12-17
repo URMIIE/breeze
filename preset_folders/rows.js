@@ -36,7 +36,7 @@ function head({ id, label, count, open, color, kind = '', lead = '', drag = fals
         <i class="fa-solid fa-chevron-${open ? 'down' : 'right'} etk-pf-caret" aria-hidden="true"></i>${lead || dot(color, kind, open)}<span class="etk-pf-name" title="${esc(label)}">${esc(label)}</span>${memo ? NOTE_ICON : ''}<small class="etk-pf-count">${count}</small></div>`;
 }
 
-/** 폴더 안 프리셋 줄들(지난 버전 접기 반영). olderOpen: 펼친 계열 열쇠 Set */
+/** 폴더 안 프리셋 줄들(지난 버전 접기 반영). olderOpen: 펼친 계열 키 Set */
 export function itemRows(items, { folder, cur, olderOpen, keep = new Set() }) {
     const parts = M.state().fold ? foldVersions(items, new Set([cur, ...keep])) : items.map(name => ({ name }));
     let html = '';

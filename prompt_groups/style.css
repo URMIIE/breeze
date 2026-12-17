@@ -654,7 +654,7 @@ body.etk-pg-color-none .etk-pg-ed-tag::before { display: none; }
 /* 도구 줄 바로 다음에 다른 확장 줄이 있을 때: 그 줄을 도구 줄 왼쪽 빈자리로 끌어올려 나란히 */
 #completion_prompt_manager .etk-pg-toolbar.etk-pg-bar-side + * { margin-top: calc(-1 * var(--etk-pg-side-h, 0px)) !important; max-width: calc(100% - var(--etk-pg-side-w, 0px) - 12px) !important; position: relative; z-index: 1; }
 
-/* 업데이트 내역: ⋯ 버튼 · 메뉴 항목의 N 표시, 내역 창(이번 판 펼침 · 지난 판 접음, 고정 높이 스크롤) */
+/* 업데이트 내역: ⋯ 버튼 · 메뉴 항목의 N 표시, 내역 창(이번 버전 펼침 · 지난 버전 접음, 고정 높이 스크롤) */
 .etk-pg-toolbar .etk-pg-tools { position: relative; }
 .etk-pg-toolbar .etk-pg-tools.etk-pg-new::after, .etk-pg-menu .etk-pg-menu-item.etk-pg-new::after { content: "N"; position: absolute; top: 0; right: -2px; min-width: 1.4em; height: 1.4em; padding: 0 .2em; box-sizing: border-box; border-radius: 999px; background: #e5484d; color: #fff; font-size: max(.6em, 8px); font-family: system-ui, sans-serif; font-weight: 700; line-height: 1.4em; text-align: center; pointer-events: none; }
 .etk-pg-menu .etk-pg-menu-item.etk-pg-new { position: relative; }

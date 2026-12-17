@@ -22,6 +22,13 @@
 }
 .btr-view .btr-view-box[data-on] { --btr-box-fill: color-mix(in srgb, var(--btr-rose) 5%, transparent); background: var(--btr-box-fill); border-radius: 0 8px 8px 0; }
 .btr-view .btr-view-fixed { margin: 2px 0 10px; }
+/* HTML 칸(표 칸, 꾸민 칸, 상태창)의 줄 아래 칸: 그 칸의 글 크기 · 줄 맞춤을 넘겨받지 않고, 간격은 작게 */
+/* 옆줄 없이 옅은 바탕 면으로 가른다(바탕은 그 줄 글자색을 옅게: 칸마다 바탕색이 달라도 보인다) */
+.btr-view .btr-view-piece {
+    margin: 4px 0 8px; padding: 4px 10px; border-left: 0; border-radius: 8px;
+    --btr-box-fill: color-mix(in srgb, currentColor 9%, transparent);
+    text-align: start; white-space: normal;
+}
 /* 문단이 원문일 때 칸에는 번역이 든다: 읽는 글이라 덜 흐리게, 줄바꿈은 그려진 그대로 */
 .btr-view .btr-view-tr { color: color-mix(in srgb, var(--btr-ink) 88%, transparent); white-space: normal; }
 
@@ -44,7 +51,7 @@
 .btr-view .btr-view-fixed + .btr-view-acts { margin-top: -2px; }
 .btr-view .btr-view-bubble > .btr-view-acts { margin: 8px 0 0; }
 .btr-view .btr-view-act {
-    /* 설정 판의 작은 버튼과 같은 급(40px · 13.5px 는 글 사이에서 너무 컸다). 버튼 사이 8px 는 그대로라 손가락으로 나눠 누를 수 있다 */
+    /* 설정 패널의 작은 버튼과 같은 급(40px · 13.5px 는 글 사이에서 너무 컸다). 버튼 사이 8px 는 그대로라 손가락으로 나눠 누를 수 있다 */
     display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; height: 28px; margin: 0; padding: 0 11px;
     --btr-box-fill: var(--btr-paper); --btr-box-line: var(--btr-line);
     border: 1px solid var(--btr-box-line); border-radius: 999px; background: var(--btr-box-fill); color: var(--btr-ink);

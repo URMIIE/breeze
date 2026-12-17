@@ -1,11 +1,11 @@
-// 다시 번역: 글 전체 · 고른 대사, 누구 말인지 바로잡기, 되돌리기. 일은 줄(job/queue.js)에 세울 꼴({ holds, run })로 내준다.
+// 다시 번역: 글 전체 · 고른 대사, 누구 말인지 바로잡기, 되돌리기. 일은 줄(job/queue.js)에 세울 형식({ holds, run })로 내준다.
 //
 // 글 전체: 이 답을 처음부터 새로 받는다. 이번에 지킬 말투나 부탁은 요청의 [Additional guidance] 로, 사용자가 바로잡은 대사 주인은
 //   그 문단 머리에 사람 표의 글자로 미리 적어 보내고(job/engine.js knownSpeakers), 새 짝 기록에도 옮겨 적는다(덮이지 않게).
 // 다시 번역 프롬프트(deps.redoPrompt, store/redo-prompts.js)를 적어 두었으면 긴 번역 프롬프트 자리에 그 글이 대신 들어간다. 비어 있으면 평소 번역 프롬프트 그대로다.
 //   바뀌는 것은 그 자리의 글뿐이다: 원문 · 사람 · 용어 · 내 규칙 · 조건 줄 · (골랐으면) 앞 번역문은 그대로 붙는다. 번역기 글의 시작에 '다시 번역'이라는 한 줄이 더해진다.
 // 앞 번역문을 같이 보낼지는 사용자가 고른다(choice.withBefore, 기본은 안 보냄): 보내면 [Previous translation] 에 원문과 같은 번호로 싣는다
-//   (어느 문단의 초안인지 모델이 맞추지 않게). 글 전체면 짝 기록으로 문단마다 지금 번역문을 찾고, 기록이 없는 예전 번역은 통째로 한 덩이.
+//   (어느 문단의 초안인지 모델이 맞추지 않게). 글 전체면 짝 기록으로 문단마다 지금 번역문을 찾고, 기록이 없는 예전 번역은 통째로 한 덩어리.
 //   고른 대사면 고른 문단의 지금 번역문. 번역에 보내지 않는 블록은 뺀 글이다. 요청 수는 그대로 한 번이다.
 // 고른 대사: 고른 원문 문단만 이어 요청 한 번 → 돌아온 문단 수가 같을 때만 그 문단 자리에 끼운다. 나머지 번역은 그대로.
 //   바로잡은 주인과 고른 대사의 주인은 늘 사람 줄에 넣는다
@@ -13,9 +13,9 @@
 //   번역을 다 받지 못했거나 그 사이 번역문이 바뀌었으면 바꾸지 않는다.
 // 바꾸기 전 번역은 메시지에 하나 보관해(store/before.js) 되돌리기가 그 문단들만 앞 번역으로 바꾼다. 한 번 더 누르면 다시 새 번역으로.
 //
-// 실리태번을 직접 부르지 않는다. deps 꼴:
+// 실리태번을 직접 부르지 않는다. deps 형식:
 //   prepare(message) → plan | null      번역 재료(job/run.js 의 prepare 가 내는 것 그대로: 사람 · 이름 · 규칙 · 앞 대화 · 기억까지)
-//   send(prompt, o) → Promise<string>   보내기(거절 거르기까지 씌운 것: job/run.js refusalFilter)
+//   send(prompt, o) → Promise<string>   보내기(거절 걸러내기까지 씌운 것: job/run.js refusalFilter)
 //   save(message) → Promise             메시지를 다시 그리고 채팅을 저장
 //   hash(text) → string | number        원문 해시(getStringHash)
 //   saveTone?(name, tone) → Promise     이번 말투를 그 사람 말투로 적어 두기
@@ -43,7 +43,7 @@ const failure = (text, more = {}) => Object.assign(new Error(text), more);
 const clone = value => (value == null ? value : structuredClone(value));
 const nameOfPerson = person => person.ko || person.names?.[0] || '';
 
-/** 새 글을 옛 문단 자리에 끼울 꼴로: 앞뒤 빈칸은 옛 문단의 것 */
+/** 새 글을 옛 문단 자리에 끼울 형식으로: 앞뒤 빈칸은 옛 문단의 것 */
 const fit = (old, text) => /^\s*/.exec(old)[0] + String(text).trim() + /\s*$/.exec(old)[0];
 
 const LEAD_MARKS = /^(?:\s|<[^<>]*>|[*_~`"'“”‘’「『])+/u;
@@ -86,11 +86,11 @@ const fixedOf = (rows, owners) => rows.filter(row => fixedWho(row, owners)).map(
 
 /**
  * @param {object} message 다시 번역할 메시지
- * @param {object} deps 맨 위 주석의 꼴
+ * @param {object} deps 맨 위 주석의 형식
  * @returns {{ data: () => object, onWho: (ats: number[], who: string) => Promise<boolean>, job: (choice: object, guard: object) => object }}
  */
 export function openRedo(message, deps) {
-    const owners = new Map();   // 이번 판에서 바로잡은 주인(at → 이름). 기록이 없는 예전 번역은 여기만 남는다(이번 다시 번역에만 쓰임)
+    const owners = new Map();   // 이번 회차에서 바로잡은 주인(at → 이름). 기록이 없는 예전 번역은 여기만 남는다(이번 다시 번역에만 쓰임)
 
     const read = target => {
         const plan = deps.prepare(target);
@@ -103,7 +103,7 @@ export function openRedo(message, deps) {
     const whoOf = row => (owners.has(row.at) ? [owners.get(row.at)] : row.who);
 
     return {
-        /** 판에 줄 자료(ui/panel/redo.js 의 data 꼴) + even(고를 문단을 내놓을 수 있나) */
+        /** 패널에 줄 자료(ui/panel/redo.js 의 data 형식) + even(고를 문단을 내놓을 수 있나) */
         data() {
             const state = read(message);
             if (!state) return { rows: [], names: [], tones: {}, wholeRequests: 0, even: false };
@@ -112,7 +112,7 @@ export function openRedo(message, deps) {
             return {
                 rows: state.rows.map(row => ({ at: row.at, said: row.said, who: whoOf(row), text: row.text })),
                 names: state.names, tones, guessed: state.guessed, even: state.even,
-                // 받은 뒤 확인에 걸린 대사 문단(job/redo-rows.js doubt): 판이 처음 열릴 때 골라 둔다
+                // 받은 뒤 확인에 걸린 대사 문단(job/redo-rows.js doubt): 패널이 처음 열릴 때 골라 둔다
                 picked: state.rows.filter(row => row.doubt && row.said).map(row => row.at),
                 wholeRequests: Math.max(1, requestsFor(state.plan)),
             };
@@ -131,11 +131,11 @@ export function openRedo(message, deps) {
             await deps.save(message);
             return true;
         },
-        /** 줄에 세울 일. choice = 판의 onGo 꼴 { whole, ats, tone, keepTone } */
+        /** 줄에 세울 일. choice = 패널의 onGo 형식 { whole, ats, tone, keepTone } */
         job(choice, guard) {
             return {
                 guard, redo: true,
-                // 실패해서 다시 시도할 때 판에 다시 채울 것(고른 문단, 부탁, 앞 번역 보내기 등: ui/panel/redo.js onGo 의 꼴)
+                // 실패해서 다시 시도할 때 패널에 다시 채울 것(고른 문단, 부탁, 앞 번역 보내기 등: ui/panel/redo.js onGo 의 형식)
                 choice,
                 holds: item => guard.holds(item),
                 run: (signal, notify) => runRedo({ deps, guard, choice, signal, notify, read, owners }),
@@ -179,7 +179,7 @@ function withSpeakers(plan, names) {
     return { plan: { ...plan, people }, always };
 }
 
-/** 바로잡은 주인: 이번 판에서 고른 것 → 기록에 바로잡음으로 적힌 것 */
+/** 바로잡은 주인: 이번 회차에서 고른 것 → 기록에 바로잡음으로 적힌 것 */
 const fixedWho = (row, owners) => owners.get(row.at) ?? (row.fixed ? row.who[0] ?? '' : '');
 
 // ── 글 전체 ──
@@ -298,7 +298,7 @@ function renewUnits(pairs, rows, fresh) {
     if (got.length !== rows.length) return before;   // 새 기록의 문단 수가 다르면 지문은 두고, 짝은 앞뒤 문단 사이 개수로 찾게 둔다
     const taken = new Set(), was = rows.some(row => row.unit < 0) ? clone(pairs.units) : null;
     rows.forEach((row, k) => {
-        // 번역 없이 원문 그대로 있던 문단: 기록의 그 덩이를 새 번역의 짝으로(되돌리기에 옛 줄을 남긴다)
+        // 번역 없이 원문 그대로 있던 문단: 기록의 그 덩어리를 새 번역의 짝으로(되돌리기에 옛 줄을 남긴다)
         if (row.unit < 0) {
             const u = pairUnsent(pairs, row.src, got[k][2], taken);
             if (u < 0) return;

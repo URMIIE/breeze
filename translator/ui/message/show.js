@@ -1,16 +1,16 @@
 // 메시지 본문에 보기 방식(view.js)과 번역 수정 화면(edit.js)을 잇는다.
-// 보기 방식에 줄 자료(문단 짝)를 메시지의 짝 기록에서 만들고, 수정 화면이 돌려준 저장 꼴을 메시지에 붙인다.
-// 다시 그리는 것은 바뀐 메시지에만, 부르는 쪽(app.js)이 실리태번 신호를 받아 메시지마다 한 번 부른다.
+// 보기 방식에 줄 자료(문단 짝)를 메시지의 짝 기록에서 만들고, 수정 화면이 돌려준 저장 형식을 메시지에 붙인다.
+// 다시 그리는 것은 바뀐 메시지에만, 부르는 쪽(app.js)이 실리태번 이벤트를 받아 메시지마다 한 번 부른다.
 //
 // mountShow(api) 의 api
 //   context()                 실리태번 getContext
 //   view()                    보기 설정 { main, when }
 //   hold(message) → RegExp[]  번역에 보내지 않는 글의 규칙(짝 기록이 이 규칙으로 문단을 나눴다)
-//   scripts(id) → object[]    그 메시지에 걸리는 화면용 정규식(실리태번 정규식 꼴: findRegex, replaceString, placement …)
+//   scripts(id) → object[]    그 메시지에 걸리는 화면용 정규식(실리태번 정규식 형식: findRegex, replaceString, placement …)
 //   clean(html) → string      글자 꾸밈 태그만 남긴 HTML
 //   guards                    job/guard.js createGuards 의 것(저장 전에 메시지와 스와이프가 그대로인지 본다)
 //   busy(message) → boolean   번역하는 중인 메시지인가(고치지 못하게)
-//   onRedo(message, picked)   다시 번역 판 열기. picked = 골라 둘 번역 문단 번호들
+//   onRedo(message, picked)   다시 번역 패널 열기. picked = 골라 둘 번역 문단 번호들
 //   onErase?(message)         번역을 비워 저장해 지울 때, 지우기 전에(그 답의 번역 기억을 지우게)
 //   onSaved(id)               번역을 고쳐 저장하거나 지운 뒤(버튼 모양을 다시 그리게)
 
@@ -63,7 +63,20 @@ export function mountShow(api) {
         busy: body => editing?.body === body,
         onEdit: hit => { const { id } = messageOf(hit.body); openEdit(id, hit.at, hit.el); },
         onRedo: hit => { const { message } = messageOf(hit.body); if (message) api.onRedo(message, [hit.at]); },
+        render: (body, side) => rendered(body, side),
     });
+
+    /**
+     * 그 메시지를 원문('src')이나 번역문('tr')으로 실리태번이 그리는 그대로 그린 몸통(화면에 붙이지 않는다).
+     * HTML 칸의 글 조각을 맞출 때 쓴다. 그림 · 스크립트가 돌지 않게 빈 문서에 그린다
+     */
+    function rendered(body, side) {
+        const { id, message } = messageOf(body), c = api.context();
+        const text = side === 'src' ? message?.mes : translationOf(message);
+        if (typeof text !== 'string' || typeof c.messageFormatting !== 'function') return null;
+        const html = c.messageFormatting(text, message.name, Boolean(message.is_system), Boolean(message.is_user), id);
+        return new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
+    }
 
     /** 받는 중 미리 보기를 그려도 되는 본문: 원문이 보이는 메시지이고, 글을 고치는 칸이 열려 있지 않을 때 */
     function liveBody(id) {

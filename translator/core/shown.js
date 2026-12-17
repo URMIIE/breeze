@@ -1,17 +1,17 @@
 // 글에서 화면에 글자로 나오지 않는 부분을 뺀다. 글만 다룬다(화면용 정규식 목록은 넘겨받는다).
 //
 // 쓰는 곳:
-//   shownText  문단 짝의 글을 화면 문단과 같은 꼴로 만들 때(원문 칸). 숨김 주석과, 정규식이 따로 그리거나 지우는 블록은
+//   shownText  문단 짝의 글을 화면 문단과 같은 형식으로 만들 때(원문 칸). 숨김 주석과, 정규식이 따로 그리거나 지우는 블록은
 //              화면 문단에 글자로 나오지 않으므로 뺀다. 빼지 않으면 블록과 빈 줄 없이 붙은 다음 줄이 한 문단으로 묶여
 //              그 줄의 원문 칸에 블록 원문이 태그 글자 그대로 나온다.
-//   splitEnds  번역을 고치는 칸에 그려지는 글만 보일 때. 맨 앞, 맨 뒤의 안 그려지는 덩이를 떼어 두고 저장할 때 그대로 붙인다.
+//   splitEnds  번역을 고치는 칸에 그려지는 글만 보일 때. 맨 앞, 맨 뒤의 안 그려지는 덩어리를 떼어 두고 저장할 때 그대로 붙인다.
 //
-// 규칙의 꼴(ScreenRule):
+// 규칙의 형식(ScreenRule):
 //   find      RegExp  화면에 그릴 때 글을 바꾸는 정규식
 //   hides     boolean 바꿀 글이 비어 있어 그 자리를 지우기만 하면 true
 //   text      (number | string)[]  바꿀 글에서 화면 글자 자리에 들어가는 그룹(번호나 이름)
 //   firstOnly boolean 처음 맞은 것 하나만 바꾸는 정규식이면 true
-// screenRule(찾을 글, 바꿀 글)이 이 꼴을 만든다.
+// screenRule(찾을 글, 바꿀 글)이 이 형식을 만든다.
 
 const DATA_BLOCK = /<(script|style|textarea|template)\b[\s\S]*?(?:<\/\1\s*>|$)/gi;
 const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
@@ -74,7 +74,7 @@ function whatStays(text, hit, rule) {
     // 줄 가운데의 낱말을 지우는 것은 블록이 아니다: 그 글만 빼고 문단은 가르지 않는다.
     // 문단 경계로 바꾸면 그 낱말이 든 원문 문단만 둘로 갈리고(번역문에는 그 낱말이 없다) 그 뒤 짝이 한 칸씩 밀린다
     if (rule.hides && midLine(text, hit)) return '';
-    // 본문을 통째로 감싸는 틀은 블록째 빼면 이야기 문단이 전부 사라진다: 본문은 문단으로 남긴다. 한 줄짜리 값(머리줄, 칸)은 뺀다
+    // 본문을 통째로 감싸는 프레임은 블록째 빼면 이야기 문단이 전부 사라진다: 본문은 문단으로 남긴다. 한 줄짜리 값(머리줄, 칸)은 뺀다
     const kept = bodiesIn(hit, rule);
     return kept.length ? `\n\n${kept.join('\n\n')}\n\n` : '\n\n';
 }
@@ -105,7 +105,7 @@ function hiddenSpans(whole, rules) {
     const spans = [];
     // 실리태번은 정규식을 차례로 적용한다: 앞 정규식이 지운 글은 뒤 정규식이 볼 수 없다. 그래서 이미 잡힌 자리는
     // 같은 길이의 빈 글자(\u0000)로 가리고 다음 정규식을 댄다. 가리지 않으면 추론 안에 적힌 태그 이름(<UpdateVariable> 등)에서
-    // 진짜 닫는 태그까지가 한 덩이로 잡혀 이야기 본문이 통째로 '안 그려지는 앞 덩이'가 된다
+    // 진짜 닫는 태그까지가 한 덩어리로 잡혀 이야기 본문이 통째로 '안 그려지는 앞 덩어리'가 된다
     let left = whole;
     for (const find of finds) {
         const found = [];
@@ -120,7 +120,7 @@ function hiddenSpans(whole, rules) {
 
 const blank = (whole, at) => /\s/.test(whole[at] ?? '');
 
-/** 맨 앞에서 안 그려지는 덩이가 끝나는 자리 */
+/** 맨 앞에서 안 그려지는 덩어리가 끝나는 자리 */
 function headEnd(whole, spans) {
     let start = 0;
     for (;;) {
@@ -132,7 +132,7 @@ function headEnd(whole, spans) {
     }
 }
 
-/** 맨 뒤에서 안 그려지는 덩이가 시작하는 자리 */
+/** 맨 뒤에서 안 그려지는 덩어리가 시작하는 자리 */
 function tailStart(whole, spans, start) {
     let end = whole.length;
     for (;;) {
@@ -145,13 +145,13 @@ function tailStart(whole, spans, start) {
 }
 
 /**
- * 글의 맨 앞, 맨 뒤에서 화면에 안 그려지는 덩이를 떼어 낸다. 가운데에 있는 것은 그대로 둔다.
+ * 글의 맨 앞, 맨 뒤에서 화면에 안 그려지는 덩어리를 떼어 낸다. 가운데에 있는 것은 그대로 둔다.
  * @returns {{ head: string, body: string, tail: string }} head + body + tail 은 늘 받은 글
  */
 export function splitEnds(text, rules = []) {
     const whole = String(text ?? ''), spans = hiddenSpans(whole, rules);
     let start = headEnd(whole, spans), end = tailStart(whole, spans, start);
-    // 뗀 덩이와 본문 사이의 빈 줄은 덩이 쪽에 붙인다(고치는 칸이 빈 줄로 시작하지 않게)
+    // 뗀 덩어리와 본문 사이의 빈 줄은 덩어리 쪽에 붙인다(고치는 칸이 빈 줄로 시작하지 않게)
     if (start > 0) while (start < end && blank(whole, start)) start++;
     if (end < whole.length) while (end > start && blank(whole, end - 1)) end--;
     return { head: whole.slice(0, start), body: whole.slice(start, end), tail: whole.slice(end) };

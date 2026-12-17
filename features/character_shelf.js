@@ -16,12 +16,13 @@ import * as info from '../character_shelf/info.js';
 import * as manage from '../character_shelf/manage.js';
 import * as editor from '../character_shelf/editor.js';
 import * as peek from '../character_shelf/peek.js';
+import { enterBody, fadeIn, fadeOut } from '../character_shelf/motion.js';
 import { applyPlace, moveByHead, resizeByGrip } from '../character_shelf/place.js';
-import { stopsDuring } from '../lib/stopped.js';
+import { stopsDuring, twice } from '../lib/stopped.js';
 import { fromStack, fromScripted, fromMarks, isOther } from '../lib/who.js';
 import { restOnce } from '../lib/rest-once.js';
 // 겹침 감지(맨 위 캐릭터 버튼을 누를 때만):
-//   ① 버튼에 손이 닿았는데(pointerdown) 우리 click 처리기가 안 불리면 누가 멈췄나(lib/stopped.js stopsDuring) → 다른 확장이면 물러남
+//   ① 버튼에 손이 닿았는데(pointerdown) 우리 click 처리기가 안 불리면 누가 멈췄나(lib/stopped.js stopsDuring) → 같은 확장이 두 번 이어 그러면 물러남
 //   ② 우리 창을 연 그 누름에서 다른 확장이 다른 떠 있는 창을 body 에 붙이면(그 요소의 표시, lib/who.js fromMarks) 같은 일 → 쉼
 //   ③ 우리가 서랍을 막았는데 버튼이 스크립트로 다시 눌려 서랍이 열리면(우리 '목록 창 열기' 버튼 것은 뺌, fromScripted) → 물러남
 //   실리태번 자체, 실리태번 안 확장, breeze 는 실리 기본으로 봄
@@ -29,10 +30,11 @@ import { restOnce } from '../lib/rest-once.js';
 const S = {
     api: null, o: null, win: null, head: null, body: null, editorBox: null, open: false,
     view: 'library', data: null, menu: null,
-    folderId: null, folderFrom: 'library', editing: false, sortOpen: false,
+    folderId: null, folderFrom: 'library', editing: false, sortOpen: false, shown: null,
     lib: library.freshState(), info: null, manage: manage.freshState(), summaries: new Map(),
 };
 let style = null, backButton = null, opening = 0;
+const pressStops = twice();
 let press = null, backClicking = false, blockedAt = 0;
 const resting = restOnce(() => S.api);
 function rest(state, saw, who) {
@@ -45,8 +47,9 @@ function onPress(e) {
     if (resting.on || !e.isTrusted || !e.target.closest?.('#unimportantYes')) return;
     const me = press = { reached: false, kids: new Set(document.body.children), stops: stopsDuring(ev => ev.type === 'click' && !!ev.target?.closest?.('#unimportantYes'), 800) };
     setTimeout(() => {
+        if (me.reached) pressStops.clear();
         if (press !== me || me.reached || !me.stops.stack) return;
-        fromStack(me.stops.stack).then(who => rest('clash', '캐릭터 관리 버튼을 눌러도 breeze 창이 열리지 않아요.', who));
+        fromStack(me.stops.stack).then(who => pressStops.hit(who) && rest('clash', '캐릭터 관리 버튼을 눌러도 breeze 창이 열리지 않아요.', who));
     }, 800);
 }
 // 우리 창을 연 뒤: 그 누름에서 body 에 새로 붙은, 보이는 남의 창
@@ -57,7 +60,6 @@ function checkOtherWindow(me) {
         if (fresh) fromMarks(fresh).then(who => rest('same', '캐릭터 관리 버튼을 누르면 창이 하나 더 열려요.', who));
     }, 400);
 }
-const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const save = () => S.api.save();
 
 // ── 창 만들기 ──
@@ -147,6 +149,14 @@ function onFolderSort(act, el) {
 
 function render() {
     if (!S.win) return;
+    paintScreen();
+    // 다시 그린 뒤 어느 화면에서 왔는지에 따라 들어오는 움직임(paintScreen 이 view 를 바로잡은 뒤의 값)
+    const now = { view: S.view, layout: S.lib.layout };
+    enterBody(S.body, S.shown, now);
+    S.shown = now;
+}
+
+function paintScreen() {
     paintHead();
     const editing = S.view === 'editor';
     S.body.hidden = editing;
@@ -197,7 +207,7 @@ function openWin({ current = false } = {}) {
     editor.restore();
     S.data = data.readAll();
     dropGoneFolderSorts();
-    Object.assign(S, { menu: null, editing: false, sortOpen: false, folderId: null, lib: library.freshState(), info: null });
+    Object.assign(S, { menu: null, editing: false, sortOpen: false, folderId: null, lib: library.freshState(), info: null, shown: null });
     library.enter(S);
     S.summaries.clear();
     applyPlace(S.win, S.o);
@@ -206,7 +216,7 @@ function openWin({ current = false } = {}) {
     const entry = current ? S.data.byKey.get(data.currentKey()) : null;
     if (entry) openCurrentEditor(entry);
     else render();
-    if (!REDUCED()) S.win.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 140, easing: 'ease-out' });
+    fadeIn(S.win);
     document.addEventListener('pointerdown', onOutside, true);
     addEventListener('resize', onViewport);
 }
@@ -220,8 +230,8 @@ function closeWin({ animate = true } = {}) {
     removeEventListener('resize', onViewport);
     const win = S.win;
     const hide = () => { if (!S.open) { win.hidden = true; S.body.innerHTML = ''; } };
-    if (!animate || REDUCED()) return hide();
-    win.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], { duration: 140, easing: 'ease-in' }).finished.then(hide, hide);
+    if (!animate) return hide();
+    fadeOut(win, hide);
 }
 
 /**
@@ -256,6 +266,14 @@ function goTo(key) {
     if (!entry) return;
     closeWin();
     data.openLikeList(entry);
+}
+
+/** 배너의 '이어서 대화': 정보 화면의 이어서 대화와 같이 바로 마지막 채팅으로 */
+function resume(key) {
+    const entry = S.data.byKey.get(key);
+    if (!entry) return;
+    closeWin();
+    data.continueChat(entry).catch(err => console.error('[Breeze] 캐릭터 목록 창 이어서 대화', err));
 }
 
 function openFolder(id) {
@@ -330,7 +348,7 @@ async function openPeekEditor(entry) {
 
 /**
  * 캐릭터 버튼으로 열 때: 지금 채팅의 캐릭터나 그룹 편집 화면으로 바로(실리태번 서랍이 그 채팅의 편집 칸을 보여 주던 것처럼).
- * 목록을 그리지 않고 편집 화면 틀부터 띄운 뒤 실리태번 편집 칸을 채워 옮김. S.info 가 없어서 뒤로 가기(leaveEditor)는 목록으로 감.
+ * 목록을 그리지 않고 편집 화면 프레임부터 띄운 뒤 실리태번 편집 칸을 채워 옮김. S.info 가 없어서 뒤로 가기(leaveEditor)는 목록으로 감.
  * 기다리는 동안 창을 닫았거나 다시 열었으면(opening 이 바뀜) 옮기지 않음. 편집 칸을 못 옮기면 openEditor 처럼 창을 닫고 서랍으로
  */
 async function openCurrentEditor(entry) {
@@ -392,6 +410,7 @@ function onWinClick(e) {
     if (act === 'tag-edit') { S.editing = !S.editing; return render(); }
     if (act in ADD) return onAdd(act);
     if (act === 'go') return goTo(el.dataset.key);
+    if (act === 'resume') return resume(el.dataset.key);
     if (act === 'info') return info.open(S, H, el.dataset.key);
     if (act === 'folder') return openFolder(el.dataset.id);
     if (act === 'tag-color' || act === 'tag-kind') return onTagEdit(act, el);

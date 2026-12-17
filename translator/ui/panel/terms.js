@@ -3,7 +3,7 @@
 //       → 아래 세 줄(예전 번역에서 나온 이름 · 다른 캐릭터에서 가져오기 · 더 보기).
 // 사람과 말투는 이 화면에 나오지 않는다(사람 화면의 일). 사람과 용어를 같이 찾는 것은 채우기 화면(fill.js).
 // 저장은 쓰는 곳 층(store/layers.js)과 용어집 store(terms-options · terms-move)로만 한다.
-// 다른 캐릭터의 용어집은 그 줄을 펼 때만 읽는다(api.tools.books, store/terms-from.js): 판을 열 때마다 캐릭터 파일을 묻지 않게.
+// 다른 캐릭터의 용어집은 그 줄을 펼 때만 읽는다(api.tools.books, store/terms-from.js): 패널을 열 때마다 캐릭터 파일을 묻지 않게.
 
 import { registerScreen } from './screens.js';
 import { esc, SV, PLACE_NAME, PLACE_ORDER } from './text.js';
@@ -16,7 +16,7 @@ import { skipsCardTerms } from '../../store/old-layers.js';
 import { SETTINGS_KEY } from '../../store/settings.js';
 
 const SORTS = [['dst', '번역순'], ['src', '원문순']];
-// 옛 번역기가 쓰던 열쇠 그대로: 채팅 자료의 '캐릭터 용어집 안 씀' 표시와, 보내는 글 번역에도 용어집을 쓸지
+// 옛 번역기가 쓰던 키 그대로: 채팅 자료의 '캐릭터 용어집 안 씀' 표시와, 보내는 글 번역에도 용어집을 쓸지
 const NO_CARD_TERMS = 'llmt_chat_no_char_glossary';
 const APPLY_SEND = 'glossary_apply_send';
 
@@ -27,7 +27,7 @@ const placesOf = context => (ownerOf(context) && context.getCurrentChatId?.() ? 
 
 // ── 그리기 ──
 
-// 화면 이름 '용어집'은 판 머리(휴대폰) · 오른쪽 칸 이름(PC)에 이미 있다: 여기서는 수와 사용 체크만
+// 화면 이름 '용어집'은 패널 머리(휴대폰) · 오른쪽 칸 이름(PC)에 이미 있다: 여기서는 수와 사용 체크만
 function titleHtml(count, on) {
     return `<div class="rtitle"><span><small>용어 ${count}개</small></span>
 <button type="button" class="keep" data-act="use" role="checkbox" aria-checked="${on}">${check(on)}<span>사용</span></button></div>`;
@@ -41,7 +41,7 @@ function barHtml(rows, state, sort) {
 <button type="button" class="sel gsel" data-act="sort" aria-label="정렬 바꾸기">${icon('arrow-down-a-z')}<span class="sv">${sortName}</span></button></div>`;
 }
 
-/** 쓰는 곳 고르기: 넣는 줄과 고치는 칸이 같은 꼴(펼침 목록) */
+/** 쓰는 곳 고르기: 넣는 줄과 고치는 칸이 같은 형식(펼침 목록) */
 function placeSelect(places, value, attr) {
     const options = places.map(place => `<option value="${place}"${place === value ? ' selected' : ''}>${PLACE_NAME[place]}</option>`).join('');
     return `<span class="gpick"><select class="sel gsel" ${attr} aria-label="쓰는 곳">${options}</select>${SV('down')}</span>`;
@@ -260,7 +260,7 @@ ${footLine('from', '다른 캐릭터에서 가져오기', '', 'right-to-bracket'
     root.addEventListener('change', onInput);
     root.addEventListener('keydown', onKey);
     paint();
-    // 다른 화면에서 값이 바뀌면 틀이 refresh 를 부른다: 걸러 보기 · 펼친 줄 · 적던 글은 그대로 두고 다시 그린다
+    // 다른 화면에서 값이 바뀌면 프레임이 refresh 를 부른다: 걸러 보기 · 펼친 줄 · 적던 글은 그대로 두고 다시 그린다
     return { refresh: paint, close() { root.remove(); } };
 }
 

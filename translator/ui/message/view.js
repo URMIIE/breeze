@@ -15,6 +15,7 @@
 //     busy?(body)             그리면 안 될 때 true(메시지를 고치는 칸이 열려 있을 때)
 //     clean?(html)            허용한 글자 꾸밈 태그만 남긴 HTML 을 돌려준다. 주면 문단을 원문으로 바꿀 때 원문의 글자 꾸밈을 살린다
 //     skip?                   이야기 문단으로 보지 않을 곳의 선택자(주지 않으면 paragraphs.js 의 SKIP)
+//     render?(body, side)     그 메시지를 원문('src')이나 번역문('tr')으로 그린 몸통(화면 밖). 주면 HTML 칸(문단이 아닌 곳)의 글도 누르면 다른 쪽 글이 뜬다
 //   paint(body, data, { still })
 //     body  메시지 본문 요소(.mes_text)
 //     data  { key, source: string[], translation: string[], map: number[] } 또는 null(번역이 없거나 원문으로 바꿔 보는 중: 붙인 것을 뗀다)
@@ -32,19 +33,41 @@
 //   글자 마디만 쪼갠 것을 바뀜으로 보고 다시 붙이면, 칸이 새로 생기고 그쪽이 버튼을 또 끼워 서로 끝없이 다시 그린다.
 //   여러 메시지는 떼기 전부 → 읽기 전부 → 붙이기 전부(번갈아 하면 읽을 때마다 화면 전체의 모양을 다시 계산한다).
 
-import { proseIn, proseOf, wrapLoose, alignTo, originalFor, ownText, isDialogue, lightHtml, richHtml, lettersOf, SKIP } from './paragraphs.js';
+import { proseIn, proseOf, wrapLoose, alignTo, originalFor, ownText, isDialogue, lightHtml, richHtml, lettersOf, SKIP, OURS } from './paragraphs.js';
 import { groupedIn, maybeGroup, endsWithLine, withoutLabel, placeIn, placeOf } from './grouped-lines.js';
 import { watchSubtree } from '../dom.js';
+import { otherSides, piecesIn, lineAt, frameSides, fromValues } from './blocks.js';
+import { sideOf } from '../../screen/sides.js';
 
 const BOX = 'btr-view-box', ACTS = 'btr-view-acts', FIXED = 'btr-view-fixed', BUBBLE = 'btr-view-bubble';
 const MARKS = `.${FIXED}, [data-btr-swapped]`;
 // 문단이나 칸 안에서도 제 할 일이 있는 것들
 const BUSY = 'a, button, input, textarea, select, summary, [role="button"]';
+// 스크립트가 누름을 받는 표시가 있는 요소(HTML 칸 안의 탭 · 펼치기)
+const CONTROL = '[onclick], [tabindex]:not([tabindex="-1"]), label, audio, video';
+// iframe 안에 띄우는 칸의 꼴(우리 CSS 가 닿지 않는다). 옅은 바탕 면으로 가른다
+const FRAME_BOX = 'display:block;box-sizing:border-box;margin:4px 0 8px;padding:6px 10px;border-radius:8px;'
+    + 'background:color-mix(in srgb,currentColor 8%,transparent);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer';
 const NO_PAIR = '이 문단의 원문을 찾지 못했어요.';
 const EDIT = '<button type="button" class="btr-view-act" data-act="edit"><i class="fa-solid fa-pen-to-square"></i>이 문단 수정</button>';
 const REDO = '<button type="button" class="btr-view-act" data-act="redo"><i class="fa-solid fa-rotate"></i>이 문단 재번역</button>';
 
 const marksIn = body => body.querySelectorAll(MARKS).length;
+
+// ── HTML 칸(문단으로 세지 않는 곳)의 글 조각
+// 조각마다 원문과 번역: 상태창 번역이 써 넣은 것은 screen/sides.js 에, 번역된 답의 HTML 칸은 여기에(blocks.js 로 맞춘 것).
+// 원문 먼저 보기에서는 HTML 칸의 조각도 원문으로 바꿔 두고, 누르면 번역이 뜬다
+const pieceSides = new WeakMap();   // 글 조각 → { src, tr }
+const looked = new WeakSet();       // 맞춰 본 글 조각(짝이 없는 것도). 메시지가 다시 그려지면 새 조각이라 다시 맞춘다
+// 글 조각을 보지 않을 곳: 우리 칸, 코드, 따로 그리는 칸(iframe 은 상태창 번역이 써 넣은 것만 본다)
+const PIECE_SKIP = `${OURS}, pre, code, iframe, .TH-render, script, style, template, noscript, textarea`;
+const PIECE = 'btr-view-piece';
+// 칸을 그 요소 안 끝에 넣는 블록(표 칸, 목록 항목): 밖에 넣으면 표 · 목록 꼴이 깨진다
+const INSIDE = new Set(['TD', 'TH', 'LI', 'DD', 'DT', 'CAPTION']);
+const pairOf = node => sideOf(node) ?? pieceSides.get(node);
+// whole: 한 글자씩 쪼개 꾸민 줄은 원문을 한 조각에 몰아 넣는다. 그 조각의 번역문은 한 글자가 아니라 줄 전체
+const otherOf = (node, pair) => (node.nodeValue === pair.src ? pair.whole ?? pair.tr : pair.src);
+const squashed = text => text.replace(/\s+/g, ' ').trim();
 const isFixedWhen = (view, text) => view.when === 'every' || (view.when === 'said' && isDialogue(text));
 
 /** 문단에 늘 붙어 있는 칸. 목록 항목의 칸은 항목 안에, 그 밖에는 문단 바로 아래에 붙는다 */
@@ -100,10 +123,11 @@ function holdColors(el) {
  * 다른 쪽 글이 든 칸. kind: 'peek' 눌러서 아래에 뜬 것, 'bubble' 말풍선, 'fixed' 늘 붙어 있는 것.
  * 문단(p)이나 div 가 아닌 요소로 만든다: 메시지 글의 대사 줄을 찾아 꾸미는 기능들이 문단과 div 를 대사 한 줄로 세어,
  * 번역 문단과 그 아래 칸을 이어진 대사로 보고 한 묶음으로 쌌다 풀기를 되풀이한다(화면이 끌려간다).
+ * voice-bubble: 대사마다 재생 버튼을 다는 기능은 이 클래스 안을 건너뛴다. 칸 안 대사까지 세면 번역문과 원문의 대사 수가 어긋난다.
  */
 function makeBox(v, state, el, slot, kind, sign = '') {
     const box = document.createElement('aside'), swapped = state.kept.get(el);
-    box.className = `${BOX} btr-view-${kind}${swapped ? ' btr-view-tr' : ''}`;
+    box.className = `${BOX} btr-view-${kind}${swapped ? ' btr-view-tr' : ''} voice-bubble`;
     if (swapped) box.append(...swapped.map(node => node.cloneNode(true)));
     else if (slot.orig == null) box.textContent = NO_PAIR;
     else box.innerHTML = lightHtml(slot.line ? withoutLabel(slot.orig) : slot.orig);
@@ -216,7 +240,7 @@ function clearLines(v, state) {
 
 /**
  * 원문으로 그려진 본문(번역을 받기 전 그대로인 화면)의 문단마다 자리. 화면 글을 원문 문단에 맞추고, 그 원문 문단과 짝인 번역 문단의 자리로 둔다.
- * 자리의 글(own)은 번역 문단의 글이다: 번역 문단을 원문으로 바꿔 둔 것과 같은 꼴이 되어, 누르기 · 칸 · 되돌리기를 그대로 쓴다.
+ * 자리의 글(own)은 번역 문단의 글이다: 번역 문단을 원문으로 바꿔 둔 것과 같은 형식이 되어, 누르기 · 칸 · 되돌리기를 그대로 쓴다.
  * 한 원문 문단이 화면 요소 여럿(목록 항목들)으로 그려졌거나 번역 문단 여럿과 짝이면 어느 요소에 어느 번역이 가는지 알 수 없다: null
  */
 function sourceSlots(data, els, texts) {
@@ -245,6 +269,314 @@ function keepTranslation(v, state, el, slot) {
 
 const shownTextOf = (state, el) => (state?.kept.has(el) ? state.kept.get(el).map(node => node.textContent).join('') : ownText(el));
 
+/** 글 조각이 이야기 문단(문단 쪽이 맡는 곳) 안에 있나 */
+function inProse(node, body, prose) {
+    for (let el = node.parentElement; el && el !== body; el = el.parentElement) if (prose.has(el)) return true;
+    return false;
+}
+
+const proseSet = state => new Set([...state.slots.keys(), ...state.lines.keys()]);
+
+/** 문단 밖에 글이 있나(HTML 칸). 없으면 맞춰 볼 것이 없다 */
+const hasPieces = (body, prose) => piecesIn(body, PIECE_SKIP).some(piece => !inProse(piece.node, body, prose));
+
+/**
+ * 본문 HTML 칸의 글 조각마다 원문과 번역을 맞춰 적는다. 화면이 번역문으로 그려져 있으면 원문으로 그린 것과,
+ * 원문으로 그려져 있으면(원문 먼저 보기에서 받은 그대로 둔 본문) 번역문으로 그린 것과 맞춘다. 문단 안 조각은 문단 쪽 몫이라 적지 않는다
+ */
+function alignBody(v, body, state) {
+    const drawn = Boolean(state.drawn), prose = proseSet(state);
+    for (const { node } of piecesIn(body, PIECE_SKIP)) looked.add(node);
+    const other = v.api.render?.(body, drawn ? 'tr' : 'src');
+    if (!other) return;
+    for (const [node, { text, whole }] of otherSides(body, other, PIECE_SKIP)) {
+        if (sideOf(node) || inProse(node, body, prose)) continue;
+        pieceSides.set(node, drawn ? { src: node.nodeValue, tr: text } : { tr: node.nodeValue, src: text, whole });
+    }
+}
+
+/** 원문 먼저 보기: 번역문으로 그려진 HTML 칸의 조각을 원문으로 바꿔 둔다(조각의 부모에 표시를 달아 다시 그려졌는지 알게) */
+function swapPieces(v, state, body) {
+    for (const { node } of piecesIn(body, PIECE_SKIP)) {
+        const pair = pieceSides.get(node);
+        if (!pair || node.nodeValue !== pair.tr) continue;
+        node.nodeValue = pair.src;
+        node.parentElement.dataset.btrSwapped = '';
+        state.pieces.push(node);
+        v.dirty = true;
+    }
+}
+
+function unswapPieces(v, state) {
+    for (const node of state?.pieces ?? []) {
+        const pair = pieceSides.get(node);
+        if (pair && node.nodeValue === pair.src) node.nodeValue = pair.tr;
+        if (node.parentElement) delete node.parentElement.dataset.btrSwapped;
+        v.dirty = true;
+    }
+    if (state) state.pieces = [];
+}
+
+/** 누른 자리의 글 조각. 그 조각의 글자 위를 누른 것만(빈 곳을 누르면 가까운 글로 잡히지 않게) */
+function pieceAt(doc, { clientX: x, clientY: y }) {
+    const caret = doc.caretRangeFromPoint?.(x, y);
+    const node = caret ? caret.startContainer : doc.caretPositionFromPoint?.(x, y)?.offsetNode;
+    if (node?.nodeType !== 3 || !node.nodeValue.trim()) return null;
+    const range = doc.createRange();
+    range.selectNodeContents(node);
+    return [...range.getClientRects()].some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) ? node : null;
+}
+
+/**
+ * 눌러서 무언가를 하는 요소인가: 스크립트가 누름을 받는 칸(탭, 펼치기)은 손가락 모양 커서를 단다.
+ * 칸 전체를 덮는 것(stop 넓이의 6할 이상)은 눌러도 되는 바탕으로 본다
+ */
+function clickable(target, stop) {
+    const win = stop.ownerDocument.defaultView, room = stop.getBoundingClientRect(), area = Math.max(1, room.width * room.height);
+    const control = target.closest(CONTROL);
+    if (control && stop.contains(control)) return true;
+    for (let el = target; el && el !== stop; el = el.parentElement) {
+        if (win.getComputedStyle(el).cursor !== 'pointer') continue;
+        const parent = el.parentElement;
+        if (parent && parent !== stop && win.getComputedStyle(parent).cursor === 'pointer') continue;
+        const r = el.getBoundingClientRect();
+        return r.width * r.height < area * 0.6;
+    }
+    return false;
+}
+
+/** 아직 맞춰 보지 않은 본문 조각이면 그 본문을 맞춘다(메시지가 다시 그려져 조각이 새것이어도) */
+function ensurePairs(v, node) {
+    if (pairOf(node) || looked.has(node)) return;
+    let body = node.parentElement;
+    while (body && body !== v.host && !v.painted.has(body)) body = body.parentElement;
+    const state = v.painted.get(body);
+    if (state && !v.api.busy?.(body)) alignBody(v, body, state);
+}
+
+/**
+ * 줄 조각들의 다른 쪽 글을 잇는다. 화면에서 떨어져 놓인 조각(옆으로 늘어선 칸, 구분선을 사이에 둔 날짜 줄) 사이에는 빈칸을 넣는다:
+ * 그냥 이으면 '2025.04.15◷23:57☾Tuesday'처럼 붙는다. 글자에 붙어 있는 조각(굵게 꾸민 낱말)은 그대로 잇는다
+ */
+function joinLine(nodes, texts) {
+    let out = texts[0] ?? '';
+    for (let i = 1; i < nodes.length; i++) {
+        const text = texts[i];
+        if (!/\s$/.test(out) && !/^\s/.test(text) && apart(nodes[i - 1], nodes[i])) out += ' ';
+        out += text;
+    }
+    return out;
+}
+
+/** 두 글 조각이 화면에서 떨어져 있나: 다른 줄이거나, 같은 줄에서 글자 크기의 3할 넘게 떨어짐 */
+function apart(a, b) {
+    const rectOf = (node, last) => { const range = node.ownerDocument.createRange(); range.selectNodeContents(node); const rects = range.getClientRects(); return rects[last ? rects.length - 1 : 0]; };
+    const left = rectOf(a, true), right = rectOf(b, false);
+    if (!left || !right) return false;
+    const size = parseFloat(a.ownerDocument.defaultView.getComputedStyle(a.parentElement).fontSize) || 16;
+    const sameRow = right.top < left.bottom && left.top < right.bottom;
+    return !sameRow || right.left - left.right > size * 0.3;
+}
+
+function pieceBox(v, doc, at, block, text, showsSource) {
+    const kind = doc === document && v.api.view().when === 'bubble' ? 'bubble' : 'peek';
+    const box = doc.createElement('aside');
+    box.className = `${BOX} btr-view-${kind} ${PIECE}${showsSource ? ' btr-view-tr' : ''} voice-bubble`;
+    box.textContent = text;
+    // iframe 안에는 우리 CSS 가 없다: 칸 꼴을 요소에 직접 단다
+    if (doc === document) holdColors(box); else box.style.cssText = FRAME_BOX;
+    followLine(box, doc.defaultView, at, block, kind === 'peek');
+    return box;
+}
+
+/**
+ * 칸 글은 누른 줄의 꼴을 따른다(글자색, 글꼴, 기울임, 굵기, 크기는 조금 작게, 정렬). HTML 칸은 제 바탕색과 글꼴을 칠해 두어
+ * 화면 테마의 것으로 그리면 줄과 따로 논다. 줄 아래 칸(peek)은 글 폭만큼만 차지하고 줄과 같은 쪽에 붙는다
+ */
+function followLine(box, win, at, block, fit) {
+    const line = win.getComputedStyle(at), align = win.getComputedStyle(block).textAlign;
+    for (const key of ['color', 'fontFamily', 'fontStyle', 'fontWeight']) box.style[key] = line[key];
+    // 제목 같은 큰 줄을 눌러도 칸 글은 그 화면 본문 크기를 넘지 않는다
+    const base = parseFloat(win.getComputedStyle(at.ownerDocument.body).fontSize) || 16, from = parseFloat(line.fontSize) || base;
+    const size = Math.min(from * 0.92, base);
+    box.style.fontSize = `${size}px`;
+    // 글자 간격은 글 크기에 맞춰 줄인다(큰 제목의 넓은 간격을 작은 글에 그대로 쓰면 글자가 흩어진다), 많아야 0.12em
+    const spacing = parseFloat(line.letterSpacing);
+    if (spacing > 0) box.style.letterSpacing = `${Math.min(spacing * (size / from), size * 0.12)}px`;
+    box.style.textAlign = align;
+    if (!fit) return;
+    Object.assign(box.style, { boxSizing: 'border-box', width: 'fit-content', maxWidth: '100%' });
+    if (/center/.test(align)) Object.assign(box.style, { marginLeft: 'auto', marginRight: 'auto' });
+    else if (/right|end/.test(align)) box.style.marginLeft = 'auto';
+}
+
+/** 칸 자리: 줄이 블록의 전부면 블록 바로 아래(표 칸, 목록 항목은 그 안 끝), 여러 줄 가운데 하나면 그 줄을 끊는 <br> 다음 */
+function placePiece(box, { line, block, alone }) {
+    const root = block.tagName === 'BODY' || block.classList.contains('mes_text');
+    if (box.classList.contains(BUBBLE) || (alone && INSIDE.has(block.tagName))) { block.append(box); return; }
+    if (alone && !root) {
+        const row = rowOf(block);
+        if (!row) { block.append(box); return; }
+        fillRow(box, row.parentElement);
+        row.after(box);
+        return;
+    }
+    let child = line.nodes.at(-1);
+    while (child.parentNode !== block) child = child.parentNode;
+    const next = child.nextSibling;
+    (next?.nodeName === 'BR' ? next : child).after(box);
+}
+
+/**
+ * 칸을 바로 뒤에 놓을 요소. 줄을 바꾸지 않는 가로 flex 안에 끼우면 옆 칸이 찌그러지고 화면 밖으로 넘친다: 그 가로줄 전체의 뒤에 놓는다.
+ * 본문까지 온통 그런 줄이면 null
+ */
+function rowOf(block) {
+    let at = block;
+    for (let parent = at.parentElement; parent; parent = at.parentElement) {
+        const style = parent.ownerDocument.defaultView.getComputedStyle(parent);
+        if (!/flex/.test(style.display) || /column/.test(style.flexDirection) || style.flexWrap !== 'nowrap') return at;
+        if (parent.tagName === 'BODY' || parent.classList.contains('mes_text')) return null;
+        at = parent;
+    }
+    return null;
+}
+
+/** 가로로 늘어놓는 칸(flex, grid) 사이에 넣을 때는 한 줄을 다 차지하게 */
+function fillRow(box, parent) {
+    const style = parent ? parent.ownerDocument.defaultView.getComputedStyle(parent) : null, display = style?.display ?? '';
+    // 세로로 쌓는 flex 에 100% 를 주면 높이 100% 가 되어 칸이 길게 늘어난다: 가로로 늘어놓는 flex 만
+    if (/flex/.test(display) && !/column/.test(style.flexDirection)) box.style.setProperty('flex', '0 0 100%');
+    if (/grid/.test(display)) box.style.setProperty('grid-column', '1 / -1');
+}
+
+/** HTML 칸의 줄을 누름: 그 줄의 다른 쪽 글을 아래에. 짝이 있는 조각이 하나도 없으면 false(아무것도 하지 않는다) */
+function tapPiece(v, event, doc = document) {
+    const node = pieceAt(doc, event);
+    if (!node || node.parentElement.closest(PIECE_SKIP)) return false;
+    if (doc === document) ensurePairs(v, node);
+    const found = lineAt(node, el => el.matches(OURS));
+    if (!found || clickable(event.target, doc === document ? found.block.closest('.mes_text') ?? found.block : doc.body)) return false;
+    const pairs = found.line.nodes.map(pairOf);
+    const paired = pairs.some(Boolean);
+    const text = paired
+        ? squashed(joinLine(found.line.nodes, found.line.nodes.map((n, i) => (pairs[i] ? otherOf(n, pairs[i]) : n.nodeValue))))
+        : fromCode(doc, found.line.nodes);
+    if (!text) return false;
+    const showsSource = paired ? found.line.nodes.some((n, i) => pairs[i] && n.nodeValue === pairs[i].src) : Boolean(frameValues.get(doc)?.drawn);
+    const key = found.line.nodes[0], mine = v.opened.has(key);
+    if (keeps(v)) closeOne(v, key);
+    else closeOpen(v);
+    if (mine) return true;
+    const box = pieceBox(v, doc, node.parentElement, found.block, text, showsSource);
+    placePiece(box, found);
+    v.opened.set(key, box);
+    v.made.set(box, { el: key, slot: { at: -1, pair: -1 }, state: null, piece: true });
+    if (box.classList.contains(BUBBLE)) clipOutside(found.block, true);
+    return true;
+}
+
+// ── 답 안의 HTML 문서 칸(코드 칸의 HTML 을 따로 그린 iframe). 번역된 답이면 그 안 글도 번역문이다:
+// 원문으로 그린 답의 같은 코드 칸을 문서로 읽어 글 조각을 맞춘다
+const FRAME_SKIP = `${OURS}, script, style, template, noscript, textarea`;
+// 태번 헬퍼가 iframe 으로 그리는 코드 칸과 같은 조건(JS-Slash-Runner src/util/is_frontend.ts)
+const isHtmlDoc = text => ['html>', '<head>', '<body'].some(tag => text.includes(tag));
+const frameValues = new WeakMap();   // 맞춰 본 iframe 문서 → { from, values, drawn }(맞출 때의 글, 두 쪽 코드의 값, 원문으로 그려졌나. 맞는 코드 칸이 없으면 from 만)
+
+/** 그린 답의 코드 칸 가운데 HTML 문서인 것들의 글 */
+const htmlBlocksIn = root => (root ? [...root.querySelectorAll('pre')].map(pre => pre.textContent || '').filter(isHtmlDoc) : []);
+const parseDoc = html => new DOMParser().parseFromString(html, 'text/html').body;
+
+/** 메시지의 HTML 문서 칸들(화면에 그려진 쪽과 다른 쪽). 그린 본문마다 한 번만 그린다 */
+function blocksOf(v, body, state) {
+    if (!state.blocks) {
+        const drawn = Boolean(state.drawn);
+        state.blocks = { shown: htmlBlocksIn(v.api.render(body, drawn ? 'src' : 'tr')), other: htmlBlocksIn(v.api.render(body, drawn ? 'tr' : 'src')) };
+    }
+    return state.blocks;
+}
+
+/** 이 iframe 이 그린 것이 어느 코드 칸인가: 그 칸의 글 조각이 문서에 가장 많이 든 것(3할 이상) */
+function pickBlock(doc, blocks) {
+    const seen = new Set(piecesIn(doc.body, FRAME_SKIP).map(piece => piece.text));
+    let best = -1, score = 0.3;
+    blocks.forEach((html, k) => {
+        const texts = piecesIn(parseDoc(html), FRAME_SKIP).map(piece => piece.text);
+        const hit = texts.length ? texts.filter(text => seen.has(text)).length / texts.length : 0;
+        if (hit >= score) { best = k; score = hit; }
+    });
+    return best;
+}
+
+/** 그린 뒤에 생겼거나 쪼개져 짝이 없는 줄의 다른 쪽 글: 문서 코드의 값에서 찾는다 */
+function fromCode(doc, nodes) {
+    const { values } = frameValues.get(doc) ?? {};
+    return values ? fromValues(joinLine(nodes, nodes.map(node => node.nodeValue)), values) : null;
+}
+
+/** iframe 문서의 글 조각을 맞추고, 원문 먼저 보기면 원문으로 바꿔 둔다 */
+function alignFrame(v, doc, body, state) {
+    // 본문이 새 글로 바뀌기 전에 iframe 이 먼저 읽혔으면 앞 글로 맞춰져 있다: 글이 바뀌면 다시 맞춘다
+    const from = `${state.drawn}|${state.key}`;
+    if (frameValues.get(doc)?.from !== from) {
+        for (const { node } of piecesIn(doc.body, FRAME_SKIP)) pieceSides.delete(node);
+        const { shown, other } = blocksOf(v, body, state);
+        const k = shown.length === other.length ? pickBlock(doc, shown) : -1;
+        frameValues.set(doc, { from });
+        if (k >= 0) {
+            const drawn = Boolean(state.drawn);
+            const { sides, values } = frameSides(doc.body, shown[k], other[k], FRAME_SKIP);
+            frameValues.set(doc, { from, values, drawn });
+            for (const [node, { text, whole }] of sides) {
+                if (sideOf(node)) continue;
+                pieceSides.set(node, drawn ? { src: node.nodeValue, tr: text } : { tr: node.nodeValue, src: text, whole });
+            }
+        }
+    }
+    if (v.api.view().main === 'src' && !state.drawn) swapPieces(v, state, doc.body);
+}
+
+/** 본문 안 iframe 문서에도 누름을 듣는다(상태창 번역이 써 넣은 줄, HTML 문서 칸의 글). 그린 뒤에 생기거나 새 문서를 읽은 iframe 은 frameLoaded 가 맡는다 */
+function hookFrames(v, body) {
+    for (const doc of v.frameDocs.keys()) if (!doc.defaultView) v.frameDocs.delete(doc);   // 화면에서 빠진 iframe 의 문서
+    for (const frame of body.querySelectorAll('iframe')) hookFrame(v, frame, body);
+}
+
+/**
+ * 채팅 안 iframe 이 문서를 다 읽음. iframe 을 만드는 쪽은 메시지가 화면 가까이 왔을 때에야 만들기도 해서, 본문을 그릴 때 한 번 찾는 것으로는 놓친다.
+ * load 는 위로 올라오지 않아 내려가는 차례(capture)에 듣는다.
+ */
+function frameLoaded(v, event) {
+    const frame = event.target;
+    if (frame?.tagName !== 'IFRAME') return;
+    let body = frame.parentElement;
+    while (body && body !== v.host && !v.painted.has(body)) body = body.parentElement;
+    if (v.painted.has(body)) hookFrame(v, frame, body);   // 아직 안 그린 본문은 그릴 때 hookFrames 가 찾는다
+}
+
+function hookFrame(v, frame, body) {
+    let doc = null;
+    try { doc = frame.contentDocument; } catch { return; }   // 다른 출처
+    if (!doc?.body) return;
+    if (!v.frameDocs.has(doc)) {
+        const onClick = event => frameClick(v, event, doc);
+        doc.addEventListener('click', onClick);
+        v.frameDocs.set(doc, onClick);
+    }
+    const state = v.painted.get(body);
+    // 아직 글이 그려지지 않은 문서(읽는 중)는 load 때 다시 온다
+    if (state && v.api.render && body.isConnected && doc.body.childElementCount && !v.api.busy?.(body)) alignFrame(v, doc, body, state);
+}
+
+function frameClick(v, event, doc) {
+    const target = event.target?.nodeType === 1 ? event.target : null;
+    if (!target || event.defaultPrevented || !doc.getSelection()?.isCollapsed) return;
+    const box = target.closest(`.${BOX}`);
+    if (box && v.made.get(box)?.piece) { closeOne(v, v.made.get(box).el); return; }
+    if (target.closest(BUSY)) return;
+    tapPiece(v, event, doc);
+}
+
 function closeActs(v) {
     if (!v.acts) return;
     v.acts.row.remove();
@@ -265,9 +597,9 @@ function closeOne(v, el) {
     const box = v.opened.get(el);
     if (!box) return;
     if (v.acts?.box === box) closeActs(v);
-    if (box.classList.contains(BUBBLE)) clipOutside(el, false);
+    if (box.classList.contains(BUBBLE)) clipOutside(el.nodeType === 1 ? el : el.parentElement, false);
     box.remove();
-    delete el.dataset.btrView;
+    if (el.dataset) delete el.dataset.btrView;
     v.opened.delete(el);
 }
 
@@ -277,8 +609,8 @@ function closeOpen(v) {
     for (const el of [...v.opened.keys()]) closeOne(v, el);
 }
 
-/** 문단 열어두기: 문단을 누르면 그 아래에 보는 방식에서만(말풍선은 겹쳐서 하나만 띄운다) */
-const keeps = v => { const view = v.api.view(); return view.when === 'tap' && Boolean(view.keep); };
+/** 문단 열어두기: 말풍선 말고 모든 방식에서(말풍선은 글 위에 겹쳐 떠서 하나만 띄운다). 늘 보이는 방식에서도 눌러 연 칸(상태창 줄 등)은 남긴다 */
+const keeps = v => { const view = v.api.view(); return view.when !== 'bubble' && Boolean(view.keep); };
 
 /** 화면 맨 위쪽에 보이는 문단. 맨 위 점이 문단 사이나 메시지 머리에 걸리면 조금씩 아래를 더 본다(메시지 칸을 잡으면 그 안에 칸이 붙어도 자리가 안 변해 못 지킨다) */
 function topParagraph(host) {
@@ -316,9 +648,10 @@ function fresh(v, { body, data }, mode) {
 /** 떼기: 눌러서 뜬 칸, 원문으로 바꾼 문단. 늘 붙는 칸은 다시 쓸 수 있게 두고 적어만 둔다 */
 function strip(v, job) {
     const { body } = job, state = v.painted.get(body);
-    for (const el of [...v.opened.keys()]) if (body.contains(el)) closeOne(v, el);
+    for (const el of [...v.opened.keys()]) if (body.contains(el.ownerDocument.defaultView?.frameElement ?? el)) closeOne(v, el);   // iframe 안에 연 칸도
     if (v.acts && body.contains(v.made.get(v.acts.box).el)) closeActs(v);
     if (state) unswap(v, state);
+    unswapPieces(v, state);
     clearLines(v, state);
     job.old = new Set(body.querySelectorAll(`.${FIXED}`));
     if (job.data) wrapLoose(body, v.skip);
@@ -341,7 +674,12 @@ function dress(v, job, view, mode) {
     const { body, data } = job;
     if (!data) { dropOld(v, job); v.painted.delete(body); return; }
     const drawnSource = Boolean(job.slots);
-    const state = { key: data.key, mode, data, kept: new Map(), slots: job.slots ?? slotsOf(data, job.els, job.texts, job.lines), lines: new Map(), marks: 0 };
+    const state = { key: data.key, mode, data, kept: new Map(), slots: job.slots ?? slotsOf(data, job.els, job.texts, job.lines), lines: new Map(), marks: 0, pieces: [], drawn: drawnSource };
+    // 원문 먼저 보기: HTML 칸의 조각도 원문으로(문단을 바꿔 끼우기 전에 맞춘다: 번역문으로 그려진 그대로와 견준다)
+    if (view.main === 'src' && !drawnSource && v.api.render && hasPieces(body, proseSet(state))) {
+        alignBody(v, body, state);
+        swapPieces(v, state, body);
+    }
     job.els.forEach((el, i) => {
         const slot = state.slots.get(el);
         if (slot.orig == null) return;
@@ -353,6 +691,7 @@ function dress(v, job, view, mode) {
     dropOld(v, job);
     state.marks = marksIn(body);
     v.painted.set(body, state);
+    hookFrames(v, body);
 }
 
 function flush(v) {
@@ -360,7 +699,10 @@ function flush(v) {
     v.frame = 0;
     for (const body of v.painted.keys()) if (!body.isConnected) v.painted.delete(body);
     const view = v.api.view(), mode = `${view.main}/${view.when}`;
-    const jobs = [...v.waiting.values()].filter(job => job.body.isConnected && !v.api.busy?.(job.body) && !fresh(v, job, mode));
+    const ready = [...v.waiting.values()].filter(job => job.body.isConnected && !v.api.busy?.(job.body));
+    const jobs = ready.filter(job => !fresh(v, job, mode));
+    // 글은 그대로인데 그리면 안 되는 동안(수정 창) 새로 생긴 iframe
+    for (const job of ready) if (job.data && !jobs.includes(job)) hookFrames(v, job.body);
     v.waiting.clear();
     if (!jobs.length) return;
     const keep = jobs.every(job => job.still) ? null : placeKeeper(v.host);
@@ -376,7 +718,7 @@ function flush(v) {
  * 화면 문단이 원문 문단과 하나씩 맞지 않으면 붙이지 않는다(false: 부르는 쪽이 평소처럼 다시 그린다)
  */
 /**
- * 문단 밖에 글이 있나: 코드 칸 · 카드(iframe) · 정규식 틀(custom-)에 든 글은 문단으로 세지 않아 번역을 붙일 자리가 없다.
+ * 문단 밖에 글이 있나: 코드 칸 · 카드(iframe) · 정규식 프레임(custom-)에 든 글은 문단으로 세지 않아 번역을 붙일 자리가 없다.
  * 이런 답을 지금 화면에 붙이기만 하면 그 칸이 원문 그대로 남아, 번역이 끝나도 화면에 번역문이 안 보였다. 그때는 다시 그린다(그 칸이 번역문으로 그려짐)
  */
 function hasOtherText(body, els, skip) {
@@ -400,6 +742,7 @@ function paintDrawn(v, body, data) {
     job.aligns = view.when === 'every' || view.when === 'said' ? els.map(el => getComputedStyle(el).textAlign) : [];
     const state = v.painted.get(body);
     if (state) unswap(v, state);
+    unswapPieces(v, state);
     clearLines(v, state);
     v.dirty = false;
     const keep = placeKeeper(v.host);
@@ -487,11 +830,14 @@ function click(v, event) {
     if (button && v.acts) { act(v, button); return; }
     const box = target.closest(`.${BOX}`);
     // 말풍선에서는 버튼 줄이 칸 안에 든다: 버튼 사이 빈 곳을 누른 것은 칸을 누른 것으로 세지 않는다
+    // HTML 칸 줄 아래에 띄운 칸은 누르면 닫힌다(고치기 · 재번역 버튼은 이야기 문단에만)
+    if (box && v.made.get(box)?.piece) { closeOne(v, v.made.get(box).el); return; }
     if (box && v.made.has(box)) { if (!target.closest(`${BUSY}, .${ACTS}`)) toggleActs(v, box); return; }
     // 링크와 버튼(다른 확장이 문단에 넣은 것도)은 그쪽의 몫이다: 칸을 열지도 닫지도 않는다
     if (target.closest(BUSY)) return;
     const hit = paragraphAt(v, outer);
     if (hit) toggle(v, hit);
+    else if (tapPiece(v, event)) return;
     else if (keeps(v)) closeActs(v);
     else closeOpen(v);
 }
@@ -500,6 +846,7 @@ function clearAll(v) {
     closeOpen(v);
     for (const [body, state] of v.painted) {
         unswap(v, state);
+        unswapPieces(v, state);
         clearLines(v, state);
         body.querySelectorAll(`.${FIXED}`).forEach(box => box.remove());
     }
@@ -507,10 +854,11 @@ function clearAll(v) {
 }
 
 export function mount(host, api) {
-    const v = { host, api, skip: api.skip || SKIP, painted: new Map(), waiting: new Map(), made: new WeakMap(), lines: new WeakSet(), opened: new Map(), acts: null, frame: 0, dirty: false };
-    const onClick = event => click(v, event);
+    const v = { host, api, skip: api.skip || SKIP, painted: new Map(), waiting: new Map(), made: new WeakMap(), lines: new WeakSet(), opened: new Map(), acts: null, frame: 0, dirty: false, frameDocs: new Map() };
+    const onClick = event => click(v, event), onLoad = event => frameLoaded(v, event);
     host.classList.add('btr-view');
     host.addEventListener('click', onClick);
+    host.addEventListener('load', onLoad, true);
     // 같은 #chat 감시를 상태창 번역(screen/start.js)과 같이 쓴다
     const stopGroups = watchSubtree(host, records => regrouped(v, records));
     return {
@@ -526,7 +874,10 @@ export function mount(host, api) {
             v.waiting.clear();
             stopGroups();
             clearAll(v);
+            for (const [doc, onFrameClick] of v.frameDocs) doc.removeEventListener('click', onFrameClick);
+            v.frameDocs.clear();
             host.removeEventListener('click', onClick);
+            host.removeEventListener('load', onLoad, true);
             host.classList.remove('btr-view');
         },
     };

@@ -1,7 +1,7 @@
 // 스스로 시험(self-check.js)이 '다른 쪽이 앞 결과를 대신 내준다'고 보면: 누가 내주는지 찾고, 다른 프리셋으로 그릴 메시지에서만 그 쪽을 건너뛴다.
-// 메시지 꾸미기 고리(MessageFormatter) 목록을 읽는 자리와 고리를 건너뛰는 자리는 서버 플러그인이 넣는다(client-patches.mjs format_hooks).
-// 누가: 따로 깐 확장의 고리를 확장마다 묶어, 한 묶음씩 빼고 스스로 시험을 다시 돌린다. 빼서 시험이 통과하는 묶음이 내주는 쪽.
-// 건너뛰기: 그 묶음의 고리 전부(앞 단계에서 적은 것을 뒤 단계가 쓰므로 같이 뺌)를, breeze 가 지금과 다른 정규식 목록으로 그리는 메시지에서만.
+// 메시지 꾸미기 훅(MessageFormatter) 목록을 읽는 자리와 훅을 건너뛰는 자리는 서버 플러그인이 넣는다(client-patches.mjs format_hooks).
+// 누가: 따로 깐 확장의 훅을 확장마다 묶어, 한 묶음씩 빼고 스스로 시험을 다시 돌린다. 빼서 시험이 통과하는 묶음이 내주는 쪽.
+// 건너뛰기: 그 묶음의 훅 전부(앞 단계에서 적은 것을 뒤 단계가 쓰므로 같이 뺌)를, breeze 가 지금과 다른 정규식 목록으로 그리는 메시지에서만.
 //   나머지 메시지는 그쪽 저장 모양을 그대로 써서 빠른 그리기는 남는다.
 import { chat } from '../../../../../../script.js';
 import { getRegexScripts } from '../../../../regex/engine.js';
@@ -14,8 +14,8 @@ import { listReachesScreen } from './self-check.js';
 const SKIP = Symbol.for('breeze.formatHookSkip');
 
 /**
- * 앞 결과를 대신 내주는 확장과 그 고리들.
- * @returns {Promise<{ who: object, fns: Set<Function> }|null|undefined>} 찾으면 그 쪽, 못 찾으면 null, 고리 목록을 읽을 자리가 없으면(옛 서버 플러그인) undefined
+ * 앞 결과를 대신 내주는 확장과 그 훅들.
+ * @returns {Promise<{ who: object, fns: Set<Function> }|null|undefined>} 찾으면 그 쪽, 못 찾으면 null, 훅 목록을 읽을 자리가 없으면(옛 서버 플러그인) undefined
  */
 export async function findServingHooks(c) {
     const hooks = c?.messageFormatter?.breezeHooks?.();
@@ -49,7 +49,7 @@ function listDiffers(i) {
     return !!mine && sig(mine) !== sig(base);
 }
 
-/** 그 고리들을 다른 목록으로 그릴 메시지에서만 건너뛴다. 끄는 함수를 돌려준다 */
+/** 그 훅들을 다른 목록으로 그릴 메시지에서만 건너뛴다. 끄는 함수를 돌려준다 */
 export function skipWhereListDiffers(fns) {
     let lastId = null, lastDiff = false;
     const skip = (fn, stage, ctx) => {

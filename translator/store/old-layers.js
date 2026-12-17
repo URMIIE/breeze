@@ -40,7 +40,7 @@ function settingsFrom(values, groups = null) {
 }
 
 const SCOPE_GROUPS = ['view', 'send', 'model', 'prompt'];
-/** 켜 둔 전용 설정({ scoped, groups, values })의 값. 묶음 목록이 없는 옛 꼴은 전부 고른 것으로 본다 */
+/** 켜 둔 전용 설정({ scoped, groups, values })의 값. 묶음 목록이 없는 옛 형식은 전부 고른 것으로 본다 */
 function scopedSettings(scope) {
     if (!scope?.scoped) return {};
     return settingsFrom(scope.values, Array.isArray(scope.groups) ? scope.groups : SCOPE_GROUPS);
@@ -55,7 +55,7 @@ export function withoutTerms(layer) {
     return { ...layer, names: [], people: layer.people.map(person => ({ ...person, ko: '' })) };
 }
 
-/** 옛 말투 지침 가운데 새 꼴로 읽을 수 있는 것 */
+/** 옛 말투 지침 가운데 새 형식으로 읽을 수 있는 것 */
 const profilesOf = value => list(value).filter(p => p?.speaker && MODES.has(p.mode) && typeof (p.note ?? '') === 'string');
 
 /** 옛 용어집 항목 → 사람 줄 + 사람이 아닌 이름. 캐릭터 · 페르소나 이름만 있는 사람(표기도 말투도 없음)은 넣지 않는다: 요청 때 늘 더해진다 */
@@ -93,7 +93,7 @@ function chatLayer(meta, cast) {
  * @param {object} [o.old] 옛 번역 확장의 설정 칸
  * @param {object} [o.styles] extension_settings.llmt
  * @param {object} [o.meta] chat_metadata
- * @param {{ key: string, group?: boolean, members?: string[] } | null} [o.owner] 캐릭터(그룹) 열쇠
+ * @param {{ key: string, group?: boolean, members?: string[] } | null} [o.owner] 캐릭터(그룹) 키
  * @param {{ name: string }[]} [o.cast] 캐릭터 · 페르소나(옛 용어집의 이름 항목을 그 사람의 표기로 읽으려고)
  */
 export function oldLayer(place, { old = {}, styles = {}, meta = null, owner = null, cast = [] } = {}) {

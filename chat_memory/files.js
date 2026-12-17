@@ -1,4 +1,4 @@
-// 이 채팅 기억: 기억을 서버 파일에 읽고 쓰기. 파일 이름과 안의 꼴은 따로 깔아 쓰던 때와 같다(쓰던 기억이 그대로 읽힌다).
+// 이 채팅 기억: 기억을 서버 파일에 읽고 쓰기. 파일 이름과 안의 형식은 따로 깔아 쓰던 때와 같다(쓰던 기억이 그대로 읽힌다).
 import { oai_settings } from '../../../../openai.js';
 import { MODULE, LOG, ctx, toast, nfc, tr, settings, charKey } from './shared.js';
 import { saveUserFile, removeUserFile } from '../lib/files.js';
@@ -7,7 +7,7 @@ import { saveUserFile, removeUserFile } from '../lib/files.js';
 // user/files/chat-preset-memory.<이름>-<해시>.json = { owner, chats: { 채팅 id: 기억 } }
 // 채팅이 많아도 저장할 때는 그 캐릭터 파일만 읽고 씀. 채팅을 다 지우거나 캐릭터를 지우면 파일도 지움.
 const LEGACY_FILE = 'chat-preset-memory.json';   // 예전: 모든 채팅을 파일 하나에: 열 때 캐릭터별 파일로 옮김
-// 지금까지 읽은 캐릭터들의 기억(채팅 id → 기억). 파일에서 읽은 채팅은 짧은 꼴 그대로 두었다가 처음 쓸 때 풂
+// 지금까지 읽은 캐릭터들의 기억(채팅 id → 기억). 파일에서 읽은 채팅은 짧은 형식 그대로 두었다가 처음 쓸 때 풂
 // (한 캐릭터에 채팅이 수천 개여도 그 캐릭터를 열 때 전부 풀지 않게)
 const PACKED = Symbol('packed');
 const lazy = (m, ids) => ({ [PACKED]: m, ids });
@@ -19,7 +19,7 @@ export const loaded = new Map();                         // 캐릭터 · 그룹 
 export const dirty = new Set();
 // 캐릭터별 마지막 설정(새 채팅 시작값) 몸통은 그 캐릭터 기억 파일의 last 칸에: 설정 파일엔 목록용 {preset, at} 만
 // (설정 파일에 두면 토글 · 테마를 바꿀 때마다 그 덩어리까지 서버로 다시 보냈음)
-export const lastOf = {};                                // 캐릭터 · 그룹 키 → 마지막 설정(풀린 꼴)
+export const lastOf = {};                                // 캐릭터 · 그룹 키 → 마지막 설정(풀린 형식)
 export const dirtyLast = new Set();
 export const gone = new Set();                           // 지운 캐릭터 · 그룹: 늦게 도는 저장이 파일을 다시 만들지 않게
 let storeTimer = null;
@@ -55,7 +55,7 @@ export function noteFile(key, exists) {
     if (exists) list.push(key); else list.splice(list.indexOf(key), 1);
     ctx().saveSettingsDebounced();
 }
-/** 실리태번을 켤 때: 캐릭터 · 그룹이 없어진 기억 파일을 지움 (지우는 신호를 놓쳤어도 남지 않게) */
+/** 실리태번을 켤 때: 캐릭터 · 그룹이 없어진 기억 파일을 지움 (지우는 이벤트를 놓쳤어도 남지 않게) */
 export async function pruneFiles() {
     const c = ctx();
     if (!c.characters?.length) return;   // 목록을 못 읽었으면 아무것도 지우지 않음
@@ -166,6 +166,10 @@ function saveStore() {
     saving = saving.then(saveStoreNow, saveStoreNow);
     return saving;
 }
+// 객체면 그대로, 아니면 빈 객체
+function objOrEmpty(v) {
+    return v && typeof v === 'object' ? v : {};
+}
 async function saveStoreNow() {
     const ids = [...dirty]; dirty.clear();
     const lastKeys = new Set(dirtyLast); dirtyLast.clear();
@@ -180,8 +184,8 @@ async function saveStoreNow() {
             if (gone.has(key)) break;
             const name = fileOf(key);
             const latest = await readJson(name) || {};
-            const ids = latest.ids && typeof latest.ids === 'object' ? latest.ids : {};
-            const chats = latest.chats && typeof latest.chats === 'object' ? latest.chats : {};
+            const ids = objOrEmpty(latest.ids);
+            const chats = objOrEmpty(latest.chats);
             for (const id of list) { if (STORE.chats[id] === undefined) delete chats[id]; else chats[id] = packChat(STORE.chats[id], ids); }
             for (const [id, m] of Object.entries(chats)) if (!list.includes(id) && !dirty.has(id)) { STORE.chats[id] = lazy(m, ids); ownerOf[id] = key; }
             const want = Object.fromEntries(list.map(id => [id, JSON.stringify(chats[id] ?? null)]));

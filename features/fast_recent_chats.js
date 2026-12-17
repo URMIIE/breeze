@@ -11,7 +11,7 @@ import { urlPath, readStoreText, writeStoreText } from '../lib/util.js';
 
 const PATH = '/api/chats/recent';
 const STORE = 'breeze.recent-chats';
-let fetchHook = null, on = false, fresh = null, api = null, sawHome = false, firstCall = true, watchTimer = 0, claims = null;
+let fetchHook = null, on = false, fresh = null, api = null, sawHome = false, firstCall = true, hadRows = false, watchTimer = 0, claims = null;
 // 다른 쪽이 같은 일을 하는지: ① 실리태번 홈 화면이 목록을 처음 물을 때 화면에 이미 최근 채팅이 그려져 있거나
 // ② 홈 화면에 최근 채팅이 그려졌는데 그 요청이 우리를 거치지 않았으면(다른 쪽이 먼저 답함) 쉬는 중 표시
 const ROWS = '.recentChat';
@@ -33,11 +33,12 @@ async function redraw() {
 export function start(a) {
     api = a;
     on = true;
+    hadRows = !!document.querySelector(ROWS);   // 홈 화면을 보다가 켜면 실리태번이 이미 그린 목록이 있음: 남이 불러온 것으로 보지 않음
     claims?.stop();
     claims = claimsFor(a);
     clearTimeout(watchTimer);
     watchTimer = setTimeout(() => {
-        if (on && !sawHome && !api.ctx().getCurrentChatId?.() && document.querySelector(ROWS)) api.rest('same', REST_INFO('홈 화면의 최근 채팅 목록을 이미 따로 불러오고 있어요.'));
+        if (on && !hadRows && !sawHome && !api.ctx().getCurrentChatId?.() && document.querySelector(ROWS)) api.rest('same', REST_INFO('홈 화면의 최근 채팅 목록을 이미 따로 불러오고 있어요.'));
     }, 8000);
     if (fetchHook?.active()) return;
     const hook = wrapMethod(window, 'fetch', (orig) => async function (input, init) {
@@ -48,7 +49,7 @@ export function start(a) {
         sawHome = true;
         if (firstCall) {
             firstCall = false;
-            if (document.querySelector(ROWS)) { api?.rest('same', REST_INFO('홈 화면에 최근 채팅 목록이 이미 나와 있어요.')); return orig.apply(this, arguments); }
+            if (!hadRows && document.querySelector(ROWS)) { api?.rest('same', REST_INFO('홈 화면에 최근 채팅 목록이 이미 나와 있어요.')); return orig.apply(this, arguments); }
             claims ? claims.clear() : api?.rest(null);   // 장부가 띄운 겹침은 남김
         }
         const cached = read();

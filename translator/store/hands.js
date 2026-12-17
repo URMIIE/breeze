@@ -21,7 +21,7 @@ import { otherBooks } from './terms-from.js';
 
 const RETRY_MS = 600;   // 상태창 번역 기록을 못 읽었을 때 한 번 더 읽기 전에 기다리는 시간
 
-/** 글을 base64 로(파일 올리기 API 가 받는 꼴) */
+/** 글을 base64 로(파일 올리기 API 가 받는 형식) */
 function base64(text) {
     const bytes = new TextEncoder().encode(text);
     let out = '';
@@ -74,7 +74,7 @@ export function createHands(context) {
 
     const books = () => otherBooks(context(), { exists, load: loadFile });
 
-    const opened = new Map();   // 캐릭터 열쇠 → 열린 상태창 번역(약속)
+    const opened = new Map();   // 캐릭터 키 → 열린 상태창 번역(약속)
 
     /** 지금 채팅이 그 캐릭터의 것이면 채팅에 남은 옛 상태창 번역을 기록에 보탠다(없는 줄만, 채팅 파일은 건드리지 않는다) */
     function takeInto(key, rec) {

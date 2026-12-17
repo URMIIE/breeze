@@ -157,7 +157,7 @@ function onSheetInput(S, H, e) {
         repaintGrid(S, H);
     }
 }
-// 이름 · 아이콘을 적는 동안은 격자만 다시 그림(아래 칸을 다시 그리면 적던 칸에서 글쇠 자리가 빠짐)
+// 이름 · 아이콘을 적는 동안은 격자만 다시 그림(아래 칸을 다시 그리면 적던 칸에서 키 자리가 빠짐)
 function repaintGrid(S, H) {
     H.render({ sheet: false });
 }
@@ -198,7 +198,7 @@ export function onEditClick(S, H, e) {
     }
     setMode(S, H, `icon:${app.dataset.key}`);
 }
-// 버튼을 누르면 그 내용으로 바뀜. 늘 하나는 펴 둠(접힌 꼴이 있으면 아래 칸 높이가 달라짐)
+// 버튼을 누르면 그 내용으로 바뀜. 늘 하나는 펴 둠(접힌 형식이 있으면 아래 칸 높이가 달라짐)
 function toggleTab(S, H, tab) {
     if (S.sheetTab === tab) return;
     S.sheetTab = tab;
@@ -494,7 +494,7 @@ function mergeToFolder(S, target, key) {
     const at = o.order.indexOf(target);
     o.order.splice(at < 0 ? o.order.length : at, 0, folderToken(id));
 }
-/** 그 아이콘의 가운데에 MERGE_WAIT 넘게 머물렀나. 손가락이 멈춰 있으면 움직임 신호가 안 오므로, 시간이 차는 때에 한 번 더 본다 */
+/** 그 아이콘의 가운데에 MERGE_WAIT 넘게 머물렀나. 손가락이 멈춰 있으면 움직임 이벤트가 안 오므로, 시간이 차는 때에 한 번 더 본다 */
 function dwelled(d, over) {
     const inside = mergesInto(d, over);
     if (!inside || d.dwellOn !== over) {

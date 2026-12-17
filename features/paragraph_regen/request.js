@@ -39,7 +39,7 @@ export function presetList() {
 /**
  * 그 답 바로 앞까지의 채팅 기록. 실리태번이 기록을 보낼 때처럼 숨긴 메시지는 빼고, 보낼 때 거는 정규식을 건다.
  * 깊이는 그 답 바로 앞 메시지를 0 으로 센다(모델이 보는 대화가 거기서 끝나므로).
- * 태번 헬퍼에 넘기는 꼴은 오래된 것부터 [{ role, content }]
+ * 태번 헬퍼에 넘기는 형식은 오래된 것부터 [{ role, content }]
  */
 export function historyBefore(chat, id) {
     const out = [];

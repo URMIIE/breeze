@@ -232,7 +232,7 @@ function reportRest(taken) {
 const OTHER_BACK = '{who}을 끄고 새로고침하면 겹치는 부분도 breeze가 해요.';
 // 끌 설정 이름은 답한 쪽이 실제로 그 설정을 가졌을 때만(그 확장 파일에 그 설정 글이 있을 때) 알려 준다
 const SEARCH_SETTING = '管理聊天文件请求加速';
-// 목록 요청에 답한 쪽: 실리태번과 같은 목록 요청을 한 번 보내, 그 답을 서버 대신 지어 준 코드의 호출 기록을 본다.
+// 목록 요청에 답한 쪽: 실리태번과 같은 목록 요청을 한 번 보내, 그 답을 서버 대신 지어 준 코드의 스택을 본다.
 // 이유를 화면에 보여 줄 때 한 번만 불림(채팅 목록을 읽기만 하는 요청, 그 답은 버림)
 let probing = false, owner = null, lastSaw = '';
 async function searchOwner() {
@@ -578,12 +578,12 @@ async function purgeOld() {
 // ── 의도하지 않게 사라지는 채팅도 보관함에
 // 보관함은 원래 이 창에서 지운 채팅만 받았다. 실리태번 자신의 지우기(⋯ 메뉴 채팅 삭제, 새 채팅 만들며 지우기)와
 // 채팅을 크게 줄이는 저장(다시 읽기가 실패해 그리팅만 남은 채 저장되는 덮어쓰기 등)은 아무것도 안 남아 되돌릴 수 없었다.
-// 그 요청이 나가기 전에 서버에 있는 채팅을 같은 보관함 꼴로 복사해 둔다. 보관이 실패해도 요청은 막지 않는다(저장을 막으면 채팅이 더 꼬인다).
+// 그 요청이 나가기 전에 서버에 있는 채팅을 같은 보관함 형식으로 복사해 둔다. 보관이 실패해도 요청은 막지 않는다(저장을 막으면 채팅이 더 꼬인다).
 const SHRINK_FROM = 4;     // 이만큼 넘던 채팅이
 const SHRINK_TO = 0.5;     // 이 비율 이하로 줄면 줄기 전 채팅을 보관(짝 서버 플러그인이 없을 때만 쓰는 대신 잣대. 일부러 많이 지운 때도 걸리지만 보관함 날수가 지나면 비워짐)
-const known = new Map();   // 채팅 열쇠 → 서버에 있다고 아는 메시지 수(받기 응답 · 저장 요청에서)
+const known = new Map();   // 채팅 키 → 서버에 있다고 아는 메시지 수(받기 응답 · 저장 요청에서)
 let ownDelete = 0;         // 이 창의 지우기가 보내는 요청: removeChats 가 이미 보관함에 넣음
-// 채팅 열쇠 → 이 탭이 서버에 있다고 아는 마지막 메시지의 글들(받기 응답 · 이 탭이 보낸 저장에서).
+// 채팅 키 → 이 탭이 서버에 있다고 아는 마지막 메시지의 글들(받기 응답 · 이 탭이 보낸 저장에서).
 // '사라진 것만' 보관할 때, 서버의 마지막 메시지가 이 탭도 알던 것이면 이 탭에서 지우거나 고친 것이고,
 // 모르던 것이면 다른 기기 · 다른 화면이 쓴 것이거나 이 탭이 채팅을 제대로 못 받은 것이라 날아가는 것
 const seenLast = new Map();
@@ -684,7 +684,7 @@ function sameMessageKept(seen, chat, last) {
 function rememberOpenChat() {
     const c = ctx();
     if (!scope() || !c.getCurrentChatId?.()) return;
-    const key = currentChat();   // chatKey(scope(), 지금 채팅 이름)과 같은 꼴
+    const key = currentChat();   // chatKey(scope(), 지금 채팅 이름)과 같은 형식
     if (!seenLast.has(key)) rememberLast(key, c.chat);
 }
 /** 지우기 · 저장 요청이 나가기 전에 필요하면 보관. 저장이면 나중에 이 탭이 아는 마지막 메시지로 적을 것을 돌려줌 */
@@ -796,7 +796,7 @@ function watchSearch() {
         return p;
     }; });
     fetchHook = hook;
-    claims?.route(['/api/chats/search', ...GUARDED], { saw: '채팅 목록 불러오기, 저장, 지우기를 이미 따로 하고 있어요.' }).hook(hook);
+    claims?.route(['/api/chats/search', ...GUARDED], { give: 'part', saw: '채팅 목록 불러오기, 저장, 지우기를 이미 따로 하고 있어요.' }).hook(hook);
 }
 
 export function start(a) {
@@ -804,6 +804,7 @@ export function start(a) {
     globalThis[Symbol.for('breeze.chatFileList')] = true;
     claims = claimsFor(a);
     claims.el(['#select_chat_div', '#select_chat_div .select_chat_info', '#select_chat_div .renameChatButton', '#select_chat_div .exportRawChatButton', '#select_chat_div .exportChatButton', '#select_chat_div .PastChat_cross', '#select_chat_div .select_chat_block_mes'], {
+        give: 'part',
         saw: '채팅 파일 창의 줄이나 버튼이 이미 바뀌어 있어요.',
     });
     const l = list();

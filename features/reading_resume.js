@@ -3,7 +3,7 @@
 // 그 채팅을 다시 열면 그 자리로 옮긴다. 맨 아래에서 읽던 채팅은 실리태번이 원래 맨 아래로 가므로 손대지 않는다.
 // 그림 · 카드가 늦게 그려지며 높이가 바뀌므로 자리가 두 번 연속 그대로일 때까지(최대 2초) 다시 맞추고, 그동안은 채팅을 가려 튀는 모습을 감춘다.
 // 다른 확장 · 테마가 같은 일을 하면 쉰다(둘이 스크롤을 번갈아 당기지 않게). 채팅이 바뀐 직후 우리가 손대기 전에 한 번만 본다:
-// 그쪽이 ‘읽던 자리로 옮기는 중’ 신호(chat-reading-resume)를 냈거나, 채팅을 인라인 opacity 로 가려 두었거나, 이미 맨 아래가 아닌 자리로 옮겨 놨으면 그쪽 것.
+// 그쪽이 ‘읽던 자리로 옮기는 중’ 이벤트(chat-reading-resume)를 냈거나, 채팅을 인라인 opacity 로 가려 두었거나, 이미 맨 아래가 아닌 자리로 옮겨 놨으면 그쪽 것.
 // 가리기는 우리 클래스로만: 채팅의 인라인 opacity 를 떠 두었다 되돌리면, 다른 코드가 잠깐 가려 둔 값을 원래 값으로 알고 가린 채로 남는다.
 // 테마를 바꿀 때도 읽던 자리를 지킨다: 테마가 바뀌면 메시지 높이가 달라지는데 스크롤 값은 그대로라 다른 곳이 보였음.
 // 스크롤을 멈추면(0.3초 뒤 한 번) 화면 맨 위 문단과 그 높이를 기억해 두고(메모리에만), 테마 CSS 가 바뀌면 그 문단을 같은 높이로 돌린다.
@@ -40,7 +40,7 @@ const stamp = m => `${m?.send_date ?? ''}|${m?.is_user ? 1 : 0}`;
 
 function capture() {
     const key = chatKey();
-    // 채팅을 바꾸는 사이(옛 채팅이 비워지고 새 채팅이 그려지는 동안)에도 스크롤 신호가 나옴: 그때 재면 ‘맨 아래’로 덮어써 읽던 자리를 잃음.
+    // 채팅을 바꾸는 사이(옛 채팅이 비워지고 새 채팅이 그려지는 동안)에도 스크롤 이벤트가 나옴: 그때 재면 ‘맨 아래’로 덮어써 읽던 자리를 잃음.
     // 그래서 사람이 스크롤한 그 채팅일 때만, 메시지가 그려져 있을 때만 적음
     if (!key || !chat || key !== movedKey || !chat.querySelector(':scope > .mes')) return;
     const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
@@ -102,7 +102,7 @@ function onGesture(e) {
 }
 
 // 옮긴 뒤 실리태번이 맨 아래로 한 번 더 내림(채팅을 열 때 늦게 부르는 맨 아래로 이동): 그대로 두면 맨 아래가 한 번 보였다가 돌아왔음.
-// 스크롤 신호는 화면을 그리기 직전에 오므로, 그때 바로 제자리로 돌려 그 화면이 안 보이게 함(사람이 움직이면 job 이 끝나 손대지 않음)
+// 스크롤 이벤트는 화면을 그리기 직전에 오므로, 그때 바로 제자리로 돌려 그 화면이 안 보이게 함(사람이 움직이면 job 이 끝나 손대지 않음)
 function holdPlace() {
     if (!job?.jumped || job.lastTop === null) return;
     const mes = chat.querySelector(`:scope > .mes[mesid="${job.entry.id}"]`);
@@ -113,7 +113,7 @@ function holdPlace() {
 }
 
 // 자리를 잡은 뒤 2초 동안은 채팅을 맨 아래로 내리는 것을 그 자리에서 막음: 실리태번은 채팅을 열고 나서 ‘다음 화면 그리기 직전’에 맨 아래로 내리는데,
-// 그건 스크롤 신호보다 늦게 돌아서 신호를 듣고 되돌리면 맨 아래 화면이 한 장 먼저 나갔음(맨 아래로 갔다가 올라옴).
+// 그건 스크롤 이벤트보다 늦게 돌아서 이벤트를 듣고 되돌리면 맨 아래 화면이 한 장 먼저 나갔음(맨 아래로 갔다가 올라옴).
 // 채팅 칸의 scrollTop 에 값을 넣는 길을 잠깐 거쳐 가게 해, 읽던 자리에서 반 화면 넘게 벗어나는 값은 읽던 자리로 바꿈. 사람이 움직이면 바로 풂
 const protoTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
 function targetTop() {
@@ -132,7 +132,7 @@ function guardOn() {
             protoTop.set.call(this, far ? t : v);
         },
     });
-    // 다른 길로 옮기는 것도 볼 수 있게, 그 호출 기록만 남김(옮기기는 막지 않고 holdPlace 가 되돌림)
+    // 다른 길로 옮기는 것도 볼 수 있게, 그 스택만 남김(옮기기는 막지 않고 holdPlace 가 되돌림)
     const mark = () => { lastCall = { stack: new Error().stack || '', at: Date.now() }; };
     for (const name of ['scrollTo', 'scroll', 'scrollBy']) {
         const base = chat[name];
@@ -144,11 +144,11 @@ function guardOn() {
     const into = swapIn(P, 'scrollIntoView', function (...args) { if (into.active() && chat?.contains(this)) mark(); return baseInto.apply(this, args); });
     pathSlots.push([P, 'scrollIntoView', into]);
 }
-const CALL_MS = 1500;   // 부드럽게 옮기기는 스크롤 신호가 조금 뒤에 옴
+const CALL_MS = 1500;   // 부드럽게 옮기기는 스크롤 이벤트가 조금 뒤에 옴
 let pathSlots = [], lastCall = null;
 
 // 겹침 보기: 막은 값을 넣은 쪽이 다른 확장 · 테마면 그쪽도 읽던 자리로 옮기는 중(둘이 기억한 자리가 다르면 2초 동안 서로 당김).
-// 실리태번이 맨 아래로 내리는 것은 실리태번 것이라 안 걸림(그게 먼저 오므로 첫 번만 보면 놓침). 채팅을 열 때마다 다른 호출 기록 몇 개까지만 봄
+// 실리태번이 맨 아래로 내리는 것은 실리태번 것이라 안 걸림(그게 먼저 오므로 첫 번만 보면 놓침). 채팅을 열 때마다 다른 스택 몇 개까지만 봄
 // (실리태번은 같은 자리에서 여러 번 내려서, 횟수로 세면 그것만으로 다 써 버려 뒤에 온 다른 쪽을 놓쳤음)
 const PULL_CHECKS = 8;
 function otherPull(stack) {
@@ -232,11 +232,11 @@ function restore() {
         job.lastTop = Math.round(chat.scrollTop);
         guardOn();
     }
-    // 다른 쪽의 신호는 채팅이 바뀐 그 순간(같은 신호의 다른 처리기)에 나오므로 다음 차례에 봄
+    // 다른 쪽의 이벤트는 채팅이 바뀐 그 순간(같은 이벤트의 다른 처리기)에 나오므로 다음 차례에 봄
     job.timer = setTimeout(tryOnce, 0);
 }
 
-// 채팅을 그리는 동안(메시지가 붙는 그 순간, 화면에 나가기 전) 읽던 메시지가 붙으면 바로 옮김: 채팅이 다 열렸다는 신호까지 기다리면
+// 채팅을 그리는 동안(메시지가 붙는 그 순간, 화면에 나가기 전) 읽던 메시지가 붙으면 바로 옮김: 채팅이 다 열렸다는 이벤트까지 기다리면
 // 그사이 실리태번이 맨 아래로 내린 화면이 한 번 보였다가 돌아왔음. 채팅이 비워지면(다른 채팅으로 바뀜) 다시 볼 준비
 let early = null, earlyKey = null;
 function onChatChildren() {

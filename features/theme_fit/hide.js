@@ -20,7 +20,7 @@ export function addHide(sel, label, all, keep = {}) {
     if (all) (opts().hideAll ??= []).push(f);
     else { const t = themeOpt(true); t.fixes = [...(t.fixes || []).filter(x => x.sel !== sel), { ...f, how: 'hide' }]; }
 }
-// 숨길 칸: 글자 조각(span · small · b)을 누르면 그 글자만 사라지고 체크 칸 · 버튼 틀이 남아서, 그 줄(label · 버튼)째로. 줄 앞 아이콘(i · svg)도 그 줄로
+// 숨길 칸: 글자 조각(span · small · b)을 누르면 그 글자만 사라지고 체크 칸 · 버튼 프레임이 남아서, 그 줄(label · 버튼)째로. 줄 앞 아이콘(i · svg)도 그 줄로
 export function zapTarget(stack) {
     let el = stack[0];
     if (!el) return null;
@@ -33,8 +33,8 @@ const tooBig = (el) => { const r = el.getBoundingClientRect(); return SKIP.has(e
 // 메시지 본문(메시지 · 안쪽 · 글)은 숨기지 않음: 테마가 시간 · 버튼을 안 보이게 해 둔 자리를 누르면 그 밑의 메시지 안쪽이 잡혀 모든 메시지 글이 사라졌음
 // 글 안에 정규식으로 넣은 상태창 같은 칸(div · details 등)은 숨길 수 있게 둠
 const isMesBody = (el) => el.matches('#chat .mes, #chat .mes_block, #chat .mes_text, #chat .mes_text > :not(div, details, section, table, iframe, img, figure)');
-// 메시지 밖은 누른 그 칸 하나만: 모양(태그 · 클래스) 셀렉터는 같은 꼴 줄(체크 칸 줄 등)에 모두 걸려 설정 줄이 한꺼번에 사라짐 →
-// 안에 든 고유 이름(id) · 번역 열쇠(data-i18n, 언어가 바뀌어도 같음)로 집고, 없으면 가까운 이름 있는 칸에서 몇 번째인지로. 메시지 안은 모든 메시지에 같이
+// 메시지 밖은 누른 그 칸 하나만: 모양(태그 · 클래스) 셀렉터는 같은 형식 줄(체크 칸 줄 등)에 모두 걸려 설정 줄이 한꺼번에 사라짐 →
+// 안에 든 고유 이름(id) · 번역 키(data-i18n, 언어가 바뀌어도 같음)로 집고, 없으면 가까운 이름 있는 칸에서 몇 번째인지로. 메시지 안은 모든 메시지에 같이
 function oneSel(el) {
     if (el.closest('#chat .mes')) return selectorFor(el);
     if (el.id && !/^\d/.test(el.id)) return `#${CSS.escape(el.id)}`;

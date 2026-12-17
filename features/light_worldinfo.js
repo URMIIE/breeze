@@ -1,4 +1,5 @@
 import { styledBy } from '../lib/who.js';
+import { overlapFor, nested } from '../lib/overlap.js';
 // 항목 많은 월드인포 창 가볍게.
 // ① 월드인포 편집 창은 한 쪽에 보이는 항목을 모두 한꺼번에 배치 · 그리기 때문에 항목이 많으면 스크롤할 때 버벅인다.
 //    화면 밖 항목은 브라우저가 배치 · 그리기를 건너뛰게 한다(content-visibility). 항목 내용 · 순서 · 저장에는 손대지 않는다.
@@ -16,14 +17,19 @@ const AUTOCOMPLETE = '.world_entry input[name="group"], .world_entry input[name=
 let style = null, observer = null, swapped = null;
 // 이 기능은 목록에서 따로 켜기도 하고, '월드인포 창 정리'가 받침으로 직접 켜기도 함 → 쓰는 쪽 수를 세서 마지막이 끌 때만 멈춤
 let api = null, onReady = null, users = 0;
+// own: 이 기능 자기 줄의 api. 월드인포 서재가 받침으로 켤 때(start(a, true))는 그 api 로 알리면 서재 줄의 '일부 쉼'을 덮어쓰거나 지워서(8001, 2026-12-17) 알림은 자기 줄로만
+let own = null, lastList = null;
+let ov = null;   // 겹침 판정(lib/overlap.js): 창을 열기 전에 CSS 규칙만 보고 미리. 표시는 자기 줄(own)로만
+const FAR_SAME = (who) => ({ saw: '화면 밖 월드인포 항목은 이미 그리지 않고 있어요.', who, back: '{who}을 끄고 새로고침하면 다시 작동해요.' });
 
 function check(list) {
     const first = list.querySelector('.world_entry');
     if (!first) return;
+    ov?.settled();
     list.classList.remove('etk-light');
     const taken = getComputedStyle(first).contentVisibility !== 'visible';
     list.classList.toggle('etk-light', !taken);
-    if (!taken) api?.rest(null); else api?.rest('same', { saw: '화면 밖 월드인포 항목은 이미 그리지 않고 있어요.', who: styledBy(first, 'content-visibility', v => !!v && v !== 'visible'), back: '{who}을 끄고 새로고침하면 다시 작동해요.' });
+    if (!taken) own?.rest(null); else own?.rest('same', FAR_SAME(styledBy(first, 'content-visibility', v => !!v && v !== 'visible')));
 }
 
 function closeFocusedAutocomplete() {
@@ -54,10 +60,11 @@ function restoreScrollHandler() {
     if (!has) $(box).on('scroll', original);
 }
 
-export function start(a) {
-    if (users++ > 0) return;
+export function start(a, borrowed = false) {
+    if (!borrowed) own = a;
+    if (users++ > 0) { if (!borrowed && lastList?.querySelector('.world_entry')) check(lastList); return; }
     api = a;
-    const list = document.getElementById('world_popup_entries_list');
+    const list = lastList = document.getElementById('world_popup_entries_list');
     if (!list) return;
     style = document.createElement('style');
     style.id = 'etk-light-worldinfo';
@@ -72,6 +79,8 @@ export function start(a) {
     });
     observer.observe(list, { childList: true });
     check(list);
+    ov = overlapFor(a, (kind, info) => own?.rest(kind, info));
+    ov.css({ place: '#world_popup_entries_list', make: () => nested('world_entry'), prop: 'content-visibility', test: v => !!v && v !== 'visible', when: () => !list.querySelector('.world_entry') }, FAR_SAME);
     // 실리태번이 스크롤 처리기를 거는 건 앱 준비 때라, 아직이면 그때 바꿈
     if (!swapScrollHandler()) {
         const { eventSource, eventTypes } = a.ctx();
@@ -80,8 +89,11 @@ export function start(a) {
     }
 }
 
-export function stop() {
+export function stop(borrowed = false) {
+    if (!borrowed && own) { own.rest?.(null); own = null; }
     if (users === 0 || --users > 0) return;
+    lastList = null;
+    ov?.stop(); ov = null;
     observer?.disconnect(); observer = null;
     style?.remove(); style = null;
     document.getElementById('world_popup_entries_list')?.classList.remove('etk-light');

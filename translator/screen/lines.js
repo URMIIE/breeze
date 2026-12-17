@@ -1,12 +1,12 @@
-// 그려진 화면(또는 정규식 틀을 읽은 것)에서 번역 단위인 "줄"을 뽑고, 번역을 줄의 글 조각에 되담는다.
+// 그려진 화면(또는 정규식 템플릿을 읽은 것)에서 번역 단위인 "줄"을 뽑고, 번역을 줄의 글 조각에 되담는다.
 // 화면 요소를 직접 만들거나 찾지 않는다: 넘겨받은 나무의 nodeType · tagName · childNodes · nodeValue 만 읽고, 글 조각의 nodeValue 만 쓴다.
 //
 // 줄 = 글을 품은 블록 요소 안에서 <br> 과 블록 자식으로 끊긴 한 토막. 줄 안의 글 조각(text node)이 하나면 통째로,
 // 여럿이면 조각마다 번호표를 붙여 번역받아 조각별로 되담는다. 번호표가 안 맞으면 그 줄은 손대지 않는다(한 칸에 몰아 담지 않는다).
 
 const ELEMENT = 1, TEXT = 3;
-// 블록으로 보는 태그. 틀에는 배치(CSS)가 없으므로 태그로만 가린다. 버튼 · 이름표(label)는 글줄 안에 놓이는 것이라 블록이 아니다
-const BLOCK = new Set([
+// 블록으로 보는 태그. 템플릿에는 배치(CSS)가 없으므로 태그로만 가린다. 버튼 · 이름표(label)는 글줄 안에 놓이는 것이라 블록이 아니다
+export const BLOCK = new Set([
     'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'BODY', 'CAPTION', 'DD', 'DETAILS', 'DIALOG', 'DIV', 'DL', 'DT',
     'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'HR', 'LEGEND',
     'LI', 'MAIN', 'NAV', 'OL', 'OPTION', 'P', 'SECTION', 'SUMMARY', 'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR', 'UL',
@@ -16,7 +16,7 @@ const SKIP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'TEXTAREA', 'CO
 
 /** 빈칸 여럿(줄바꿈 포함)을 하나로, 앞뒤 빈칸은 뗀다 */
 export const squash = text => String(text ?? '').replace(/\s+/g, ' ').trim();
-// 줄의 열쇠와 답 나누기는 기록(store/status.js)도 써서 core 에 둔다
+// 줄의 키와 답 나누기는 기록(store/status.js)도 써서 core 에 둔다
 import { keyOf, answer } from '../core/line-text.js';
 export { keyOf, answer };
 
@@ -70,7 +70,7 @@ export function ask(line) {
 const swap = (node, value) => { const v = node.nodeValue; node.nodeValue = v.match(/^\s*/)[0] + value + v.match(/\s*$/)[0]; };
 
 /**
- * 기록을 줄에 담는다. 기록의 꼴이 줄과 안 맞으면(조각 수가 다름) 아무것도 바꾸지 않는다.
+ * 기록을 줄에 담는다. 기록의 형식이 줄과 안 맞으면(조각 수가 다름) 아무것도 바꾸지 않는다.
  * @returns {boolean} 담았는가
  */
 export function put(line, record) {
@@ -84,13 +84,13 @@ export function put(line, record) {
     return true;
 }
 
-// ── 정규식 틀의 줄: 값이 들어가는 자리(구멍) ──
+// ── 정규식 템플릿의 줄: 값이 들어가는 자리(구멍) ──
 const HOLE = /(\$\d{1,2}|\$<[^>]+>|\{\{[\s\S]*?\}\})/;
 
 /**
- * 틀의 줄 글을 고정 부분과 구멍으로 가른다. 구멍이 없으면 null(보통 줄이다).
+ * 템플릿의 줄 글을 고정 부분과 구멍으로 가른다. 구멍이 없으면 null(보통 줄이다).
  * @returns {{ fixed: string[], pattern: RegExp } | null}
- *   fixed: 번역할 고정 부분(글자가 든 것만). pattern: 화면 줄의 열쇠가 이 틀에서 나온 것인지 보는 식(구멍은 아무 글)
+ *   fixed: 번역할 고정 부분(글자가 든 것만). pattern: 화면 줄의 키가 이 템플릿에서 나온 것인지 보는 식(구멍은 아무 글)
  */
 export function holes(text) {
     const parts = String(text ?? '').split(HOLE);
@@ -104,9 +104,9 @@ export function holes(text) {
 }
 
 /**
- * 구멍이 든 틀에서 나온 화면 줄에 고정 부분의 번역만 담는다. 고정 부분이 글 조각 하나의 전부이거나 앞머리 · 꼬리일 때만 바꾼다.
+ * 구멍이 든 템플릿에서 나온 화면 줄에 고정 부분의 번역만 담는다. 고정 부분이 글 조각 하나의 전부이거나 앞머리 · 꼬리일 때만 바꾼다.
  * @param {{ nodes: object[] }} line
- * @param {Map<string, string>} dict 고정 부분의 열쇠 → 번역
+ * @param {Map<string, string>} dict 고정 부분의 키 → 번역
  * @param {string[]} fixed
  * @returns {number} 바꾼 조각 수
  */
@@ -129,8 +129,8 @@ export function putFixed(line, dict, fixed) {
 }
 
 /**
- * 본문 조각 하나의 원문과 번역을 줄끼리 짝짓는다 → 원문 줄의 열쇠 → 번역 줄.
- * 정규식이 본문 조각을 화면 틀(iframe 등)에 옮겨 그리면 그 자리는 본문 문단이 아니라서 받는 중에 번역을 그릴 곳이 없다.
+ * 본문 조각 하나의 원문과 번역을 줄끼리 짝짓는다 → 원문 줄의 키 → 번역 줄.
+ * 정규식이 본문 조각을 화면 프레임(iframe 등)에 옮겨 그리면 그 자리는 본문 문단이 아니라서 받는 중에 번역을 그릴 곳이 없다.
  * 그 줄들을 화면 글 기록에 바로 적어 입히려고 쓴다. 줄 수가 다르면 어느 줄이 어느 줄인지 알 수 없어 빈 것을 준다.
  * 두 줄에 똑같이 있는 앞머리 · 꼬리(줄 번호 같은 자리 표시)는 정규식이 떼고 그리므로 떼고 견준다
  * @returns {Map<string, string>}

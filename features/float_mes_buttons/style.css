@@ -1,5 +1,5 @@
 /* 플로팅 메시지 버튼(features/float_mes_buttons.js).
-   떠 있는 버튼 꼴은 프리셋 폴더 떠 있는 버튼과 같게(휴대폰 30px, PC 40px, 그림자 최소). 색은 테마 색만 씀(다크 모드 색을 따로 두지 않음) */
+   떠 있는 버튼 형식은 프리셋 폴더 떠 있는 버튼과 같게(휴대폰 30px, PC 40px, 그림자 최소). 색은 테마 색만 씀(다크 모드 색을 따로 두지 않음) */
 /* 떠 있는 창(문단 재생성, 채팅 기록 관리 등 z-index 3900) 아래에 둠: 3990 이던 때는 PC 에서 문단 재생성 창 위로 겹쳐 보였음 */
 #etk-fmb { position: fixed; z-index: 3890; width: 30px; height: 30px; }
 #etk-fmb[hidden] { display: none; }

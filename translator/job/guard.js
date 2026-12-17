@@ -1,6 +1,6 @@
 // 번역하는 동안 대상이 그대로인지 지켜본다. 바뀌었으면 그만둔다(받은 답을 엉뚱한 메시지에 붙이지 않게).
 //
-// 그만두는 때: 그 메시지가 지워짐, 글이 바뀜, 편집 신호가 옴, 보이는 글(display_text)이 바뀜.
+// 그만두는 때: 그 메시지가 지워짐, 글이 바뀜, 편집 이벤트가 옴, 보이는 글(display_text)이 바뀜.
 // 그만두지 않는 때:
 //   - 다른 채팅으로 감. 메시지 번역은 요청을 끊지 않고 끝까지 받는다(watch 의 stay). 그동안 대상은 '다른 채팅에 있음'(away, why 는 'chat')이라
 //     붙이지는 못한다: 받은 문단은 번역 기억에 남고, 부르는 쪽이 '그 채팅을 열면 붙일 답'으로 적어 둔다(job/away.js).
@@ -8,15 +8,15 @@
 //     다른 채팅에 있는 동안에는 옮겨 타지 않는다: 갈라 낸 채팅은 같은 자리에 날짜와 글이 같은 메시지가 있다.
 //   - 그 메시지를 스와이프로 넘김(새 답을 받는 중이어도). 메시지 번역은 끊지 않는다(watch 의 stay). 붙잡은 스와이프의 원문(swipes[n])이
 //     그대로면 '다른 스와이프가 보이는 중'(otherSwipe, why 는 'swipe')이고, 받은 번역은 그 스와이프의 사본에 적는다(job/run.js).
-//     그 스와이프로 돌아오면 다시 그대로인 것으로 본다. 편집 신호는 스와이프마다 따로 센다(다른 스와이프를 고친 것은 이 번역과 상관없다).
-//   - 같은 채팅을 제자리에서 다시 불러옴(정규식 저장 같은 일로 실리태번이 채팅을 다시 읽음). 채팅 열쇠가 그대로면 세대를 올리지 않고,
+//     그 스와이프로 돌아오면 다시 그대로인 것으로 본다. 편집 이벤트는 스와이프마다 따로 센다(다른 스와이프를 고친 것은 이 번역과 상관없다).
+//   - 같은 채팅을 제자리에서 다시 불러옴(정규식 저장 같은 일로 실리태번이 채팅을 다시 읽음). 채팅 키가 그대로면 세대를 올리지 않고,
 //     메시지가 새 객체가 됐으면 같은 자리 · 같은 글 · 같은 스와이프의 새 객체로 옮겨 탄다. 다시 읽는 사이(배열이 비어 있음)는 '아직 모름'.
 //   - 그룹 채팅에서 말하는 캐릭터가 바뀜. 실리태번은 그룹에서 답을 만드는 동안만 characterId 를 그 캐릭터로 두므로 그룹은 그것을 보지 않는다.
 //   - 그림 확장이 그림 표시만 바꿈(sameText 로 넘겨받는다).
 // 실리태번을 직접 부르지 않는다: getContext 를 넘겨받아 브라우저 없이 시험할 수 있다.
 
 /**
- * 열린 채팅의 열쇠: 그룹 · (그룹이 아니면) 캐릭터 번호 · 채팅 id. 같은 채팅을 제자리에서 다시 읽었는지 가리는 데 쓴다(새로고침 뒤에는 쓰지 않는다).
+ * 열린 채팅의 키: 그룹 · (그룹이 아니면) 캐릭터 번호 · 채팅 id. 같은 채팅을 제자리에서 다시 읽었는지 가리는 데 쓴다(새로고침 뒤에는 쓰지 않는다).
  * 그룹 채팅은 캐릭터 번호를 보지 않는다: 실리태번이 답을 만드는 동안 말하는 캐릭터로 바꿔 둔다
  */
 export function chatKey(context) {
@@ -42,7 +42,7 @@ function staysOf(was, sameText) {
 /** 같은 메시지로 태어났나: 보낸 시각 · 이름 · 사용자 여부(새 객체로 다시 읽어도 그대로인 것) */
 const sameBirth = (item, was) => item.send_date === was.sent && item.name === was.name && item.is_user === was.user;
 
-/** 편집 신호를 메시지 · 스와이프마다 센다 */
+/** 편집 이벤트를 메시지 · 스와이프마다 센다 */
 function editCounter() {
     const counts = new WeakMap();
     return {
@@ -75,7 +75,7 @@ export function createGuards(getContext) {
 
     /**
      * 메시지 하나를 붙잡는다. sameText(옛 글, 지금 글): 글이 달라도 같은 글로 칠 때.
-     * home: 지금 열려 있지 않은 채팅의 메시지를 붙잡을 때 그 채팅의 열쇠(key())와 그 메시지의 자리
+     * home: 지금 열려 있지 않은 채팅의 메시지를 붙잡을 때 그 채팅의 키(key())와 그 메시지의 자리
      */
     function capture(message, { sameText = () => false, home = null } = {}) {
         const key = home?.key ?? chatKey(getContext());
@@ -121,15 +121,15 @@ export function createGuards(getContext) {
 
     return {
         capture,
-        /** 지금 채팅의 열쇠(capture 의 home.key 로 넘길 것) */
+        /** 지금 채팅의 키(capture 의 home.key 로 넘길 것) */
         key: () => chatKey(getContext()),
-        /** 채팅이 바뀐 신호. 열쇠가 그대로면 제자리 다시 읽기다. @returns {boolean} 정말 다른 채팅인가 */
+        /** 채팅이 바뀐 이벤트. 키가 그대로면 제자리 다시 읽기다. @returns {boolean} 정말 다른 채팅인가 */
         chatChanged() {
             const now = chatKey(getContext()), changed = lastKey === null || now !== lastKey;
             lastKey = now;
             return changed;
         },
-        /** 편집 신호(메시지 번호): 지금 보이는 스와이프의 글이 바뀌었다 */
+        /** 편집 이벤트(메시지 번호): 지금 보이는 스와이프의 글이 바뀌었다 */
         messageChanged(id) {
             edits.bump(getContext().chat?.[Number(id)]);
         },

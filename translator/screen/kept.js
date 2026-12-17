@@ -26,7 +26,7 @@ export function blocksOf(script, sources, run) {
 const classOf = el => String(el?.getAttribute?.('class') ?? '').split(/\s+/).map(name => name.replace(/^custom-/, '')).sort().join('.');
 const signature = node => [node.parentNode, node.parentNode?.parentNode].map(el => `${el?.tagName ?? ''}.${classOf(el)}`).join('<');
 
-/** 줄들을 글 조각으로 펴고, 조각마다 열쇠가 이어 붙인 글의 어디에 놓이는지 적는다 */
+/** 줄들을 글 조각으로 펴고, 조각마다 키가 이어 붙인 글의 어디에 놓이는지 적는다 */
 function flat(lines) {
     const spots = [];
     let key = '';
@@ -79,9 +79,9 @@ function alike(screen, block) {
     return screen.spots.filter(spot => ids.has(idOf(spot))).map(spot => spot.line);
 }
 
-const codeLines = new Map();   // 틀 글 → 그 틀의 코드 줄들
-const CODE_LINES_MAX = 200;   // 정규식을 고치는 동안 옛 틀 글이 쌓이지 않게: 넘으면 가장 먼저 읽은 것부터 버린다(live.js 틀 기억과 같은 수)
-/** 틀의 style · script 안 줄들. 값이 들어가는 자리($1 · {{…}})가 든 줄은 뺀다 */
+const codeLines = new Map();   // 템플릿 글 → 그 템플릿의 코드 줄들
+const CODE_LINES_MAX = 200;   // 정규식을 고치는 동안 옛 템플릿 글이 쌓이지 않게: 넘으면 가장 먼저 읽은 것부터 버린다(live.js 템플릿 기억과 같은 수)
+/** 템플릿의 style · script 안 줄들. 값이 들어가는 자리($1 · {{…}})가 든 줄은 뺀다 */
 function codeOf(template) {
     if (!codeLines.has(template)) {
         const code = [...template.matchAll(/<(style|script)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => m[2]).join('\n');
@@ -92,7 +92,7 @@ function codeOf(template) {
 }
 
 /**
- * iframe 화면의 코드와 가장 많이 겹치는 틀.
+ * iframe 화면의 코드와 가장 많이 겹치는 템플릿.
  * @param {string} code 그 화면의 style · script 글  @param {string[]} templates
  * @returns {string | null}
  */

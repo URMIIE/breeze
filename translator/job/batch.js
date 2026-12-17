@@ -10,15 +10,15 @@
 //   그 채팅으로 돌아와 있으면 다시 읽힌 채팅에서 그 답을 찾아(deps.locate) 평소처럼 번역해 붙인다.
 // 멈춘 뒤 다시 시작하면 남은 답만, 세던 수를 이어서 센다.
 //
-// 실리태번을 직접 부르지 않는다. deps 꼴:
+// 실리태번을 직접 부르지 않는다. deps 형식:
 //   chat() → object[]                         지금 채팅의 메시지 배열
 //   chatKey() → string                        지금 채팅 id(이어서 할 때 같은 채팅인지, 시작한 채팅이 지금 열려 있는지)
-//   translate(message) → Promise<{ result?, error? }>          그 답을 줄에 세운 번역(번역 버튼이 부르는 것과 같은 함수, queue.add 의 결과 꼴)
+//   translate(message) → Promise<{ result?, error? }>          그 답을 줄에 세운 번역(번역 버튼이 부르는 것과 같은 함수, queue.add 의 결과 형식)
 //   stop(message) → boolean                   줄에서 그 답의 번역을 멈추기(queue.stop)
 //   pin?(messages) → object                   시작할 때 이 채팅의 정보를 붙잡아 둔 것(translateAway 에 그대로 넘긴다)
 //   translateAway?(message, pin) → Promise<{ result?, error? }>   그 채팅이 열려 있지 않은 동안의 번역. result.away 면 받아서 적어 둔 것
 //   locate?(message, index) → object | null   시작할 때의 답을 지금 열린 채팅에서 찾는다(다시 읽혀 새 객체가 됐을 수 있다). 없으면 null
-//   prepare(message, picked?) → plan | null   번역 재료(요청 수 어림용, job/run.js 의 prepare 꼴). picked 는 gather 가 준 것
+//   prepare(message, picked?) → plan | null   번역 재료(요청 수 어림용, job/run.js 의 prepare 형식). picked 는 gather 가 준 것
 //   gather?() → object                        어림 한 번에 한 번만 모으는 쓰는 곳 셋의 재료(답마다 다시 모으지 않게 prepare 에 넘긴다)
 //   using?() → { prompt, model }              시작 전 화면에 보일 프롬프트와 모델 이름
 //   known?(plan) → Promise<Set<string>>       이 답의 문단 가운데 번역 기억에 있는 것(문단 원문). 어림에만 쓴다
@@ -53,7 +53,7 @@ export function createBatch(deps) {
     /** 이어서 할 것이 있으면 그때 고른 차례, 없으면 처음 답부터 */
     const fromNow = () => (paused?.key === deps.chatKey() ? paused.from : 'first');
 
-    /** 시작 전 어림(ui/panel/batch.js 의 data 꼴). 기억에 문단이 다 있는 답은 요청 없이 붙는 답으로 센다 */
+    /** 시작 전 어림(ui/panel/batch.js 의 data 형식). 기억에 문단이 다 있는 답은 요청 없이 붙는 답으로 센다 */
     async function estimate() {
         const list = pending('first');
         let reuse = 0, freshRequests = 0;

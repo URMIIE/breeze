@@ -1,8 +1,8 @@
 // 내가 보내는 글을 번역해서 보낸다(설정이 켜져 있을 때).
 //
-// 때: 실리태번이 내 글을 채팅에 넣은 바로 뒤, 프롬프트를 만들기 전(MESSAGE_SENT). 실리태번은 이 신호를 받는 쪽이 끝날 때까지 기다리므로
+// 때: 실리태번이 내 글을 채팅에 넣은 바로 뒤, 프롬프트를 만들기 전(MESSAGE_SENT). 실리태번은 이 이벤트를 받는 쪽이 끝날 때까지 기다리므로
 //   번역이 끝난 뒤에 답 만들기가 이어진다.
-// 메시지에 적는 것(옛 번역기와 같은 꼴: 이미 보낸 글의 기록을 그대로 읽는다):
+// 메시지에 적는 것(옛 번역기와 같은 형식: 이미 보낸 글의 기록을 그대로 읽는다):
 //   mes                       번역문. AI 에게 가는 글이고 채팅 파일에 남는 글이다
 //   extra.llmt_sent_original  내가 쓴 글. 이 칸이 있으면 이미 번역해서 보낸 글이라 다시 번역하지 않는다
 //   extra.display_text        내 화면에 보일 글(store/message.js attach). 보일 글 설정에 따라:
@@ -108,7 +108,7 @@ export function createOutgoing(d) {
         if (!message) return;
         const original = String(message.mes), guard = guards.capture(message);
         const controller = new AbortController();
-        // 다른 확장이 자기 생성을 멈출 때도 같은 신호를 보낸다(그때는 생성 id 글이 딸려 온다). 그것은 이 번역을 멈추라는 뜻이 아니다
+        // 다른 확장이 자기 생성을 멈출 때도 같은 이벤트를 보낸다(그때는 생성 id 글이 딸려 온다). 그것은 이 번역을 멈추라는 뜻이 아니다
         const onStop = generation => { if (!(typeof generation === 'string' && generation)) controller.abort(stopped()); };
         const { eventSource, eventTypes } = context();
         const close = say.working(`내 글을 번역해서 보내는 중이에요. (${languageLabel(s)})`);

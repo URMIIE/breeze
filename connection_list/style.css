@@ -1,4 +1,4 @@
-/* 연결 프로필 목록: 판과 줄 바탕은 프리셋 폴더 CSS(etk-pf-*)를 같이 쓰고, 여기엔 머리, 줄 높이, 구분선, 편집 아이콘만.
+/* 연결 프로필 목록: 패널과 줄 바탕은 프리셋 폴더 CSS(etk-pf-*)를 같이 쓰고, 여기엔 머리, 줄 높이, 구분선, 편집 아이콘만.
    깔끔하게: 손잡이와 버튼 아이콘 없음. */
 .etk-cp-head { flex: none; display: flex; align-items: center; gap: 4px; padding: 4px 6px; }
 .etk-cp-tbtn { all: unset; box-sizing: border-box; height: 26px; padding: 0 8px; border-radius: 6px; display: inline-flex; align-items: center; font-size: .85em; color: var(--pf-muted); cursor: pointer; white-space: nowrap; }

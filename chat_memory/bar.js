@@ -2,10 +2,10 @@
 import { ctx, toast, tr, settings } from './shared.js';
 import { esc } from '../lib/util.js';
 import { memory } from './files.js';
-import { kindList, kindsOf, refreshEntries, snapshot, rawKinds } from './kinds.js';
-import { store, remember } from './remember.js';
+import { kindList, refreshEntries, snapshot, rawKinds } from './kinds.js';
+import { store } from './remember.js';
 import { showMemory } from './memory_window.js';
-import { watchBox } from '../prompt_groups/box-watch.js';
+import { watchBox } from '../lib/prompt-box-watch.js';
 
 /** 막대 자리: top = 목록 바로 위 · head = '프롬프트' 제목 줄 안 · under = 제목 줄 바로 아래 · bottom = 목록 맨 밑 */
 const BAR_SPOTS = ['top', 'head', 'under', 'bottom'];
@@ -58,7 +58,6 @@ export function renderBar() {
     const enabled = settings().enabled;
     const mem = memory();
     const on = enabled && !mem?.off;
-    const kinds = kindsOf(mem);
     const hint = !enabled ? tr`Chat preset memory is off. Turn it on in the extension settings.`
         : on ? (mem?.preset ? tr`Saved preset: ${mem.preset}` : tr`Not remembered yet`) : tr`Don't remember anything for this chat`;
     const bar = document.createElement('div');

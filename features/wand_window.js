@@ -11,8 +11,8 @@ import { CSS } from '../wand_window/style.js';
 import { dragWith, fit, MARGIN, bucket } from '../lib/window-drag.js';
 import * as edit from '../wand_window/edit.js';
 import * as dock from '../wand_window/dock.js';
-import { fromInsert, fromStack, fromMarks, isThirdParty } from '../lib/who.js';
-import { catchStop } from '../lib/stopped.js';
+import { fromInsert, fromStack, isThirdParty } from '../lib/who.js';
+import { catchStop, twice } from '../lib/stopped.js';
 
 const S = { api: null, o: null, win: null, grid: null, sheet: null, items: [], sig: '', open: false, editing: false, folder: null, sheetMode: 'main' };
 let style = null, observer = null, watchRaf = 0;
@@ -323,43 +323,34 @@ function onWandClick(e) {
     S.open ? closeWin() : openWin();
 }
 
-// 겹침 알아채기(알리기만, breeze 는 계속 함). 마법봉 버튼을 누를 때만, 평소엔 아무것도 안 함:
-// ① 누르는 순간(pointerdown)부터 0.5초 동안 화면에 요소를 붙이는 곳을 지켜봐서, 확장 코드가 붙인 요소 안에 마법봉 메뉴 줄 이름이 셋 넘게 들어 있으면
-//    다른 확장이 같은 메뉴를 자기 창으로 보여 주는 것. ② 누름(click)이 우리 처리기에 오기 전에 다른 코드가 멈추면 그 쪽이 누름을 가로챈 것(window 단계에서 먼저 받아 멈춤 함수만 지켜봄)
+// 겹침 알아채기. 마법봉 버튼을 누를 때만, 평소엔 아무것도 안 함:
+// ① 누르는 순간(pointerdown)부터 0.5초 동안 화면에 요소를 붙이는 곳을 지켜봐서, 확장 코드가 붙인 요소 안에 마법봉 메뉴 줄 이름이 셋 넘게 그대로 들어 있으면
+//    다른 확장이 같은 메뉴를 자기 창으로 보여 주는 것 → 쉼. ② 누름(click)이 우리 처리기에 오기 전에 같은 확장이 두 번 이어 멈추면 그 쪽이 누름을 가로챈 것 → 쉼
+// 다른 창에 메뉴 이름이 적혀 있는 것만으로는 쉬지 않음(눌러 보기 전엔 같은 일인지 모름, 2026-12-17)
 let wandReached = false, wandNoticed = false;
 function notice(saw, who) {
     if (wandNoticed || !isThirdParty(who)) return;
     wandNoticed = true;
     S.api?.rest('notice', { saw, who });
 }
-// 켤 때 한 번: 요술봉 메뉴(#extensionsMenu) 밖에 메뉴 줄 이름을 셋 넘게 담은 창이 이미 있으면 다른 쪽이 메뉴를 따로 꾸미는 것.
-// 주인은 그 창의 class, data- 표시를 쓰는 확장 파일로 찾음(남의 이름, id 를 적지 않음)
-function scanExisting() {
-    if (wandNoticed || !S.api) return;
-    const names = readMenu().map(i => i.label).filter(Boolean);
-    if (names.length < 3) return;
-    const has = (el) => { const t = el.textContent || ''; return names.filter(l => t.includes(l)).length > 2; };
-    const menu = document.getElementById('extensionsMenu');
-    // 실리태번이 확장 설정을 모아 두는 칸(#extensions_settings, 2)은 확장마다 설정 제목이 메뉴 줄 이름과 같아 걸렸음(메뉴가 아닌데 다른 창으로 봄)
-    const settingsList = (el) => !!el.querySelector?.('#extensions_settings, #extensions_settings2');
-    const hit = [...document.body.children].find(el => el !== menu && !el.contains(menu) && el !== S.win && !el.id?.startsWith('bw') && !settingsList(el) && has(el));
-    if (!hit) return;
-    let inner = hit;
-    for (let c = [...inner.children].find(has); c; c = [...inner.children].find(has)) inner = c;
-    fromMarks(inner).then(who => notice('요술봉 메뉴를 보여 주는 창이 이미 있어요.', who)).catch(() => { });
+const wandStops = twice();
+// 글 조각 하나가 메뉴 줄 이름과 똑같은 것만 셈: 두 글자 이름(번역 등)이 다른 글 속에 든 것까지 세지 않게
+function showsMenu(el, names) {
+    const left = new Set(names), walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (left.size > names.length - 3 && walker.nextNode()) left.delete(walker.currentNode.nodeValue.trim());
+    return left.size <= names.length - 3;
 }
 function onWandDown(e) {
     if (wandNoticed || !e.target.closest?.('#extensionsMenuButton')) return;
-    const names = readMenu().map(i => i.label).filter(Boolean);
+    const names = [...new Set(readMenu().map(i => i.label?.trim()).filter(Boolean))];
     if (names.length < 3) return;
-    const match = (n) => { const t = n.textContent || ''; return names.filter(l => t.includes(l)).length > 2; };
-    fromInsert(match, async () => { }, 500).then(who => notice('요술봉 버튼을 누르면 메뉴 창이 하나 더 떠요.', who)).catch(() => { });
+    fromInsert(n => showsMenu(n, names), async () => { }, 500).then(who => notice('요술봉 버튼을 누르면 메뉴 창이 하나 더 떠요.', who)).catch(() => { });
 }
 function onWandPre(e) {
     if (wandNoticed || !e.target.closest?.('#extensionsMenuButton')) return;
     wandReached = false;
     const seen = catchStop(e);
-    setTimeout(() => { if (!wandReached && seen.stack) fromStack(seen.stack).then(who => notice('요술봉 버튼을 눌러도 breeze 창이 열리지 않아요.', who)).catch(() => { }); }, 0);
+    setTimeout(() => { if (wandReached) wandStops.clear(); else if (seen.stack) fromStack(seen.stack).then(who => { if (wandStops.hit(who)) notice('요술봉 버튼을 눌러도 breeze 창이 열리지 않아요.', who); }).catch(() => { }); }, 0);
 }
 
 // ── 누르기 ──
@@ -408,11 +399,11 @@ export function start(api) {
     S.o = fill(api.options());
     const ext = api.ctx().extensionSettings;
     importOld(S.o, ext, save);
-    setTimeout(scanExisting, 1500);   // 켤 때 이미 화면에 있는 다른 쪽 메뉴 창(누를 때 붙는 것은 onWandDown 이 봄)
     style = Object.assign(document.createElement('style'), { id: 'bw-style', textContent: CSS });
     document.head.append(style);
     document.documentElement.classList.add('bw-on');
     wandNoticed = false;
+    wandStops.clear();
     window.addEventListener('click', onWandPre, true);   // onWandClick 보다 먼저 받도록 먼저 등록
     document.addEventListener('pointerdown', onWandDown, true);
     window.addEventListener('click', onWandClick, true);

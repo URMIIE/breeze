@@ -22,7 +22,7 @@
 /* 고른 줄 아래의 언어 줄 · 쓸 프롬프트 줄: 묶음 안쪽에서 양옆 · 아래를 띄운다 */
 .btr-plan.fix .btr-prompts .btr-prompts-mode .kids { margin: 0 14px 10px; }
 /* 묶음 안 둘째 줄부터 위에 긋는 가는 줄(common.css .group > :not(:first-child) 의 border-image, 양옆 16px 들임)이 펼침 상자에도 그어졌다.
-   펼친 상자의 안쪽 묶음은 그보다 더 들여 있어(판 14px · 번역 칸 32px) 그 사이로 줄 끝만 짧게 보였다. 펼침 상자는 고른 줄에 딸린 것이라 줄을 긋지 않는다 */
+   펼친 상자의 안쪽 묶음은 그보다 더 들여 있어(패널 14px · 번역 칸 32px) 그 사이로 줄 끝만 짧게 보였다. 펼침 상자는 고른 줄에 딸린 것이라 줄을 긋지 않는다 */
 .btr-plan.fix .btr-prompts .btr-prompts-mode > .fold { border-image: none; }
 /* breeze 번역 칸: 바깥 묶음이 이미 있어 양옆 여백은 없고, 두 줄은 '번역 프롬프트' 이름 글자 선(아이콘 다음, 32px)에서 시작한다 */
 .btr-plan.fix .open .btr-prompts .btr-prompts-mode > .rule { padding: 6px 0 6px 32px !important; }
@@ -34,13 +34,13 @@
 .btr-plan.fix .btr-prompts .btr-prompts-mode .kids > .two.in > .prow { max-width: 420px; }
 .btr-plan.fix .btr-prompts .btr-prompts-mode .kids > .two.in { display: contents; }
 .btr-plan.fix .btr-prompts .btr-prompts-mode .kids > .two.in > * { min-height: 40px; }
-/* 이름은 위 고르는 줄의 글과 같은 선에서 시작한다(판의 '.tr .two.in' 들임과 묶음 상자의 안쪽 여백 · 왼쪽 선 때문에 이름만 더 들어가 있었다) */
+/* 이름은 위 고르는 줄의 글과 같은 선에서 시작한다(패널의 '.tr .two.in' 들임과 묶음 상자의 안쪽 여백 · 왼쪽 선 때문에 이름만 더 들어가 있었다) */
 .btr-plan.fix .btr-prompts .btr-prompts-mode .kids > .two.in > span:first-child { padding-left: 0; padding-right: 12px; }
 .btr-plan.fix .btr-prompts .btr-prompts-mode .kids > .fold { grid-column: 1 / -1; }
 /* 줄 높이(40px) 안에서 고르는 칸(32px)이 위에 붙어 이름보다 몇 px 위에 섰다: 가운데로 */
 .btr-plan.fix .btr-prompts .btr-prompts-mode .kids > .two.in > .prow { align-items: center; }
 
-/* 프리필 · 재번역 자리의 저장해 둔 목록(use-list.js): 판의 고르는 목록과 같은 줄(36px, 위 가는 줄), 줄 끝에 고치기 · 고른 표시 */
+/* 프리필 · 재번역 자리의 저장해 둔 목록(use-list.js): 패널의 고르는 목록과 같은 줄(36px, 위 가는 줄), 줄 끝에 고치기 · 고른 표시 */
 .btr-plan.fix .btr-uses-box { margin-top: 8px; }
 .btr-plan.fix .btr-uses { border-top: 1px solid var(--hair); }
 .btr-plan.fix .btr-uses .rule { min-height: 36px; padding: 0 !important; border-top: 1px solid var(--hair); cursor: pointer; font-size: 14px; }

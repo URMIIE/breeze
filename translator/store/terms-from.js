@@ -14,7 +14,7 @@ import { SETTINGS_KEY, LLMT_KEY } from './settings.js';
 const AT_ONCE = 6;
 
 
-/** 고를 수 있는 캐릭터 · 그룹(store/layers.js 가 쓰는 열쇠 꼴: 캐릭터는 아바타, 그룹은 group:id) */
+/** 고를 수 있는 캐릭터 · 그룹(store/layers.js 가 쓰는 키 형식: 캐릭터는 아바타, 그룹은 group:id) */
 function ownersOf(context) {
     const cards = (context.characters ?? []).filter(c => c?.avatar && c.avatar !== 'none')
         .map(c => ({ key: String(c.avatar), name: c.name || c.avatar, avatar: c.avatar }));

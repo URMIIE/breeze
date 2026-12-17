@@ -1,6 +1,6 @@
 // 번역 프롬프트(시안 t2-settings-plan.html 의 promptPart): 맨 위 고르는 목록 두 줄(답 언어마다 따로 | 하나로), 고른 줄 바로 아래에
 // 언어별 줄 셋 또는 '쓸 프롬프트' 한 줄(고르는 칸과 고치기), 프롬프트 목록(이름과 글 고치기 · 지우기 · 고치기 전으로 · 새 프롬프트), 다시 번역 프롬프트.
-// 판의 '번역 프롬프트' 화면과 breeze 설정 창의 번역 칸(inline.js)이 같은 것을 그린다.
+// 패널의 '번역 프롬프트' 화면과 breeze 설정 창의 번역 칸(inline.js)이 같은 것을 그린다.
 // 자료는 store/prompts.js 와 store/redo-prompts.js 만 부른다(둘 다 쓰는 곳 층 layers 로 적는다).
 //
 // drawPrompts(box, api, { label, list }) → { refresh(), close() }
@@ -38,7 +38,7 @@ function editorHtml(p, draft) {
 <div class="acts">${p.canRemove ? '<button type="button" class="go line sm" data-act="remove">지우기</button>' : ''}${p.canReset ? '<button type="button" class="go line sm" data-act="reset">고치기 전으로</button>' : ''}<button type="button" class="go sm" data-act="save">저장</button></div></div>`;
 }
 
-/** 맨 위 고르는 줄 하나(보기 화면의 고르는 목록과 같은 꼴: 이름과 작은 설명, 동그라미) */
+/** 맨 위 고르는 줄 하나(보기 화면의 고르는 목록과 같은 형식: 이름과 작은 설명, 동그라미) */
 const modeRow = ([mode, name, note], on) =>
     `<div class="rule" data-mode="${mode}" role="button" tabindex="0"><span>${name}<small>${note}</small></span><i class="radio${on ? ' on' : ''}"></i></div>`;
 
@@ -175,7 +175,7 @@ export function drawPrompts(box, api, options = {}) {
     root.addEventListener('click', onClick);
     root.addEventListener('input', onInput);
     root.addEventListener('keydown', onKey);
-    // 포커스는 판이 그려진 root(shadow root 또는 문서)에서 읽는다: 문서의 activeElement 는 shadow 의 겉 칸이라 적는 칸을 못 알아본다
+    // 포커스는 패널이 그려진 root(shadow root 또는 문서)에서 읽는다: 문서의 activeElement 는 shadow 의 겉 칸이라 적는 칸을 못 알아본다
     const typing = () => { const now = root.getRootNode().activeElement; return Boolean(now && root.contains(now) && now.matches('input, textarea')); };
     paint();
     return {

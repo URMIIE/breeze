@@ -20,7 +20,7 @@ export function createMessageRules(deps) {
 
     /**
      * 그 메시지의 뺄 글 규칙: 설정의 규칙에, 사용자가 '원문으로 볼 정규식' · '통째로 가릴 정규식'으로 골라 둔 화면용 정규식의 블록(rules/kept.js)과
-     * 화면용 정규식의 틀(rules/frame.js)을 더한다.
+     * 화면용 정규식의 프레임(rules/frame.js)을 더한다.
      * 번역 재료와 화면의 문단 짝이 같은 규칙으로 글을 나누게 둘 다 이것을 쓴다.
      */
     function skipRulesFor(message) {
@@ -32,7 +32,7 @@ export function createMessageRules(deps) {
     function skipRulesIn(c, scripts, message) {
         const source = sourceOf(message, c);
         const picked = keptRules(c.extensionSettings, scripts, source);
-        // 그 답을 그리는 정규식이 글자 그대로 찾는 틀 · 칸 이름 · 【…】(rules/frame.js)
+        // 그 답을 그리는 정규식이 글자 그대로 찾는 프레임 · 칸 이름 · 【…】(rules/frame.js)
         const frame = frameRules(c.extensionSettings, scripts, source);
         return holdRules(readSettings(c.extensionSettings), c, [...picked, ...frame]);
     }

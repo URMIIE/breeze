@@ -1,7 +1,7 @@
 // 사람 한 명의 말투 채우기: 사람 화면의 '말투 채우기' 버튼이 부른다. 사용자가 누를 때만, 요청 한 번.
 // 묻는 것은 그 사람의 말투 둘: 누구에게나(speech)와 상대별(to). 상대는 이 채팅의 사람 목록(user 포함)에서만 고르게 한다.
 // 재료는 그 사람 몫만: 번역된 답에서 그 사람이 한 대사(대사 주인 기록으로 가림, job/terms-find.js lineParts),
-// 그 사람 이름이 나오는 캐릭터 카드 · 월드인포 덩이, 페르소나(user 가 누구인지). 1:1, 그룹, 한 캐릭터 카드에 여럿이 나오는 채팅이 같은 길을 쓴다.
+// 그 사람 이름이 나오는 캐릭터 카드 · 월드인포 덩어리, 페르소나(user 가 누구인지). 1:1, 그룹, 한 캐릭터 카드에 여럿이 나오는 채팅이 같은 길을 쓴다.
 // 결과는 저장하지 않고 돌려준다: 화면이 빈 칸에만 넣어 보여 주고, 저장은 사용자가 저장 버튼으로 한다.
 
 import { fold } from '../core/find.js';
@@ -35,11 +35,11 @@ const mentions = (text, names) => {
 };
 
 /**
- * 그 사람 몫의 재료(채우기 화면에서 고른 갈래만). 대사가 먼저(말투를 정하는 근거), 그다음 이름이 나오는 캐릭터 카드 · 노트 · 월드인포, 페르소나.
- * 덩이는 통째로만 싣고 넘치는 덩이는 뺀다(job/terms-find.js pack).
+ * 그 사람 몫의 재료(채우기 화면에서 고른 분류만). 대사가 먼저(말투를 정하는 근거), 그다음 이름이 나오는 캐릭터 카드 · 노트 · 월드인포, 페르소나.
+ * 덩어리는 통째로만 싣고 넘치는 덩어리는 뺀다(job/terms-find.js pack).
  */
 export function speechMaterial(context, names, { entries = [], max = MATERIAL_MAX, people = [], id = '', sources = SOURCES } = {}) {
-    // 대사 주인 열쇠: 저장된 사람은 '@id', 아니면 이름(job/terms-find.js lineParts)
+    // 대사 주인 키: 저장된 사람은 '@id', 아니면 이름(job/terms-find.js lineParts)
     const named = matcherOf(names), mine = key => (id && key === `${ID_MARK}${id}`) || named(key);
     const lines = lineParts(context.chat, { mine, people });     // 한 사람이라 몫(1만 2천 자)을 그 사람이 다 쓴다
     const about = [...cardParts(context), ...noteParts(context), ...worldParts(entries, '')]

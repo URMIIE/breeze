@@ -3,8 +3,8 @@
 // 뒤를 어둡게 하지 않는 떠 있는 창(제목줄을 끌어 옮기고, 오른쪽 아래 모서리로 크기, 자리는 PC 와 휴대폰 따로 기억).
 // 휴대폰도 같은 떠 있는 창(아래에서 올라오는 창이 아니라 PC 처럼). 처음엔 누른 메시지 바로 아래에 뜬다.
 // 창은 하나만: 다른 답을 열면 내용만 바뀐다. 글은 모두 esc 로 넣는다(프롬프트 이름에 HTML 이 들어 있어도 그리지 않게).
-import { dragWith, fit, bucket } from '../lib/window-drag.js';
-import { esc, readStore, writeStore } from '../lib/util.js';
+import { dragWith, fit, bucket, windowPos } from '../lib/window-drag.js';
+import { esc } from '../lib/util.js';
 import { togglesLine, NO_DIFF_NOTE, stampRows, translationRows } from '../lib/preset-stamp-info.js';
 
 const POS_KEY = 'breeze.presetStamp.window';
@@ -13,12 +13,7 @@ const SIZE = { w: 340, h: 480 };
 
 let win = null, shownId = null, offFrame = null, anchor = null;
 
-function savedPos() { return readStore(POS_KEY, {})?.[bucket()] || {}; }
-function remember(patch) {
-    const all = readStore(POS_KEY, {}) || {};
-    all[bucket()] = { ...(all[bucket()] || {}), ...patch };
-    writeStore(POS_KEY, all);
-}
+const { savedPos, remember } = windowPos(POS_KEY);
 
 // ── 내용
 const row = (label, value) => (value ? `<div class="etk-pst-row"><span>${esc(label)}</span><span>${esc(value)}</span></div>` : '');
@@ -103,7 +98,7 @@ function bodyHtml(info, flags) {
     return html || '<p class="etk-pst-note">설정의 \u2018메시지에 보일 것\u2019에서 패널 칸을 켜 주세요.</p>';
 }
 
-// ── 창 틀
+// ── 창 프레임
 const HTML = `<div class="etk-pst-top"><b class="etk-pst-title"></b>
 <button type="button" class="etk-pst-close menu_button fa-solid fa-xmark" title="닫기" aria-label="닫기"></button></div>
 <div class="etk-pst-body"></div><span class="etk-pst-rz" aria-hidden="true"></span>`;

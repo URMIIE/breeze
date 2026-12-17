@@ -2,14 +2,14 @@
 //
 // 조각 종류
 //   text  글 문단. 보낸다.
-//   cell  구조가 든 덩이(div · details · table · 목록 · 코드 블록 …). 덩이 하나를 통째로 보낸다.
+//   cell  구조가 든 덩어리(div · details · table · 목록 · 코드 블록 …). 덩어리 하나를 통째로 보낸다.
 //   tag   태그만 있는 줄. 안 보낸다.
 //   hold  보호 블록(주석 · 숨긴 블록 · 밖에서 넘겨받은 규칙에 맞은 글). 안 보낸다.
 //   keep  옮길 글자가 없거나 이미 옮길 필요가 없는 문단. 안 보낸다.
 //   gap   문단 사이 빈 줄.
 //
-// 차례가 중요하다: 보호 블록과 구조 덩이를 먼저 한 글자짜리 표로 바꾼 뒤에 빈 줄로 나눈다.
-// 빈 줄을 품은 주석 · 덩이가 문단 사이에서 갈라지면 여는 쪽과 닫는 쪽이 따로 번역돼 닫는 표시를 잃는다.
+// 차례가 중요하다: 보호 블록과 구조 덩어리를 먼저 한 글자짜리 표로 바꾼 뒤에 빈 줄로 나눈다.
+// 빈 줄을 품은 주석 · 덩어리가 문단 사이에서 갈라지면 여는 쪽과 닫는 쪽이 따로 번역돼 닫는 표시를 잃는다.
 
 const GAP = /(\r?\n[\t ]*\r?\n(?:[\t ]*\r?\n)*)/;
 const TAG_ONLY_LINE = /^[\t ]*(?:<\/?[A-Za-z][\w-]*(?:\s[^<>]*)?>[\t ]*)+$/;
@@ -36,7 +36,7 @@ function pickRanges(ranges) {
     return out;
 }
 
-/** 바깥 구조 덩이의 구간. 짝이 안 맞는 여는 태그는 거기서 글 끝까지를 한 덩이로 본다(통째로 포기하지 않는다) */
+/** 바깥 구조 덩어리의 구간. 짝이 안 맞는 여는 태그는 거기서 글 끝까지를 한 덩어리로 본다(통째로 포기하지 않는다) */
 function containerRanges(text, taken) {
     const inTaken = at => taken.some(r => at >= r.from && at < r.to);
     const out = [];
@@ -63,7 +63,7 @@ function findBlocks(text, holdRules) {
     add(FENCE, 'cell');
     const first = pickRanges(hold);
     const picked = pickRanges([...first, ...containerRanges(text, first)]);
-    // 구조 덩이가 품은 보호 구간은 덩이에 묻히지 않게 따로 적어 둔다(덩이를 보낼 때도 그 자리는 가려야 한다)
+    // 구조 덩어리가 품은 보호 구간은 덩어리에 묻히지 않게 따로 적어 둔다(덩어리를 보낼 때도 그 자리는 가려야 한다)
     for (const block of picked) {
         if (block.kind !== 'cell') continue;
         const inside = first.filter(h => h !== block && h.from >= block.from && h.to <= block.to);
@@ -118,7 +118,7 @@ function maskBlocks(source, blocks) {
     return masked + source.slice(at);
 }
 
-/** 표가 든 글을 원문으로 되돌리고, 그 안에서 가려야 할 구간(보호 블록 · 구조 덩이 속 보호 구간)의 자리를 같이 낸다 */
+/** 표가 든 글을 원문으로 되돌리고, 그 안에서 가려야 할 구간(보호 블록 · 구조 덩어리 속 보호 구간)의 자리를 같이 낸다 */
 function expand(source, blocks, marked) {
     const holds = [];
     let src = '', last = 0;

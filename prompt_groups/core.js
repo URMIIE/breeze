@@ -1,4 +1,5 @@
 // 프롬프트 그룹의 바탕: 화면 글(tr), 설정 · 프리셋별 그룹 저장, 실제 프롬프트 순서, 그룹 나무, 그룹 옮겨 오기 · 풀기처럼 여러 파일이 같이 쓰는 것
+import { PROMPT_BOX_ID } from '../lib/prompt-box-watch.js';
 import { extension_settings } from '../../../../extensions.js';
 import { saveSettingsDebounced } from '../../../../../script.js';
 import { oai_settings, promptManager } from '../../../../openai.js';
@@ -10,7 +11,7 @@ import { emojiColor } from '../lib/emoji-color.js';
 export const appHooks = { apply: null, offerRestore: null };
 
 const KEY = 'promptFolders';
-export const CONTAINER_ID = 'completion_prompt_manager';
+export const CONTAINER_ID = PROMPT_BOX_ID;
 export const LIST_ID = 'completion_prompt_manager_list';
 export const ROW_SEL = 'li.completion_prompt_manager_prompt[data-pm-identifier]';
 // 큰 묶음(최상위 그룹)마다 다른 색, 하위 그룹은 큰 묶음 색을 물려받음: 서로 잘 구별되는 진한 색
@@ -26,7 +27,7 @@ export async function loadKo() {
     try { KO = await (await fetch(new URL('ko-kr.json', import.meta.url))).json(); } catch { KO = {}; }
 }
 /** 영어 원문 키 → 한국어 (사전에 없으면 원문) */
-// 템플릿 글은 부른 자리마다 같은 배열이라, 값이 다 있을 때의 열쇠를 기억해 둠(토글 · 그룹 머리를 그릴 때마다 수백 번 불림)
+// 템플릿 글은 부른 자리마다 같은 배열이라, 값이 다 있을 때의 키를 기억해 둠(토글 · 그룹 머리를 그릴 때마다 수백 번 불림)
 const trKeys = new WeakMap();
 export function tr(strings, ...values) {
     if (values.every(v => v !== undefined) && trKeys.has(strings)) return (KO[trKeys.get(strings)] ?? trKeys.get(strings)).replace(/\$\{(\d+)\}/g, (m, i) => values[i]);
@@ -71,7 +72,7 @@ export function presetData() {
     const s = settings();
     const k = presetKey();
     // 처음 보는 프리셋이거나 그룹이 비어 있으면 프리셋 파일에 든 그룹을 가져옴
-    // (비어 있는 항목이 남아 있으면 같은 이름의 새 판 파일에 든 그룹을 못 읽었음)
+    // (비어 있는 항목이 남아 있으면 같은 이름의 새 버전 파일에 든 그룹을 못 읽었음)
     if (!s.presets[k]?.groups?.length) {
         const shared = readPresetGroups();
         // 항목을 새 객체로 바꿔 끼우지 않음: 편집기가 열린 동안 다시 불리면 편집기가 쥔 옛 객체가 설정에서 떨어져 만든 그룹이 저장되지 않았음

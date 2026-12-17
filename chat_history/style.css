@@ -10,7 +10,7 @@
     font-family: var(--mainFontFamily, sans-serif); font-size: 14px; line-height: 1.45; }
 @supports (color: rgb(from red r g b)) { .etk-ch { --ch-tint: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); background: var(--ch-tint); } }
 .etk-ch.etk-ch-moving-win { user-select: none; }
-/* 실리태번 버튼 꼴을 지움. :where 로 약하게 걸어 아래 버튼마다 준 글자색(삭제 빨강 등)이 이기게 */
+/* 실리태번 버튼 형식을 지움. :where 로 약하게 걸어 아래 버튼마다 준 글자색(삭제 빨강 등)이 이기게 */
 :where(.etk-ch) button { font: inherit; color: inherit; margin: 0; }
 .etk-ch [hidden] { display: none !important; }
 .etk-ch i { line-height: 1; }

@@ -4,7 +4,7 @@
 import { esc } from '../lib/util.js';
 import * as M from './model.js';
 import { treeRows, presetRow, pathTo, dropped, tintNames } from './rows.js';
-import { makeDraggable } from './drag.js';
+import { makeDraggable } from '../lib/row-drag.js';
 import { watchOtherList } from '../lib/other-list.js';
 import { hookSelect, placeBelow, onceAFrame, listenWhileOpen } from '../lib/select-popup.js';
 import { floatHead } from '../lib/float-head.js';
@@ -40,7 +40,7 @@ function place() {
 }
 const placeSoon = onceAFrame(place);
 
-// 머리: 보기 버튼(내 폴더, 이름별), 두 단, 자세히 보기 한 줄과 찾기 칸 한 줄(그룹 편집 창의 둥근 버튼, breeze 찾기 칸 꼴)
+// 머리: 보기 버튼(내 폴더, 이름별), 두 단, 자세히 보기 한 줄과 찾기 칸 한 줄(그룹 편집 창의 둥근 버튼, breeze 찾기 칸 형식)
 export const viewChips = (S) => `<div class="etk-pf-chips" role="group" aria-label="보기">
     <button type="button" class="etk-pf-chip" data-view="mine" aria-pressed="${S.view === 'mine'}">내 폴더</button>
     <button type="button" class="etk-pf-chip" data-view="name" aria-pressed="${S.view === 'name'}">이름별</button></div>`;

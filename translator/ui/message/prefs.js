@@ -1,5 +1,5 @@
 // 메시지 화면의 설정 가운데 옛 번역 확장의 설정 칸에 두는 것을 읽고 쓴다.
-// 저장 꼴은 옛 번역기와 같다(같은 열쇠, 같은 값): 숨긴 메시지 버튼(hidden_buttons, 쓰는 곳은 buttons.js), 원문 칸의 글자 크기(llmt_orig_size).
+// 저장 형식은 옛 번역기와 같다(같은 키, 같은 값): 숨긴 메시지 버튼(hidden_buttons, 쓰는 곳은 buttons.js), 원문 칸의 글자 크기(llmt_orig_size).
 
 import { SETTINGS_KEY } from '../../store/settings.js';
 

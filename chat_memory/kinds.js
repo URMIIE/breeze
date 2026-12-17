@@ -12,7 +12,7 @@ import { memory, currentPreset } from './files.js';
 // 실리태번 화면 칸을 바꾼 뒤 그쪽 처리가 끝나길 기다리는 시간: 공급자 바꿈, 페르소나 바꿈(늦게 끝나면 한 번 더 맞춤), 프리셋 바꿈
 const SOURCE_SETTLE_MS = 300, PERSONA_SETTLE_MS = 400, PRESET_SETTLE_MS = 300;
 
-/** 프리셋 이름 → 그 프리셋에서 기억한 토글 (예전 꼴 {preset, toggles} 도 읽음) */
+/** 프리셋 이름 → 그 프리셋에서 기억한 토글 (예전 형식 {preset, toggles} 도 읽음) */
 export function togglesFor(mem, preset) {
     if (!mem) return null;
     const hit = Object.entries(mem.byPreset || {}).find(([k]) => nfc(k) === nfc(preset));
@@ -24,7 +24,7 @@ export function togglesFor(mem, preset) {
 export const rawKinds = (mem = memory()) => ({ ...settings().kinds, ...(mem?.kinds || {}) });
 // 페르소나 종류는 페르소나마다 버전(AU)을 고르는 확장이 켜져 있을 때만 보이고 작동 (그 확장의 빠른 전환 버튼로 판단)
 const auReady = () => !!document.getElementById('ps-quick-trigger');
-// 캐릭터 AU 는 캐릭터 카드 칸마다 여러 판을 저장해 두는 확장이 켜져 있고(그 확장의 버튼로 판단) 지금 캐릭터 카드에 저장판이 있을 때만
+// 캐릭터 AU 는 캐릭터 카드 칸마다 여러 버전을 저장해 두는 확장이 켜져 있고(그 확장의 버튼로 판단) 지금 캐릭터 카드에 저장 버전이 있을 때만
 const cardReady = () => !!document.querySelector('.alt_fields_button');
 const kindReady = k => k === 'persona' ? auReady() : k === 'card' ? cardReady() && !!cardFields().length : true;
 export const kindList = () => KINDS.filter(kindReady);
@@ -42,7 +42,7 @@ export function syncAuOption() {
     document.querySelectorAll('.cpm-au-word').forEach(x => { x.hidden = !auReady() && !cardReady(); });
 }
 
-// 캐릭터 AU: 카드 칸마다 저장해 둔 판 중 지금 어느 판인지 { 저장 키: { t: 판 이름, i: 몇 번째 } } (이름이 같은 판이 있어 순서도 적음): 그 확장의 '사용'처럼 카드 칸 글을 바꿔 넣음(실리태번이 카드를 저장)
+// 캐릭터 AU: 카드 칸마다 저장해 둔 버전 중 지금 어느 버전인지 { 저장 키: { t: 버전 이름, i: 몇 번째 } } (이름이 같은 버전이 있어 순서도 적음): 그 확장의 '사용'처럼 카드 칸 글을 바꿔 넣음(실리태번이 카드를 저장)
 const CARD_FIELDS = [
     { key: 'alt_descriptions', area: 'description_textarea', prop: 'description', label: () => tr`Character description` },
     { key: 'alt_personalities', area: 'personality_textarea', prop: 'personality', label: () => tr`Personality summary` },
@@ -58,7 +58,7 @@ export function cardChar() {
     // 캐릭터 편집 칸이 지금 캐릭터 것일 때만 (다른 캐릭터 칸에 쓰지 않게)
     return ch && document.getElementById('avatar_url_pole')?.value === ch.avatar ? ch : null;
 }
-/** 지금 캐릭터 카드에서 저장판이 있는 칸 [{ ...칸, list }] */
+/** 지금 캐릭터 카드에서 저장 버전이 있는 칸 [{ ...칸, list }] */
 export function cardFields() {
     const ch = cardChar();
     const alts = ch?.data?.extensions?.alternate_fields || {};
@@ -86,7 +86,7 @@ export function setCardText(f, text) {
     area.value = text;
     area.dispatchEvent(new Event('input', { bubbles: true }));
 }
-/** 지금 칸 글이 어느 저장판에도 없으면 그 글을 판으로 남김: 다른 판으로 바꾸면 사라지니까. 남긴 판의 순서 (안 남겼으면 -1) */
+/** 지금 칸 글이 어느 저장 버전에도 없으면 그 글을 버전으로 남김: 다른 버전으로 바꾸면 사라지니까. 남긴 버전의 순서 (안 남겼으면 -1) */
 export async function keepUnsaved(f) {
     const ch = cardChar(), text = document.getElementById(f.area)?.value ?? '';
     if (!ch || !text.trim() || f.list.some(x => same(x.content, text))) return -1;
@@ -98,13 +98,13 @@ export async function keepUnsaved(f) {
     await ctx().writeExtensionField(ctx().characterId, 'alternate_fields', alts);
     return list.length - 1;
 }
-/** 기억한 판으로 → 바꾼 칸 [[칸 이름, 판 이름]]: 지금 글이 어느 저장판과도 다르면(직접 고친 글) 그 칸은 건드리지 않음 */
+/** 기억한 버전으로 → 바꾼 칸 [[칸 이름, 버전 이름]]: 지금 글이 어느 저장 버전과도 다르면(직접 고친 글) 그 칸은 건드리지 않음 */
 export function applyCard(state) {
     const done = [];
     if (!state) return done;
     for (const f of cardFields()) {
         const want = state[f.key];
-        // 순서 · 이름이 둘 다 맞는 판 → 없으면 이름이 같은 첫 판 (판을 지우거나 옮긴 경우)
+        // 순서 · 이름이 둘 다 맞는 버전 → 없으면 이름이 같은 첫 버전 (버전을 지우거나 옮긴 경우)
         const target = want?.e ? { title: tr`Empty`, content: '' } : want && (f.list[want.i]?.title === want.t ? f.list[want.i] : f.list.find(x => x.title === want.t));
         const area = document.getElementById(f.area);
         if (!target || same(target.content, area.value) || (area.value.trim() && !f.list.some(x => same(x.content, area.value)))) continue;

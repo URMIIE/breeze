@@ -52,7 +52,7 @@ function addCatHtml() {
     const rows = groups.map(g => `<div class="qrs-addcat-row">${g.name ? `<span class="qrs-addcat-group">${esc(g.name)}</span>` : ''}${g.buttons.join('')}</div>`).join('');
     return `<div class="qrs-addcat"><div class="qrs-addcat-title">넣을 카테고리</div>${rows}</div>`;
 }
-/** 방금 넣은 QR에 고른 카테고리를 붙임. 직접 고른 것으로 적어서 AI 정리가 옮기지 않음(QR 보기 창에서 고친 것과 같은 꼴) */
+/** 방금 넣은 QR에 고른 카테고리를 붙임. 직접 고른 것으로 적어서 AI 정리가 옮기지 않음(QR 보기 창에서 고친 것과 같은 형식) */
 function placeInAddCat(set, qrs = set?.qrList ?? []) {
     const cat = chosenAddCat();
     if (!cat || !set) return;
@@ -250,7 +250,7 @@ async function importSetFile(file) {
     if (setOnSameFile(data.name)) { sameNameSets.push(data); return; }
     await addSetFromFile(data);
 }
-/** 실리태번 가져오기가 보는 것(version, name)에, 그다음 읽다가 멈출 꼴까지 미리 봄 */
+/** 실리태번 가져오기가 보는 것(version, name)에, 그다음 읽다가 멈출 형식까지 미리 봄 */
 function setFileProblem(data) {
     if (data?.type === 'qr-shelf-export') return '파일은 책장 정리 결과예요. 설정의 가져오기에서 넣어 주세요.';
     if (!Number.isInteger(data?.version) || typeof data.name !== 'string' || !data.name.trim()) return '파일에는 QR 세트가 없어요.';

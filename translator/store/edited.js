@@ -78,9 +78,9 @@ function keepWithoutLead(message, source, hash, hashOf) {
 }
 
 /**
- * 메시지가 바뀌었다는 신호가 왔을 때 부른다.
+ * 메시지가 바뀌었다는 이벤트가 왔을 때 부른다.
  * @param {object} message  @param {string} source 지금 원문(매크로를 푼 글)  @param {string} hash 지금 원문의 해시
- * @param {RegExp[]} [hold] 그 답의 뺄 글 규칙(문단을 번역할 때와 같은 덩이로 자르려고)
+ * @param {RegExp[]} [hold] 그 답의 뺄 글 규칙(문단을 번역할 때와 같은 덩어리로 자르려고)
  * @param {(text: string) => string | number} [hashOf] 글의 해시(getStringHash). 원문 앞 덩어리만 빠졌는지 가릴 때 쓴다
  * @returns {'same' | 'pictures' | 'kept' | 'detached'} same: 번역이 없거나 원문이 그대로 · pictures: 그림 표시만 바꿈 · kept: 번역을 남김(store/pairs.js carry, 또는 앞 덩어리만 뗌) · detached: 번역을 떼어 맡아 둠
  */
@@ -97,15 +97,15 @@ export function sourceEdited(message, source, hash, hold = [], hashOf = null) {
 
 /**
  * 이 답을 번역할 때 그대로 쓸 번역: 문단 원문 지문 → { 번역 글, 그 조각에 걸린 것(짝 기록에 적혀 있으면) }.
- * 원문이 그대로면 null(그때 누른 번역은 새 번역을 받으려는 것이다). 번역문은 원문이 바뀌어 떼어 둔 것, 없으면 지금 붙어 있는 것.
+ * 번역한 뒤 원문을 고치지 않았으면 null(그때 누른 번역은 새 번역을 받으려는 것이다). 번역을 남긴 채 원문만 고친 기록에는 edited 가 적혀 있다(store/pairs.js markEdited). 번역문은 원문이 바뀌어 떼어 둔 것, 없으면 지금 붙어 있는 것.
  * 걸린 것은 엔진이 지금 설정과 견준다(job/engine.js fromPrior: 사람 · 말투 · 용어가 바뀐 문단은 그대로 쓰지 않는다).
- * @param {RegExp[]} hold 그 답의 뺄 글 규칙(번역문을 번역할 때와 같은 덩이로 자르려고)
+ * @param {RegExp[]} hold 그 답의 뺄 글 규칙(번역문을 번역할 때와 같은 덩어리로 자르려고)
  * @returns {Map<string, { text: string, depends?: any }> | null}
  */
 export function priorFor(message, source, hold) {
     const kept = taken.get(message);
     const saved = kept?.pairs ?? message?.extra?.llmt_pairs, before = kept?.text ?? translationOf(message);
-    if (!saved || !before || saved.s === mark(source)) return null;
+    if (!saved || !before || (saved.s === mark(source) && !saved.edited)) return null;
     const prior = reusable(saved, before, hold), depends = dependsOf(saved);
     return prior.size ? new Map([...prior].map(([key, text]) => [key, { text, depends: depends.get(key) }])) : null;
 }

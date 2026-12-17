@@ -206,7 +206,7 @@ export function place(card, x, y) {
     const ceil = br && !barLow ? br.bottom + 8 : 8, floor = br && barLow ? br.top - 8 : innerHeight - 8;
     card.style.top = `${Math.max(ceil, Math.min(y + 14, floor - h))}px`;
 }
-// 휴대폰(좁은 화면): 조절 칸을 화면 아래에서 올라오는 판으로
+// 휴대폰(좁은 화면): 조절 칸을 화면 아래에서 올라오는 패널로
 export const sheet = () => matchMedia('(max-width: 700px)').matches;
 
 // 되돌리기 기록: 이전으로(undo) · 앞으로(redo) · 처음으로. 새로 고치면(remember) 앞으로 갈 기록은 지움

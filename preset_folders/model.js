@@ -2,7 +2,7 @@
 // 저장 자리: extension_settings.breeze.options.preset_folders (api.options()).
 //   view 'mine' | 'name', two(두 단), fold(지난 버전 접기), (새 프리셋은 늘 같은 계열 폴더에 자동으로 넣음, 옵션 없음. 예전 autoNew 값은 안 씀),
 //   folders [{id,name,parentId,color,memo}], items {폴더 id: [이름]}, favorites [이름], notes {이름: 메모},
-//   open {mine: [id], name: [열쇠]}, nameFixed {이름: 열쇠 또는 ''}, nameOrder [열쇠], nameItems {열쇠: [이름]}, nameLabels {열쇠: 이름}, nameNotes {열쇠: 메모},
+//   open {mine: [id], name: [키]}, nameFixed {이름: 키 또는 ''}, nameOrder [키], nameItems {키: [이름]}, nameLabels {키: 이름}, nameNotes {키: 메모},
 //   seen [이름](새 프리셋 알아채기)
 // 프리셋 칸(#settings_preset_openai)의 글이 프리셋 이름이다(값은 목록 번호).
 import { openai_settings, openai_setting_names, oai_settings } from '../../../../openai.js';
@@ -188,7 +188,7 @@ export function movePresets(list, to) {
     const autoOf = S.view === 'name' ? autoKeys() : null;   // 여러 개를 옮겨도 이름별 묶기는 한 번만(이름 목록은 옮기는 동안 그대로)
     batch(() => { for (const n of list.slice().reverse()) movePreset(n, to, null, true, autoOf); });
 }
-/** 이름별 보기에서 프리셋이 이름으로 들어갈 열쇠를 찾는 함수(없으면 LOOSE) */
+/** 이름별 보기에서 프리셋이 이름으로 들어갈 키를 찾는 함수(없으면 LOOSE) */
 function autoKeys() {
     const key = new Map();
     for (const g of autoGroups(names()).groups) for (const n of g.items) key.set(n, g.key);

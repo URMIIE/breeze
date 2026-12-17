@@ -9,12 +9,12 @@ let resting = null;   // 같은 뿌리의 다른 번역 확장이 먼저 올라�
 // 다른 확장도 같은 답을 번역하나: 이름, 표시로 찾지 않고 동작으로 본다. 생성 요청(fetch, XHR)이 나갈 때만,
 // breeze 번역이 아닌 따로 깐 확장이 낸 요청이 '채팅의 답 하나를 번역하라는 요청'이면(짜임으로 가림, lib/translate-request.js) 그 확장도 번역 중.
 // 답이 온 뒤 언제 눌렀든 잡는다. breeze 번역은 쉬지 않고 계속 하고 번역 설정 칸에만 한 줄 적는다(api.note, 새로고침 전까지). 요청은 손대지 않고 그대로 보낸다
-// 생성 요청 주소(실리태번 백엔드, 바로 부르는 모델 API). 이 밖의 요청은 호출 기록도 안 뜸
+// 생성 요청 주소(실리태번 백엔드, 바로 부르는 모델 API). 이 밖의 요청은 스택도 안 뜸
 const GENERATE_URL = /\/generate|\/completions(\?|$)|:(stream)?generateContent|\/v1\/messages(\?|$)/i;
 let noticed = false;
 async function check(stack, body) {
     const { OWN_ROOT } = await import('../lib/core_caller.js');
-    // breeze 번역이 낸 요청(호출 기록에 breeze 의 translator 폴더 파일이 있음)은 뺌
+    // breeze 번역이 낸 요청(스택에 breeze 의 translator 폴더 파일이 있음)은 뺌
     if (stack.includes(`${OWN_ROOT}translator/`)) return;
     const { translatedAnswer } = await import('../lib/translate-request.js');
     if (!translatedAnswer(body, api?.ctx().chat)) return;
@@ -25,7 +25,7 @@ async function check(stack, body) {
     noticed = true;
     api.note('{who}에서도 같은 답을 번역해서 번역 요청이 두 번 나가요.', who);
 }
-// 호출 기록에서 요청을 낸 쪽만 남김. fetch 를 감싼 확장 파일은 기록 위쪽(실리태번 파일보다 위)에 끼므로 빼고,
+// 스택에서 요청을 낸 쪽만 남김. fetch 를 감싼 확장 파일은 기록 위쪽(실리태번 파일보다 위)에 끼므로 빼고,
 // 실리태번 파일 아래의 확장 파일(실리태번 요청 함수를 부른 확장)을 본다. 실리태번 본 생성처럼 아래에 확장이 없으면 빈 글(누구도 아님)
 let deepStack = null, stackUrls = null;
 function requesterPart(stack) {
@@ -38,7 +38,7 @@ function requesterPart(stack) {
     // 확장이 fetch 를 바로 부른 경우: 그 밑이 실리태번의 이벤트나 클릭 전달이면 위 덩어리의 맨 아래가 부른 쪽
     return /\/(events\.js|lib\.js|lib\/)/.test(urls[firstCore]) ? urls.slice(0, firstCore).join('\n') : '';
 }
-// 생성 요청이면 지금 호출 기록을 떠서 뒤에서 봄(요청은 기다리지 않음)
+// 생성 요청이면 지금 스택을 떠서 뒤에서 봄(요청은 기다리지 않음)
 function look(method, url, body) {
     try {
         if (noticed || !deepStack || typeof body !== 'string' || String(method || 'GET').toUpperCase() !== 'POST' || !GENERATE_URL.test(String(url || ''))) return;
@@ -92,7 +92,7 @@ function place() {
     if (was !== panel.parentElement && drawer?.parentElement) { const mark = document.createComment('breeze'); drawer.parentElement.append(mark); mark.remove(); }
 }
 
-/** 마법봉 메뉴의 '번역' 줄: 번역 설정 전체(번역 설정 판)를 연다. 번역기가 돌지 않으면 false(breeze 창의 세부 설정으로) */
+/** 마법봉 메뉴의 '번역' 줄: 번역 설정 전체(번역 설정 패널)를 연다. 번역기가 돌지 않으면 false(breeze 창의 세부 설정으로) */
 export async function openFromWand() {
     if (!fresh) return false;
     const panels = await import('../translator/ui/panel/open.js');
@@ -140,7 +140,7 @@ function closeDetails(box) {
     }
 }
 
-// 세부 설정 칸: '확장 창에도 보이기'와, 번역 설정 첫 화면(떠 있는 판을 열지 않고 여기서 바로 고친다)
+// 세부 설정 칸: '확장 창에도 보이기'와, 번역 설정 첫 화면(떠 있는 패널을 열지 않고 여기서 바로 고친다)
 export function options(box, a) {
     api = a;
     closeDetails(box);

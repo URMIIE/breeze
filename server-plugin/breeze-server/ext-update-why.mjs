@@ -3,7 +3,7 @@
 // 여기서는 그 확장 폴더의 git 상태를 읽기만 해서(아무것도 받거나 바꾸지 않음) 어느 단계에서 왜 막혔는지 한두 줄로 알려 준다.
 //   · git status 는 색인 파일을 고쳐 쓰는 일이 있어 GIT_OPTIONAL_LOCKS=0 으로 막음
 //   · 원격 확인은 ls-remote(원격 목록을 묻기만, 내 저장소의 참조를 안 바꿈)
-//   · 새 판 내용은 실리태번이 실패 직전에 받아 둔 것(fetch 결과)이 있을 때만 견줌
+//   · 새 버전 내용은 실리태번이 실패 직전에 받아 둔 것(fetch 결과)이 있을 때만 견줌
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -47,7 +47,7 @@ function cause(code, fill = {}) {
 }
 const fileList = (names) => (names.length > SHOW_FILES ? `${names.slice(0, SHOW_FILES).join(', ')} 외 ${names.length - SHOW_FILES}개` : names.join(', '));
 
-// 원격 확인이 실패한 글로 갈래: 저장소가 없거나 막힘 / 연결 문제
+// 원격 확인이 실패한 글로 분류: 저장소가 없거나 막힘 / 연결 문제
 const GONE = /repository not found|authentication failed|could not read username|permission denied|access denied|\b40[134]\b/i;
 const realOf = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 
@@ -89,7 +89,7 @@ async function localFiles(dir) {
     return { changed, untracked };
 }
 
-// 3단계: 새 판과 겹치는 내 파일 · 갈라짐. 새 판 커밋이 이 폴더에 없으면(실리태번이 받기 전에 멈춤) 고친 파일 수만
+// 3단계: 새 버전과 겹치는 내 파일 · 갈라짐. 새 버전 커밋이 이 폴더에 없으면(실리태번이 받기 전에 멈춤) 고친 파일 수만
 async function checkMerge(dir, hash) {
     const { changed, untracked } = await localFiles(dir);
     const have = await git(dir, ['cat-file', '-e', `${hash}^{commit}`]);
@@ -121,7 +121,7 @@ async function diagnose(dir) {
     return found.length ? found.slice(0, 2) : [cause('unknown')];
 }
 
-// 확장 폴더 찾기: 실리태번 /update 처리기와 같은 자리(전역 = 모두가 쓰는 폴더, 아니면 사용자 확장 폴더), 같은 이름 거르기
+// 확장 폴더 찾기: 실리태번 /update 처리기와 같은 자리(전역 = 모두가 쓰는 폴더, 아니면 사용자 확장 폴더), 같은 이름 걸러내기
 // route: 오류를 500 으로 답하는 감싸기(index.mjs)
 export function extUpdateWhyRoutes(router, root, route) {
     const sanitize = createRequire(path.join(root, 'package.json'))('sanitize-filename');

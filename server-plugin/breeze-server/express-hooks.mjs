@@ -67,7 +67,7 @@ function originalText(file) {
 function applyPatch(text, patch) {
     let t = text;
     for (const step of patch.steps) {
-        // apply: 글자 그대로가 아니라 코드 모양으로 자리를 찾는 조각(압축돼서 판마다 이름이 바뀌는 파일용). 못 찾으면 null
+        // apply: 글자 그대로가 아니라 코드 모양으로 자리를 찾는 조각(압축돼서 버전마다 이름이 바뀌는 파일용). 못 찾으면 null
         if (step.apply) { const out = step.apply(t); if (out == null) return null; t = out; continue; }
         if (!t.includes(step.find)) return null;
         t = t.replace(step.find, () => step.replace);
@@ -202,6 +202,7 @@ export function setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused, br
     status.paint_first = wanted('paint_first') ? 'on' : 'off';
     status.claims_early = wanted('claims_early') ? 'on' : 'off';
     status.format_hooks = wanted('format_hooks') ? 'on' : 'off';
+    status.extension_later = wanted('extension_later') ? 'on' : 'off';
     for (const [f] of OWN_PLACES) status[f] = wanted(f) ? 'on' : 'off';
     const guardKeys = OWN_PLACES.filter(([f]) => status[f] === 'on').map(([, key]) => key);
     const patches = CLIENT_PATCHES.filter(p => status[p.feature] === 'on');
@@ -271,7 +272,7 @@ export function setupApp(app, { makeLayer, countBusy, undo, wanted, isPaused, br
     // 로딩 화면 CSS 는 사용자 CSS 단계보다, 나머지는 정적 파일 단계보다 앞에 있어야 함(사용자 CSS 단계가 더 앞이라 한 겹으로 충분)
     const layer = makeLayer(null, null, serve);
     if (!insertBefore('userCssMiddleware', layer) && !insertBefore('serveStatic', layer)) {
-        for (const f of ['regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash']) if (status[f] === 'on') rest(f, '정적 파일 단계를 못 찾음');
+        for (const f of ['regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'extension_later']) if (status[f] === 'on') rest(f, '정적 파일 단계를 못 찾음');
         if (status.lazy_load === 'on') rest('lazy_load', '정적 파일 단계를 못 찾음');
     }
 }

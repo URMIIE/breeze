@@ -93,13 +93,6 @@ export function wideKey(el) {
     if (el.matches('#top-settings-holder .drawer-content')) return 'panel';
     return null;
 }
-function kinds(el) {
-    const k = new Set();
-    // 메시지 글자 크기 · 프로필 사진 크기는 '이 칸'(글자 크기 · 폭)이 모든 메시지의 같은 자리에 걸려서 따로 두지 않음(둘이 나란히 있으면 헷갈렸음).
-    // 예전에 저장한 값(font · avatar)은 그대로 적용되고 고친 것 목록에서 지울 수 있음
-    k.add('noFont');
-    return k;
-}
 // 슬라이더 처음 자리는 지금 화면에서 잰 값(테마대로일 때도 지금 크기에서 시작)
 export const SLIDERS = {
     panel: { label: '설정 패널 폭', min: 300, max: 1600, step: 10, unit: 'px', now: (el) => Math.round(el.closest('.drawer-content')?.getBoundingClientRect().width || 600) },

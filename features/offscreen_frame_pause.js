@@ -7,10 +7,12 @@
 //   iframe 이 새로 생기는 건 #chat 에 붙는 요소만 보고 안에 iframe 이 있을 때만 일한다(글이 흘러 들어올 때 문서 전체를 다시 찾지 않게).
 import { onChatAdded } from '../lib/chat-added.js';
 import { styledBy, isCoreOrBuiltIn } from '../lib/who.js';
+import { overlapFor, nested } from '../lib/overlap.js';
 
 const PAUSE_ID = 'etk-frame-pause';
 const PAUSE_CSS = '*,*::before,*::after{animation-play-state:paused!important}';
 let io = null, unwatch = null, chat = null, api = null, noticed = false;
+let ov = null;   // 겹침 판정(lib/overlap.js): 채팅을 열기 전에 CSS 규칙만 보고 미리. 미리 본 것은 쉬는 표시만 하고 멈추지는 않음
 let seen = new WeakSet();   // 지켜보는 iframe(끄면 비워서 다시 켤 때 있던 것도 다시 지켜본다)
 const off = new WeakSet();   // 지금 화면 밖인 iframe
 
@@ -39,11 +41,11 @@ function lookOther(frame) {
     if (noticed) return;
     const doc = docOf(frame);
     if (!doc || doc.getElementById(PAUSE_ID)) return;
-    if (!/^(hidden|auto)$/.test(getComputedStyle(frame).contentVisibility)) return;
+    if (!/^(hidden|auto)$/.test(getComputedStyle(frame).contentVisibility)) { ov?.dropGuess(); return; }
     noticed = true;
     styledBy(frame, 'content-visibility', v => /^(hidden|auto)$/.test(v)).then(w => {
         // 실리태번 본체나 내장 확장(폴더 없음)은 실리태번 기본 동작이라 알리지 않음
-        if (isCoreOrBuiltIn(w)) { noticed = false; return; }
+        if (isCoreOrBuiltIn(w)) { noticed = false; ov?.dropGuess(); return; }
         api?.rest('notice', { saw: '화면 밖 상태창은 이미 그리지 않고 있어요.', who: w });
     }).catch(() => { noticed = false; });
 }
@@ -70,9 +72,13 @@ export function start(a) {
     io = new IntersectionObserver(onIntersect, { rootMargin: '50% 0px 50% 0px' });
     chat.querySelectorAll('iframe').forEach(watch);
     unwatch = onChatAdded(onAdded);
+    ov = overlapFor(a);
+    ov.css({ place: '#chat', make: () => nested(['mes', 'mes_block', 'mes_text'], 'iframe'), prop: 'content-visibility', test: v => /^(hidden|auto)$/.test(v), when: () => !noticed },
+        (who) => ({ saw: '화면 밖 상태창은 이미 그리지 않고 있어요.', who }));
 }
 
 export function stop() {
+    ov?.stop(); ov = null;
     unwatch?.(); unwatch = null;
     io?.disconnect(); io = null;
     chat?.querySelectorAll('iframe').forEach(f => { f.removeEventListener('load', onLoad); setPaused(f, false); });

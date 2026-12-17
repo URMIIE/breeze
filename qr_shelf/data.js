@@ -171,7 +171,7 @@ export function collect({ withHidden = false } = {}) {
     }
     return items;
 }
-/** QR 하나만 collect() 와 같은 꼴로(책장에 안 보이는 QR 이면 null). 하나 찾으려고 목록 전체를 만들지 않게 */
+/** QR 하나만 collect() 와 같은 형식으로(책장에 안 보이는 QR 이면 null). 하나 찾으려고 목록 전체를 만들지 않게 */
 export function shelfItemOf(set, qr) {
     const s = S();
     if ((s.hiddenSets ?? []).includes(set.name)) return null;
@@ -203,7 +203,7 @@ function toSendMode(text) {
     });
 }
 
-// /send 로 지시를 채팅에 올리고 /trigger 로 답을 받는 QR 을 /gen 꼴로 바꿈: 내 메시지가 채팅에 안 생김.
+// /send 로 지시를 채팅에 올리고 /trigger 로 답을 받는 QR 을 /gen 형식으로 바꿈: 내 메시지가 채팅에 안 생김.
 // 올린 지시를 나중에 지우거나 숨기는 줄은 /gen 에선 다른 메시지를 건드리므로 같이 바꾸거나 뺌:
 //  · /trigger 뒤 '/sub {{lastMessageId}} 1 | /cut {{pipe}}' → 뺌
 //  · /send 와 /trigger 사이 '/setvar key=X {{lastMessageId}}' + 뒤의 '/hide|/cut {{getvar::X}}' → 뺌

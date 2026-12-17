@@ -23,7 +23,7 @@ async function coverer() {
 }
 const restSame = (saw, who) => resting.rest('same', { saw, who: who || UNKNOWN, whoLater: isOther(who) ? undefined : coverer });
 const CLOSE_LIKE = /close|dismiss|닫기/i;
-// 알림 바로 안에서 실리태번 칸(제목, 글, 진행 막대, ×)과 breeze 것이 아닌 닫기 꼴 요소
+// 알림 바로 안에서 실리태번 칸(제목, 글, 진행 막대, ×)과 breeze 것이 아닌 닫기 형식 요소
 function otherClose(toast) {
     for (const el of toast?.children || []) {
         if (/(^|\s)(toast-close-button|toast-title|toast-message|toast-progress)(\s|$)/.test(el.className) || /etk-/.test(el.className)) continue;

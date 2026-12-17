@@ -3,7 +3,7 @@
 
 // 줄로 볼 요소. 줄 안에 또 든 것은 바깥 줄 하나로 본다(속 버튼만 따로 누르면 줄의 처리가 안 돎)
 const ITEM = '.list-group-item, .extensionsMenuExtensionButton, button, a, [role="button"]';
-// 줄 열쇠를 읽는 차례. 예전 메뉴 꾸미기 확장이 같은 차례로 열쇠를 저장해 두어서, 그 숨김 · 차례 설정을 그대로 옮길 수 있게 맞춤
+// 줄 키를 읽는 차례. 예전 메뉴 꾸미기 확장이 같은 차례로 키를 저장해 두어서, 그 숨김 · 차례 설정을 그대로 옮길 수 있게 맞춤
 const KEY_ATTRS = ['id', 'data-extension-name', 'data-name', 'data-module', 'data-i18n', 'title', 'aria-label'];
 const TOGGLE_ICON = /^fa-toggle-(on|off)$/;
 
@@ -94,7 +94,7 @@ function placeOver(root, el, at) {
 // 옆 메뉴를 띄우는 확장의 자리 계산(Popper)은 한 박자 뒤에 끝나서, 두 프레임 뒤에 메뉴를 제자리로
 const releaseProbe = () => requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('bw-probe')));
 
-/** 열쇠로 원래 줄을 찾아 대신 누름. at = 우리 아이콘의 화면 자리 */
+/** 키로 원래 줄을 찾아 대신 누름. at = 우리 아이콘의 화면 자리 */
 export function press(key, at) {
     const root = menuRoot();
     const item = readMenu().find(i => i.key === key);

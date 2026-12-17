@@ -1,4 +1,4 @@
-// 설정 창 틀: PC 에서 끌어 옮기기 · 크기 바꾸기, 휴대폰에서 아래 창 높이, 창 자리 맞추기.
+// 설정 창 프레임: PC 에서 끌어 옮기기 · 크기 바꾸기, 휴대폰에서 아래 창 높이, 창 자리 맞추기.
 import { sheetDrag } from '../lib/sheet_drag.js';
 
 // index.js 가 가진 것(설정 · 창 · 목록): 순환 import 를 만들지 않게 index.js 가 읽힐 때 connect 로 넘겨 받음

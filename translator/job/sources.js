@@ -42,7 +42,7 @@ export function gatherNow(context, layers, base) {
     const profileId = view.settings.model || base.profileId;
     // 다른 프로필을 고르면 옛 설정의 '모델 덮어쓰기'는 쓰지 않는다(그 프로필의 모델로 보낸다)
     const settings = { ...base, profileId, model: profileId === base.profileId ? base.model : '', prompt: lang => promptFor(context.extensionSettings, view, lang) };
-    // 정해 둔 번역어를 꺼 두면 이름과 사람의 한글 표기를 싣지 않는다. 기억의 열쇠가 이 둘로 만들어져 꺼 둔 동안의 번역이 켠 때의 것과 섞이지 않는다
+    // 정해 둔 번역어를 꺼 두면 이름과 사람의 한글 표기를 싣지 않는다. 기억의 키가 이 둘로 만들어져 꺼 둔 동안의 번역이 켠 때의 것과 섞이지 않는다
     const on = termsOn(context.extensionSettings);
     // 목록에서 뺀 사람은 말투를 싣지 않는다. 이름 표기는 남긴다(같은 이름이 답마다 다른 표기로 나오지 않게)
     const kept = view.people.map(p => (isHidden(view, p) ? withoutSpeech(p) : p));

@@ -1,4 +1,4 @@
-import { start as searchStart, stop as searchStop } from './extension_search.js';   // '확장 관리' 창 검색칸(예전엔 따로 켜는 기능이었음)
+import { start as searchStart, stop as searchStop } from './extension_panel/search.js';   // '확장 관리' 창 검색칸(예전엔 따로 켜는 기능이었음)
 // 확장 창을 월드인포 창처럼: 왼쪽에 태그별 확장 목록, 오른쪽에 고른 확장 하나.
 // 실리태번 확장 창은 확장마다 접힌 칸을 두 줄로 쭉 늘어놓아서, 확장이 많으면 접어 둬도 길고 찾기 어려웠음.
 // 좁은 창(휴대폰)은 다른 화면으로 넘어가지 않음: 맨 위 '지금 보는 확장' 줄을 누르면 그 밑으로 목록이 펼쳐지고, 고르면 접히며 바로 아래에 그 확장.
@@ -8,13 +8,13 @@ import { start as searchStart, stop as searchStop } from './extension_search.js'
 // 확장의 설정 칸은 옮기지 않음(확장은 자기 칸이 넣어 둔 자리에 있다고 보고 버튼을 찾거나 내용을 바꿈): 제자리에 두고 고른 것만 보이게, 나머지는 가림.
 // 다른 도구가 숨겨 둔 확장은 목록에도 안 넣음. 나중에 끼어드는 확장도 들어옴. 끄면 원래 모양으로.
 import { koMatch } from '../lib/ko-match.js';
-import * as updates from './extension_panel_updates.js';   // 새 버전 표시 · 업데이트(설정에서 끌 수 있음)
-import * as toggles from './extension_panel_toggle.js';   // 확장 켜고 끄기 스위치 · 쉬는 확장 보기
-import * as unlisted from './extension_panel_unlisted.js';   // 숨김 밑 '설정 칸 없는 확장' 묶음
+import * as updates from './extension_panel/updates.js';   // 새 버전 표시 · 업데이트(설정에서 끌 수 있음)
+import * as toggles from './extension_panel/toggle.js';   // 확장 켜고 끄기 스위치 · 쉬는 확장 보기
+import * as unlisted from './extension_panel/unlisted.js';   // 숨김 밑 '설정 칸 없는 확장' 묶음
 import { claimPlace } from '../lib/own-place.js';   // 테마 · 다른 확장 CSS 가 확장 창 배치를 바꾸는 규칙을 빼서 이 배치가 늘 이기게
 import { esc } from '../lib/util.js';
 import { fromClasses, isThirdParty } from '../lib/who.js';
-import { bare } from './extension_panel_updates.js';
+import { bare } from './extension_panel/updates.js';
 let api = null, side = null, observer = null, resizer = null, timer = 0;
 let units = [], opened = new Set(), dragging = null;
 // edit: 이름 치는 중인 태그({ id } · 새 태그는 id 없음), confirm: 지울지 묻는 중인 태그. 창을 띄우지 않고 그 자리에서
@@ -179,14 +179,14 @@ function row(u, sec) {
 const powerHtml = (ext, on, name) => (ext
     ? `<i class="etk-xp-sw fa-solid fa-power-off interactable${on ? ' etk-on' : ''}" role="switch" aria-checked="${on}" tabindex="0" title="${esc(name)} ${on ? '끄기' : '켜기'}"></i>`
     : '<span class="etk-xp-sw etk-xp-swnone"></span>');
-// 확장 켜고 끄기를 누르면 목록 위에 갈래 둘: '켜진 확장'(평소 목록 + 이름 앞 전원 표시) · '쉬는 확장'(아래 이름 버튼)
+// 확장 켜고 끄기를 누르면 목록 위에 분류 둘: '켜진 확장'(평소 목록 + 이름 앞 전원 표시) · '쉬는 확장'(아래 이름 버튼)
 function powerTabs() {
     const rest = toggles.ready() ? toggles.resting().filter(x => !x.on).length : '';
     const live = units.filter(u => { const n = toggles.ownerOf(u); return !n || toggles.isOn(n); }).length;
     const tab = (id, label, n) => `<span class="etk-xp-ptab interactable${ui.powerTab === id ? ' etk-on' : ''}" tabindex="0" data-tab="${id}">${label} <small>${n}</small></span>`;
     return `<div class="etk-xp-ptabs">${tab('on', '켜진 확장', live)}${tab('rest', '쉬는 확장', rest)}</div>`;
 }
-// '쉬는 확장' 갈래: 꺼 둔 확장을 두 칸으로(이름 앞 전원 표시, 누르면 켬 표시, 다시 누르면 취소). 태그 정리 없이 이름순, 찾기에 걸린 것만.
+// '쉬는 확장' 분류: 꺼 둔 확장을 두 칸으로(이름 앞 전원 표시, 누르면 켬 표시, 다시 누르면 취소). 태그 정리 없이 이름순, 찾기에 걸린 것만.
 // 화면 글을 다른 언어로 바꿔 주는 확장이 있으면 그린 뒤에 이름이 바뀜: 바뀐 이름을 적어 두고(shownName) 그 이름으로 줄 세우고 찾음
 const shownName = new Map();   // 실리태번 확장 이름 → 화면에 보인 이름
 const restText = (x) => shownName.get(x.name) || x.display;
@@ -197,7 +197,7 @@ function restBlock() {
     const item = (x) => `<span class="etk-xp-restname interactable${x.on ? ' etk-on' : ''}" role="switch" aria-checked="${x.on}" tabindex="0" data-ext="${esc(x.name)}" title="${esc(x.display)} ${x.on ? '켜기 취소' : '켜기'}"><i class="fa-solid fa-power-off"></i><span class="etk-xp-restlabel">${esc(x.display)}</span></span>`;
     return `<div class="etk-xp-rest">${shown.map(item).join('')}</div>`;
 }
-// 숨김 밑 '설정 칸 없는 확장': 켜져 있는데 확장 창에 칸이 없는 확장(extension_panel_unlisted.js 가 셈). 눌러도 열 칸이 없어 이름만,
+// 숨김 밑 '설정 칸 없는 확장': 켜져 있는데 확장 창에 칸이 없는 확장(extension_panel/unlisted.js 가 셈). 눌러도 열 칸이 없어 이름만,
 // 켜고 끄기 모드에선 이름 앞 전원 표시. 태그, 끌기, 즐겨찾기, 숨기기는 없음. 다 세기 전이나 하나도 없으면 묶음째 안 그림
 function unlistedSection() {
     const all = unlisted.list();
@@ -667,8 +667,8 @@ function startRowDrag(e, r) {
         cleanup();
         if (started) render();
     };
-    // 손가락: 끌기 신호는 터치 신호로 받음. 손가락을 움직이는 순간 브라우저가 화면 스크롤로 넘겨받으며 포인터 신호를 끊어(pointercancel)
-    //   길게 눌러 집은 줄을 끌 수 없었음: 터치 신호는 그 뒤에도 끝까지 옴. 집은 뒤엔 화면이 안 스크롤되게 막음
+    // 손가락: 끌기 이벤트는 터치 이벤트로 받음. 손가락을 움직이는 순간 브라우저가 화면 스크롤로 넘겨받으며 포인터 이벤트를 끊어(pointercancel)
+    //   길게 눌러 집은 줄을 끌 수 없었음: 터치 이벤트는 그 뒤에도 끝까지 옴. 집은 뒤엔 화면이 안 스크롤되게 막음
     const noScroll = (te) => { if (started) { if (te.cancelable) te.preventDefault(); const p = te.touches[0]; if (p) { lastX = p.clientX; lastY = p.clientY; mark(p.clientX, p.clientY); } } else if (touch) { const p = te.touches[0]; if (p && Math.hypot(p.clientX - sx, p.clientY - sy) > 8) cleanup(); } };
     const touchUp = () => up();
     const cleanup = () => {
@@ -677,7 +677,7 @@ function startRowDrag(e, r) {
         document.removeEventListener('touchmove', noScroll, true); document.removeEventListener('touchend', touchUp, true); document.removeEventListener('touchcancel', touchUp, true); window.removeEventListener('blur', up);
         ghost?.remove(); over?.classList.remove('etk-drop'); at?.classList.remove('etk-drop-before', 'etk-drop-after'); r.classList.remove('etk-dragging');
     };
-    // 신호는 문서에서 받음: 끄는 중에 목록을 다시 그려도 놓기를 받게
+    // 이벤트는 문서에서 받음: 끄는 중에 목록을 다시 그려도 놓기를 받게
     if (touch) {
         t = setTimeout(() => { begin(); mark(sx, sy); navigator.vibrate?.(10); }, 350);
         document.addEventListener('touchmove', noScroll, { passive: false, capture: true });
@@ -698,26 +698,20 @@ function quickHide() {
         if (key === last) for (const c of cols()) c.classList.toggle('etk-xp-curcol', c.contains(holder));
     }
 }
-// 겹침 알아채기(알리기만, breeze 는 계속 함): 창을 다시 짤 때 한 번.
-// ① 확장 칸 두 줄(#extensions_settings, #extensions_settings2)에 처음 있던 확장 덩어리가 그 밖으로 옮겨졌으면 다른 쪽이 창을 다시 짜는 것
-// ② 확장 창 안에 실리태번 틀에도 우리 것도 아닌 칸(목록이나 탭 줄)이 끼어 있으면 같은 일을 하는 다른 쪽이 있는 것. 칸 몇 개만 훑음
-// 실리태번 본체나 내장 확장(폴더 없음)이 붙인 것은 알리지 않음
+// 겹침 알아채기: 창을 다시 짤 때 한 번. 확장 칸 두 줄(#extensions_settings, #extensions_settings2)에 처음 있던 확장 덩어리가
+// 셋 넘게, 그리고 절반 넘게 다른 확장의 칸으로 옮겨졌으면 다른 쪽이 창을 다시 짜는 것 → 쉼
+// (한둘은 그 확장이 자기 설정을 자기 창으로 옮긴 것이고, 확장 창에 칸 하나를 더 넣은 것은 같은 일이 아님. 전에는 그것만으로 쉬었음, 2026-12-17)
 const firstHolders = new Set();
-const SKIP = '#extensions_settings, #extensions_settings2, [class*="etk-"]';
+const MOVED_MIN = 3;
 async function lookOther() {
     if (rested.other) return;
     const columns = cols();
-    const tries = [];   // [무엇을 봤는지, 주인을 물을 요소]
-    for (const h of firstHolders) if (h.isConnected && !columns.some(c => c.contains(h)) && h.parentElement) { tries.push(['확장 창에 있던 설정 칸이 다른 곳으로 옮겨져 있어요.', h.parentElement]); break; }
-    for (const c of [...(block()?.children || [])].filter(x => x.classList.length && !x.matches(SKIP)).slice(0, 8)) tries.push(['확장 창에 원래 없던 칸이 들어 있어요.', c]);
-    // 실리태번 요소는 주인이 안 찾아지므로(클래스가 실리태번 CSS 에만 있음) 확장 폴더가 찾아진 것만 알림
-    for (const [saw, el] of tries) {
-        const who = await fromClasses(el).catch(() => null);
-        if (!isThirdParty(who) || rested.other) continue;
-        rested.other = { saw, who };
-        report();
-        return;
-    }
+    const moved = [...firstHolders].filter(h => h.isConnected && h.parentElement && !columns.some(c => c.contains(h)));
+    if (moved.length < MOVED_MIN || moved.length * 2 < firstHolders.size) return;
+    const who = await fromClasses(moved[0].parentElement).catch(() => null);
+    if (!isThirdParty(who) || rested.other) return;
+    rested.other = { saw: '확장 창에 있던 설정 칸이 다른 곳으로 옮겨져 있어요.', who };
+    report();
 }
 function rebuild() {
     scan();

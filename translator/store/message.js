@@ -1,6 +1,6 @@
 // 번역을 메시지에 붙이고 떼기. 화면(ui/)은 이 함수들만 부른다.
 //
-// 꼴은 옛 번역기와 같다(같은 채팅을 옛 번역기 · 다른 확장이 읽는다):
+// 형식은 옛 번역기와 같다(같은 채팅을 옛 번역기 · 다른 확장이 읽는다):
 //   extra.display_text               화면에 보이는 글. 실리태번이 mes 대신 이것을 그린다
 //   extra.original_translation_backup 원문을 보는 동안 치워 둔 번역문(있으면 '원문 보는 중')
 //   extra.llmt_pairs                 문단 짝 기록(store/pairs.js)
@@ -17,7 +17,7 @@ const WITH_TRANSLATION = ['llmt_before'];
 //   translation_edited  '이 원문의 번역은 사용자가 직접 고친 것'이라는 표시(원문 해시). 남겨 두면 옛 번역기가 모델이 새로 준 번역을
 //                       직접 고친 번역으로 알고 낱말 손질과 다시 번역을 건너뛴다.
 //   llmt_spans · original_text_for_translation  옛 번역기도 보는 대로 지우는 예전 기록.
-// 새로 적어 주지는 않는다(옛 번역기는 곧 없앨 것이라 그 꼴로 쓰는 코드를 늘리지 않는다). 그래서 옛 번역기로 돌아가면
+// 새로 적어 주지는 않는다(옛 번역기는 곧 없앨 것이라 그 형식으로 쓰는 코드를 늘리지 않는다). 그래서 옛 번역기로 돌아가면
 // 태그가 든 번역의 '번역 고치기'는 제 기록을 못 찾고(옛 번역기의 번역 기억에도 없다), 그 답은 옛 번역기로 다시 번역해야 고칠 수 있다.
 const STALE = ['translation_source', 'translation_edited', 'llmt_spans', 'original_text_for_translation'];
 

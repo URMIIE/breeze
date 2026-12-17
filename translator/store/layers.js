@@ -5,7 +5,7 @@
 //   chat  이 채팅만             chat_metadata.story_translation
 // 찾는 차례는 chat → card → all. 같은 사람은 위 쓰는 곳의 값이 이기고, 빈 칸만 아래에서 채운다.
 //
-// 한 쓰는 곳의 꼴: { v: 1, people: 사람[](core/people.js 꼴), names: [{ id, src, dst }], rules: [{ id, text }],
+// 한 쓰는 곳의 형식: { v: 1, people: 사람[](core/people.js 형식), names: [{ id, src, dst }], rules: [{ id, text }],
 //                   settings: { prompt?, model?, view? }, ignore: [목록에서 뺀 이름, 저장된 사람은 '@id'], prompts: { 프롬프트 id: { text?, title?, made?, removed? } }(all 에만. 고친 글 · 바꾼 이름 · 새로 만든 것 · 목록에서 뺀 것),
 //                   promptByLanguage: { en?, zh?, ja?: 프롬프트 id }(all 에만. 칸이 없는 언어는 옛 자리 것, 빈 글 = 정하지 않음),
 //                   order: [사람 줄 id](card 에만. 첫 화면 나온 사람들에서 끌어 정한 차례, 없는 사람은 그 아래 대사 많은 차례) }
@@ -25,12 +25,12 @@ import { newId } from '../../lib/util.js';
 export const SLOT = 'story_translation';
 export const PLACES = ['chat', 'card', 'all'];
 
-/** 파일 이름에 쓰는 짧은 해시(캐릭터 열쇠 → 글자 몇 개) */
+/** 파일 이름에 쓰는 짧은 해시(캐릭터 키 → 글자 몇 개) */
 export const hashOf = text => { let h = 5381; for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0; return h.toString(36); };
 /** 캐릭터(그룹)마다의 파일 이름 */
 export const cardFile = owner => `translation-${owner.group ? 'group' : 'character'}-${hashOf(String(owner.key))}.json`;
 
-/** 쓰는 곳 한 벌의 꼴(v: 1)인가 */
+/** 쓰는 곳 한 벌의 형식(v: 1)인가 */
 export const isLayerData = data => Boolean(data) && typeof data === 'object' && data.v === 1;
 
 /** 빠진 칸을 채운다(제자리에서) */

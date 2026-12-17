@@ -1,11 +1,11 @@
-// 테마 맞추기: 맞춘 값 내보내기 · 불러오기(아는 항목 · 아는 꼴만 받음).
+// 테마 맞추기: 맞춘 값 내보내기 · 불러오기(아는 항목 · 아는 형식만 받음).
 import { pickFile, downloadText } from '../../lib/files.js';
 import { SCREEN_KEYS, api, opts, themeName, themeOpt, tidy } from './settings.js';
 import { mode } from './session.js';
 import { resetNoMes } from './area-css.js';
 import { commit, paintBar, remember } from './bar.js';
 
-// ── 맞춘 값 내보내기 · 불러오기(이 테마 것만). 파일은 남이 만든 것일 수 있어, 아는 항목 · 아는 꼴의 값만 골라 넣음(셀렉터 · 색 글자는 CSS 에 그대로 들어가므로 규칙을 끝내거나 새로 여는 글자를 막음).
+// ── 맞춘 값 내보내기 · 불러오기(이 테마 것만). 파일은 남이 만든 것일 수 있어, 아는 항목 · 아는 형식의 값만 골라 넣음(셀렉터 · 색 글자는 CSS 에 그대로 들어가므로 규칙을 끝내거나 새로 여는 글자를 막음).
 // 기기에서 잰 값(사진 크기 규칙 · 메시지 간격 px · 목록 줄 원래 여백)은 화면 · 글꼴 · 깔린 확장에 따라 달라 빼고, 받은 쪽에서 다시 잼
 const FIT_NUM = ['width', 'height', 'minH', 'fontSize', 'padding', 'margin', 'pt', 'pr', 'pb', 'pl', 'mt', 'mr', 'mb', 'ml', 'gap', 'order', 'zoom', 'lineHeight', 'moveX', 'moveY', 'opacity'];
 const FIT_FLAG = ['unfloat', 'oneLine', 'stack', 'wrap', 'fit', 'unclip'];

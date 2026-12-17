@@ -1,12 +1,12 @@
 // 새 번역기가 엔진(run/translate.js)을 부르는 하나뿐인 입구. 번역 버튼, 다시 번역, 채팅 전부 번역이 전부 여기로 들어온다.
 // 번역은 나눠 보내지 않는다: 어떤 길이든 답 하나는 요청 한 번이다(엔진에 묶는 기준을 넘기지 않는다).
 //   답이 다 들어갈 출력 자리는 보내기가 글에 맞춰 싣는다(send/room.js). 요청이 더 나가는 것은 글이 오다 멈췄을 때(멈춤 감지)뿐이다. 끊긴 답은 받은 데까지만 쓴다.
-// 재료를 새 꼴로 받는다: 사람(store/layers.js 의 사람), 사람이 아닌 이름, 내 규칙, 앞 대화(job/earlier.js), 이번에만 붙일 조건 줄.
+// 재료를 새 형식으로 받는다: 사람(store/layers.js 의 사람), 사람이 아닌 이름, 내 규칙, 앞 대화(job/earlier.js), 이번에만 붙일 조건 줄.
 //
 // 문단 번역 기억(store/memory.js)을 여기서 읽고 쓴다. 기억은 이것 하나다:
 //   끊긴 번역 이어 받기, 멈춘 뒤 남은 부분만 다시 보내기, 같은 글(같은 첫 메시지)을 다시 번역하지 않기가 전부 이 기억을 쓴다.
 //   사용자가 번역을 손으로 고쳐 저장하면 바뀐 문단도 여기에 적는다(rememberEdited): 같은 문단이 다른 채팅에 나와도 고친 번역이 붙는다.
-//   넣지 않는 것: 모델이 거절한 조각(보내기의 거절 거르기가 답에서 빼므로 여기 오지 않는다), 원문 그대로 돌아온 조각,
+//   넣지 않는 것: 모델이 거절한 조각(보내기의 거절 걸러내기가 답에서 빼므로 여기 오지 않는다), 원문 그대로 돌아온 조각,
 //                 모델이 빠뜨린 보호 글을 되돌려 붙인 조각(다시 받으면 제대로 올 수 있다), 받은 뒤 확인에 걸린 조각(core/checks.js).
 //   fresh 면 기억을 읽지 않고 이 글의 문단 기억을 지운 뒤 새로 받는다: '다시 번역'은 늘 새로 받는다(기억이 남아 같은 번역이 다시 붙지 않게).
 //   새로 받은 것은 적는다. 그래서 도중에 끊겨 이어 받을 때는(fresh 없이) 이번에 받은 문단만 기억에 있다.
@@ -108,14 +108,14 @@ const dependsOf = (p, piece, reused = new Map()) => {
 // 차례를 넣어 만든 옛 지문으로 적힌 줄도 읽는다(새로 적는 것은 차례 없는 지문)
 const stillHolds = (p, src, [who, mark]) => paragraphMark(p, src, who) === mark || paragraphMark(p, src, who, { listOrder: true }) === mark;
 
-/** 걸린 것을 적어 넣는 열쇠: 문단 원문 + 설정 지문(사람 · 용어는 값에 적은 지문으로 견준다) */
+/** 걸린 것을 적어 넣는 키: 문단 원문 + 설정 지문(사람 · 용어는 값에 적은 지문으로 견준다) */
 const dependKey = (p, src) => paragraphKey(src, `${p.memory.mark}|who`);
 
 /**
- * 걸린 것을 따로 적지 않은 옛 기억 줄의 열쇠들(앞의 것부터). 읽기만 하고 새로 넣지 않는다.
- *   지문에 말한 사람을 모르는 문단과 같은 판정(늘 넣는 사람 전부)을 넣은 열쇠
+ * 걸린 것을 따로 적지 않은 옛 기억 줄의 키들(앞의 것부터). 읽기만 하고 새로 넣지 않는다.
+ *   지문에 말한 사람을 모르는 문단과 같은 판정(늘 넣는 사람 전부)을 넣은 키
  *   mark 만: '그 채팅을 열면 붙일 답' 줄(store/later.js)이 바꾸기 전에 적어 둔 지문(그때의 사람 · 용어 전부가 든 것)으로 찾을 때
- *   oldMark: 지금 사람 · 용어 전부로 만든 옛 꼴 지문. 사람 · 용어가 하나라도 바뀌면 지문이 달라 맞지 않는다(설정이 같을 때만 옛 기억을 쓴다)
+ *   oldMark: 지금 사람 · 용어 전부로 만든 옛 형식 지문. 사람 · 용어가 하나라도 바뀌면 지문이 달라 맞지 않는다(설정이 같을 때만 옛 기억을 쓴다)
  */
 function oldKeysOf(p, src) {
     const { mark, oldMark } = p.memory;
@@ -124,7 +124,7 @@ function oldKeysOf(p, src) {
 
 const keysOf = (p, src) => [dependKey(p, src), ...oldKeysOf(p, src)];
 
-/** 걸린 것을 적은 기억 줄의 값 → { 번역, 말한 사람 }(지금 설정과 맞지 않거나 꼴이 다르면 undefined) */
+/** 걸린 것을 적은 기억 줄의 값 → { 번역, 말한 사람 }(지금 설정과 맞지 않거나 형식이 다르면 undefined) */
 function fromDependRow(p, src, value) {
     let row;
     try { row = JSON.parse(value); } catch { return undefined; }
@@ -152,7 +152,7 @@ async function recall(p, skip) {
 }
 
 /**
- * 이 재료(job/run.js prepare 의 값)의 문단 가운데 기억에 있는 것. 요청 수를 어림할 때 쓴다(엔진이 읽을 것과 같은 열쇠로 찾는다).
+ * 이 재료(job/run.js prepare 의 값)의 문단 가운데 기억에 있는 것. 요청 수를 어림할 때 쓴다(엔진이 읽을 것과 같은 키로 찾는다).
  * @returns {Promise<Set<string>>} 문단 원문
  */
 export async function remembered(plan) {
@@ -199,10 +199,10 @@ function unnamed(p, skip, kept) {
 }
 
 /**
- * 본문과 같이 실을 글에 이름 문단을 더한다. 이름 문단이 상태창 글보다 앞이다(상태창 글은 이어서 한 덩이로 실린다:
+ * 본문과 같이 실을 글에 이름 문단을 더한다. 이름 문단이 상태창 글보다 앞이다(상태창 글은 이어서 한 덩어리로 실린다:
  * 상태창 글의 답을 알리는 쪽(job/run.js withExtras)이 요청 안에서 상태창 글이 이어진 자리를 찾는다).
  * 상태창 글이 화면에서 본문 위에 있으면(above) 이름 문단도 함께 본문 앞에 실린다.
- * @param {object | undefined} extras 상태창 글(run/translate.js job.extras 꼴)  @param {object[]} asks 물을 사람  @param {Map<string, string>} answers 사람 id → 모델이 적은 글
+ * @param {object | undefined} extras 상태창 글(run/translate.js job.extras 형식)  @param {object[]} asks 물을 사람  @param {Map<string, string>} answers 사람 id → 모델이 적은 글
  */
 function withNamePassages(extras, asks, answers) {
     if (!asks.length) return extras;
@@ -220,7 +220,7 @@ function withNamePassages(extras, asks, answers) {
     };
 }
 
-/** 모델이 이름 문단에 적은 글 가운데 표기로 쓸 것: 한글 낱말 꼴이고, 이번에 받은 번역문에 실제로 나온 것만 → 사람 id → 표기 */
+/** 모델이 이름 문단에 적은 글 가운데 표기로 쓸 것: 한글 낱말 형식이고, 이번에 받은 번역문에 실제로 나온 것만 → 사람 id → 표기 */
 function learnedNames(answers, pieces) {
     const body = (pieces ?? []).filter(piece => piece.from === 'model').map(piece => piece.out ?? '').join('\n'), out = new Map();
     for (const [id, raw] of answers) {
@@ -232,7 +232,7 @@ function learnedNames(answers, pieces) {
 }
 
 /**
- * 사용자가 번역문을 손으로 고쳐 저장했을 때, 글이 바뀐 문단을 기억에 적는다(모델에게 받은 문단과 같은 열쇠 · 같은 꼴).
+ * 사용자가 번역문을 손으로 고쳐 저장했을 때, 글이 바뀐 문단을 기억에 적는다(모델에게 받은 문단과 같은 키 · 같은 형식).
  * 고친 번역문에서 제 자리를 못 찾은 문단(문단을 합치거나 나눈 곳)은 적지 않는다.
  * @param {object} plan 그 답의 번역 재료(job/run.js prepare 의 값)  @param {object | null} saved 그 답의 문단 짝 기록
  * @param {string} before 고치기 전 번역문  @param {string} after 고친 번역문
@@ -259,7 +259,7 @@ export async function rememberEdited(plan, saved, before, after) {
 /**
  * @param {object} p
  * @param {string} p.text  @param {RegExp[]} p.hold  @param {boolean} p.keepKorean  @param {string} p.method 매크로를 푼 프롬프트
- * @param {object[]} p.people 사람(core/people.js 꼴)  @param {string[]} p.always 글에 이름이 없어도 사람 줄에 넣을 사람 id
+ * @param {object[]} p.people 사람(core/people.js 형식)  @param {string[]} p.always 글에 이름이 없어도 사람 줄에 넣을 사람 id
  * @param {{ src: string, dst: string }[]} p.names 사람이 아닌 이름(먼저 온 것이 이긴다)
  * @param {string} [p.rules] 내 규칙 글  @param {string} [p.context] 앞 대화 글
  * @param {string[]} [p.notes] 이번 요청에만 붙일 조건 줄('- ' 로 시작하는 글)
@@ -270,7 +270,7 @@ export async function rememberEdited(plan, saved, before, after) {
  * @param {Map<string, { text: string, depends?: array }>} [p.prior] 이 답에 붙어 있던 번역에서 그대로 쓸 문단(문단 원문 지문 → 번역과 그때 걸린 것). 안 주면 offerPrior 로 맡겨 둔 것
  * @param {{ store: object, mark: string, chat?: string }} [p.memory] 문단 번역 기억(store/memory.js createMemory 의 것), 설정 지문, 채팅 id
  * @param {(text: string, o: object) => Promise<string>} p.send  @param {AbortSignal} [p.signal]
- * @param {object} [p.extras] 본문과 같은 요청에 실어 보낼 글(상태창 글): run/translate.js 의 job.extras 꼴. 실어 보냈으면 extras.sent 가 true 가 된다
+ * @param {object} [p.extras] 본문과 같은 요청에 실어 보낼 글(상태창 글): run/translate.js 의 job.extras 형식. 실어 보냈으면 extras.sent 가 true 가 된다
  * @param {(stage: object) => void} [p.onProgress] { stage: 'segments', done, total }
  * @param {{ heard: object }} [p.speech] '말투 이어 가기'를 켠 사람이 하나라도 있을 때만: heard = 이 채팅에 적어 둔 지난 번역의 대사(사람 id → { line }, store/speech.js)
  * @param {object} [p.report] 결과 칸: translatedParagraphs, reusedParagraphs, pairs, failed, requests, requestChars, names(이번에 정해진 한글 표기 [{ id, ko, names }]),
@@ -409,7 +409,7 @@ function lastLines(p, cast, pieces) {
     return [...out.values()];
 }
 
-/** 말한 사람 이름 → 세는 열쇠: 사람 목록에 있으면 그 사람 id, 없으면 접은 이름('' 은 모름) */
+/** 말한 사람 이름 → 세는 키: 사람 목록에 있으면 그 사람 id, 없으면 접은 이름('' 은 모름) */
 function speakerKey(cast, name) {
     if (!name) return '';
     const person = people.resolve(cast, name);

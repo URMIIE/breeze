@@ -1,7 +1,7 @@
 // 번역에 보내지 않고 제자리에 원문 그대로 둘 글의 규칙을 모은다.
 //
 // 차례: 사용자가 넣은 규칙(모든 채팅 → 이 캐릭터) → 그 답의 화면용 정규식에서 나온 규칙(rules/kept.js 고른 정규식 · 화면에서 지우는 정규식,
-// rules/frame.js 틀) → 기본 규칙.
+// rules/frame.js 프레임) → 기본 규칙.
 // 엔진(core/split.js)은 규칙에 맞은 구간을 글 앞쪽부터 고르고, 같은 자리에서 시작하면 긴 것을 고른다. 그래서 차례가 결과를 바꾸는 일은
 // 같은 자리 · 같은 길이일 때뿐이지만, 그때도 사용자 규칙이 이기도록 앞에 둔다.
 //
@@ -10,7 +10,7 @@
 // 답을 만든 프리셋의 정규식이 없어진 답을 위한 것이다(정규식에만 맡겼더니 그런 답에서 자료 갱신 · 계획 블록이 번역에 갔다).
 // 목록은 답 수천 개에서 이 블록들이 걸린 것을 세어 정했다(정규식이 없는 답에서도 이 목록 전의 규칙과 가리는 구간이 같다).
 //
-// 넣지 않는 것: 칸 이름(Location:) · 【…】 같은 꼴. 모양만 보고 가리면 이야기 속 목록 · 물건 이름까지 원문으로 남았다.
+// 넣지 않는 것: 칸 이름(Location:) · 【…】 같은 형식. 모양만 보고 가리면 이야기 속 목록 · 물건 이름까지 원문으로 남았다.
 // 화면용 정규식이 실제로 찾는 칸 이름 · 【…】만 가려야 하고, 그것은 정규식을 읽는 rules/frame.js 가 맡는다.
 // 대괄호로 싼 짧은 표시([重要] · [STATEMENT])도 모양으로 가리지 않는다: 이야기 속 이름([合井洞便民服务条例] 같은 폴더 이름)까지 원문으로 남았다
 // (정규식이 실제로 찾는 표시만). 정규식이 글자 그대로 찾는 표시는 rules/frame.js 가 정규식을 읽어 가린다.
@@ -20,8 +20,8 @@ const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const either = names => names.join('|');
 
 /**
- * 화면에 보이는 이야기 글이 아닌 블록의 태그 이름과 그 꼴.
- *   thought      추론. 여는 태그 ~ 닫는 태그 통째, 그리고 여는 태그를 빼먹고 답 맨 앞부터 닫는 태그까지 쓴 꼴
+ * 화면에 보이는 이야기 글이 아닌 블록의 태그 이름과 그 형식.
+ *   thought      추론. 여는 태그 ~ 닫는 태그 통째, 그리고 여는 태그를 빼먹고 답 맨 앞부터 닫는 태그까지 쓴 형식
  *   plan         장면 계획. 여는 태그 ~ 닫는 태그 통째
  *   data         표 · 변수를 고치는 자료 블록과 모델에게 주는 안내 블록. 여는 태그 ~ 닫는 태그 통째
  *   placeholder  화면 코드가 상태창으로 바꿔 끼우는 홀로 쓰인 자리표(<이름/>)
@@ -59,7 +59,7 @@ function reasoningRules(context) {
     return [new RegExp(`${escape(open)}[\\s\\S]*?${escape(close)}`, 'g'), headUntil(escape(open), escape(close))];
 }
 
-/** 이야기 글이 아닌 블록의 규칙(NOT_STORY 의 꼴마다) */
+/** 이야기 글이 아닌 블록의 규칙(NOT_STORY 의 형식마다) */
 function notStoryRules() {
     const thought = either(namesOf('thought'));
     return [
@@ -90,7 +90,7 @@ const nonEmptyRule = rule => (rule.test('') ? null : (rule.lastIndex = 0, rule))
 
 /**
  * '번역에서 뺄 글' 한 줄을 정규식으로.
- *   /본문/깃발 꼴: 정규식. 깃발을 안 적었으면 gi, 적었으면 거기에 g 를 더한다. 못 읽으면 null
+ *   /본문/깃발 형식: 정규식. 깃발을 안 적었으면 gi, 적었으면 거기에 g 를 더한다. 못 읽으면 null
  *   슬래시 없는 줄: 글자 그대로가 먼저다([OOC] 를 정규식으로 읽으면 글자 O · C 를 하나씩 가린다).
  *     정규식 글자가 든 줄만 정규식으로 읽고, 그것도 못 읽으면(**Scene Plan**) 글자 그대로
  */
@@ -108,7 +108,7 @@ export function parsePattern(value) {
 
 const withGlobal = flags => (flags.includes('g') ? flags : flags + 'g');
 
-/** 캐릭터 전용 규칙 한 줄: 저장 꼴은 { source, flags }(옛 번역 확장의 '찾게 하기'가 적은 것). 글 줄이면 위의 읽는 법으로 */
+/** 캐릭터 전용 규칙 한 줄: 저장 형식은 { source, flags }(옛 번역 확장의 '찾게 하기'가 적은 것). 글 줄이면 위의 읽는 법으로 */
 function parseCharRule(rule) {
     if (typeof rule === 'string') return parsePattern(rule);
     if (!rule || typeof rule.source !== 'string' || !rule.source) return null;
@@ -119,7 +119,7 @@ function parseCharRule(rule) {
     }
 }
 
-/** 지금 채팅의 캐릭터 열쇠(그룹은 group:id). 캐릭터 전용 규칙을 찾는 데 쓴다 */
+/** 지금 채팅의 캐릭터 키(그룹은 group:id). 캐릭터 전용 규칙을 찾는 데 쓴다 */
 export function characterKey(context) {
     if (context?.groupId) return `group:${context.groupId}`;
     return context?.characters?.[context?.characterId]?.avatar || '';
@@ -144,7 +144,7 @@ export function holdRules(settings, context, kept = []) {
     return [...userRules(settings, context), ...kept, ...base];
 }
 
-/** 규칙에 맞은 글을 뺀 글(원문 언어를 가릴 때: 보내지 않는 덩이의 영어 낱말이 중국어 답을 영어로 보이게 했다) */
+/** 규칙에 맞은 글을 뺀 글(원문 언어를 가릴 때: 보내지 않는 덩어리의 영어 낱말이 중국어 답을 영어로 보이게 했다) */
 export function withoutHeld(text, rules) {
     return rules.reduce((left, rule) => left.replace(new RegExp(rule.source, withGlobal(rule.flags)), ' '), String(text ?? ''));
 }

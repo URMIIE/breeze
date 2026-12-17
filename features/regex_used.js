@@ -1,6 +1,6 @@
 // 답에 사용된 정규식을 채팅에서 바로 보기('들어간 월드인포'와 같은 자리 · 같은 모양).
 // 어떤 정규식이 이 답에 걸렸는지 보려면 정규식 창에서 하나씩 대 봐야 했다 → 답마다 이름 줄(시각 옆)에 '정규식 n' 표시, 누르면 걸린 정규식 목록.
-// 실리태번은 "이 정규식이 쓰였다"는 신호를 주지 않는다. 그래서 답의 원문에 켜져 있는 정규식(전역 · 캐릭터 · 프리셋)의 찾을 식을 하나씩 대 보고 맞은 것만 모은다.
+// 실리태번은 "이 정규식이 쓰였다"는 이벤트를 주지 않는다. 그래서 답의 원문에 켜져 있는 정규식(전역 · 캐릭터 · 프리셋)의 찾을 식을 하나씩 대 보고 맞은 것만 모은다.
 //   - AI 답에 거는 정규식만(placement 2). 꺼 둔 것, 최소 · 최대 깊이 밖인 것은 세지 않는다.
 //   - 실리태번처럼 차례대로 걸어 본다: 앞 정규식이 바꾼 글에 다음 정규식을 댄다(화면용과 보낼 때용은 따로).
 //   - '메시지별 정규식 유지'가 켜져 있으면 그 답을 만든 때의 프리셋 정규식 목록으로 대 본다(그 기능이 내놓는 scriptsFor).
@@ -22,24 +22,23 @@ import { PRESET_REGEX_KEEP } from '../lib/shared-keys.js';
 import { chipPainted, chipText, useChips, rivalInNameLine } from '../lib/name-chips.js';
 import { outerOf, fromSource, isOther } from '../lib/who.js';
 import { restOnce } from '../lib/rest-once.js';
-import { claimsFor } from '../lib/claims.js';
 // 겹침 감지(둘 다일 때만 같은 일로 봄: 엔진 함수를 감싸는 것만으로는 다른 일일 수 있음):
 //   ① 정규식 엔진 RegexProvider.instance.get 에 다른 확장이 겹을 씌웠으면 후보: 결과 알림을 받는 중이면 시작할 때와 실리태번이 다 켜진 뒤 그 함수의 주인(fromSource),
 //      get 을 감싸는 예전 방식이면 우리 위는 lib/who.js outerOf(시작 뒤 첫 정규식 쓰임 때), 우리 아래는 감싸기 전에 원형 함수와 다르면 그 함수의 주인
-//   ② 후보가 있을 때만, 답을 받은 뒤 그 답 이름 줄에 실리태번 틀에도 breeze 것도 아닌 칸이 붙어 있으면(lib/name-chips.js) 같은 일 → 쉼
+//   ② 후보가 있을 때만, 답을 받은 뒤 그 답 이름 줄에 실리태번 프레임에도 breeze 것도 아닌 칸이 붙어 있으면(lib/name-chips.js) 같은 일 → 쉼
 //   표에 있던 ③(저장형 정규식이 글을 바꿨는데 우리 기록이 없음 → 일부 쉼)은 못 함: 실리태번은 답 글을 정규식을 건 뒤에야 넘겨 원문을 볼 수 없음.
 //   실리태번 자체, 실리태번 안 확장, breeze 것은 실리 기본으로 봄
-// 자리 장부(lib/claims.js): 결과 알림이 없어 정규식 엔진 함수(get)를 감쌀 때만, 그 함수를 다른 쪽도 감싸면 겹침 알림(같은 일인지는 위 ①② 가 가름)
+// 자리 안 적음: get(결과 알림이 없을 때만 감쌈. 같은 함수를 감싸도 하는 일은 다를 수 있어 위 ①② 가 봄)
 
 const AI_OUTPUT = regex_placement.AI_OUTPUT;
 const KINDS = [[SCRIPT_TYPES.GLOBAL, '전역'], [SCRIPT_TYPES.SCOPED, '캐릭터']];
 const KEEP_MADE = PRESET_REGEX_KEEP;   // features/preset_look_keep.js synthetic 의 id
 
-let api = null, events = null, observer = null, claims = null;
+let api = null, events = null, observer = null;
 const pop = chipPopup();
 const ctx = () => api.ctx();
 
-// 찾을 식은 정규식마다 한 번만 만든다(같은 식을 답마다 다시 만들지 않게). 매크로가 든 식({{char}} 등)은 바꾼 글이 열쇠라 값이 바뀌면 새로 만든다
+// 찾을 식은 정규식마다 한 번만 만든다(같은 식을 답마다 다시 만들지 않게). 매크로가 든 식({{char}} 등)은 바꾼 글이 키라 값이 바뀌면 새로 만든다
 const compiled = new Map();
 function finderOf(script) {
     let find = String(script?.findRegex ?? '');
@@ -206,13 +205,11 @@ function hookEngine() {
     // 우리보다 먼저 감싼 쪽(아래 겹): 원형의 get 과 다르면 그 함수의 주인
     noteEngineWrapper();
     if (observeEngine()) return;
-    const place = claims?.fn(inst, 'get', { saw: '정규식이 적용되는 방식이 이미 바뀌어 있어요.' });
     // 끄고 다시 켜면 못 뗀 옛 층(다른 확장이 그 위에 덧씌움)은 그냥 지나가야 해서, 층마다 자기 것이 켜져 있는지 봄
     const w = engineWrap = wrapMethod(inst, 'get', (origGet) => function (str) {
         const re = origGet.call(this, str);
         try { return re && w.active() && watched().has(str) ? probeOf(str, re) : re; } catch { return re; }
     });
-    place?.hook(w);
 }
 // 실리태번이 켜진 뒤 한 번: 우리 위에 씌운 겹이 있으면 그 주인(그 겹이 우리를 처음 부를 때 기록으로 봄)
 // 결과 알림을 받는 중이면 감싸지 않으므로, 그때까지 정규식 엔진 함수를 감싼 쪽을 다시 본다
@@ -265,7 +262,7 @@ function usedIn(id) {
         if (!script.markdownOnly && !script.promptOnly) continue;   // 글 자체를 바꿔 저장하는 것은 받을 때 적어 둔 기록(rec)으로만 안다
         if (inDepth(script, depth)) live.push(script);   // 깊이 밖의 정규식은 그 답에 안 걸린다
     }
-    // 열쇠에 깊이 숫자를 넣지 않고 '깊이 안에 든 정규식 목록'을 넣는다: 새 답이 와서 깊이만 바뀐 답은 다시 계산하지 않는다
+    // 키에 깊이 숫자를 넣지 않고 '깊이 안에 든 정규식 목록'을 넣는다: 새 답이 와서 깊이만 바뀐 답은 다시 계산하지 않는다
     const sig = `${msg.swipe_id ?? 0}|${text.length}|${text.slice(0, 40)}|${text.slice(-40)}|${live.map(s => `${s.id ?? s.scriptName}:${String(s.findRegex ?? '').length}:${String(s.replaceString ?? '').length}`).join(',')}|${rec.map(r => r.i || r.n).join(',')}`;
     const hit = cache.get(id);
     if (hit?.sig === sig) return hit.list;
@@ -372,7 +369,6 @@ export function start(a) {
     running = true;
     releaseChips ??= useChips();
     // 다른 프리셋의 정규식 표(이름을 적는 데 쓴다)가 오면 묶음 이름이 달라질 수 있어 다시 그린다
-    claims = claimsFor(a);
     loadPresetRegex();
     if (!hooked) { hooked = true; onPresetRegexLoaded(() => { if (!running) return; presetIds = null; cache.clear(); setTimeout(paintAll, 0); }); }   // 껐다 켜도 한 번만 건다
     const ev = events = eventGroup(ctx());
@@ -412,7 +408,6 @@ export function start(a) {
 
 export function stop() {
     running = false;
-    claims?.stop(); claims = null;
     events?.off(); events = null;
     observer?.disconnect(); observer = null;
     const chat = document.getElementById('chat');

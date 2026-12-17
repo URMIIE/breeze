@@ -62,12 +62,23 @@ function withoutDisplayDepth(scripts, i) {
     return scripts.map(s => (s?.markdownOnly && s.maxDepth !== null && s.maxDepth !== undefined && s.maxDepth !== '' ? { ...s, maxDepth: null } : s));
 }
 
-/** 둘레 메시지 가운데 이미 화면에 있었지만 제한대로 그려진 것을 다시 그린다(새로 불러온 메시지는 이미 제한 없이 그려졌다) */
+/** 화면 정규식 가운데 깊이 제한이 이 메시지에 실제로 걸리는가: 끝에서 깊이가 가장 작은 최대 깊이보다 깊을 때만 */
+function depthLimited(j) {
+    const depth = chat.length - 1 - j;
+    const list = scriptsFor(j) ?? engine.getRegexScripts({ allowedOnly: true });
+    return list.some(s => !s?.disabled && s?.markdownOnly && s.maxDepth !== null && s.maxDepth !== undefined && s.maxDepth !== '' && depth > Number(s.maxDepth));
+}
+
+/** 둘레 메시지 가운데 이미 화면에 있었지만 제한대로 그려진 것을 다시 그린다(새로 불러온 메시지는 이미 제한 없이 그려졌다).
+ *  2026-12-17 '이거 누르면 html 코드 블럭이 깨지는데': 깊이 제한에 안 걸린 메시지까지 다시 그려, 酒馆助手가 그린 html 화면(iframe)이 원문으로 돌아갔음
+ *  → 제한에 실제로 걸린 메시지만 다시 그리고, 다시 그린 것엔 MESSAGE_UPDATED 를 보내 다른 확장(酒馆助手 등)이 다시 그리게 함 */
 function redrawFocus() {
     const c = SillyTavern.getContext();
     for (let j = focus - FOCUS_RADIUS; j <= focus + FOCUS_RADIUS; j++) {
-        if (j < 0 || j >= chat.length || lifted.has(j)) continue;
-        if (document.querySelector(`#chat > .mes[mesid="${j}"]`)) c.updateMessageBlock(j, chat[j]);
+        if (j < 0 || j >= chat.length || lifted.has(j) || !depthLimited(j)) continue;
+        if (!document.querySelector(`#chat > .mes[mesid="${j}"]`)) continue;
+        c.updateMessageBlock(j, chat[j]);
+        c.eventSource.emit(c.eventTypes.MESSAGE_UPDATED, j);
     }
 }
 
@@ -79,9 +90,9 @@ export function watchJump() {
     command.callback = async (args, index) => {
         const n = Number(index);
         if (Number.isInteger(n) && n >= 0 && n < chat.length) focus = n;
-        const out = await original(args, index);
+        // 다시 그리기를 옮기기 전에: 옮긴 뒤에 하면 부드러운 스크롤 도중에 메시지 높이가 바뀌고 일이 겹쳐 버벅임
         if (focus !== null) redrawFocus();
-        return out;
+        return original(args, index);
     };
     command.breezeFocus = true;
 }
@@ -173,7 +184,7 @@ export function displayScriptsFor(i) {
     return [...list, ...(all.length ? [synthetic(blockRegex(all), '<div></div>', { markdownOnly: true })] : []), ...loose];
 }
 
-// ── 채팅 밖 답(QR 기록)을 그때 꼴로 그리기 ─────────────────────────
+// ── 채팅 밖 답(QR 기록)을 그때 형식으로 그리기 ─────────────────────────
 // QR 기록 창은 채팅 밖에서 messageFormatting(번호 -1)으로 그려서, 위 판단(만든 프리셋 · 그때 켜짐 · 그린 꾸밈)이 그 답을 못 찾고 지금 목록으로 그렸다.
 // → 답 객체를 받아 채팅 화면이 그 답에 쓰는 것과 같은 목록을 주고(messageForList), 그 목록으로 그리게 한다(drawWith).
 // 깊이 제한은 걸지 않는다: 사용자가 그 답을 보려고 연 것이다.

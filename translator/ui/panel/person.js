@@ -245,9 +245,9 @@ function draftOf(person, stored) {
 // ── 그 사람 대사 다시 번역 ──
 
 /**
- * 저장한 사람의 대사가 든 답 가운데 화면에 보이는 맨 끝 답을 찾아, 다시 번역 판을 그 대사가 골라진 채로 연다.
- * 요청은 그 판에서 사용자가 눌렀을 때만 나간다. 새 이름은 대사 주인이 아직 그 이름이 아닐 수 있어, 번역에 그 표기가 든 대사도 고른다.
- * @param {object} draft 이 화면에서 적은 것  @param {object} row 저장하기 전의 그 사람(open-data.js peopleOf 의 꼴)
+ * 저장한 사람의 대사가 든 답 가운데 화면에 보이는 맨 끝 답을 찾아, 다시 번역 패널을 그 대사가 골라진 채로 연다.
+ * 요청은 그 패널에서 사용자가 눌렀을 때만 나간다. 새 이름은 대사 주인이 아직 그 이름이 아닐 수 있어, 번역에 그 표기가 든 대사도 고른다.
+ * @param {object} draft 이 화면에서 적은 것  @param {object} row 저장하기 전의 그 사람(open-data.js peopleOf 의 형식)
  */
 async function redoPerson(api, draft, row, notice) {
     const names = new Set([draft.name, draft.src, ...(draft.alts ?? []), row.name, row.src].map(fold).filter(Boolean));
@@ -261,7 +261,7 @@ async function redoPerson(api, draft, row, notice) {
         if (!message || message.is_user || message.is_system || viewOf(message) === 'none') continue;
         const picked = (await redo(message)).data().rows.filter(line => line.said && mine(line)).map(line => line.at);
         if (!picked.length) continue;
-        const panel = await import('./open.js');      // 다시 번역 판은 틀이 연다(누를 때만 불러와 서로 불러오는 고리를 피한다)
+        const panel = await import('./open.js');      // 다시 번역 패널은 프레임이 연다(누를 때만 불러와 서로 불러오는 고리를 피한다)
         await panel.openRedo(message, { picked });
         return;
     }
@@ -370,7 +370,7 @@ function render(box, api, args = api.args) {
         if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
     }
 
-    /** 저장할 사람: 이름과 말투는 open-data.js 의 꼴 바꾸기로, 그림 주소는 따로 넣은 것이 있을 때만 */
+    /** 저장할 사람: 이름과 말투는 open-data.js 의 형식 바꾸기로, 그림 주소는 따로 넣은 것이 있을 때만 */
     function personToSave() {
         const draft = { ...state.draft, tones: state.draft.tones.filter(t => t.how.trim()).map(t => ({ to: t.to, how: t.how.trim() })) };
         const person = personFrom(draft, storedNow(), layers.view().people);
@@ -412,7 +412,7 @@ function render(box, api, args = api.args) {
             }
         } catch (error) { notice(error.message || '지우지 못했어요.', 'warning'); return; }
         api.refresh?.();
-        // 지운 사람의 화면에 머물지 않는다: 틀이 뒤로 가기를 주면 그것으로, 아니면 지웠다는 글만 남긴다
+        // 지운 사람의 화면에 머물지 않는다: 프레임이 뒤로 가기를 주면 그것으로, 아니면 지웠다는 글만 남긴다
         if (api.back) api.back();
         else root.innerHTML = '<div class="note">목록에서 지웠어요.</div>';
     }
@@ -460,7 +460,7 @@ function render(box, api, args = api.args) {
             else if (state.person.isNew && state.savedAs == null) root.innerHTML = '<div class="note">사람이 아닌 이름으로 저장했어요. 용어집에서 볼 수 있어요.</div>';
             else { if (state.person.isNew) id = state.savedAs; load(); paint(); }   // 새 이름은 저장된 사람의 id 로 다시 읽는다(옛 id 로 읽으면 빈 화면이 된다)
         },
-        // 다시 번역 판은 틀이 연다(요청은 그 판에서 눌렀을 때만 나간다)
+        // 다시 번역 패널은 프레임이 연다(요청은 그 패널에서 눌렀을 때만 나간다)
         redo: () => { const row = state.person, draft = { ...state.draft }; if (save()) redoPerson(api, draft, row, notice); },
         remove,
     };
@@ -512,7 +512,7 @@ function render(box, api, args = api.args) {
     picker.addEventListener('change', readPicked);
     load();
     paint();
-    // 틀의 refresh 로는 다시 읽지 않는다: 적던 내용(저장 전)이 다른 화면의 고침에 지워지지 않게
+    // 프레임의 refresh 로는 다시 읽지 않는다: 적던 내용(저장 전)이 다른 화면의 고침에 지워지지 않게
     return { refresh() {}, close() { state.filling?.abort(); state.filling = null; root.remove(); picker.remove(); } };
 }
 

@@ -6,6 +6,7 @@ import { scan, ask, answer, holes, isLetterRun, keyOf, linePairs } from './lines
 import { stringsOf, valuesOf, talkOf, readable } from './strings.js';
 import { open } from '../store/status.js';
 import { dress } from './dress.js';
+import { showSide as flipSides } from './sides.js';
 import { drawnBy, leaver } from './kept.js';
 import { ask as askModel, TOGETHER_NOTE } from './ask.js';
 import * as people from '../core/people.js';
@@ -84,12 +85,12 @@ const parseHtml = html => new DOMParser().parseFromString(`<body>${html}</body>`
 /** 입힐 때 넘길 것: 원문 그대로 둘 줄을 고르는 함수와, 저장에 원문이 빈 줄을 채우는 함수 */
 function dressing(host, entry, tpl, kept) {
     if (kept) kept.leave ??= leaver(kept.blocks, parseHtml, host.skip);
-    return { skip: host.skip, frames: tpl.frames, seen, leave: kept?.leave, onLine: line => host.fillSource?.(entry.name, line) };
+    return { skip: host.skip, frames: tpl.frames, seen, leave: kept?.leave, onLine: line => host.fillSource?.(entry.name, line), side: host.side?.() ?? 'tr' };
 }
 
-/** 정규식 틀들을 읽어 줄 열쇠와 구멍 든 줄을 뽑는다(틀 글이 같으면 한 번만 읽는다) */
+/** 정규식 템플릿들을 읽어 줄 키와 구멍 든 줄을 뽑는다(템플릿 글이 같으면 한 번만 읽는다) */
 const frameMemo = new Map();
-const FRAME_MEMO_MAX = 200;   // 정규식을 고치는 동안 옛 틀 글이 쌓이지 않게: 넘으면 가장 먼저 읽은 것부터 버린다
+const FRAME_MEMO_MAX = 200;   // 정규식을 고치는 동안 옛 템플릿 글이 쌓이지 않게: 넘으면 가장 먼저 읽은 것부터 버린다
 function readTemplates(templates) {
     const keys = new Set(), frames = [];
     for (const html of templates) {
@@ -105,11 +106,11 @@ function readTemplates(templates) {
     return { keys, frames };
 }
 
-/** 기록만 입힌다(요청 없음). 본문 칸에서는 정규식 틀에서 나온 줄만 건드린다(본문 문단은 본문 번역의 몫) */
+/** 기록만 입힌다(요청 없음). 본문 칸에서는 정규식 템플릿에서 나온 줄만 건드린다(본문 문단은 본문 번역의 몫) */
 function paint(host, id, entry, tpl, kept, again = false) {
     const missing = [], base = dressing(host, entry, tpl, kept), how = again ? { ...base, again } : base;
     for (const r of roots(host, id, kept)) {
-        dressCss(stylesIn(r), entry.rec);
+        if (base.side !== 'src') dressCss(stylesIn(r), entry.rec);
         const result = dress(r.root, entry.rec, how);
         for (const line of result.missing) if (r.frame || tpl.keys.has(line.key)) missing.push(line);
         if (r.frame && r.doc && !watched.has(r.doc)) {
@@ -126,7 +127,10 @@ function paint(host, id, entry, tpl, kept, again = false) {
                 // 그림 그리기 차례(requestAnimationFrame)에 맡기면 화면 밖이나 뒤에 있는 iframe 에서는 돌지 않는다: 짧은 시계로
                 r.doc.defaultView.setTimeout(() => {
                     queued = false;
-                    if (r.doc.body) { dressCss(stylesIn(r), entry.rec); dress(r.doc.body, entry.rec, base); }
+                    if (!r.doc.body) return;
+                    const now = dressing(host, entry, tpl, kept);   // 보기를 바꾼 뒤에 생긴 글도 지금 보기대로
+                    if (now.side !== 'src') dressCss(stylesIn(r), entry.rec);
+                    dress(r.doc.body, entry.rec, now);
                 }, wait);
             }, { characterData: true, shown: true });
         }
@@ -177,7 +181,7 @@ function hiddenTexts(doc) {
 }
 
 /**
- * 물어볼 것을 모은다: 지금 보이는데 번역이 없는 줄 먼저, 그다음 틀의 이름표와 숨은 글.
+ * 물어볼 것을 모은다: 지금 보이는데 번역이 없는 줄 먼저, 그다음 템플릿의 이름표와 숨은 글.
  * 숨은 글에 개수 상한은 없다: 글 하나가 평균 17자쯤이라 944개짜리 카드도 본문 답 반 개 분량이고, 기록이 캐릭터에 남아 한 번만 든다(11-24 잼)
  * @returns {{ lines: { line: object, text: string }[], strings: string[] }}
  */
@@ -218,7 +222,7 @@ function learnLine(rec, { line, text, src = line }, value, from) {
     return record ? 'learned' : unchanged ? 'unchanged' : 'rejected';
 }
 
-/** 글 하나("{0}" 틀 포함)의 답을 기록에 적는다. 값 자리가 그대로 돌아와야 쓴다 */
+/** 글 하나("{0}" 템플릿 포함)의 답을 기록에 적는다. 값 자리가 그대로 돌아와야 쓴다 */
 function learnString(rec, text, value, from) {
     const slotsKept = (text.match(/\{\d\}/g) || []).every(slot => value.includes(slot));
     if (value === text || !slotsKept) { rec.gaveUpString(text, from); return value === text ? 'unchanged' : 'rejected'; }
@@ -240,8 +244,8 @@ const NOTHING = Object.freeze({ put: 0, asked: 0, learned: 0 });
  * @param {number} p.id 메시지 번호
  * @param {boolean} p.fresh 방금 번역을 누른 메시지인가(이때만 요청을 보낸다)
  * @param {boolean} p.pressed 번역을 누른 적이 있는 메시지인가(아니면 입히지도 않는다)
- * @param {string[]} p.templates 이 메시지에 걸린 정규식 틀(replaceString)
- * @param {{ all: string[], templates: string[], blocks: string[] } | null} [p.kept] 원문으로 볼 정규식: 걸린 틀 전부, 그중 고른 틀, 고른 것이 낸 블록. 없으면 null
+ * @param {string[]} p.templates 이 메시지에 걸린 정규식 템플릿(replaceString)
+ * @param {{ all: string[], templates: string[], blocks: string[] } | null} [p.kept] 원문으로 볼 정규식: 걸린 템플릿 전부, 그중 고른 템플릿, 고른 것이 낸 블록. 없으면 null
  * @param {object} p.host 실리태번 쪽 도구: textOf(id) · skip(el) · busy() · engine()({ send, sources }) · recordName() · open(name)({ rec, save }) · placeOf(name, text) · fillSource(name, line) · progress(id)
  * @returns {Promise<{ put: number, asked: number, learned: number, tally?: object }>}
  */
@@ -267,7 +271,7 @@ export async function rendered({ id, fresh, pressed, templates, kept = null, hos
 
 /**
  * 이 메시지 화면에서 지금 보이는데 번역이 없는 줄(요청 없음). 재번역 창이 문단과 같이 보여 주려고 쓴다. 전에 보냈다가 못 받은 줄도 들어간다.
- * @returns {Promise<{ text: string, shown: string }[]>} text 는 묻는 글(조각이 여럿이면 번호표가 든 꼴), shown 은 보이는 글
+ * @returns {Promise<{ text: string, shown: string }[]>} text 는 묻는 글(조각이 여럿이면 번호표가 든 형식), shown 은 보이는 글
  */
 export async function missingLines({ id, templates, kept = null, host }) {
     const entry = book(host);
@@ -302,7 +306,7 @@ function drawn(node) {
     return true;
 }
 
-/** 그 줄들 가운데 고른 것만 묻는다. pick: 묻는 글(missingLines 의 text)의 집합. 숨은 글과 틀의 이름표는 같이 묻지 않는다 */
+/** 그 줄들 가운데 고른 것만 묻는다. pick: 묻는 글(missingLines 의 text)의 집합. 숨은 글과 템플릿의 이름표는 같이 묻지 않는다 */
 export async function askPicked({ id, templates, kept = null, host, pick }) {
     const entry = book(host);
     await entry.ready;
@@ -359,7 +363,7 @@ function fixerOf(sources, units) {
 }
 
 /**
- * 본문 번역을 보내기 전에 부른다: 이 메시지의 화면에서 아직 번역이 없는 글을 모아, 본문 요청에 같이 실을 수 있는 꼴로 돌려준다.
+ * 본문 번역을 보내기 전에 부른다: 이 메시지의 화면에서 아직 번역이 없는 글을 모아, 본문 요청에 같이 실을 수 있는 형식으로 돌려준다.
  * 모을 것이 없으면 null. 돌려준 것의 sent 가 true 가 되면 같이 보낸 것이다(따로 요청하지 않는다)
  */
 export async function collect({ id, templates, kept = null, host }) {
@@ -403,7 +407,7 @@ function aboveProse(host, id, lines) {
 }
 
 /**
- * 본문 조각의 번역을 받을 때마다 부르는 함수: 그 조각을 정규식이 화면 틀(iframe 등)에 옮겨 그린 줄이 모은 줄에 있으면 바로 기록에 적어 입힌다.
+ * 본문 조각의 번역을 받을 때마다 부르는 함수: 그 조각을 정규식이 화면 프레임(iframe 등)에 옮겨 그린 줄이 모은 줄에 있으면 바로 기록에 적어 입힌다.
  * 그런 줄은 본문 문단이 아니라서 받는 중 미리 보기(ui/message/live.js)가 건드리지 않아, 답이 다 끝나 메시지를 다시 그릴 때까지 원문으로 남았다.
  * 조각 하나짜리 줄만 적는다(여러 조각 줄은 번호표 답이 필요하다). 못 맞춘 줄은 그대로 두면 끝에서 메시지를 다시 그릴 때 바뀐다.
  * 원문 그대로 온 답 · 안 맞는 답은 '못 받은 줄'로 적지 않는다(같이 실어 보낸 상태창 글의 답이 따로 온다)
@@ -432,7 +436,7 @@ function bodyLearner({ host, id, entry, tpl, kept, lines, journal, fix = keepVal
 
 /** 모은 글을 번역해 달라고 보내고, 글 하나의 답이 닫힐 때마다 적고 입힌다(끊겨도 받은 것은 남는다) */
 async function requestAll({ host, id, entry, tpl, kept, engine, lines, strings, units }) {
-    // 이름 · 말투 · 용어는 본문 번역과 같은 재료를 같은 식으로(틀에 박힌 이름이 본문과 다른 표기로 번역되지 않게: job/engine.js partsOf)
+    // 이름 · 말투 · 용어는 본문 번역과 같은 재료를 같은 식으로(템플릿에 박힌 이름이 본문과 다른 표기로 번역되지 않게: job/engine.js partsOf)
     const sources = engine.sources(), all = sources.people ?? [], joined = units.join('\n');
     const cast = people.pick(all, { always: sources.always ?? [], texts: [joined] });
     const tally = tallyOf(lines, strings);
@@ -447,6 +451,14 @@ async function requestAll({ host, id, entry, tpl, kept, engine, lines, strings, 
         });
     } finally { end(); }
     return tally;
+}
+
+/**
+ * 보기를 바꿨을 때: 상태창 번역이 써 넣은 조각마다 원문 먼저 보기면 원문, 아니면 번역을 둔다(메시지를 다시 그리지 않는다).
+ * CSS 가 그리는 글(content)은 조각이 아니라 여기서 바꾸지 못한다: 그 메시지가 다시 그려질 때 보기대로 된다
+ */
+export function showSide(side) {
+    flipSides(side, (node, value) => seen.set(node, value));
 }
 
 /** 시험 · 고치기 화면용: 지금 캐릭터의 기록 */

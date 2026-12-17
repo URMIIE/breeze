@@ -1,4 +1,4 @@
-// 이어진 대사를 한 덩이로 묶어 그린 곳(문단이 없고 대사 칸만 있다)의 대사 한 줄씩을 찾고, 그 줄에 원문 칸을 넣을 자리를 만든다. view.js 가 쓴다.
+// 이어진 대사를 한 덩어리로 묶어 그린 곳(문단이 없고 대사 칸만 있다)의 대사 한 줄씩을 찾고, 그 줄에 원문 칸을 넣을 자리를 만든다. view.js 가 쓴다.
 // 화면을 묶어 그리는 쪽은 본문에 요소가 들고 나면 묶음을 통째로 새로 만든다. 원문 칸을 본문에 그냥 넣으면 곧바로 지워지고,
 // 지워질 때마다 다시 넣으면 끝없이 되풀이된다. 그래서 대사 칸의 shadow root 안에 넣는다: 그 안의 바뀜은 본문을 지켜보는 쪽에 알려지지 않는다.
 
@@ -6,7 +6,7 @@ import { lettersOf, SKIP, PROSE as PARA, OURS } from './paragraphs.js';
 
 const drawn = node => [...node.classList].some(name => name.startsWith('custom-'));
 
-/** 정규식이나 카드가 그린 틀 안이면, 이야기 문단을 둘 이상 감싼 틀일 때만 본문으로 본다(paragraphs.js 와 같은 기준) */
+/** 정규식이나 카드가 그린 프레임 안이면, 이야기 문단을 둘 이상 감싼 프레임일 때만 본문으로 본다(paragraphs.js 와 같은 기준) */
 function inBody(group, body) {
     for (let node = group; node && node !== body; node = node.parentElement) {
         if (drawn(node)) return node.querySelectorAll(':scope > p:not([class])').length >= 2;
@@ -14,7 +14,7 @@ function inBody(group, body) {
     return true;
 }
 
-/** 이름 칸 바로 다음 칸에 같은 꼴의 대사 칸만 둘 이상 든 곳 → 대사 칸들. 아니면 빈 목록 */
+/** 이름 칸 바로 다음 칸에 같은 형식의 대사 칸만 둘 이상 든 곳 → 대사 칸들. 아니면 빈 목록 */
 function sameLines(holder) {
     const lines = [...holder.children], first = lines[0];
     if (lines.length < 2 || holder.previousElementSibling?.tagName !== 'SPAN' || !first.className) return [];
@@ -31,7 +31,7 @@ function linesOf(group) {
     return [];
 }
 
-/** 본문에서 한 덩이로 묶인 대사들. 문단 안에 든 묶음은 그 문단이 이미 이야기 문단이라 뺀다 */
+/** 본문에서 한 덩어리로 묶인 대사들. 문단 안에 든 묶음은 그 문단이 이미 이야기 문단이라 뺀다 */
 export function groupedIn(body, skip = SKIP) {
     const found = [];
     for (const only of body.querySelectorAll('div > span:only-child')) {
@@ -45,10 +45,10 @@ export function groupedIn(body, skip = SKIP) {
 /** 새로 붙은 요소가 묶음일 수 있나(본문 감시가 부른다: 값싼 것만 본다) */
 export const maybeGroup = node => node.nodeType === 1 && node.tagName === 'DIV' && node.children.length === 1 && node.firstElementChild.tagName === 'SPAN';
 
-/** 화면의 대사가 그 번역 문단의 끝과 같은 글인가: 다른 기능이 그린 비슷한 꼴의 칸을 대사로 세지 않게 */
+/** 화면의 대사가 그 번역 문단의 끝과 같은 글인가: 다른 기능이 그린 비슷한 형식의 칸을 대사로 세지 않게 */
 export const endsWithLine = (paragraph, el) => lettersOf(paragraph).endsWith(lettersOf(el.textContent));
 
-/** 이름 | "대사" 꼴 원문의 앞 이름표는 뺀다: 묶음에는 이름이 맨 위에 한 번만 나온다 */
+/** 이름 | "대사" 형식 원문의 앞 이름표는 뺀다: 묶음에는 이름이 맨 위에 한 번만 나온다 */
 const LABEL = /^\s*(?:\[[^\]\r\n]+\]|[^|｜:：\r\n"“「『«]{1,100}[|｜:：])\s*(?=["'“‘「『«])/;
 export const withoutLabel = text => String(text).replace(LABEL, '');
 

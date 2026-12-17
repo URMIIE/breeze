@@ -27,7 +27,7 @@ function clear() {
 }
 function tick() {
     const c = ctx(), p = c.streamingProcessor;
-    // 생성이 시작된 직후엔 아직 받는 줄이 없다(첫 글자 전) → 기다림. 끝은 생성 끝 · 멈춤 신호로만
+    // 생성이 시작된 직후엔 아직 받는 줄이 없다(첫 글자 전) → 기다림. 끝은 생성 끝 · 멈춤 이벤트로만
     if (!p || p.isFinished || p.isStopped) { hide(); return; }
     const id = Number(p.messageId), mes = document.querySelector(`#chat .mes[mesid="${id}"]`), text = mes?.querySelector('.mes_text');
     // 첫 글자가 오기 전 실리태번이 받는 칸에 넣어 두는 '...'(script.js StreamingProcessor firstMessageText)은 받은 글이 아님:

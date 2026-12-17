@@ -69,7 +69,6 @@ function measureCard(el) {
     const wide = wideKey(el), space = spaceHint(el, cs), clipped = isClipped(el, cs);
     const floating = /absolute|fixed|sticky/.test(cs.position) || own.unfloat;
     const flex = isFlex(cs);
-    const textish = !img && ([...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || el.matches('p, span, q, em, b, i, h1, h2, h3, h4, h5, h6, li, a, label, .mes_text, textarea, input'));
     const sp = sidesOf(cs), list = listOf(el);
     const path = [];
     for (let e = el, i = 0; e && i < 6; e = upOf(e), i++) { if (i === 0 || knownName(e) || e.id) path.unshift(e); }
@@ -84,11 +83,11 @@ function measureCard(el) {
     for (let q = layoutParent(pt); q && !SKIP.has(q.tagName) && Math.abs(q.getBoundingClientRect().width - pt.getBoundingClientRect().width) < 1 && (kidsOf(q).length === 1 || isFixedW()); q = layoutParent(pt)) pt = q;
     mode.placeEl = pt;
     const ptOwn = pt === el ? own : (styleEntry(pt, false)?.props || {});
-    let room = Infinity, rowFull = false;
+    let room = Infinity;
     const par = layoutParent(pt), pr = pt.getBoundingClientRect();
     if (par && !ptOwn.place) {
         const pc = getComputedStyle(par), inner = par.clientWidth - (parseFloat(pc.paddingLeft) || 0) - (parseFloat(pc.paddingRight) || 0);
-        if (isFlex(pc) && !/column/.test(pc.flexDirection)) { rowFull = true; room = inner - kidsOf(par).reduce((n, k) => n + k.getBoundingClientRect().width, 0); }
+        if (isFlex(pc) && !/column/.test(pc.flexDirection)) { room = inner - kidsOf(par).reduce((n, k) => n + k.getBoundingClientRect().width, 0); }
         else {
             let w = pr.width;
             if (ptOwn.width == null) w = fitW(pt);
@@ -117,7 +116,6 @@ function drawCardHtml(card, el, { t, r, cs, img, own, wide, space, clipped, floa
         const v = own[key], set = v != null, cur = set ? v : now;
         return `<div class="etk-tf-row etk-tf-range ${set ? 'etk-set' : ''}" data-k="${key}"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${cur}"><b>${show(cur)}</b>${set ? '<i class="etk-tf-nx interactable" title="원래대로">×</i>' : ''}</div>`;
     };
-    const seg = (key, opts2, title) => `<div class="etk-tf-seg" data-k="${key}" title="${title || ''}">${opts2.map(([v, label, icon]) => `<span class="interactable ${(key === 'place' ? ptOwn : own)[key] === v ? 'etk-on' : ''}" data-v="${v}" title="${label}">${icon ? `<i class="fa-solid ${icon}"></i>` : ''}${icon ? '' : label}</span>`).join('')}</div>`;
     card.innerHTML = `
         <div class="etk-tf-card-head">
             <div class="menu_button etk-tf-out" title="감싸는 부분 고르기"><i class="fa-solid fa-arrow-up"></i></div>
@@ -167,6 +165,123 @@ function drawCardHtml(card, el, { t, r, cs, img, own, wide, space, clipped, floa
             <div class="etk-tf-row"><span>정확한 크기</span>${wide ? '' : num('width', Math.round(r.width), '', 1, '폭')}<span class="etk-tf-x2">×</span>${num('height', Math.round(r.height), 'px', 1, '높이')}</div>
             ${img ? '' : range('lineHeight', '줄 간격', Math.round((parseFloat(cs.lineHeight) / parseFloat(cs.fontSize) || 1.4) * 20) / 20, 0.8, 3, 0.05, (v) => `${v.toFixed(2)}배`)}
         </details>`;
+}
+// 다른 테마에도 버튼: 고친 내용을 고른 테마에 복사하거나 뺌
+function attachCopy(card, sel) {
+    card.querySelector('.etk-tf-copy')?.addEventListener('click', (e) => {
+        const all = opts().themes, now = themeName();
+        const has = (n) => (all[n]?.styles || []).some(x => x.sel === sel) || (all[n]?.fixes || []).some(f => f.sel === sel);
+        const before = themeList().filter(n => n !== now && has(n));
+        pickThemes(e.currentTarget, before, (themes) => {
+            remember();
+            const mine = (themeOpt().styles || []).find(x => x.sel === sel), fix = (themeOpt().fixes || []).find(f => f.sel === sel);
+            for (const n of themeList()) {
+                if (n === now) continue;
+                const want = themes.includes(n);
+                if (!want && !has(n)) continue;
+                all[n] ??= {};
+                const t2 = all[n];
+                t2.styles = (t2.styles || []).filter(x => x.sel !== sel);
+                t2.fixes = (t2.fixes || []).filter(f => f.sel !== sel);
+                if (want) { if (mine) t2.styles.push(JSON.parse(JSON.stringify(mine))); if (fix) t2.fixes.push({ ...fix }); }
+                tidyTheme(n);
+            }
+            commit(); paintBar();
+            toastr.success(themes.length ? `테마 ${themes.length}개에 이 부분에서 고친 내용을 적용했어요.` : '이 부분에서 고친 내용을 다른 테마에서 뺐어요.', 'breeze');
+        });
+    });
+}
+// 글자색, 바탕색 줄
+function attachColors(card, entry, save) {
+    for (const row of card.querySelectorAll('.etk-tf-color')) {
+        const key = row.dataset.c, input = row.querySelector('input'), back = row.querySelector('.etk-tf-undo1'), none = row.querySelector('.etk-tf-cnone');
+        const set = (v) => { const x = entry(true); if (v == null) delete x.props[key]; else x.props[key] = v; back.classList.toggle('etk-off', v == null); none?.classList.toggle('etk-on', v === 'none'); save(); };
+        input.addEventListener('focus', remember);
+        input.addEventListener('pointerdown', remember);
+        input.addEventListener('input', () => set(input.value));
+        none?.addEventListener('click', () => { remember(); set(none.classList.contains('etk-on') ? null : 'none'); });
+        back.addEventListener('click', () => { remember(); set(null); });
+    }
+}
+// 숨기기, 뒤에 있는 것 누르기 버튼
+function attachHow(card, el) {
+    for (const b of card.querySelectorAll('[data-how]')) b.addEventListener('click', () => {
+        const target = mode.el || el;
+        if (b.dataset.how === 'hide') {
+            const r = card.getBoundingClientRect(), grouped = mode.group === target;
+            closeCard(); hideEl(target, r.left, r.top, grouped ? selectorFor(target) : null); return;
+        }
+        remember();
+        const sel2 = selectorFor(target), tt = themeOpt(true);
+        tt.fixes = [...(tt.fixes || []).filter(f => f.sel !== sel2), { sel: sel2, how: b.dataset.how, label: describe(target), at: Date.now() }];
+        tidy(); commit(); closeCard(); paintBar();
+    });
+}
+// 채팅 폭, 패널 폭 칸
+function attachWide(card, el, wide) {
+    const box = card.querySelector('.etk-tf-wide'), s = SLIDERS[wide], v = valOf(wide), g = shareOf(wide), others = (g?.themes || []).filter(n => n !== themeName()).length;
+    box.innerHTML = `<div class="etk-tf-row"><span>${s.label}</span><label class="etk-tf-n ${v ? 'etk-set' : ''}"><input type="number" step="${s.step}" value="${v || s.now(el)}"><small>${s.unit}</small>${v ? '<i class="etk-tf-nx" title="테마대로">×</i>' : ''}</label></div><div class="menu_button etk-tf-scope" title="같은 값을 함께 쓸 다른 테마를 고를 수 있어요. 기본은 지금 테마에만 적용돼요"><i class="fa-solid fa-layer-group"></i> ${others ? `테마 ${others + 1}개가 함께 씀` : '지금 테마만 (같이 쓸 테마 고르기)'}</div>`;
+    const input = box.querySelector('input');
+    input.addEventListener('focus', remember);
+    input.addEventListener('input', () => { const n = Number(input.value); if (Number.isFinite(n) && n > 0) { setScreen(wide, n); commit(); paintBar(); } });
+    box.querySelector('.etk-tf-nx')?.addEventListener('click', (e) => { e.preventDefault(); remember(); setScreen(wide, 0); commit(); paintBar(); drawCard(card, el); });
+    box.querySelector('.etk-tf-scope').addEventListener('click', (e) => pickThemes(e.currentTarget, shareOf(wide)?.themes || [], (themes) => { remember(); setShare(wide, themes); commit(); paintBar(); drawCard(card, el); }));
+    // 채팅 칸을 넓혀도 메시지 안 왼쪽 빈자리(이름 칸을 왼쪽에 두는 테마는 160px 넘게 비워 둠) 때문에 글은 그대로 좁았음 → 모든 메시지의 왼쪽 빈자리도 여기서
+    if (wide === 'chat') {
+        const SEL = '#chat .mes', mes = [...document.querySelectorAll('#chat .mes')].pop();
+        const cur = themeOpt().styles?.find(x => x.sel === SEL)?.props?.pl;
+        const now = cur ?? (mes ? Math.round(parseFloat(getComputedStyle(mes).paddingLeft)) || 0 : 0);
+        box.insertAdjacentHTML('beforeend', `<div class="etk-tf-row"><span>메시지 왼쪽 빈자리</span><label class="etk-tf-n ${cur != null ? 'etk-set' : ''}"><input type="number" class="etk-tf-mespl" min="0" step="1" value="${now}"><small>px</small>${cur != null ? '<i class="etk-tf-nx etk-tf-mesx" title="테마대로">×</i>' : ''}</label></div>`);
+        const pl = box.querySelector('.etk-tf-mespl');
+        pl.addEventListener('focus', remember);
+        pl.addEventListener('input', () => {
+            const n = Number(pl.value); if (!Number.isFinite(n) || n < 0) return;
+            const tt = themeOpt(true); tt.styles ??= [];
+            let x = tt.styles.find(y => y.sel === SEL);
+            if (!x) { x = wireStyle({ sel: SEL, label: '모든 메시지', dev: {} }); tt.styles.push(x); }
+            x.props.pl = n; commit(); paintBar();
+        });
+        box.querySelector('.etk-tf-mesx')?.addEventListener('click', (e) => { e.preventDefault(); remember(); const x = themeOpt(true).styles?.find(y => y.sel === SEL); if (x) delete x.props.pl; tidy(); commit(); paintBar(); drawCard(card, el); });
+    }
+}
+// 고른 칸에서 바깥으로 이어지는 경로 줄
+function attachPath(card, el, path, move) {
+    const pathBox = card.querySelector('.etk-tf-path');
+    if (path.length > 1) for (const [i, e] of path.entries()) {
+        if (i) pathBox.append(Object.assign(document.createElement('span'), { className: 'etk-tf-sep', textContent: '›' }));
+        const chip = Object.assign(document.createElement('span'), { className: `etk-tf-chip interactable${e === el ? ' etk-on' : ''}`, textContent: knownName(e) || (e.id ? `#${e.id}` : e.tagName.toLowerCase()) });
+        chip.addEventListener('pointerenter', () => { chip.title ||= describe(e); mode.hover = e; mode.peek = true; });
+        chip.addEventListener('pointerleave', () => { mode.peek = false; });
+        if (e !== el) chip.addEventListener('click', () => { mode.peek = false; move(e); });
+        pathBox.append(chip);
+    } else pathBox.remove();
+}
+// 이 자리에 겹친 것 줄
+function attachStack(card, el, path, move) {
+    const stackBox = card.querySelector('.etk-tf-stack');
+    const others2 = (mode.stack || []).filter(e => e.isConnected && e !== el && !e.contains(el) && !path.includes(e) && !el.contains(e)).slice(0, 5);
+    if (others2.length) {
+        stackBox.append(Object.assign(document.createElement('span'), { className: 'etk-tf-stack-label', textContent: '이 자리에 겹친 것' }));
+        for (const e of others2) {
+            const chip = Object.assign(document.createElement('span'), { className: 'etk-tf-chip interactable', textContent: knownName(e) || (e.id ? `#${e.id}` : e.tagName.toLowerCase()) });
+            chip.addEventListener('pointerenter', () => { chip.title ||= describe(e); mode.hover = e; mode.peek = true; });
+            chip.addEventListener('pointerleave', () => { mode.peek = false; });
+            chip.addEventListener('click', () => { mode.peek = false; mode.trail = e; move(e); });
+            stackBox.append(chip);
+        }
+    } else stackBox.remove();
+}
+// 이름 줄을 끌어 조절 칸 옮기기
+function attachGrip(card) {
+    const grip = card.querySelector('.etk-tf-what');
+    grip.addEventListener('pointerdown', (e) => {
+        if (sheet()) return;
+        const r2 = card.getBoundingClientRect(), dx = e.clientX - r2.left, dy = e.clientY - r2.top;
+        grip.setPointerCapture(e.pointerId);
+        const mv = (ev) => { card.style.left = `${Math.max(0, Math.min(ev.clientX - dx, innerWidth - r2.width))}px`; card.style.top = `${Math.max(0, Math.min(ev.clientY - dy, innerHeight - 40))}px`; };
+        const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); };
+        grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up);
+    });
 }
 /** 조절 칸의 줄마다 듣기 붙이기 */
 function attachCard(card, el, { r, own, wide, list, path, ptOwn, space, whatText }) {
@@ -262,108 +377,17 @@ function attachCard(card, el, { r, own, wide, list, path, ptOwn, space, whatText
     card.querySelector('.etk-tf-goout')?.addEventListener('click', () => { const up = upOf(mode.placeEl || el); if (up) { mode.trail = el; move(up); } });
     card.querySelector('.etk-tf-gokid')?.addEventListener('click', () => { mode.trail = space.kid; move(space.kid); if (space.kid.id) { mode.group = space.kid; drawCard(card, space.kid); } });
     for (const c of card.querySelectorAll('.etk-tf-alike [data-g]')) c.addEventListener('click', () => { mode.group = c.dataset.g === '1' ? el : null; drawCard(card, el); });
-    card.querySelector('.etk-tf-copy')?.addEventListener('click', (e) => {
-        const all = opts().themes, now = themeName();
-        const has = (n) => (all[n]?.styles || []).some(x => x.sel === sel) || (all[n]?.fixes || []).some(f => f.sel === sel);
-        const before = themeList().filter(n => n !== now && has(n));
-        pickThemes(e.currentTarget, before, (themes) => {
-            remember();
-            const mine = (themeOpt().styles || []).find(x => x.sel === sel), fix = (themeOpt().fixes || []).find(f => f.sel === sel);
-            for (const n of themeList()) {
-                if (n === now) continue;
-                const want = themes.includes(n);
-                if (!want && !has(n)) continue;
-                all[n] ??= {};
-                const t2 = all[n];
-                t2.styles = (t2.styles || []).filter(x => x.sel !== sel);
-                t2.fixes = (t2.fixes || []).filter(f => f.sel !== sel);
-                if (want) { if (mine) t2.styles.push(JSON.parse(JSON.stringify(mine))); if (fix) t2.fixes.push({ ...fix }); }
-                tidyTheme(n);
-            }
-            commit(); paintBar();
-            toastr.success(themes.length ? `테마 ${themes.length}개에 이 부분에서 고친 내용을 적용했어요.` : '이 부분에서 고친 내용을 다른 테마에서 뺐어요.', 'breeze');
-        });
-    });
-    for (const row of card.querySelectorAll('.etk-tf-color')) {
-        const key = row.dataset.c, input = row.querySelector('input'), back = row.querySelector('.etk-tf-undo1'), none = row.querySelector('.etk-tf-cnone');
-        const set = (v) => { const x = entry(true); if (v == null) delete x.props[key]; else x.props[key] = v; back.classList.toggle('etk-off', v == null); none?.classList.toggle('etk-on', v === 'none'); save(); };
-        input.addEventListener('focus', remember);
-        input.addEventListener('pointerdown', remember);
-        input.addEventListener('input', () => set(input.value));
-        none?.addEventListener('click', () => { remember(); set(none.classList.contains('etk-on') ? null : 'none'); });
-        back.addEventListener('click', () => { remember(); set(null); });
-    }
+    attachCopy(card, sel);
+    attachColors(card, entry, save);
     for (const cb of card.querySelectorAll('input[data-o]')) cb.addEventListener('change', () => { if (cb.checked) opts()[cb.dataset.o] = true; else delete opts()[cb.dataset.o]; api.save(); });
     for (const cb of card.querySelectorAll('input[data-t]')) cb.addEventListener('change', () => { remember(); const tt = themeOpt(true); if (cb.checked) tt[cb.dataset.t] = true; else delete tt[cb.dataset.t]; save(); });
-    for (const b of card.querySelectorAll('[data-how]')) b.addEventListener('click', () => {
-        const target = mode.el || el;
-        if (b.dataset.how === 'hide') {
-            const r = card.getBoundingClientRect(), grouped = mode.group === target;
-            closeCard(); hideEl(target, r.left, r.top, grouped ? selectorFor(target) : null); return;
-        }
-        remember();
-        const sel2 = selectorFor(target), tt = themeOpt(true);
-        tt.fixes = [...(tt.fixes || []).filter(f => f.sel !== sel2), { sel: sel2, how: b.dataset.how, label: describe(target), at: Date.now() }];
-        tidy(); commit(); closeCard(); paintBar();
-    });
+    attachHow(card, el);
     // 채팅 폭 · 패널 폭(실리태번 값)은 그 칸을 골랐을 때 크기 칸 위에
-    if (wide) {
-        const box = card.querySelector('.etk-tf-wide'), s = SLIDERS[wide], v = valOf(wide), g = shareOf(wide), others = (g?.themes || []).filter(n => n !== themeName()).length;
-        box.innerHTML = `<div class="etk-tf-row"><span>${s.label}</span><label class="etk-tf-n ${v ? 'etk-set' : ''}"><input type="number" step="${s.step}" value="${v || s.now(el)}"><small>${s.unit}</small>${v ? '<i class="etk-tf-nx" title="테마대로">×</i>' : ''}</label></div><div class="menu_button etk-tf-scope" title="같은 값을 함께 쓸 다른 테마를 고를 수 있어요. 기본은 지금 테마에만 적용돼요"><i class="fa-solid fa-layer-group"></i> ${others ? `테마 ${others + 1}개가 함께 씀` : '지금 테마만 (같이 쓸 테마 고르기)'}</div>`;
-        const input = box.querySelector('input');
-        input.addEventListener('focus', remember);
-        input.addEventListener('input', () => { const n = Number(input.value); if (Number.isFinite(n) && n > 0) { setScreen(wide, n); commit(); paintBar(); } });
-        box.querySelector('.etk-tf-nx')?.addEventListener('click', (e) => { e.preventDefault(); remember(); setScreen(wide, 0); commit(); paintBar(); drawCard(card, el); });
-        box.querySelector('.etk-tf-scope').addEventListener('click', (e) => pickThemes(e.currentTarget, shareOf(wide)?.themes || [], (themes) => { remember(); setShare(wide, themes); commit(); paintBar(); drawCard(card, el); }));
-        // 채팅 칸을 넓혀도 메시지 안 왼쪽 빈자리(이름 칸을 왼쪽에 두는 테마는 160px 넘게 비워 둠) 때문에 글은 그대로 좁았음 → 모든 메시지의 왼쪽 빈자리도 여기서
-        if (wide === 'chat') {
-            const SEL = '#chat .mes', mes = [...document.querySelectorAll('#chat .mes')].pop();
-            const cur = themeOpt().styles?.find(x => x.sel === SEL)?.props?.pl;
-            const now = cur ?? (mes ? Math.round(parseFloat(getComputedStyle(mes).paddingLeft)) || 0 : 0);
-            box.insertAdjacentHTML('beforeend', `<div class="etk-tf-row"><span>메시지 왼쪽 빈자리</span><label class="etk-tf-n ${cur != null ? 'etk-set' : ''}"><input type="number" class="etk-tf-mespl" min="0" step="1" value="${now}"><small>px</small>${cur != null ? '<i class="etk-tf-nx etk-tf-mesx" title="테마대로">×</i>' : ''}</label></div>`);
-            const pl = box.querySelector('.etk-tf-mespl');
-            pl.addEventListener('focus', remember);
-            pl.addEventListener('input', () => {
-                const n = Number(pl.value); if (!Number.isFinite(n) || n < 0) return;
-                const tt = themeOpt(true); tt.styles ??= [];
-                let x = tt.styles.find(y => y.sel === SEL);
-                if (!x) { x = wireStyle({ sel: SEL, label: '모든 메시지', dev: {} }); tt.styles.push(x); }
-                x.props.pl = n; commit(); paintBar();
-            });
-            box.querySelector('.etk-tf-mesx')?.addEventListener('click', (e) => { e.preventDefault(); remember(); const x = themeOpt(true).styles?.find(y => y.sel === SEL); if (x) delete x.props.pl; tidy(); commit(); paintBar(); drawCard(card, el); });
-        }
-    }
+    if (wide) attachWide(card, el, wide);
     card.querySelector('.etk-tf-what').textContent = whatText;
-    const pathBox = card.querySelector('.etk-tf-path');
-    if (path.length > 1) for (const [i, e] of path.entries()) {
-        if (i) pathBox.append(Object.assign(document.createElement('span'), { className: 'etk-tf-sep', textContent: '›' }));
-        const chip = Object.assign(document.createElement('span'), { className: `etk-tf-chip interactable${e === el ? ' etk-on' : ''}`, textContent: knownName(e) || (e.id ? `#${e.id}` : e.tagName.toLowerCase()) });
-        chip.addEventListener('pointerenter', () => { chip.title ||= describe(e); mode.hover = e; mode.peek = true; });
-        chip.addEventListener('pointerleave', () => { mode.peek = false; });
-        if (e !== el) chip.addEventListener('click', () => { mode.peek = false; move(e); });
-        pathBox.append(chip);
-    } else pathBox.remove();
-    const stackBox = card.querySelector('.etk-tf-stack');
-    const others2 = (mode.stack || []).filter(e => e.isConnected && e !== el && !e.contains(el) && !path.includes(e) && !el.contains(e)).slice(0, 5);
-    if (others2.length) {
-        stackBox.append(Object.assign(document.createElement('span'), { className: 'etk-tf-stack-label', textContent: '이 자리에 겹친 것' }));
-        for (const e of others2) {
-            const chip = Object.assign(document.createElement('span'), { className: 'etk-tf-chip interactable', textContent: knownName(e) || (e.id ? `#${e.id}` : e.tagName.toLowerCase()) });
-            chip.addEventListener('pointerenter', () => { chip.title ||= describe(e); mode.hover = e; mode.peek = true; });
-            chip.addEventListener('pointerleave', () => { mode.peek = false; });
-            chip.addEventListener('click', () => { mode.peek = false; mode.trail = e; move(e); });
-            stackBox.append(chip);
-        }
-    } else stackBox.remove();
-    const grip = card.querySelector('.etk-tf-what');
-    grip.addEventListener('pointerdown', (e) => {
-        if (sheet()) return;
-        const r2 = card.getBoundingClientRect(), dx = e.clientX - r2.left, dy = e.clientY - r2.top;
-        grip.setPointerCapture(e.pointerId);
-        const mv = (ev) => { card.style.left = `${Math.max(0, Math.min(ev.clientX - dx, innerWidth - r2.width))}px`; card.style.top = `${Math.max(0, Math.min(ev.clientY - dy, innerHeight - 40))}px`; };
-        const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); };
-        grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up);
-    });
+    attachPath(card, el, path, move);
+    attachStack(card, el, path, move);
+    attachGrip(card);
     card.querySelector('.etk-tf-x').addEventListener('click', closeCard);
     const upTo = upOf(el), downTo = downOf(el);
     card.querySelector('.etk-tf-out').addEventListener('click', () => move(upTo));

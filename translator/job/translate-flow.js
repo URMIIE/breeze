@@ -30,7 +30,7 @@ import { saveHeard } from '../store/speech.js';
  * @param {Function} deps.drawPlaced 번역이 막 붙은 답을 그린다(job/redraw.js)
  * @param {(message: object) => void} deps.noteShown 붙은 번역의 원문을 적는다(job/message-updates.js)
  * @param {(id: number, message?: object) => boolean} deps.redrawMessage 그 메시지를 다시 그린다
- * @param {(id: number) => void} deps.signalCached 요청 없이 붙였다는 번역 끝 신호(api.js)
+ * @param {(id: number) => void} deps.signalCached 요청 없이 붙였다는 번역 끝 이벤트(api.js)
  */
 export function createTranslateFlow(deps) {
     const { context, layers, memory, queue, guards, later, hash } = deps;
@@ -174,7 +174,7 @@ export function createTranslateFlow(deps) {
         if (plan) await rememberEdited(plan, pairs, before, after);
     }
 
-    /** 다른 채팅에 있는 동안 받은 번역을 붙인 뒤: 그 답을 다시 그리고, 요청 없이 붙였다고 알린다(api.js 의 번역 끝 신호와 같은 꼴) */
+    /** 다른 채팅에 있는 동안 받은 번역을 붙인 뒤: 그 답을 다시 그리고, 요청 없이 붙였다고 알린다(api.js 의 번역 끝 이벤트와 같은 형식) */
     function onReturned(id, message) {
         deps.noteShown(message);
         deps.redrawMessage(id, message);

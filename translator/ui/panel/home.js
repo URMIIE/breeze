@@ -1,6 +1,6 @@
 // 번역 설정의 첫 화면(시안 t2-settings-plan.html 의 firstPhone 과 PC 창의 왼쪽 칸).
 //   연결 / 번역 프롬프트 / 보기 / 내 규칙(값이 줄에 보임) → 나온 사람들(머리 옆 '채우기') → 용어집(줄 둘 + 용어집 열기) → 상태창 번역, 그 밖의 설정.
-// 휴대폰(한 칸): 값은 줄 오른쪽에. 보기 · 내 규칙은 그 줄 아래에서 펴지고, 나머지는 판 안의 다음 화면으로 들어간다.
+// 휴대폰(한 칸): 값은 줄 오른쪽에. 보기 · 내 규칙은 그 줄 아래에서 펴지고, 나머지는 패널 안의 다음 화면으로 들어간다.
 // PC(두 칸의 왼쪽): 값은 이름 아래 작은 글로. 줄을 누르면 오른쪽 칸이 바뀌고, 지금 오른쪽에 보이는 줄은 옅게 칠한다.
 // 사람은 보이는 만큼만 그린다('더 보기'를 눌렀을 때 나머지를 그린다). 용어는 줄 둘만 보이고 나머지는 용어집 화면에 있다.
 //
@@ -166,6 +166,30 @@ function termsHtml(names, shown) {
 
 const footHtml = shown => `<div class="frows lfoot">${FOOT.map(([id, name, icon]) => `<div class="line${shown === id ? ' cur' : ''}" data-go="${id}" role="button" tabindex="0">${IC(icon)}<div class="k">${name}</div>${SV('right')}</div>`).join('')}</div>`;
 
+/** 나온 사람들을 펴고 접을 때: 다시 그린 뒤 묶음 높이를 옛 높이에서 새 높이로 감속하며 바꾸고, 새로 나온 줄은 흐렸다가 선명하게(움직임 줄이기면 바로) */
+function smoothRedraw(root, redraw) {
+    const groupOf = () => root.querySelector('.btr-home-people > .group');
+    const keyOf = row => row.dataset.person ?? row.querySelector('[data-restore]')?.dataset.restore;
+    const rowsOf = group => [...(group?.querySelectorAll('.person, .left-out') ?? [])];
+    const old = groupOf(), before = old?.getBoundingClientRect().height, had = new Set(rowsOf(old).map(keyOf));
+    redraw();
+    const group = groupOf();
+    if (!group || !before || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const after = group.getBoundingClientRect().height;
+    if (Math.abs(after - before) < 2) return;
+    const ease = 'cubic-bezier(.2,.8,.2,1)';
+    group.style.overflow = 'clip';   // 움직이는 동안만 넘치는 줄을 자른다(평소엔 빼기 버튼이 위아래로 넘친다)
+    group.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 260, easing: ease })
+        .finished.catch(() => {}).then(() => { group.style.overflow = 'visible'; });
+    for (const row of rowsOf(group)) if (!had.has(keyOf(row))) row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, easing: ease, fill: 'backwards' });
+}
+/** 다시 그려 사라진 버튼 대신 그 자리의 버튼에 초점을 둔다(키보드로 이어서 누를 수 있게) */
+function focusOn(root, ...selectors) {
+    for (const selector of selectors) {
+        const target = root.querySelector(`.btr-home-people ${selector}`);
+        if (target) { target.focus({ preventScroll: true }); return; }
+    }
+}
 export function mountHome(box, api) {
     const root = document.createElement('div');
     root.className = 'btr-home inst';
@@ -178,6 +202,7 @@ export function mountHome(box, api) {
         const cast = castFaces(context()), own = screenOf('person')?.face;
         return person => { try { const url = own?.(person); if (url) return url; } catch { /* 그림 없이 그린다 */ } return [person.name, person.src, ...(person.alts ?? [])].map(n => n && cast.get(foldName(n))).find(Boolean) || ''; };   // 다른 표기로 합친 사람도 캐릭터 카드의 등장인물 그림을 찾게
     }
+    const smoothly = redraw => smoothRedraw(root, redraw);
     function closeInside() { for (const handle of inside.values()) handle?.close?.(); inside.clear(); }
 
     /** 그릴 사람들: 방금 뺀 사람은 그 줄 자리를 지키려고 보이는 쪽에도 남긴다 */
@@ -192,7 +217,7 @@ export function mountHome(box, api) {
     }
     const peopleNowHtml = (wide, shown) => peopleHtml(peopleNow(), state, wide, facesOf(), shown, isMultiCast(context()));
 
-    /** 나온 사람들 덩이만 다시 그린다(펴 둔 화면은 그대로). 안에서 스크롤한 자리는 지킨다 */
+    /** 나온 사람들 덩어리만 다시 그린다(펴 둔 화면은 그대로). 안에서 스크롤한 자리는 지킨다 */
     function paintPeople() {
         const part = root.querySelector('.btr-home-people');
         if (!part) return;
@@ -201,37 +226,13 @@ export function mountHome(box, api) {
         part.innerHTML = peopleNowHtml(state.wide, state.wide ? api.shown() : null);
         for (const list of part.querySelectorAll('.btr-home-people-all')) list.scrollTop = tops.get(spotOf(list)) ?? 0;
     }
-    /** 나온 사람들을 펴고 접을 때: 다시 그린 뒤 묶음 높이를 옛 높이에서 새 높이로 감속하며 바꾸고, 새로 나온 줄은 흐렸다가 선명하게(움직임 줄이기면 바로) */
-    function smoothly(redraw) {
-        const groupOf = () => root.querySelector('.btr-home-people > .group');
-        const keyOf = row => row.dataset.person ?? row.querySelector('[data-restore]')?.dataset.restore;
-        const rowsOf = group => [...(group?.querySelectorAll('.person, .left-out') ?? [])];
-        const old = groupOf(), before = old?.getBoundingClientRect().height, had = new Set(rowsOf(old).map(keyOf));
-        redraw();
-        const group = groupOf();
-        if (!group || !before || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        const after = group.getBoundingClientRect().height;
-        if (Math.abs(after - before) < 2) return;
-        const ease = 'cubic-bezier(.2,.8,.2,1)';
-        group.style.overflow = 'clip';   // 움직이는 동안만 넘치는 줄을 자른다(평소엔 빼기 버튼이 위아래로 넘친다)
-        group.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 260, easing: ease })
-            .finished.catch(() => {}).then(() => { group.style.overflow = 'visible'; });
-        for (const row of rowsOf(group)) if (!had.has(keyOf(row))) row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, easing: ease, fill: 'backwards' });
-    }
-    /** 다시 그려 사라진 버튼 대신 그 자리의 버튼에 초점을 둔다(키보드로 이어서 누를 수 있게) */
-    function focusOn(...selectors) {
-        for (const selector of selectors) {
-            const target = root.querySelector(`.btr-home-people ${selector}`);
-            if (target) { target.focus({ preventScroll: true }); return; }
-        }
-    }
     function hide(id) {
         const { people } = peopleNow(), at = people.findIndex(p => p.id === id), person = people[at];
         if (!person) return;
         try { for (const mark of person.marks) api.layers.ignoreName('card', mark); } catch (error) { api.notice?.(error.message || '빼지 못했어요.', 'warning'); return; }
         state.justHidden.set(id, at);
         paintPeople();
-        focusOn(`.btr-home-gone [data-restore="${CSS.escape(id)}"]`);
+        focusOn(root, `.btr-home-gone [data-restore="${CSS.escape(id)}"]`);
     }
     function restore(id) {
         const person = peopleNow().hidden.find(p => p.id === id);
@@ -239,14 +240,14 @@ export function mountHome(box, api) {
         try { api.layers.unignore(person.marks); } catch (error) { api.notice?.(error.message || '되돌리지 못했어요.', 'warning'); return; }
         state.justHidden.delete(id);
         paintPeople();
-        focusOn(`[data-hide="${CSS.escape(id)}"]`, '[data-hidden-list]', '[data-more]');
+        focusOn(root, `[data-hide="${CSS.escape(id)}"]`, '[data-hidden-list]', '[data-more]');
     }
 
     /** 사람 넣기 칸을 열거나 닫는다 */
     function setAdding(on) {
         state.adding = on;
         paintPeople();
-        focusOn(on ? '[data-add-name]' : '[data-add-person]');
+        focusOn(root, on ? '[data-add-name]' : '[data-add-person]');
     }
     /** 적은 이름으로 사람을 넣고 그 사람 화면을 연다. 이미 있는 이름이면 넣지 않고 그 사람을 연다 */
     function addPerson() {
@@ -291,7 +292,7 @@ export function mountHome(box, api) {
         if (chat) paintPeople();   // 사람을 고치고 돌아왔을 때 사람 줄도 새 값으로
         for (const id of open) inside.get(id)?.refresh?.();
     }
-    /** 용어집 덩이만 다시 그린다 */
+    /** 용어집 덩어리만 다시 그린다 */
     function paintTerms() {
         const part = root.querySelector('.btr-home-terms');
         if (!part) return;
@@ -317,7 +318,7 @@ export function mountHome(box, api) {
         if (event.target.closest('[data-hidden-list]')) {
             state.hiddenOpen = !state.hiddenOpen;
             smoothly(paintPeople);
-            focusOn('[data-hidden-list]');
+            focusOn(root, '[data-hidden-list]');
             return;
         }
         const more = event.target.closest('[data-more]'), person = event.target.closest('[data-person]'), go = event.target.closest('[data-go]');

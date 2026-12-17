@@ -10,6 +10,7 @@ const LIST_NAMES = { '#rm_print_characters_block': '캐릭터 목록', '#user_av
 let listState = new Map();   // 목록 → 'others' | 'ours'
 let otherSample = null;      // 다른 쪽 방식으로 늦게 불러와지던 사진 하나(누가 했는지 찾을 때 그 사진에 남은 표시를 봄)
 let observers = [], viewer = null, api = null, clashed = false;
+let refilled = new WeakSet(), refills = 0;   // 떼어 둔 사이 주소가 다시 들어온 사진
 const whoLater = () => fromMarks(otherSample);
 function report() {
     if (clashed) return;
@@ -27,8 +28,14 @@ const PLACEHOLDER_BACK = '{who}에서 \'头像缩略图懒加载\'(프로필 사
 // 부딪침 점검(기다리지 않고 그때그때): 우리가 주소를 떼어 둔 사진에 다른 쪽이 주소를 다시 넣었거나, 붙인 주소가 깨진 주소면
 // 다른 확장도 같은 사진의 주소를 만지는 것: 떼어 둔 사진을 전부 돌려놓고 이 기능은 쉼(둘이 겹치면 사진이 안 뜸)
 // 다시 넣은 주소가 자리만 잡는 빈 그림이면 그쪽도 늦게 불러오는 중이라 같은 일: 물러남이 아니라 쉬는 중으로 알림
+// 한두 장은 실리태번이 바꾼 사진을 새로 넣은 것일 수 있음(페르소나 사진 바꾸기): 그 사진만 놓아 주고, 세 장째부터 같은 일로 봄
+const REFILLS = 3;
 function clash(img) {
     if (clashed) return;
+    img.removeAttribute(HOLD);
+    viewer?.unobserve(img);
+    if (!refilled.has(img)) { refilled.add(img); refills++; }
+    if (refills < REFILLS) return;
     clashed = true;
     if (placeholder(img?.getAttribute('src'))) api?.rest('same', { saw: 'breeze가 나중에 불러오려고 비워 둔 사진 자리에 빈 그림이 들어가요.', who: fromMarks(img), back: PLACEHOLDER_BACK });
     else api?.rest('clash', { saw: 'breeze가 나중에 불러오려고 비워 둔 사진이 바로 다시 채워져요.', who: { kind: 'unknown' } });
@@ -40,7 +47,7 @@ function restore(img) {
     const src = img.getAttribute(HOLD);
     if (src === null) return;
     img.removeAttribute(HOLD);
-    // 예전 판이 남긴 망가진 주소는 붙이지 않음. 지울 때: 그 판의 HOLD 표시가 남은 페이지가 없을 때(떼어 둔 표시는 새로고침하면 사라지므로 그 판이 나간 뒤 다음 버전부터)
+    // 예전 버전이 남긴 망가진 주소는 붙이지 않음. 지울 때: 그 버전의 HOLD 표시가 남은 페이지가 없을 때(떼어 둔 표시는 새로고침하면 사라지므로 그 버전이 나간 뒤 다음 버전부터)
     if (!src || src === 'null') return;
     if (img.getAttribute('src')) { clash(img); return; }   // 떼어 둔 사이 다른 쪽이 주소를 넣음
     img.src = src;
@@ -78,7 +85,7 @@ function holdAll(imgs, sel) {
 }
 
 export function start(a) {
-    api = a; clashed = false; listState = new Map(); otherSample = null;
+    api = a; clashed = false; refilled = new WeakSet(); refills = 0; listState = new Map(); otherSample = null;
     viewer = new IntersectionObserver(entries => {
         for (const e of entries) if (e.isIntersecting) { viewer.unobserve(e.target); restore(e.target); }
     }, { rootMargin: '300px' });
@@ -90,7 +97,7 @@ export function start(a) {
             const imgs = [];
             for (const r of records) {
                 // 우리가 떼어 둔 사진의 주소를 다른 쪽이 바꿈 → 부딪침
-                if (r.type === 'attributes' && r.target.hasAttribute?.(HOLD) && r.target.getAttribute('src')) { clash(r.target); return; }
+                if (r.type === 'attributes' && r.target.hasAttribute?.(HOLD) && r.target.getAttribute('src')) { clash(r.target); if (clashed) return; }
             }
             for (const r of records) for (const n of r.addedNodes) {
                 if (n.nodeType !== 1) continue;

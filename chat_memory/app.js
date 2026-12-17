@@ -1,4 +1,4 @@
-// 이 채팅 기억: 켜고 끄기. 실리태번 신호에 일을 달고, 끌 때 전부 뗀다.
+// 이 채팅 기억: 켜고 끄기. 실리태번 이벤트에 일을 달고, 끌 때 전부 뗀다.
 // 같은 기억 파일과 같은 설정 칸을 쓰는 따로 깔린 확장이 이 화면에 올라와 있으면 이쪽이 쉰다:
 // 둘이 같이 돌면 채팅을 열 때 설정을 두 번 맞추고, 서로 맞춘 것을 상대가 '사용자가 바꿨다'로 알고 다시 기억해 덮어쓴다.
 // 그 확장은 올라오면서 전역 표시(Symbol.for('chat-preset-memory.api'))에 자기 것을 넣는다. 이쪽도 같은 표시를 쓰므로(다른 확장이 읽는 창구라 이름을 바꾸지 않는다)
@@ -34,12 +34,12 @@ const mine = {
 /** 같은 일을 하는 다른 쪽이 이 화면에 올라와 있나 */
 export const otherRunning = () => !!globalThis[API] && globalThis[API] !== mine;
 
-// 로어북 저장마다 오는 신호를 몰아서 한 번만 다시 읽는 기다림
+// 로어북 저장마다 오는 이벤트를 몰아서 한 번만 다시 읽는 기다림
 const WI_SETTLE_MS = 400;
-// 프리셋이 다 바뀐 신호 뒤에도 실리태번이 설정을 마저 넣는 동안 기다림
+// 프리셋이 다 바뀐 이벤트 뒤에도 실리태번이 설정을 마저 넣는 동안 기다림
 const PRESET_SETTLE_MS = 300;
 
-let bound = [];       // [신호, 처리] : 끌 때 뗌
+let bound = [];       // [이벤트, 처리] : 끌 때 뗌
 let wiTimer = null;
 let onOther = null;   // 돌던 중에 다른 쪽이 올라온 것을 알았을 때 부를 것
 let live = false;
@@ -61,7 +61,7 @@ function yieldToOther() {
 
 function bindEvents() {
     const t = ctx().event_types;
-    // 실리태번은 이벤트 처리를 하나씩 기다리므로, 일부러 쉬는 이 처리가 채팅 열기 · 첫 화면을 막지 않게 따로 돌림
+    // 실리태번은 이벤트 처리를 하나씩 기다리므로, 일부러 쉬는 이 처리가 채팅 열기 · 첫 화면을 막지 않게 따로 실행
     on(t.CHAT_CHANGED, () => { if (!yieldToOther()) void onChatChanged().catch(err => console.warn(LOG, err)); });
     // 겹침 보기: 채팅이 바뀌는 순간(다른 처리보다 먼저) 프롬프트 켜짐을 찍어 둠 → 맞추기 전에 다른 쪽이 바꾼 것을 가림(remember.js restore)
     if (t.CHAT_CHANGED && typeof ctx().eventSource.makeFirst === 'function') {
@@ -97,7 +97,7 @@ function bindEvents() {
     });
     on(t.SETTINGS_UPDATED, remember);
     on(t.PERSONA_CHANGED, () => { if (kindsOf().persona) remember(); });
-    // 캐릭터 카드 칸이 바뀌면(저장판 '사용' · 직접 고침) 캐릭터 AU 를 따라 기억
+    // 캐릭터 카드 칸이 바뀌면(저장 버전 '사용' · 직접 고침) 캐릭터 AU 를 따라 기억
     on(t.CHARACTER_EDITED, () => { if (kindsOf().card) remember(); });
     // 로어북 항목을 켜고 끄면(월드인포 편집 창) 그 상태를 기억. 로어북을 저장할 때마다 오므로 몰아서 한 번만 다시 읽음
     on(t.WORLDINFO_UPDATED, () => { if (S.restoring || !kindsOf().world) return; clearTimeout(wiTimer); wiTimer = setTimeout(() => refreshEntries().then(remember), WI_SETTLE_MS); });
@@ -135,7 +135,7 @@ export async function start(whenOther, onToggleClash = null) {
     loadOwner(charKey());
     bindEvents();
     watchPromptManager();
-    // 화면이 다 뜨기 전에 켜졌으면 다 뜬 신호를 기다리고, 이미 뜬 뒤(설정 창에서 켬)면 바로. 이미 열려 있는 채팅도 그때부터 기억한다
+    // 화면이 다 뜨기 전에 켜졌으면 다 뜬 이벤트를 기다리고, 이미 뜬 뒤(설정 창에서 켬)면 바로. 이미 열려 있는 채팅도 그때부터 기억한다
     const c = ctx();
     if (document.getElementById('preloader')) on(c.event_types.APP_READY, afterAppReady);
     else { afterAppReady(); if (live && c.getCurrentChatId()) void onChatChanged().catch(err => console.warn(LOG, err)); }

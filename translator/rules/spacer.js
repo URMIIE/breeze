@@ -3,13 +3,13 @@
 // 그런 프리셋은 화면 · 프롬프트용 정규식으로 그 글자를 다시 띄어쓰기로 바꾼다. 저장된 글에는 그 글자가 그대로라
 // 번역 요청에 수백 개가 같이 가고 번역문에도 남았다. 그래서 보내는 문단과 받은 답에서 같은 정규식으로 띄어쓰기로 바꾼다.
 // 고르는 정규식: 그 답을 그리는 정규식 가운데 '찾은 것을 띄어쓰기로만 바꾸는' 것만(다른 프리셋 · 다른 채팅의 같은 글자는 건드리지 않는다).
-// 바꾸는 자리는 요청이 나가는 맨 끝이다: 문단을 나누고 기억을 찾는 일은 저장된 원문 그대로 한다(기억의 열쇠가 바뀌지 않는다).
+// 바꾸는 자리는 요청이 나가는 맨 끝이다: 문단을 나누고 기억을 찾는 일은 저장된 원문 그대로 한다(기억의 키가 바뀌지 않는다).
 // 실리태번을 모른다: 그 답에 걸리는 정규식 목록을 넘겨받는다.
 
 const AI_OUTPUT = 2;
 const BODIES = '[Text to translate]\n';   // core/request.js build 가 보낼 문단들 앞에 두는 줄
 
-/** 찾는 식('/본문/깃발' 꼴이나 맨 글) → 전부 찾는 정규식. 못 읽거나 빈 글 · 띄어쓰기에 맞으면 null */
+/** 찾는 식('/본문/깃발' 형식이나 맨 글) → 전부 찾는 정규식. 못 읽거나 빈 글 · 띄어쓰기에 맞으면 null */
 function finderOf(findRegex) {
     const slashed = /^\/([\s\S]+)\/([a-z]*)$/i.exec(findRegex.trim());
     try {
@@ -25,7 +25,7 @@ function finderOf(findRegex) {
 const onlySpaces = script => typeof script.replaceString === 'string' && /^[ \t]+$/.test(script.replaceString);
 
 /**
- * @param {object[]} scripts 그 답에 걸리는 정규식(실리태번 정규식 꼴)
+ * @param {object[]} scripts 그 답에 걸리는 정규식(실리태번 정규식 형식)
  * @returns {RegExp[]} 띄어쓰기로 바꿀 글의 정규식들
  */
 export function spacerRules(scripts) {

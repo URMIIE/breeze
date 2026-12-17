@@ -1,4 +1,5 @@
 import { styledBy } from '../lib/who.js';
+import { overlapFor, nested } from '../lib/overlap.js';
 // 긴 채팅에서 화면 밖 메시지 안 그리기.
 // 메시지가 많으면 화면에 안 보이는 메시지까지 배치 · 그리기를 해서, 스크롤하거나 답이 흘러 들어올 때 버벅인다.
 // 화면에서 먼 메시지만 브라우저가 배치 · 그리기를 건너뛰게 한다(content-visibility: auto).
@@ -16,6 +17,8 @@ const CSS = `
 #chat.etk-lazy-render > .mes.${FAR}:not(:nth-last-child(-n+${KEEP_LAST})):not(:hover):not(:focus-within) { content-visibility: auto; min-height: var(--etk-mes-height, 0px); }
 `;
 let api = null, style = null, listeners = [], chat = null, io = null, seen = new WeakSet();
+let ov = null;   // 겹침 판정(lib/overlap.js): 채팅을 열기 전에 CSS 규칙만 보고 미리
+const FAR_SAME = (who) => ({ saw: '화면 밖 메시지는 이미 그리지 않고 있어요.', who, back: '{who}을 끄고 새로고침하면 다시 작동해요.' });
 
 function release(mes) {
     mes.classList.remove(FAR);
@@ -58,13 +61,14 @@ function check() {
     chat.classList.remove('etk-lazy-render');
     const sample = chat.querySelector(':scope > .mes');
     if (!sample) return;
+    ov?.settled();
     // 우리 규칙을 뗀 상태에서: 이미 건너뛰게 돼 있거나, 그려져 있어야 할 메시지가 감춰져 있으면 다른 쪽이 하는 중
     const cs = getComputedStyle(sample);
     const hidden = [...chat.querySelectorAll(':scope > .mes')].slice(0, 30).some(m => m.style.display === 'none' || m.hidden);
     if (cs.contentVisibility !== 'visible' || hidden) {
         api?.rest?.('same', hidden
             ? { saw: '채팅의 메시지 일부가 이미 감춰져 있어요.', who: { kind: 'unknown' }, back: '비슷한 기능이 있는 확장을 끄거나 테마를 바꾼 뒤 새로고침하면 다시 작동해요.' }
-            : { saw: '화면 밖 메시지는 이미 그리지 않고 있어요.', who: styledBy(sample, 'content-visibility', v => !!v && v !== 'visible'), back: '{who}을 끄고 새로고침하면 다시 작동해요.' });
+            : FAR_SAME(styledBy(sample, 'content-visibility', v => !!v && v !== 'visible')));
         return;
     }
     api?.rest?.(null);
@@ -100,9 +104,12 @@ export function start(a) {
         if (ev[name]) { eventSource.on(ev[name], forget); listeners.push([ev[name], forget]); }
     }
     check();
+    ov = overlapFor(a);
+    ov.css({ place: '#chat', make: () => nested('mes'), prop: 'content-visibility', test: v => !!v && v !== 'visible', when: () => !api?.ctx().getCurrentChatId?.() }, FAR_SAME);
 }
 
 export function stop() {
+    ov?.stop(); ov = null;
     const { eventSource } = api.ctx();
     for (const [n, fn] of listeners) eventSource.removeListener?.(n, fn);
     listeners = [];

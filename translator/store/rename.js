@@ -5,7 +5,7 @@
 //   원문 해시(extra.original_text_hash)   번역기는 이 값이 지금 원문과 다르면 '원문이 바뀐 옛 번역'으로 본다.
 //                                          매크로를 푼 원문의 해시를 글자로 적는다(숫자나 매크로를 안 푼 글의 해시면 어긋난다)
 //   문단 짝 기록(extra.llmt_pairs)        원문 지문, 문단 자리, 번역 문단 지문이 전부 글에서 나온 값이라 이름 길이만 달라져도 짝을 못 찾는다
-//   옛 꼴의 번역 기록(extra.translation_source)  원문 해시 o, 번역 해시 d, 번역 글 t
+//   옛 형식의 번역 기록(extra.translation_source)  원문 해시 o, 번역 해시 d, 번역 글 t
 //   이 채팅에 적힌 사람 · 이름 · 규칙(chat_metadata.story_translation)과 옛 자리의 말투 · 용어 · 상태창 번역 기록
 // 바꾸기 전에 지금 글과 맞던 기록만 새 글에 맞춘다. 전부터 어긋나 있던 기록(원문이 바뀐 옛 번역)은 그대로 둬서 번역기가 알아보게 한다.
 // 다시 번역 전의 번역(extra.llmt_before)은 손대지 않는다: 번역문 지문이 달라져 저절로 안 쓰인다.
@@ -87,13 +87,13 @@ const movedTo = (cuts, at) => cuts.reduce((to, [from, was, now]) => (from + was 
 
 // ── 문단 짝 기록 ──
 
-/** 문단의 지문(store/pairs.js 가 적는 것과 같은 꼴: 태그 · 기호 · 빈칸을 뺀 글자만) */
+/** 문단의 지문(store/pairs.js 가 적는 것과 같은 형식: 태그 · 기호 · 빈칸을 뺀 글자만) */
 function shapeOf(text) {
     const letters = String(text).replace(/<[^>]*>/g, '').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '');
     return letters ? mark(letters) : '';
 }
 
-/** 글을 번역할 때와 같은 덩이로 잘라, 덩이마다 [바꾸기 전 값, 바꾼 뒤 값]을 적는다 */
+/** 글을 번역할 때와 같은 덩어리로 잘라, 덩어리마다 [바꾸기 전 값, 바꾼 뒤 값]을 적는다 */
 function changedKeys(text, hold, pair, keyOf) {
     const out = new Map();
     for (const piece of split(text, { hold })) {
@@ -123,7 +123,7 @@ function renameWho(said, names) {
 function fixPairs(saved, source, shownWas, names, hold) {
     if (!saved || saved.v !== 1 || !Array.isArray(saved.units) || !Array.isArray(saved.pieces) || saved.s !== mark(source.was)) return;
     const sentKeys = changedKeys(source.was, hold, names.source, mark);        // 보낸 원문 조각의 지문
-    const heldKeys = changedKeys(source.was, hold, names.source, shapeOf);     // 보내지 않은 덩이의 지문
+    const heldKeys = changedKeys(source.was, hold, names.source, shapeOf);     // 보내지 않은 덩어리의 지문
     const shownKeys = changedKeys(shownWas, hold, names.shown, shapeOf);       // 번역 문단의 지문
     for (const unit of saved.units) {
         const keys = unit[0] < 0 ? heldKeys : shownKeys;
@@ -257,7 +257,7 @@ function renameOldKeys(meta, names) {
     for (const term of list(meta.llmt_chat_glossary_v1)) count += swapField(term, 'src', sourceSide(names)) + swapField(term, 'dst', shownSide(names));
     const lines = meta.llmt_screen_cache;
     if (!lines || typeof lines !== 'object') return count;
-    // 상태창 번역 기록은 원문 줄이 열쇠다: 열쇠는 원문 쪽 이름으로, 값은 번역문 쪽 이름으로
+    // 상태창 번역 기록은 원문 줄이 키다: 키는 원문 쪽 이름으로, 값은 번역문 쪽 이름으로
     for (const [key, value] of Object.entries(lines)) {
         const nextKey = sourceSide(names)(key), nextValue = typeof value === 'string' ? both(value) : { text: value, count: 0 };
         if (!nextKey.count && !nextValue.count) continue;
@@ -284,7 +284,7 @@ function renameDeep(node, names) {
     return count;
 }
 
-// 이 채팅의 기록 가운데 같이 바꾸는 열쇠(되돌릴 때 이 열쇠들만 되돌린다)
+// 이 채팅의 기록 가운데 같이 바꾸는 키(되돌릴 때 이 키들만 되돌린다)
 export const META_KEYS = ['story_translation', 'llmt_style_profiles_v1', 'llmt_chat_glossary_v1', 'llmt_screen_cache', 'story_memory', 'long_memory'];
 
 /** 이 채팅에 적힌 사람 목록과 기록들의 이름을 바꾼다(제자리에서). @returns {number} 바꾼 곳 수 */

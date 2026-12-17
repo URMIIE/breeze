@@ -1,6 +1,6 @@
 // 자동 그룹: 토글 이름만으로 구분선(머리)을 찾고 비슷한 이름을 묶어 그룹 안을 짓고, 기존 그룹에 맞춰 넣는다(특정 프리셋 글자 없이 일반 규칙만)
 
-export const LEAD_EMOJI = /^\s*((?:\p{Regional_Indicator}{2})|(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*))/u;
+import { LEAD_EMOJI } from '../lib/emoji-color.js';
 
 // ---------------- 자동 그룹 (특정 프리셋 글자 없이, 일반 규칙만) ----------------
 // 장식 = 비ASCII 기호·이모지 (━ ═ ★ 🔹 같은 것. | [ ] : - 같은 보통 기호와 문장부호는 장식이 아님)
@@ -42,15 +42,30 @@ function decoShape(name) {
     return { words: gs.filter(isWordG).length, deco: deco.length, maxRun };
 }
 
-/** 구분선 id → 장식 양 */
-export function findHeaders(order, getPrompt) {
-    const headers = new Map();
-    const candidates = order.map(e => e.identifier).filter(id => getPrompt(id) && !ST_MARKERS.has(id));
+// 장식이 많거나 내용이 빈 항목을 구분선 후보로
+function markDecoHeaders(headers, candidates, getPrompt) {
     for (const id of candidates) {
         const p = getPrompt(id);
         const s = decoShape(p.name);
         if ((s.words === 0 && s.deco >= 2) || s.maxRun >= 3 || (contentLen(p) === 0 && s.deco >= 1)) headers.set(id, s.deco);
     }
+}
+// 같은 이모지로 시작하는 빈 항목이 3개 넘게 이어지면 구분선에서 뺌
+function dropBulletRuns(headers, candidates, getPrompt) {
+    for (let i = 0; i < candidates.length;) {
+        const lead = graphemes(String(getPrompt(candidates[i]).name || '').trim())[0];
+        let j = i;
+        const weak = id => { const sh = decoShape(getPrompt(id).name); return sh.words > 0 && sh.maxRun < 3 && contentLen(getPrompt(id)) === 0; };
+        while (j < candidates.length && headers.has(candidates[j]) && weak(candidates[j]) && graphemes(String(getPrompt(candidates[j]).name || '').trim())[0] === lead) j++;
+        if (j - i >= 3) candidates.slice(i, j).forEach(id => headers.delete(id));
+        i = Math.max(j, i + 1);
+    }
+}
+/** 구분선 id → 장식 양 */
+export function findHeaders(order, getPrompt) {
+    const headers = new Map();
+    const candidates = order.map(e => e.identifier).filter(id => getPrompt(id) && !ST_MARKERS.has(id));
+    markDecoHeaders(headers, candidates, getPrompt);
     // 글자가 같은 이름 둘(시작·끝 짝)이 둘 다 내용이 거의 없으면 구분선
     const byText = new Map(), twins = new Set();
     // 실리태번 기본 자리(카드 · 채팅 자리 표시는 빼고)를 이름만 바꿔 구역 머리로 쓰는 프리셋도 있어서 그것도 봄
@@ -64,14 +79,7 @@ export function findHeaders(order, getPrompt) {
         if (ids.length === 2 && ids.some(id => decoShape(getPrompt(id).name).deco > 0) && lens[1] < 40 && lens[0] < 300) ids.forEach(id => { headers.set(id, Math.max(1, decoShape(getPrompt(id).name).deco)); twins.add(id); });
     });
     // 같은 이모지로 시작하는 내용 없는 항목이 3개 넘게 이어지면(🚫 Never · 🚫 Gonna …) 구분선이 아니라 한 묶음
-    for (let i = 0; i < candidates.length;) {
-        const lead = graphemes(String(getPrompt(candidates[i]).name || '').trim())[0];
-        let j = i;
-        const weak = id => { const sh = decoShape(getPrompt(id).name); return sh.words > 0 && sh.maxRun < 3 && contentLen(getPrompt(id)) === 0; };
-        while (j < candidates.length && headers.has(candidates[j]) && weak(candidates[j]) && graphemes(String(getPrompt(candidates[j]).name || '').trim())[0] === lead) j++;
-        if (j - i >= 3) candidates.slice(i, j).forEach(id => headers.delete(id));
-        i = Math.max(j, i + 1);
-    }
+    dropBulletRuns(headers, candidates, getPrompt);
     // 이름 없는 빈 토글 = 구분선
     headers.blank = new Set();
     candidates.forEach(id => {
@@ -374,7 +382,7 @@ function kinScore(a, b) {
 // 같은 토글은 한 번만 셈 (토글 id → 값)
 const memoize = f => { const m = new Map(); return id => (m.has(id) ? m.get(id) : (m.set(id, f(id)), m.get(id))); };
 
-/** 자동 묶음 계획에서 토글마다 하위 구역 열쇠('i.j', 'i')와 큰 구역 번호 */
+/** 자동 묶음 계획에서 토글마다 하위 구역 키('i.j', 'i')와 큰 구역 번호 */
 function planSections(plan) {
     const subOf = new Map(), topOf = new Map();
     plan.forEach((n, i) => {

@@ -4,7 +4,7 @@
 
 import { koPrepare, koNameHit } from '../lib/ko-match.js';
 import { esc } from '../lib/util.js';
-// 태그 색은 사용자가 실리태번 색 고르기로 넣은 값: style 에 넣기 전에 색 꼴만 남김
+// 태그 색은 사용자가 실리태번 색 고르기로 넣은 값: style 에 넣기 전에 색 형식만 남김
 const COLOR = /^(#[0-9a-f]{3,8}|(rgb|rgba|hsl|hsla)\([0-9.,%\s]+\))$/i;
 const safeColor = (c) => (COLOR.test(String(c || '').trim()) ? String(c).trim() : '');
 
@@ -102,10 +102,35 @@ function hitsHtml(hits, now) {
     return `<div class="bcs-grid">${hits.map(e => cardHtml(e, now)).join('')}</div>`;
 }
 
+// 배너에 올리는 수(정한 값, 잰 값 아님)
+// 배너 위 작은 글: 왜 이 캐릭터가 떴는지(data.js shelfOf 의 heroes 종류)
+const HERO_NOTE = {
+    recent: (e, now) => `마지막 대화 | ${ago(e.last, now)}`,
+    old: (e, now) => `오랜만이에요, ${ago(e.last, now)}`,
+    // 이미 대화한 캐릭터는 처음 만나는 사이가 아니라 '최근에 추가한'
+    new: (e) => (e.last ? '최근에 추가한' : '처음 만나는'),
+};
+
+/** 선반 맨 위 큰 배너 하나. 누르면 그 캐릭터의 마지막 채팅으로(대화한 적 없으면 그리팅부터) */
+function heroHtml({ entry: e, kind }, now) {
+    return `<button type="button" class="bcs-hero" data-act="resume" data-key="${esc(e.key)}">${faceHtml(e.photo, e.name)}`
+        + `<span class="bcs-hero-txt"><small>${HERO_NOTE[kind](e, now)}</small><b>${esc(e.name)}</b></span><span class="bcs-hero-go">${e.last ? '이어서 대화' : '대화하기'}</span></button>`;
+}
+
+/** 옆으로 넘겨 보는 배너 줄. data-rail: 별을 눌러 다시 그려도 넘긴 자리 그대로. 배너가 없으면 뺌 */
+function heroesHtml(heroes, now) {
+    if (!heroes.length) return '';
+    // 몇째 배너인지 보이는 점(누르면 그 배너로). 하나뿐이면 뺌. 켜진 점과 넘기기는 hero-rotate.js
+    const dots = heroes.length > 1
+        ? `<div class="bcs-hero-dots">${heroes.map((h, i) => `<button type="button" data-act="hero-dot" data-i="${i}" aria-label="${esc(h.entry.name)}"></button>`).join('')}</div>`
+        : '';
+    return `<div class="bcs-heroes" data-rail="hero">${heroes.map(h => heroHtml(h, now)).join('')}</div>${dots}`;
+}
+
 /** 선반 본문(찾는 중이면 찾은 카드 격자) */
 export function shelfMainHtml(shelf, folders, hits, now) {
     if (hits) return hitsHtml(hits, now);
-    return favsHtml(shelf.favs) + foldersHtml(folders) + shelf.rails.map((r, i) => railHtml(r, i, now)).join('');
+    return heroesHtml(shelf.heroes, now) + favsHtml(shelf.favs) + foldersHtml(folders) + shelf.rails.map((r, i) => railHtml(r, i, now)).join('');
 }
 
 function searchBoxHtml(cls, value, placeholder, name) {
@@ -224,8 +249,8 @@ const FILTERS = [
 const layoutBtn = (s, layout, iconName, label) => `<button type="button" class="${s.layout === layout ? 'bcs-on' : ''}" data-act="layout" data-layout="${layout}" aria-pressed="${s.layout === layout}" aria-label="${label}" title="${label}">${icon(iconName)}</button>`;
 
 /**
- * 위 칸: 찾기 칸 · 보기 버튼(선반 · 목록 · 격자) · 고르기 버튼, 정렬 버튼 · 거르기 버튼 줄, 펼친 정렬 목록.
- * 선반은 찾기 칸과 보기 버튼만: 선반 줄은 저마다 차례(최근 · 오래 · 많은)가 있어 정렬 · 거르기가 듣지 않고, 고르기는 목록 · 격자에서
+ * 위 칸: 찾기 칸 · 보기 버튼(선반 · 목록 · 격자) · 고르기 버튼, 정렬 버튼 · 걸러내기 버튼 줄, 펼친 정렬 목록.
+ * 선반은 찾기 칸과 보기 버튼만: 선반 줄은 저마다 차례(최근 · 오래 · 많은)가 있어 정렬 · 걸러내기가 듣지 않고, 고르기는 목록 · 격자에서
  */
 export function libTopHtml(s, sorts, tagList) {
     const layouts = `<span class="bcs-layout">${layoutBtn(s, 'shelf', 'layer-group', '선반으로 보기')}${layoutBtn(s, 'list', 'list', '목록으로 보기')}${layoutBtn(s, 'grid', 'table-cells-large', '격자로 보기')}</span>`;
@@ -395,7 +420,7 @@ function moreMenuHtml(e) {
 
 // ── 정보 화면 ──
 
-/** 날짜를 '2026. 10. 4.' 꼴로(실리태번 locale 과 상관없이 같은 꼴) */
+/** 날짜를 '2026. 10. 4.' 형식으로(실리태번 locale 과 상관없이 같은 형식) */
 function dateText(ms) {
     const d = new Date(ms);
     return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
@@ -463,7 +488,7 @@ function factsHtml(f, s) {
         f.greetings !== 0 && factHtml('comment-dots', '그리팅', `<b>${f.greetings ?? '…'}${f.greetings ? '개' : ''}</b>`),
         f.groups && placeRowHtml('group', f.groups, s.pick === 'group', s.pickQuery),
         f.folders && placeRowHtml('folder', f.folders, s.pick === 'folder', s.pickQuery),
-        f.creatorTags.length && factHtml('hashtag', '제작자 태그', `<div class="bcs-fact-chips">${ctags}</div>`),
+        f.creatorTags.length && factHtml('hashtag', '원본 태그', `<div class="bcs-fact-chips">${ctags}</div>`),
     ].filter(Boolean);
     return rows.length ? `<div class="bcs-facts">${rows.join('')}</div>` : '';
 }
@@ -474,6 +499,13 @@ function lastLineHtml(sum) {
     if (sum?.loading) return `${head}<p class="bcs-help">마지막 대사를 불러오는 중이에요</p>`;
     if (sum?.error) return `${head}<p class="bcs-help">마지막 대사를 불러오지 못했어요</p>`;
     return sum?.mes ? `${head}<p class="bcs-quote">${esc(sum.mes)}</p>` : '';
+}
+
+/** 캐릭터 설명: 다섯 줄만 보이고 '더 보기'로 전부. 설명이 없으면(그룹 포함) 칸째 뺌. 다섯 줄에 다 들어오면 버튼은 info.js 가 뺌 */
+function descHtml(text, open) {
+    if (!text) return '';
+    return `<div class="bcs-sub-h">캐릭터 설명</div><div class="bcs-desc${open ? ' bcs-on' : ''}"><p>${esc(text)}</p>`
+        + `<button type="button" data-act="desc" aria-expanded="${!!open}">${open ? '접기' : '더 보기'}</button></div>`;
 }
 
 /**
@@ -491,8 +523,9 @@ export function infoHtml(e, sum, entryTags, allTags, s, now, f) {
         + (s.moreOpen ? moreMenuHtml(e) : '')
         + tagChipsHtml(entryTags.filter(t => !isFolderTag(t)), 'tag', s.tagQuery, allTags, s.tagOpen, infoPickHave(entryTags.map(t => t.id), allTags))
         + tilesHtml(e, sum, now)
+        + descHtml(e.desc, s.descOpen)
         + factsHtml(f, s)
-        + (e.note ? `<div class="bcs-sub-h">제작자 메모</div><p class="bcs-memo">${esc(e.note)}</p>` : '')
+        + (e.note ? `<div class="bcs-sub-h">메모</div><p class="bcs-memo">${esc(e.note)}</p>` : '')
         + lastLineHtml(sum)
         + '<div class="bcs-info-acts"><div class="bcs-acts"><button type="button" class="bcs-pri" data-act="continue">이어서 대화</button><button type="button" data-act="new">새 대화</button></div></div>'
         + '</div>';
@@ -508,7 +541,7 @@ export function bulkHtml(s, shared, allTags) {
         + `<div class="bcs-bulk-acts">${act('bulk-fav', 'star', '즐겨찾기')}${act('bulk-tag', 'tags', '태그')}${act('bulk-duplicate', 'clone', '복제')}${act('bulk-persona', 'user-tag', '페르소나')}${act('bulk-delete', 'trash-can', '삭제', true)}</div></div>`;
 }
 
-/** 본 화면: 위 칸(찾기 · 보기 · 정렬 · 거르기), 아래는 고른 보기, 고르기 중엔 아래 줄 */
+/** 본 화면: 위 칸(찾기 · 보기 · 정렬 · 걸러내기), 아래는 고른 보기, 고르기 중엔 아래 줄 */
 export function libraryHtml(parts, s) {
     const box = s.layout === 'shelf' ? 'bcs-list bcs-list-shelf' : 'bcs-list';
     return `<div class="bcs-lib${s.picking ? ' bcs-picking' : ''}">${parts.top}<div class="${box}">${parts.list}</div>${s.picking ? parts.bulk : ''}</div>`;

@@ -80,7 +80,7 @@ export function watchKeptBars() {
     if (!chatEl || keptObserver) return;
     onThemeCss(resetGridRows);
     window.addEventListener('resize', () => { clearTimeout(gridResizeT); gridResizeT = setTimeout(resetGridRows, 150); });   // 좁은 화면에서 칸 나눔을 바꾸는 테마
-    // 메시지 칸이 그려지는 그 순간에: 답 칸 표시를 붙이고, QR 이 올린 내 메시지(답이 왔거나 오는 중)는 바로 숨김(채팅을 다시 열 때 채팅 열림 신호를 기다리면 잠깐 보였음)
+    // 메시지 칸이 그려지는 그 순간에: 답 칸 표시를 붙이고, QR 이 올린 내 메시지(답이 왔거나 오는 중)는 바로 숨김(채팅을 다시 열 때 채팅 열림 이벤트를 기다리면 잠깐 보였음)
     keptObserver = new MutationObserver(rs => {
         for (const r of rs) for (const n of r.addedNodes) {
             if (n.nodeType !== 1 || !n.matches('.mes[mesid]')) continue;
@@ -107,12 +107,12 @@ function sentAnswered(i) {
     }
     return false;
 }
-/** 지울 내 메시지의 답이 이미 와 있음(채팅을 열 때 답 채우기가 열림 신호보다 먼저 왔으면 2.5초를 기다리지 않고 곧 정리) */
+/** 지울 내 메시지의 답이 이미 와 있음(채팅을 열 때 답 채우기가 열림 이벤트보다 먼저 왔으면 2.5초를 기다리지 않고 곧 정리) */
 export const sentReady = () => ctx().chat.some((m, i) => m?.is_user && m.extra?.[SENT_KEY] && sentAnswered(i));
 let decorateTimer = null;
-const DECORATE_DELAY_MS = 50;   // 신호가 몰려 와도 한 번만 그림
+const DECORATE_DELAY_MS = 50;   // 이벤트가 몰려 와도 한 번만 그림
 const AT_BOTTOM_PX = 60;        // 채팅 맨 아래에서 이만큼 안이면 '맨 아래에 있었음'(줄을 붙인 뒤 맨 아래로 붙여 둠)
-// 메시지 하나가 바뀐 신호(그려짐 · 넘김 · 고침)는 그 메시지의 QR 줄 · 치우기 버튼만 봄, 그 밖(채팅 열기 · 지움 · 더 불러오기 · 생성 끝 · 우리 쪽 처리)은 전부
+// 메시지 하나가 바뀐 이벤트(그려짐 · 넘김 · 고침)는 그 메시지의 QR 줄 · 치우기 버튼만 봄, 그 밖(채팅 열기 · 지움 · 더 불러오기 · 생성 끝 · 우리 쪽 처리)은 전부
 let decorateAll = false;
 const dirtyMes = new Set();
 export function decorateChat() {

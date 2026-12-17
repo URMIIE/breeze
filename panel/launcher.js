@@ -74,7 +74,7 @@ function buildLauncher() {
         </div>
     </div>`);
 }
-// 칸의 신호 잇기: 전체 설정 열기 · 닫기, 요술봉 체크와 꺼내 둔 기능 켜고 끄기, 세부 설정 펼치고 접기
+// 칸의 이벤트 잇기: 전체 설정 열기 · 닫기, 요술봉 체크와 꺼내 둔 기능 켜고 끄기, 세부 설정 펼치고 접기
 function wireLauncher(root) {
     // 한 번 더 누르면 닫힘(창이 떠 있으면 그 창의 닫기를 누른 것과 같게)
     root.querySelector('.etk-open').addEventListener('click', () => { const d = dialog(); if (d) d.querySelector('.etk-close')?.click(); else openDialog(); });

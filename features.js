@@ -1,9 +1,9 @@
 // 기능 목록. 기능 하나 = features/<id>.js 파일 하나. 켜진 기능만 불러온다.
 // 각 파일은 start(api) 를 내보내고, 새로고침 없이 끌 수 있으면 stop() 도 내보낸다.
 // hasOptions: 그 파일이 options(box, api) 를 내보냄(설정 창 줄의 '설정'을 누르면 그 자리에서 펼침).
-// group: 갈래(채팅, 창 정리, 꾸미기, 속도. 서버 플러그인 화면에서 자리를 찾을 때와 속도 메뉴에 씀. group 이 없으면 목록과 찾기에 안 보임), icon: Font Awesome(fa-solid) 이름, alias: 예전 이름(기능 찾기에서 옛 이름으로도 찾게)
+// group: 분류(채팅, 창 정리, 꾸미기, 속도. 서버 플러그인 화면에서 자리를 찾을 때와 속도 메뉴에 씀. group 이 없으면 목록과 찾기에 안 보임), icon: Font Awesome(fa-solid) 이름, alias: 예전 이름(기능 찾기에서 옛 이름으로도 찾게)
 // 설정 창에서 어느 메뉴의 몇 째 줄인지는 아래 PLACES, PARTS 가 정함
-// 갈래 이름과 아이콘. 설정 창은 이제 안 쓰고, 소개글과 시안을 만드는 patches/perf-check/breeze-*-make.mjs 가 가져다 씀
+// 분류 이름과 아이콘. 설정 창은 이제 안 쓰고, 소개글과 시안을 만드는 patches/perf-check/breeze-*-make.mjs 가 가져다 씀
 export const GROUPS = [
     { name: '채팅', icon: 'comments' },
     { name: '창 정리', icon: 'table-columns' },
@@ -73,9 +73,9 @@ export const FEATURES = [
     { id: 'reading_resume', group: '채팅', bundle: '화면 위치 유지', icon: 'bookmark', name: '읽던 자리 기억', desc: '채팅을 다시\u00a0열면 읽던\u00a0곳으로 가요', alias: '읽던 곳에서 이어 보기' },
     { id: 'swipe_duplicate', group: '채팅', bundle: '메시지 고치기 편하게', icon: 'copy', name: '답을 옆 스와이프에 복사', desc: '» 버튼으로 답을 옆 스와이프에 복사할 수 있어요', alias: '스와이프 복사 답 하나 더 만들기' },
     { id: 'paragraph_regen', added: '1.9.0', hasOptions: true, group: '채팅', bundle: '메시지 고치기 편하게', icon: 'rotate', name: '문단 재생성', desc: '마지막 답에서 고른 문단만 다시 써서 새 스와이프로 넣을 수 있어요. 태번 헬퍼가 있어야 쓸 수 있어요', alias: '부분 재생성 일부만 다시 쓰기 골라 다시 쓰기' },
-    // 갈래(group)가 없어 목록에 줄이 없음: 켜고 끄기는 '채팅 파일 창 정리' 세부 설정의 한 줄에서. 켜짐 저장 · 시작은 다른 기능과 같음(그 창을 꺼도 따로 돎)
+    // 분류(group)가 없어 목록에 줄이 없음: 켜고 끄기는 '채팅 파일 창 정리' 세부 설정의 한 줄에서. 켜짐 저장 · 시작은 다른 기능과 같음(그 창을 꺼도 따로 돎)
     { id: 'chat_reload_guard', added: '1.6.0', icon: 'shield-halved', name: '채팅 날아감 방지', desc: '불러오다 실패해도 채팅이 그대로 남아요' },
-    { id: 'delete_then_edit', added: '1.6.0', group: '채팅', bundle: '메시지 고치기 편하게', icon: 'pen', name: '메시지 삭제 직후 바로 수정 가능', desc: '지운 직후에도 바로 고칠 수 있어요' },
+    { id: 'delete_then_edit', added: '1.6.0', group: '채팅', bundle: '메시지 고치기 편하게', icon: 'pen', name: '삭제 직후 바로 수정', desc: '지운 직후에도 바로 고칠 수 있어요' },
     { id: 'reply_jump_start', added: '1.6.0', group: '채팅', bundle: '화면 위치 유지', icon: 'arrow-up', name: '답 끝나면 첫 줄로', desc: '새\u00a0답이 다\u00a0오면 그\u00a0답의\u00a0첫\u00a0줄이 보이게 올려\u00a0줘요' },
     { id: 'edit_scroll_hold', added: '1.6.0', group: '채팅', bundle: '메시지 고치기 편하게', icon: 'mobile-screen', name: '고칠 때 화면 고정', desc: '키보드가 올라와도 메시지가 제자리에 있어요' },
     { id: 'no_auto_keyboard', added: '1.6.0', group: '채팅', bundle: '메시지 고치기 편하게', icon: 'keyboard', name: '키보드는 누를 때만', desc: '입력칸을 누를 때만 키보드가 떠요' },
@@ -95,8 +95,8 @@ export const FEATURES = [
     { id: 'connection_list', added: '1.8.0', hasOptions: true, group: '창 정리', bundle: '인터페이스 정리', icon: 'plug', name: '연결 프로필 목록', desc: '연결\u00a0프로필을 입력창에서 바꾸고, 바로 복사하거나 지울\u00a0수\u00a0있어요', alias: '연결 프로필 정리 구분선 순서 지우기 입력창 바꾸기' },
     { id: 'preset_backup', added: '1.6.0', hasOptions: true, group: '창 정리', bundle: '프리셋 지킴이', icon: 'box-archive', name: '프리셋 사본 남기기', desc: '프리셋을 잘못 저장해도 저장하기 전으로 되돌릴 수 있어요' },
     { id: 'prompt_save_preset', added: '1.6.0', group: '창 정리', bundle: '프리셋 지킴이', icon: 'floppy-disk', name: '프리셋에 바로 저장', desc: '프롬프트를 저장하면 프리셋\u00a0파일에도 바로\u00a0저장돼요' },
-    { id: 'worldinfo_library', added: '1.2.0', group: '창 정리', bundle: '월드인포 정리', icon: 'folder-tree', name: '폴더와 한 줄 목록', desc: '월드인포를 폴더로\u00a0나누고 항목을 한\u00a0줄로\u00a0접어요', alias: '월드인포 창 정리' },
-    { id: 'wi_real_tokens', group: '창 정리', bundle: '월드인포 정리', icon: 'calculator', name: '실제 토큰 수', desc: '항목마다 AI에게 실제로\u00a0가는 토큰\u00a0수가\u00a0보여요', alias: '월드인포 실제 토큰 수 표시' },
+    { id: 'worldinfo_library', added: '1.2.0', group: '창 정리', bundle: '월드인포 정리', icon: 'folder-tree', name: '월드인포 폴더', desc: '월드인포를 폴더로\u00a0나누고 항목을 한\u00a0줄로\u00a0접어요', alias: '월드인포 창 정리' },
+    { id: 'wi_real_tokens', group: '창 정리', bundle: '월드인포 정리', icon: 'calculator', name: '월드인포 토큰 수', desc: '항목마다 AI에게 실제로\u00a0가는 토큰\u00a0수가\u00a0보여요', alias: '월드인포 실제 토큰 수 표시' },
     { id: 'wand_window', added: '1.3.0', group: '창 정리', bundle: '인터페이스 정리', icon: 'table-cells', name: WAND_WINDOW_NAME, desc: '요술봉 메뉴를 옮길 수 있는 창으로 띄워요', alias: '마법봉 창 요술봉 메뉴 앱 메뉴 아이폰' },
     { id: 'character_shelf', added: '1.7.0', group: '창 정리', bundle: '인터페이스 정리', icon: 'address-card', name: '캐릭터 목록 창', desc: '캐릭터\u00a0목록을 창\u00a0하나에 정리해서 보여\u00a0줘요', alias: '캐릭터 창 캐릭터 선반 미리보기 서재 핫스왑 즐겨찾기 태그 폴더' },
     { id: 'terminal_log', added: '1.9.0', hasOptions: true, group: '창 정리', icon: 'terminal', name: '터미널 기록', desc: '서버 창과 기록 파일에 찍히는 줄을 실리태번 안에서 볼\u00a0수\u00a0있어요', alias: '로그 콘솔 서버 창 기록 파일 tmux' },
@@ -117,13 +117,14 @@ export const FEATURES = [
     { id: 'lazy_avatars', group: '속도', bundle: '버벅임 줄이기', icon: 'image', name: '보이는 프로필 사진만 불러오기', desc: '캐릭터\u00a0목록이 길어도 빨리\u00a0떠요' },
     { id: 'fast_recent_chats', group: '속도', bundle: '빨리 열기', icon: 'list-ul', name: '최근 채팅 목록 먼저 띄우기', desc: '홈\u00a0화면에 지난번\u00a0목록을 먼저\u00a0띄워요', alias: '최근 채팅 바로 표시' },
     { id: 'recent_chat_direct_open', group: '속도', bundle: '빨리 열기', icon: 'arrow-up-right-from-square', name: '최근 채팅 바로 열기', desc: '홈\u00a0화면에서 고른\u00a0채팅이 바로\u00a0열려요' },
+    { id: 'extension_later', added: '1.9.3', hasOptions: true, group: '속도', bundle: '빨리 열기', icon: 'stopwatch', name: '확장 나중에 켜기', desc: '확장별 로딩 시간을 보여 주고, 원하는 확장을 나중에 켜지게 해서 화면을 더 빨리 띄워요', alias: '확장 로딩 시간 느린 확장 찾기 늦게 켜기 새로고침' },
 ];
 
 // 서버 플러그인이 하는 기능 중 목록에 줄로 보이는 것. server = 플러그인 쪽 기능 이름들(켜고 끄기는 이 묶음째)
 // 서버 쪽은 기능마다 따로 켜고 쉬는 그대로이고, 묶는 건 화면에서만
 export const SERVER_FEATURES = [
     { id: 'srv:tab_icon', server: ['tab_icon'], hasOptions: true, group: '꾸미기', bundle: '모양 바꾸기', icon: 'icons', name: '브라우저 탭 그림', desc: '탭에\u00a0보이는 작은\u00a0그림을 바꿀 수 있어요', alias: '브라우저 탭 아이콘 바꾸기' },
-    // 아래 세 기능은 갈래(group)가 없어 설정 목록 · 찾기에 안 보이고, 서버 플러그인 화면의 'breeze 모양 먼저' 줄을 펼쳐 켜고 끔(index.js SERVER_USES)
+    // 아래 세 기능은 분류(group)가 없어 설정 목록 · 찾기에 안 보이고, 서버 플러그인 화면의 'breeze 모양 먼저' 줄을 펼쳐 켜고 끔(index.js SERVER_USES)
     { id: 'srv:own_splash', server: ['own_splash'], added: '1.6.0', icon: 'hourglass-half', name: '로딩 화면', desc: '테마의 로딩 화면이 있어도 고른 화면이 떠요' },
     { id: 'srv:own_extensions', server: ['own_extensions'], added: '1.6.0', icon: 'puzzle-piece', name: '확장 창', desc: '다른 테마가 바꿔도 확장 창 정리대로 보여요' },
     { id: 'srv:own_reasoning', server: ['own_reasoning'], added: '1.6.0', icon: 'brain', name: '추론 모양', desc: '테마의 추론 모양이 있어도 고른 모양으로 보여요' },

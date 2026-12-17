@@ -13,15 +13,15 @@
 // |---|---|
 // | 용어집 · 말투 · 채팅 규칙 · 연결 · 보기 | store/old-layers.js 가 처음 값으로 읽고, 처음 고칠 때 새 자리에 적는다(읽기만으로는 채팅 파일을 저장하지 않으려고) |
 // | 옛 번역 확장의 설정 칸 | store/settings.js 가 같은 칸을 그대로 읽는다 |
-// | 옛 상태창 파일 user/files/llmt-screen-<해시>.json | store/status.js 가 새 파일이 없을 때 새 꼴로 읽는다 |
-// | 메시지의 번역(extra.display_text 등) | 꼴이 같아 그대로 쓴다(store/message.js) |
+// | 옛 상태창 파일 user/files/llmt-screen-<해시>.json | store/status.js 가 새 파일이 없을 때 새 형식으로 읽는다 |
+// | 메시지의 번역(extra.display_text 등) | 형식이 같아 그대로 쓴다(store/message.js) |
 //
 // 이어받지 않는 것과 까닭
 // | 옛 자리 | 까닭 |
 // |---|---|
 // | user/files/llmt-screen-cache.json(모든 채팅의 옛 공용 상태창 기록) · localStorage 'llmt:screen-cache' | 모든 캐릭터 것이 섞여 있어 어느 캐릭터 것인지 모른다 |
-// | IndexedDB LLMtranslatorDB(메시지 원문 통째 → 번역 통째) | 새 기억은 문단마다다. 통째 번역의 어느 부분이 어느 문단의 번역인지 적혀 있지 않고, 새 열쇠에 드는 설정 지문(프롬프트 · 모델 · 사람 · 이름 · 규칙)도 그 번역을 만든 때의 것을 모른다 |
-// | IndexedDB LLMtranslatorSegments(문단) | 열쇠가 원문 + 옛 설정의 SHA-256 이고 줄에 원문이 없어, 새 열쇠(원문 + 새 설정 지문)를 만들 수 없다. 30일 지난 줄은 옛 번역기도 안 쓴다 |
+// | IndexedDB LLMtranslatorDB(메시지 원문 통째 → 번역 통째) | 새 기억은 문단마다다. 통째 번역의 어느 부분이 어느 문단의 번역인지 적혀 있지 않고, 새 키에 드는 설정 지문(프롬프트 · 모델 · 사람 · 이름 · 규칙)도 그 번역을 만든 때의 것을 모른다 |
+// | IndexedDB LLMtranslatorSegments(문단) | 키가 원문 + 옛 설정의 SHA-256 이고 줄에 원문이 없어, 새 키(원문 + 새 설정 지문)를 만들 수 없다. 30일 지난 줄은 옛 번역기도 안 쓴다 |
 // | IndexedDB LLMtranslatorProgress(이어 받기) | 하루만 쓰는 자료다 |
 
 import { SETTINGS_KEY as CUSTOM } from './settings.js';

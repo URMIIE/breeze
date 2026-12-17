@@ -1,4 +1,4 @@
-// 답이 써지는 동안 누른 번역을 예약해 두었다가 답이 끝나면 한 번 돌리고, 켜 두면 새 AI 답에 저절로 그 예약을 건다(app.js 가 신호를 잇는다).
+// 답이 써지는 동안 누른 번역을 예약해 두었다가 답이 끝나면 한 번 돌리고, 켜 두면 새 AI 답에 저절로 그 예약을 건다(app.js 가 이벤트를 잇는다).
 // 실리태번 모듈을 직접 불러오지 않는다: getContext 와 번역 · 다시 그리기 · 알림 함수를 넘겨받는다.
 
 import { readSettings } from '../store/settings.js';
@@ -55,7 +55,7 @@ export function createBooking({ context, queue, translate, paint, notice }) {
     }
 
     /**
-     * 예약 · 자동 번역. 답을 받은 직후 다른 확장이 원문을 고쳐(편집 신호 없이, 예: 답에 든 숨은 표시를 지움) 번역이 '글이 바뀜'으로
+     * 예약 · 자동 번역. 답을 받은 직후 다른 확장이 원문을 고쳐(편집 이벤트 없이, 예: 답에 든 숨은 표시를 지움) 번역이 '글이 바뀜'으로
      * 그만뒀으면 고친 글로 한 번만 다시 한다. 그대로 두면 그 답은 자동 번역이 빠진 채 남았다. 사용자 편집(edited)은 다시 하지 않는다
      */
     function translateOnce(message, again = true) {
@@ -81,17 +81,17 @@ export function createBooking({ context, queue, translate, paint, notice }) {
         return message !== noAuto && booked?.message !== message && !queue.find(message) && viewOf(message) === 'none';
     }
 
-    /** 답의 글자가 왔다: 쓰이는 중인 그 답에 예약을 건다(글자마다 오는 신호라 이미 건 답은 바로 지나간다) */
+    /** 답의 글자가 왔다: 쓰이는 중인 그 답에 예약을 건다(글자마다 오는 이벤트라 이미 건 답은 바로 지나간다) */
     function onStreamToken() {
         const c = context(), p = c.streamingProcessor;
         if (!p || p.isStopped || p.isFinished || !AUTO_TYPES.has(p.type)) return;
         const id = Number(p.messageId), message = c.chat?.[id];
-        // 이미 예약을 건 답이면 설정을 읽기 전에 지나간다(글자마다 오는 신호: 설정 읽기는 그 답의 첫 글자에서만)
+        // 이미 예약을 건 답이면 설정을 읽기 전에 지나간다(글자마다 오는 이벤트: 설정 읽기는 그 답의 첫 글자에서만)
         if (!message || booked?.message === message || !autoOn()) return;
         if (autoTarget(message)) book(id, message, true);
     }
 
-    /** 답을 다 받았다: 예약 없이 들어온 답(스트리밍이 아닌 답, /sendas)을 번역한다. 멈춘 답도 이 신호가 와서 거른다 */
+    /** 답을 다 받았다: 예약 없이 들어온 답(스트리밍이 아닌 답, /sendas)을 번역한다. 멈춘 답도 이 이벤트가 와서 걸러낸다 */
     function onReplyReceived(id, type) {
         if (!AUTO_TYPES.has(type) || !autoOn()) return;
         const c = context(), at = Number(id), message = c.chat?.[at], p = c.streamingProcessor;
@@ -100,7 +100,7 @@ export function createBooking({ context, queue, translate, paint, notice }) {
         translatePlaced(message);
     }
 
-    /** 스트리밍이 아닌 새 답은 받기 신호 뒤에 스와이프 번호가 붙는다(script.js saveReply): 번호가 붙은 뒤 번역해야 '다른 스와이프'로 잘못 보지 않는다 */
+    /** 스트리밍이 아닌 새 답은 받기 이벤트 뒤에 스와이프 번호가 붙는다(script.js saveReply): 번호가 붙은 뒤 번역해야 '다른 스와이프'로 잘못 보지 않는다 */
     function translatePlaced(message, tries = 20) {
         if (message.swipe_id === undefined && tries > 0) { setTimeout(() => translatePlaced(message, tries - 1), 100); return; }
         if (autoTarget(message)) translateOnce(message);
@@ -116,7 +116,7 @@ export function createBooking({ context, queue, translate, paint, notice }) {
         release(message) { unbook(); noAuto = message; },
         /**
          * 답을 멈추면 예약한 번역도 푼다(멈추기는 isFinished 만 켜서 checkBooked 가 다 쓴 답으로 본다). 다른 확장이 자기 생성을 멈출 때는 생성 id 글이 딸려 온다: 그것은 무시.
-         * 멈춘 답에도 실리태번은 다 받았다는 신호를 낸다(멈춤은 isStopped 를 켜지 않는다): 멈춘 그 답은 새 답 자동 번역이 걸지 않게 적어 둔다
+         * 멈춘 답에도 실리태번은 다 받았다는 이벤트를 낸다(멈춤은 isStopped 를 켜지 않는다): 멈춘 그 답은 새 답 자동 번역이 걸지 않게 적어 둔다
          */
         onGenerationStopped(generation) {
             if (typeof generation === 'string' && generation) return;

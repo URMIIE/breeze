@@ -19,7 +19,7 @@ export const iconHtml = (name, cls = '') => `<i class="fa-solid fa-${name}${cls 
 /** Font Awesome 아이콘을 요소로(화면을 요소로 짜는 곳) */
 export const iconNode = (name, cls = '') => el('i', { class: `fa-solid fa-${name} ${cls}`.trim(), 'aria-hidden': 'true' });
 
-/** 판 화면이 넘겨받은 api 에서 실리태번 getContext() 를 꺼낸다(함수로 받든 값으로 받든) */
+/** 패널 화면이 넘겨받은 api 에서 실리태번 getContext() 를 꺼낸다(함수로 받든 값으로 받든) */
 export const contextOf = api => (typeof api.context === 'function' ? api.context() : api.context ?? SillyTavern.getContext());
 
 /** 알림 한 줄. kind: info · warning · error · success */
@@ -31,7 +31,7 @@ export const messageBody = id => document.querySelector(`#chat > .mes[mesid="${i
 /** 실리태번 정규식 기능(regex/engine.js). 못 불러오면 null */
 export const regexEngine = () => import('/scripts/extensions/regex/engine.js').catch(() => null);
 
-const watchers = new WeakMap();   // 지켜보는 요소 → Map(옵션 열쇠 → { observer, fns })
+const watchers = new WeakMap();   // 지켜보는 요소 → Map(옵션 키 → { observer, fns })
 /**
  * 한 요소 아래의 바뀜(subtree · childList, 고르면 characterData)을 여러 곳이 같이 듣는다. 감시(MutationObserver)는 요소와 옵션마다 하나만 둔다.
  * fn(records) 은 붙인 차례대로 불리고, 하나가 오류를 내도 나머지는 불린다. 돌려준 함수를 부르면 그 fn 만 떼고, 남은 것이 없으면 감시를 끊는다.

@@ -10,7 +10,7 @@ import { panelHeight, dragToClose, edgeHeight, closeDrawer, renderDrawer, render
 import { openTraceCleaner, exportShelf, importShelf } from './transfer.js';
 
 // ---------- sheets ----------
-/** kind: 높이를 기억하는 창 종류(없으면 높이를 바꾸지 않음: 정리 · 설정 판은 책장 높이를 그대로 따름) */
+/** kind: 높이를 기억하는 창 종류(없으면 높이를 바꾸지 않음: 정리 · 설정 패널은 책장 높이를 그대로 따름) */
 export function openSheet(html, kind = 'sheet') {
     const d = document.getElementById('qrs_drawer');
     d.querySelector('.qrs-sheet')?.remove();
@@ -136,7 +136,7 @@ export function openSettingsSheet() {
     bindSettingsInputs(sheet, s);
     bindSettingsActions(sheet, s);
     catModel = textToCatModel(s.categoriesText);
-    // 판을 새로 열면 그룹은 전부 접힌 채(머리 줄만). 저장 뒤 다시 그린 판은 펼쳐 둔 그대로
+    // 패널을 새로 열면 그룹은 전부 접힌 채(머리 줄만). 저장 뒤 다시 그린 패널은 펼쳐 둔 그대로
     if (!settingsReopen) { catUnfolded = new Set(); catMenu = null; catRenaming = null; }
     renderCatEditor(sheet);
     const hiddenN = (s.hiddenQrs ?? []).length + (s.hiddenSets ?? []).length;
@@ -148,7 +148,7 @@ export function openSettingsSheet() {
     });
 }
 
-/** 정리와 설정 판의 글: 한방 정리, 카테고리, 실행 연결, 기록, 옮기기, 기억 청소, 모양, 뺀 항목 */
+/** 정리와 설정 패널의 글: 한방 정리, 카테고리, 실행 연결, 기록, 옮기기, 기억 청소, 모양, 뺀 항목 */
 function settingsSheetHtml(s, done, total) {
     return `
       <div class="qrs-detail-name">정리와 설정</div>
@@ -259,7 +259,7 @@ function settingsSheetHtml(s, done, total) {
       </div>`;
 }
 
-/** 정리와 설정 판: 고르기 칸 · 체크 칸을 바꾸면 바로 저장 */
+/** 정리와 설정 패널: 고르기 칸 · 체크 칸을 바꾸면 바로 저장 */
 function bindSettingsInputs(sheet, s) {
     sheet.querySelector('[data-size]')?.addEventListener('change', e => setCardSize(e.target.value));
     sheet.querySelector('[data-shelf-height]')?.addEventListener('change', e => setShelfHeight(e.target.value));
@@ -274,7 +274,7 @@ function bindSettingsInputs(sheet, s) {
     }));
 }
 
-/** 정리와 설정 판: 버튼 눌림(정리, 다시 보이기, 옮기기, 카테고리 손질) */
+/** 정리와 설정 패널: 버튼 눌림(정리, 다시 보이기, 옮기기, 카테고리 손질) */
 function bindSettingsActions(sheet, s) {
     sheet.addEventListener('click', e => {
         const act = e.target.closest('[data-act]')?.dataset.act;
@@ -466,7 +466,7 @@ function saveCatEditor(sheet) {
 const SETTINGS_TAB_KEY = 'qrShelf.settingsTab';
 const NARROW_SHEET = '(max-width: 600px)';
 /**
- * 정리 · 설정 판: 넓은 화면은 왼쪽 세로 메뉴 + 오른쪽 내용, 좁은 화면은 메뉴 목록 → 누른 화면(왼쪽 위 뒤로).
+ * 정리 · 설정 패널: 넓은 화면은 왼쪽 세로 메뉴 + 오른쪽 내용, 좁은 화면은 메뉴 목록 → 누른 화면(왼쪽 위 뒤로).
  * values: 메뉴 줄 오른쪽에 작게 보일 지금 값(칸 번호 → 글)
  */
 function addSettingsNav(sheet, values = {}) {
@@ -499,7 +499,7 @@ function addSettingsNav(sheet, values = {}) {
     });
     body.querySelector('.qrs-set-back').addEventListener('click', () => inner.classList.remove('qrs-set-page'));
     show(cur);
-    // 좁은 화면은 늘 메뉴부터(다시 그려 연 판은 보던 화면 그대로)
+    // 좁은 화면은 늘 메뉴부터(다시 그려 연 패널은 보던 화면 그대로)
     if (!matchMedia(NARROW_SHEET).matches || settingsReopen) inner.classList.add('qrs-set-page');
 }
 /**

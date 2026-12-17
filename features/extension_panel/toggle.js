@@ -4,7 +4,7 @@
 //   → 누를 때마다 새로고침하지 않고, 바꾼 것을 모아 두었다가 '새로고침해서 적용' 한 번(확장 관리 창이 닫힐 때 한 번 하는 것과 같음).
 // 켜고 끄기와 설정 저장은 실리태번 함수(enableExtension · disableExtension, 새로고침 없이)를 그대로 부름.
 // 꺼진 확장은 설정 칸이 없어 목록 줄이 없음: 실리태번이 가진 확장 이름 목록과 꺼진 목록(disabledExtensions)으로 따로 보여 줌.
-import { matchInto, bare } from './extension_panel_updates.js';
+import { matchInto, bare } from './updates.js';
 
 let core = null;                  // /scripts/extensions.js (불러온 뒤)
 const pairs = new Map();          // 목록 줄 key → 실리태번 확장 이름(third-party/… 또는 기본 기능 이름) | ''

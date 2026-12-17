@@ -4,16 +4,15 @@
 // → 정규식 칸 안에서 누른 일로 생긴 다시 읽기만 미뤄 두었다가, 정규식 칸이 화면에서 사라질 때(칸을 접거나 확장 창을 닫음) 한 번 다시 읽는다.
 // AI에게 보내는 글에는 미루는 동안에도 바뀐 정규식이 바로 먹는다(보낼 때마다 그때 켜진 정규식을 읽음). 미뤄지는 것은 이미 그려진 메시지의 모양뿐.
 //
-// 가르는 법: 다시 읽기는 reloadChatMutex.update 가 그 객체의 callback 을 부르는 꼴이라 그 callback 을 감싼다.
-// 그 호출 기록에서 확장 파일 줄과 SimpleMutex 줄을 건너뛴 첫 줄이 정규식 확장(regex/index.js)이고,
+// 가르는 법: 다시 읽기는 reloadChatMutex.update 가 그 객체의 callback 을 부르는 형식이라 그 callback 을 감싼다.
+// 그 스택에서 확장 파일 줄과 SimpleMutex 줄을 건너뛴 첫 줄이 정규식 확장(regex/index.js)이고,
 // 마지막으로 누르거나 친 곳이 정규식 칸 안(또는 거기서 연 창: 지울지 묻는 창 · 정규식 편집 창)이고, 그 칸이 지금 보일 때만 미룬다.
 // 그 밖(캐릭터 · 프리셋을 열 때 묻는 '정규식 허용', 알림의 '바로 다시 읽기', 다른 확장 · 명령어)은 실리태번 그대로 바로 다시 읽는다.
 import { eventSource, event_types, getCurrentChatId, isChatSaving, is_send_press, reloadChatMutex, reloadCurrentChat, saveChatConditional } from '../../../../../script.js';
 import { deepStack, firstCoreFile } from '../lib/core_caller.js';
 import { wrapMethod } from '../lib/wrap.js';
 import { outerOf, isOther } from '../lib/who.js';
-import { claimsFor } from '../lib/claims.js';
-// 자리 장부(lib/claims.js): 다시 읽기 장치(reloadChatMutex.callback)를 다른 쪽도 감싸면 겹침 알림(같은 일인지는 findRival 이 가름)
+// 자리 안 적음: callback(같은 함수를 감싸도 하는 일은 다를 수 있음. 같은 일은 아래 겹침 감지가 봄)
 import { restOnce } from '../lib/rest-once.js';
 // 겹침 감지:
 //   ① 실리태번이 켜진 뒤 한 번, 우리 위에 다시 읽기 callback 을 또 감싼 쪽이 있으면 그 주인이 후보(lib/who.js outerOf, breeze 의 chat_reload_guard 는 null 이라 빠짐)
@@ -33,7 +32,7 @@ let armed = false;   // 마지막으로 누르거나 친 곳이 정규식 칸(�
 let pending = null;   // { id } 미뤄 둔 다시 읽기(몇 번을 미뤄도 하나)
 let observer = null, checkFrame = 0;
 let flushing = false;
-let api = null, rival = null, calledAt = 0, claims = null;
+let api = null, rival = null, calledAt = 0;
 const resting = restOnce(() => api);
 const TOGGLES = '.regex-toggle-on, .regex-toggle-off, .disable_regex';
 async function findRival() {
@@ -42,10 +41,10 @@ async function findRival() {
     if (isOther(w)) rival = w;
 }
 function onToggle(e) {
-    if (!rival || resting.on || !getCurrentChatId() || !e.target?.closest?.(PANEL) || !e.target.closest(TOGGLES)) return;
+    if (!rival || resting.on || busy() || !getCurrentChatId() || !e.target?.closest?.(PANEL) || !e.target.closest(TOGGLES)) return;
     const at = Date.now();
     setTimeout(() => {
-        if (resting.on || calledAt >= at || !on) return;
+        if (resting.on || calledAt >= at || !on || busy()) return;   // 답을 받는 중이면 다시 읽기를 기다리게만 하는 확장일 수 있음
         resting.rest('same', { saw: '정규식을 켜거나 꺼도 채팅을 바로 다시 불러오지 않아요.', who: rival });
     }, 1000);
 }
@@ -152,10 +151,7 @@ export function start(a) {
     // 실리태번이 다시 읽기 장치를 바꾸면 조용히 안 먹지 않게: 시작 실패로 던져 설정 창 칸에 오류로 보이게 함
     if (typeof reloadChatMutex?.callback !== 'function') throw new Error('실리태번의 채팅 다시 불러오기 장치를 찾지 못했어요');
     on = true;
-    claims = claimsFor(a);
-    const place = claims.fn(reloadChatMutex, 'callback', { saw: '채팅을 다시 불러오는 방식이 이미 바뀌어 있어요.' });
     const w = wrap = wrapMethod(reloadChatMutex, 'callback', (prev) => deferringReload(prev, () => w.active()));
-    place.hook(w);
     for (const type of INPUT_EVENTS) document.addEventListener(type, onInput, true);
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
     document.addEventListener('click', onToggle, true);
@@ -165,7 +161,6 @@ export function start(a) {
 // 끄면 미뤄 둔 다시 읽기가 있으면 바로 해서(실리태번이 그때 했을 일) 화면을 지금 정규식에 맞춤
 export function stop() {
     on = false;
-    claims?.stop(); claims = null;
     for (const type of INPUT_EVENTS) document.removeEventListener(type, onInput, true);
     eventSource.removeListener(event_types.CHAT_CHANGED, onChatChanged);
     eventSource.removeListener(event_types.APP_READY, findRival);

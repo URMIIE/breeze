@@ -1,7 +1,7 @@
 // 상태창 번역 화면 위쪽의 두 줄이 여는 화면: 한글 글꼴(자리마다 글꼴 고르기)과 원문으로 볼 정규식.
-// 둘 다 옛 번역 확장이 쓰던 설정 칸(extension_settings.llmt 의 koFonts · keepScripts)에 같은 꼴로 적는다: 쓰던 값이 그대로 읽힌다.
+// 둘 다 옛 번역 확장이 쓰던 설정 칸(extension_settings.llmt 의 koFonts · keepScripts)에 같은 형식으로 적는다: 쓰던 값이 그대로 읽힌다.
 //   koFonts      { serif | script | sans | mono: { name, url } }   고르지 않은 자리는 칸이 없다(기본 글꼴)
-//   keepScripts  정규식의 열쇠(id, 없으면 이름, 없으면 찾을 글) 목록
+//   keepScripts  정규식의 키(id, 없으면 이름, 없으면 찾을 글) 목록
 // 한글 글꼴 파일은 하나에 1~3MB 라 화면 가까이 온 줄의 글꼴만 그때 불러온다.
 
 import { scriptKey } from '../../rules/kept.js';
@@ -332,7 +332,7 @@ async function screenScripts() {
     const out = [], seen = new Set();
     for (const [type, from] of SOURCES) {
         let scripts = [];
-        try { scripts = engine.getScriptsByType(engine.SCRIPT_TYPES[type], { allowedOnly: false }) ?? []; } catch { /* 그 갈래를 못 읽으면 뺀다 */ }
+        try { scripts = engine.getScriptsByType(engine.SCRIPT_TYPES[type], { allowedOnly: false }) ?? []; } catch { /* 그 분류를 못 읽으면 뺀다 */ }
         for (const script of scripts) {
             const key = scriptKey(script);
             if (!key || seen.has(key) || !Array.isArray(script.placement) || !script.placement.includes(AI_OUTPUT)) continue;
@@ -359,7 +359,7 @@ async function findAway(keys, context) {
     await loadPresetRegex();
     const engine = await regexEngine();
     for (const [type, from] of SOURCES) {
-        try { for (const script of engine.getScriptsByType(engine.SCRIPT_TYPES[type], { allowedOnly: false }) ?? []) note(script, from); } catch { /* 그 갈래를 못 읽으면 뺀다 */ }
+        try { for (const script of engine.getScriptsByType(engine.SCRIPT_TYPES[type], { allowedOnly: false }) ?? []) note(script, from); } catch { /* 그 분류를 못 읽으면 뺀다 */ }
     }
     const c = context(), presets = c.getPresetManager?.('openai');
     let unread = false;

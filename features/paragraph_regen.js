@@ -8,9 +8,10 @@
 //   넣을 때 그 번역을 그대로 붙인다(다시 번역하지 않음). 번역을 받지 못했으면 넣은 뒤 번역기가 바뀐 문단만 다시 번역한다.
 // 요청은 태번 헬퍼로 보낸다(paragraph_regen/request.js). 원래 스와이프는 그대로 둔다.
 // 새 스와이프의 답 정보(모델, api, 프리셋 스탬프)는 이번 요청의 것으로 적고, 알 수 없는 토큰 수는 뺀다. 추론(reasoning)은 원래 답 것 그대로.
-// 옵션 열쇠: profile(연결 프로필 id 또는 'in_use'), preset(프리셋 이름 또는 'in_use'), translateProfile(번역 연결 프로필 id, ''면 번역기 설정대로), selButton(글을 드래그하면 버튼 띄우기, 기본 켬)
+// 옵션 키: profile(연결 프로필 id 또는 'in_use'), preset(프리셋 이름 또는 'in_use'), translateProfile(번역 연결 프로필 id, ''면 번역기 설정대로), selButton(글을 드래그하면 버튼 띄우기, 기본 켬)
 // 겹침: 없음(메시지 메뉴에 버튼 하나와 떠 있는 창 하나만 더함. 고른 문단만 다시 받아 새 스와이프로 넣는 확장은 아직 알려진 것이 없음, 스와이프 여러 개에서 문단을 골라 합치는 확장과는 하는 일이 다름)
 
+import { readySwipes } from '../lib/swipes.js';
 import { holdOf } from '../translator/api.js';
 import { viewOf, detach, attach } from '../translator/store/message.js';
 import { reusable, mark } from '../translator/store/pairs.js';
@@ -18,7 +19,7 @@ import { translateAgain, translateDraft, translatorOn } from './translator.js';
 import * as req from './paragraph_regen/request.js';
 import { readRows as rowsOf, merged, mostlyHangul, freshExtra, rowsInPick } from './paragraph_regen/text.js';
 import { dragWith, fit, bucket } from '../lib/window-drag.js';
-import * as stScript from '../../../../../script.js';   // isGenerating 은 판마다 있을 수도 없을 수도 있어서 이름공간으로
+import * as stScript from '../../../../../script.js';   // isGenerating 은 버전마다 있을 수도 없을 수도 있어서 이름공간으로
 
 const BTN = 'etk_para_regen';
 const ROOT = 'etk-prg';
@@ -395,7 +396,7 @@ function syncPick() {
     pickBtn.style.top = `${Math.round(Math.max(pad, top))}px`;
 }
 const queuePick = () => { if (active) pickRaf ||= requestAnimationFrame(syncPick); };
-// 글자를 칠 때, 채팅이 스크롤될 때마다 오는 신호: 띄운 버튼도 고른 글도 없으면 할 일이 없음
+// 글자를 칠 때, 채팅이 스크롤될 때마다 오는 이벤트: 띄운 버튼도 고른 글도 없으면 할 일이 없음
 function onPickSignal() { if (pickBtn || getSelection()?.isCollapsed === false) queuePick(); }
 
 // ── 보내기 ──
@@ -509,16 +510,7 @@ async function applyPicked() {
     // 받아 둔 번역은 지금 고른 문단 그대로일 때만 쓴다(받은 뒤 문단을 더 빼거나 넣었으면 글이 달라 쓰지 않음)
     const ready = cand.tr?.state === 'done' && cand.tr.text === text ? cand.tr.out : null;
 
-    if (!Array.isArray(m.swipes) || !m.swipes.length) {
-        m.swipes = [m.mes]; m.swipe_id = 0;
-        m.swipe_info = [{ send_date: m.send_date, gen_started: m.gen_started ?? null, gen_finished: m.gen_finished ?? null, extra: structuredClone(m.extra || {}) }];
-    }
-    if (!Array.isArray(m.swipe_info)) m.swipe_info = m.swipes.map(() => ({ extra: {} }));
-    while (m.swipe_info.length < m.swipes.length) m.swipe_info.push({ extra: {} });
-    const cur = Number.isInteger(m.swipe_id) ? m.swipe_id : 0;
-    // 지금 보는 답의 최신 글과 정보는 mes / extra 에 있다: 원래 칸에 맞춰 둔 뒤 새 칸을 만든다
-    m.swipes[cur] = m.mes;
-    m.swipe_info[cur] = { ...(m.swipe_info[cur] || {}), extra: structuredClone(m.extra || {}) };
+    readySwipes(m);
     const now = new Date().toISOString();
     const extra = freshExtra(m.extra, cand.meta);
     m.swipes.push(text);
@@ -535,7 +527,7 @@ async function applyPicked() {
 
     close();
     c.updateMessageBlock(id, m);
-    try { c.swipe?.refresh?.(true, false); } catch { /* 스와이프 버튼 없는 판 */ }
+    try { c.swipe?.refresh?.(true, false); } catch { /* 스와이프 버튼 없는 버전 */ }
     await c.saveChat();
     const started = retranslate && translateAgain(m);
     if (retranslate && !started) {
@@ -550,7 +542,7 @@ async function applyPicked() {
 
 // ── 옵션 ──
 
-// 세부 설정: 설정 창 안에 그려짐. 고르는 목록은 줄 아래에 펼치고(창의 연결, 프리셋 줄과 같은 꼴), 켜고 끄는 것은 다른 기능의 세부 설정처럼 왼쪽 체크칸(설정 창의 .etk-tick 모양. 체크칸에 etk-check 클래스를 붙이면 설정 창이 기능 자체를 끄는 스위치로 받으니 붙이지 않음)
+// 세부 설정: 설정 창 안에 그려짐. 고르는 목록은 줄 아래에 펼치고(창의 연결, 프리셋 줄과 같은 형식), 켜고 끄는 것은 다른 기능의 세부 설정처럼 왼쪽 체크칸(설정 창의 .etk-tick 모양. 체크칸에 etk-check 클래스를 붙이면 설정 창이 기능 자체를 끄는 스위치로 받으니 붙이지 않음)
 export function options(box, a) {
     const o = a.options();
     o.translateProfile ??= '';
@@ -591,7 +583,7 @@ export function options(box, a) {
 
 // ── 켜고 끄기 ──
 
-// 채팅이 바뀌면 버튼을 치우고 다시 본다(화면은 그대로인데 신호만 다시 오는 때가 있어, 고른 글이 그대로면 버튼을 다시 띄움)
+// 채팅이 바뀌면 버튼을 치우고 다시 본다(화면은 그대로인데 이벤트만 다시 오는 때가 있어, 고른 글이 그대로면 버튼을 다시 띄움)
 function onChatChanged() { close(); syncHelper(); dropPick(); lastPick = null; queuePick(); }
 function onMessageGone() { if (open && stale(open) && !open.busy) close(); }
 function onAppReady() { syncHelper(); }

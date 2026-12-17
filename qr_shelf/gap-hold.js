@@ -67,7 +67,7 @@ function onChange(records) {
     // 같은 때 위에서 메시지를 걷었으면(그 안쪽 변화가 같이 와도) 빈칸을 두지 않음
     if (records.some(r => r.target === chat && [...r.removedNodes].some(n => n.nodeType === 1) && mesAfter(r))) return note();
     const pureRemove = records.some(r => r.removedNodes.length && !mesAfter(r)) && !records.some(r => [...r.addedNodes].some(n => n.nodeType === 1));
-    if (!pureRemove) return note();   // 카드가 자라는 동안에도 높이를 따라 적음(스크롤 신호가 없을 수 있음)
+    if (!pureRemove) return note();   // 카드가 자라는 동안에도 높이를 따라 적음(스크롤 이벤트가 없을 수 있음)
     const drop = lastHeight - chat.scrollHeight;
     const wasBottom = lastHeight - lastTop - chat.clientHeight < AT_BOTTOM;
     if (drop < MIN_DROP || !wasBottom) return note();

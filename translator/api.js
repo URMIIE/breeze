@@ -1,8 +1,8 @@
-// 번역기 밖의 기능이 번역기에서 받아 쓰는 것을 내준다. 받는 쪽을 고치지 않아도 되게 이름과 꼴은 옛 번역기와 같다.
-// 일을 새로 하지 않는다: 일 줄(job/queue.js)이 알리는 끝을 신호로 옮기고, 설정은 번역이 쓰는 함수로 읽는다.
+// 번역기 밖의 기능이 번역기에서 받아 쓰는 것을 내준다. 받는 쪽을 고치지 않아도 되게 이름과 형식은 옛 번역기와 같다.
+// 일을 새로 하지 않는다: 일 줄(job/queue.js)이 알리는 끝을 이벤트로 옮기고, 설정은 번역이 쓰는 함수로 읽는다.
 //
 // 내주는 것
-//   1. 번역 끝 신호  eventSource 'EXTENSION_LLM_TRANSLATE_DONE'
+//   1. 번역 끝 이벤트  eventSource 'EXTENSION_LLM_TRANSLATE_DONE'
 //        { by: 'llmt', messageId, chatId, type: 'translation' | 'retranslation', translator: { model, api?, profile? } | null,
 //          cached?: true, stopped?: true, outcome?: 'error', batch?: true }
 //        cached   요청을 하나도 보내지 않고 번역 기억에서 붙였다(새로 끝난 일이 아니다)
@@ -10,14 +10,15 @@
 //        outcome  'error' = 못 받은 문단이 있는 채로 받은 데까지만 붙였다
 //        batch    채팅 전부 번역의 한 답이다
 //        translator 는 요청을 보내 새로 받았을 때만 싣는다(받는 쪽이 '이 답을 번역한 모델'로 적어 두므로, 기억에서 붙인 번역에는 지금 모델을 싣지 않는다)
-//      신호를 내지 않는 끝: 번역할 글이 없음, 채팅이나 대상이 바뀌어 그만둠, 아무것도 붙이지 못한 오류.
+//      이벤트를 내지 않는 끝: 번역할 글이 없음, 채팅이나 대상이 바뀌어 그만둠, 아무것도 붙이지 못한 오류.
 //   2. 상태창 번역까지 끝났는지 기다리는 통로  globalThis[Symbol.for('llmt.screen-work')].wait(메시지 번호)
 //        본문 번역 뒤에 이어지는 일(상태창의 글 번역)을 screenWork(번호, 약속)으로 적어 두면 wait 가 그것이 끝날 때까지 기다린다.
-//        받는 쪽은 번역 끝 신호를 받자마자 wait 를 부른다. 그래서 신호는 일 줄의 끝 알림을 다른 부분들이 다 받은 뒤에 낸다:
+//        받는 쪽은 번역 끝 이벤트를 받자마자 wait 를 부른다. 그래서 이벤트는 일 줄의 끝 알림을 다른 부분들이 다 받은 뒤에 낸다:
 //        이어지는 일을 일 줄의 끝 알림 안에서 바로 적으면(나중에 적으면 안 된다) 듣는 차례와 상관없이 wait 가 그것을 기다린다.
 //   3. 메시지의 번역에 보내지 않는 글 규칙  holdOf(메시지) → 규칙 목록(번역기가 안 켜졌으면 [])
 //        번역기가 짝 기록을 적을 때 쓴 규칙(app.js holdFor) 그대로다. 짝 기록(store/pairs.js match)으로 짝을 되찾는 쪽이 같은 규칙으로 글을 나누게.
 //   4. 카드 한글 글꼴  dressFonts(상자) 채팅 밖에 그린 답에 끼운다, refreshFonts() 고른 글꼴이 바뀐 뒤 다시 끼운다(번역이 안 켜졌으면 아무 일도 하지 않는다)
+//   5. 짝 기록과 번역 밑줄  match, mark(store/pairs.js), drawTranslation(ui/message/underscore.js) 그대로. 채팅 밖에 답을 그리는 QR 기록 창이 씀
 //
 // 내주지 않는 것: 옛 번역기의 기능 묶음(Symbol.for('llmt.api'))은 옛 번역기의 부분들만 썼고 밖에서 부르는 곳이 없어 만들지 않았다.
 
@@ -27,6 +28,8 @@ import { modelOf } from './send/profile.js';
 import { endOf } from './job/queue.js';
 import { gate } from './gates.js';
 
+export { match, mark } from './store/pairs.js';
+export { drawTranslation } from './ui/message/underscore.js';
 export const DONE = 'EXTENSION_LLM_TRANSLATE_DONE';
 const SCREEN_WORK = gate('screen-work');
 
@@ -55,7 +58,7 @@ export function useFonts(hands) { fonts = hands; }
 export function dressFonts(box) { fonts?.dress(box); }
 export function refreshFonts() { fonts?.refresh(); }
 
-// ── 번역 끝 신호 ──
+// ── 번역 끝 이벤트 ──
 
 /** 번역에 쓴 연결: 번역이 요청 때 쓰는 것과 같은 함수로 읽는다. 모델을 모르면 null */
 function translatorInfo(context, layers) {
@@ -68,18 +71,18 @@ function translatorInfo(context, layers) {
     return { model, ...(profile?.api ? { api: String(profile.api) } : {}), ...(profile?.name ? { profile: String(profile.name) } : {}) };
 }
 
-/** 신호에 실을 것의 머리(맨 위 1번의 꼴). 나머지 칸은 부르는 쪽이 더한다 */
+/** 이벤트에 실을 것의 머리(맨 위 1번의 형식). 나머지 칸은 부르는 쪽이 더한다 */
 function detailHead(context, messageId, type, translator) {
     return { by: 'llmt', messageId, chatId: context.getCurrentChatId?.() ?? context.chatId ?? '', type, translator };
 }
 
-/** 요청 없이 번역 기억에서 붙인 번역의 끝 신호를 낸다(다른 채팅에 있는 동안 받은 번역을 그 채팅을 열어 붙였을 때: app.js) */
+/** 요청 없이 번역 기억에서 붙인 번역의 끝 이벤트를 낸다(다른 채팅에 있는 동안 받은 번역을 그 채팅을 열어 붙였을 때: app.js) */
 export function signalCached(context, messageId) {
     context.eventSource.emit(DONE, { ...detailHead(context, messageId, 'translation', null), cached: true });
 }
 
 /**
- * 일 줄의 끝 알림 → 신호에 실을 것. 신호를 내지 않을 끝이면 null
+ * 일 줄의 끝 알림 → 이벤트에 실을 것. 이벤트를 내지 않을 끝이면 null
  * @param {object} context 실리태번 getContext()
  * @param {object} job 줄에 섰던 일({ guard, redo? })
  * @param {{ result?: object | null, error?: any }} outcome
@@ -115,7 +118,7 @@ export function holdOf(message) {
  * @param {object} o
  * @param {{ listen: (fn: Function) => (() => void) }} o.queue 번역 일 줄(job/queue.js)
  * @param {() => object} o.context 실리태번 getContext
- * @param {object} [o.layers] 쓰는 곳 셋(store/layers.js). 있으면 채팅 · 캐릭터마다 고른 연결을 신호에 싣는다
+ * @param {object} [o.layers] 쓰는 곳 셋(store/layers.js). 있으면 채팅 · 캐릭터마다 고른 연결을 이벤트에 싣는다
  * @param {() => boolean} [o.inBatch] 채팅 전부 번역이 도는 중인가
  * @param {(message: object) => object[]} [o.holdFor] 메시지의 번역에 보내지 않는 글 규칙(맨 위 3번)
  * @returns {() => void} 끄는 함수(시험용)

@@ -63,20 +63,33 @@ export const CSS = `
 #bcs_win .bcs-search input { border: 0 !important; background: none !important; box-shadow: none !important; outline: none !important; }
 #bcs_win .bcs-edit .bcs-name { border: 1px solid var(--bcs-line) !important; background: var(--SmartThemeBlurTintColor) !important; box-shadow: none !important; }
 .bcs-strip { display: flex; gap: 14px; padding: 4px 16px 14px; overflow-x: auto; scrollbar-width: thin; overscroll-behavior-x: contain; }
-.bcs-favs { border-bottom: 1px solid var(--bcs-line); }
+/* 선반 맨 위 큰 배너: 사진 위 글 · 버튼이라 색은 테마를 따르지 않고 흰색 고정 */
+.bcs-heroes { display: flex; gap: 16px; margin: 4px 0 8px; padding: 0 16px 2px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.bcs-hero { flex: none; display: block; position: relative; width: 100%; height: 200px; scroll-snap-align: start; border-radius: 14px; overflow: hidden; }
+/* 배너 아래 점: 누르는 자리는 넉넉히(버튼 16px), 보이는 점은 작게. 지금 배너 점만 길고 진하게 */
+.bcs-hero-dots { display: flex; justify-content: center; gap: 2px; margin: -4px 0 6px; }
+.bcs-hero-dots button { width: 16px; height: 16px; display: grid; place-items: center; transition: width .2s; }
+.bcs-hero-dots button::before { content: ''; width: 6px; height: 6px; border-radius: 3px; background: var(--bcs-line); transition: width .2s, background-color .2s; }
+.bcs-hero-dots button.bcs-on { width: 24px; }
+.bcs-hero-dots button.bcs-on::before { width: 16px; background: var(--bcs-mute); }
+.bcs-hero .bcs-face { width: 100%; height: 100%; border-radius: 0; font-size: 48px; }
+.bcs-hero::after { content: ''; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
+.bcs-hero-txt { position: absolute; z-index: 1; left: 16px; right: 130px; bottom: 14px; display: flex; flex-direction: column; }
+.bcs-hero-txt b, .bcs-hero-txt small { color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bcs-hero-txt b { font-size: 20px; }
+.bcs-hero-txt small { font-size: 12px; }
+.bcs-hero-go { position: absolute; z-index: 1; right: 14px; bottom: 16px; display: flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 17px; background: #fff; color: #222; font-size: 12.5px; font-weight: 600; }
 .bcs-list > .bcs-favs { margin: 0 -8px 4px; }   /* 목록 · 격자 칸의 좌우 여백(8px)을 빼서 선반과 같은 자리에 둠 */
-.bcs-fav { width: 56px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11.5px; }
-.bcs-fav .bcs-face { width: 52px; height: 52px; font-size: 20px; box-shadow: 0 0 0 2px var(--SmartThemeBlurTintColor), 0 0 0 3.5px var(--bcs-accent); margin-top: 4px; }
+.bcs-fav { width: 66px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11.5px; }
+.bcs-fav .bcs-face { width: 62px; height: 62px; font-size: 20px; box-shadow: 0 0 0 2px var(--SmartThemeBlurTintColor), 0 0 0 3.5px var(--bcs-accent); margin-top: 4px; }
 .bcs-fav > span:last-child, .bcs-folder > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bcs-note { padding: 6px 16px 14px; color: var(--bcs-mute); font-size: 12.5px; }
-.bcs-favs + .bcs-rail-h, .bcs-folders + .bcs-rail-h { padding-top: 14px; }
-.bcs-folders { border-bottom: 1px solid var(--bcs-line); }
 .bcs-folder { width: 64px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11.5px; }
 .bcs-folder .bcs-face { width: 60px; height: 60px; border-radius: 16px; padding: 5px; gap: 3px; font-size: 20px; }
 .bcs-folder .bcs-face img { border-radius: 6px; }
 .bcs-folder small { margin-top: -4px; color: var(--bcs-mute); font-size: 11px; }
-.bcs-rail-h { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 16px 8px; font-weight: 700; font-size: 14.5px; }
-.bcs-rail { display: flex; gap: 10px; padding: 0 16px 4px; overflow-x: auto; scrollbar-width: thin; overscroll-behavior-x: contain; }
+.bcs-rail-h { display: flex; justify-content: space-between; align-items: baseline; padding: 20px 16px 10px; font-weight: 700; font-size: 17px; }
+.bcs-rail { display: flex; gap: 12px; padding: 0 16px 4px; overflow-x: auto; scrollbar-width: thin; overscroll-behavior-x: contain; }
 .bcs-card { position: relative; width: 92px; flex: none; min-width: 0; }
 .bcs-card .bcs-go { width: 100%; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .bcs-card .bcs-go:disabled { opacity: .45; cursor: default; }
@@ -103,6 +116,17 @@ export const CSS = `
 .bcs-ov .bcs-check.bcs-on { background: var(--bcs-accent); }
 .bcs-photo .bcs-face { width: 100%; height: 100%; border-radius: 14px; font-size: 28px; }
 .bcs-photo .bcs-star { position: absolute; right: 6px; top: 5px; font-size: 12px; }
+/* 선반 줄 카드: 크게, 이름 · 때는 사진 아래쪽 어두운 면 위에 흰 글로 */
+.bcs-rail .bcs-card { width: 136px; }
+.bcs-rail .bcs-go { position: relative; }
+.bcs-rail .bcs-photo, .bcs-rail .bcs-ov { aspect-ratio: 3 / 4; }
+.bcs-rail .bcs-photo { margin-bottom: 0; border-radius: 12px; }
+.bcs-rail .bcs-photo .bcs-face { border-radius: 12px; }
+.bcs-rail .bcs-photo::after { content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(transparent, rgba(0, 0, 0, .72)); }
+.bcs-rail .bcs-card b, .bcs-rail .bcs-card small { position: absolute; z-index: 1; left: 12px; right: 36px; color: #fff; text-align: left; }
+.bcs-rail .bcs-card b { bottom: 25px; font-size: 14px; }
+.bcs-rail .bcs-card small { bottom: 9px; opacity: .82; }
+.bcs-rail .bcs-ov .bcs-info { right: 8px; bottom: 12px; opacity: 1; color: #fff; background: rgba(255, 255, 255, .22); }
 .bcs-card b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bcs-card small { font-size: 11px; color: var(--bcs-mute); }
 .bcs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 14px 10px; padding: 4px 16px 0; }
@@ -219,12 +243,17 @@ export const CSS = `
 .bcs-fact-pick { margin: 0 -4px 8px; background: var(--SmartThemeBlurTintColor); }
 .bcs-fact-pick .bcs-search, .bcs-fact-pick .bcs-tagopts button { background: var(--bcs-soft); }   /* 줄 칸 바탕 위에 뜬 고르기라 바탕 · 후보 색을 태그 고르기와 거꾸로 */
 .bcs-sub-h { margin: 2px 0 -4px; color: var(--bcs-mute); font-size: 12px; }
+.bcs-desc { border-radius: 14px; background: var(--bcs-soft); padding: 10px 12px; }
+.bcs-desc p { margin: 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+/* 펼쳐도 높이를 넘으면 칸 안에서 스크롤: '접기'가 늘 바로 아래에 있음 */
+.bcs-desc.bcs-on p { display: block; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
+.bcs-desc button { display: block; padding: 6px 0 0; color: var(--bcs-mute); font-size: 12px; }
 .bcs-memo { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--bcs-soft); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 /* 위아래 간격은 투명 테두리로: 세 줄 자르기는 넘친 줄을 안쪽 여백 바깥 선에서 자르므로, 여백이면 넷째 줄 윗부분이 비쳤음(바탕색은 테두리 밑까지 칠해짐) */
 .bcs-quote { margin: 0; padding: 0 14px; border-block: 10px solid transparent; border-radius: 16px 16px 16px 4px; background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, white); box-shadow: 0 1px 3px rgba(0, 0, 0, .07); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 /* 이어서 대화 · 새 대화는 정보가 길어도 늘 보이게 아래에 붙임(위 글은 흐리게 사라지며 밑으로 지나감).
    창 바탕(--bcs-bg)이 반투명이라 한 겹만 깔면 밑으로 지나가는 글이 버튼 아래에 비쳤음: 같은 색을 두 겹 */
-.bcs-info-acts { position: sticky; bottom: -16px; margin: auto -18px -16px; padding: 10px 18px 16px; background: linear-gradient(transparent, var(--bcs-bg) 30%), linear-gradient(transparent 30%, var(--bcs-bg) 30%); }
+.bcs-info-acts { position: sticky; bottom: -16px; margin: auto -18px -16px; padding: 28px 18px 16px; background: linear-gradient(transparent, var(--bcs-bg) 16px), linear-gradient(transparent 16px, var(--bcs-bg) 16px); }
 .bcs-acts { display: flex; gap: 8px; }
 .bcs-acts button { flex: 1; height: 40px; border-radius: 12px; border: 1px solid var(--bcs-line) !important; text-align: center; font-weight: 600; }
 .bcs-acts .bcs-pri { background: var(--bcs-accent); border-color: var(--bcs-accent) !important; color: var(--bcs-on-accent); }
@@ -257,6 +286,14 @@ export const CSS = `
 .bcs-row .bcs-sq img { border-radius: 4px; }
 .bcs-dim { color: var(--bcs-mute); font-size: 11px; }
 .bcs-pre { position: relative; }
+/* 움직임(motion.js 와 같은 규칙): 누르면 살짝 눌렸다 돌아오고, 펼치는 것은 위에서 내려오며 나타남. 고르기 중에는 누름 움직임 없음(끌어서 고를 때 칸 자리가 흔들림) */
+@media (prefers-reduced-motion: no-preference) {
+    .bcs-lib:not(.bcs-picking) .bcs-go, .bcs-shelf .bcs-go, .bcs-hero, .bcs-fav, .bcs-folder, .bcs-acts button, .bcs-chip { transition: transform .18s cubic-bezier(.2, .8, .2, 1); }
+    .bcs-lib:not(.bcs-picking) .bcs-go:active, .bcs-shelf .bcs-go:active, .bcs-fav:active, .bcs-folder:active, .bcs-chip:active { transform: scale(.95); }
+    .bcs-lib:not(.bcs-picking) .bcs-row .bcs-go:active, .bcs-hero:active, .bcs-acts button:active { transform: scale(.98); }
+    .bcs-sorts, .bcs-menu { animation: bcs-drop .18s cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes bcs-drop { from { opacity: 0; transform: translateY(-6px); } }
 .bcs-menu.bcs-more { position: static; width: auto; box-shadow: none; margin-top: -4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .bcs-menu button.bcs-danger, .bcs-more [data-act="delete"] { color: #c0504d; }
 .bcs-menu .bcs-danger i, .bcs-more [data-act="delete"] i { color: inherit; }

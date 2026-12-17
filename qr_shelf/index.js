@@ -1,8 +1,8 @@
-// QR 책장(breeze 기능): 책장 창에서 QR 을 고르고 돌림. 책장에서 돌린 QR 답은 다음 메시지를 보낼 때 채팅에서 빠져
+// QR 책장(breeze 기능): 책장 창에서 QR 을 고르고 실행. 책장에서 돌린 QR 답은 다음 메시지를 보낼 때 채팅에서 빠져
 // 이 채팅의 QR 기록(chat_metadata.qrShelfArchive, 쓴 자리 · 시간 · 번역과 원문)으로 감.
 // 실리태번 기본 빠른 답장(Quick Reply) 확장이 켜져 있어야 함(그 QR 바만 숨김).
 // 켜고 끄기는 ../features/qr_shelf.js 가 함: init() 으로 켜고, 이벤트 · 명령을 실리태번에 달아서 끄려면 새로고침.
-// 이 파일: 켜기(신호 달기)와 파일 사이 연결. 본체는 state · data · messages · add-qr · organize · run · drawer · transfer · sheets · archive-panel · chat-decor
+// 이 파일: 켜기(이벤트 달기)와 파일 사이 연결. 본체는 state · data · messages · add-qr · organize · run · drawer · transfer · sheets · archive-panel · chat-decor
 import { lateRuns, ctx, S, isGenerating, MODULE, DEFAULTS, LOG, shelfState, shelfHooks } from './state.js';
 import { loadApi } from './data.js';
 import { boxMessage, mesElement, applyHiddenFlags, foldPending, dropPendingFromPrompt, onDeletedFirst, onDeletedLast, endHold } from './messages.js';
@@ -108,7 +108,7 @@ function onSentFirst(id) {
 function onSentArchive() {
     if (!shelfState.busy && S().autoArchive) shelfState.needArchive = true;
 }
-/** 답이 끝난 신호(받음 · 생성 끝): 치울 것이 있으면 생성이 다 끝난 뒤 한 번만 치움 */
+/** 답이 끝난 이벤트(받음 · 생성 끝): 치울 것이 있으면 생성이 다 끝난 뒤 한 번만 치움 */
 function tryArchive() {
     if (!shelfState.needArchive || shelfState.busy) return;
     let tries = 0;
@@ -151,7 +151,7 @@ export async function init() {
     on(ev.CHAT_CHANGED, onChatChanged);
     on(ev.CHARACTER_MESSAGE_RENDERED, onCharacterRendered);
     on(ev.USER_MESSAGE_RENDERED, onUserRendered);
-    // 메시지 id 를 주는 신호는 그 메시지만, 지움(남은 수를 줌) · 더 불러오기 · 생성 끝은 전부
+    // 메시지 id 를 주는 이벤트는 그 메시지만, 지움(남은 수를 줌) · 더 불러오기 · 생성 끝은 전부
     for (const e of [ev.CHARACTER_MESSAGE_RENDERED, ev.USER_MESSAGE_RENDERED, ev.MESSAGE_SWIPED, ev.MESSAGE_UPDATED, ev.MESSAGE_EDITED]) on(e, decorateMessage);
     for (const e of [ev.MESSAGE_DELETED, ev.MORE_MESSAGES_LOADED, ev.GENERATION_ENDED]) on(e, () => decorateChat());
     // While a shelf QR runs, hide its output before memory/summary extensions see it.

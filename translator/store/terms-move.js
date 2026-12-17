@@ -28,7 +28,7 @@ function nameStep(view, name, place, policy) {
 
 /**
  * 가져오면 무엇이 바뀌는지 센다(저장하지 않는다).
- * @param {object} view layers.view()  @param {{ names: object[], people: object[] }} book 가져올 것(store/terms-from.js bookOf 의 꼴)
+ * @param {object} view layers.view()  @param {{ names: object[], people: object[] }} book 가져올 것(store/terms-from.js bookOf 의 형식)
  * @param {{ place: 'chat' | 'card' | 'all', policy?: 'keep' | 'update' }} o
  * @returns {{ names: { add: number, update: number, keep: number }, people: { add: number, update: number, keep: number }, changed: boolean, steps: { names: string[], people: string[] } }}
  */

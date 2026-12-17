@@ -1,17 +1,17 @@
-// 그 답을 그리는 화면용 정규식을 읽어, 정규식이 글자 그대로 찾는 글(틀)을 '번역에 보내지 않고 제자리에 둘 글'의 규칙으로 만든다.
+// 그 답을 그리는 화면용 정규식을 읽어, 정규식이 글자 그대로 찾는 글(프레임)을 '번역에 보내지 않고 제자리에 둘 글'의 규칙으로 만든다.
 //
-// 왜: 화면용 정규식은 원문의 틀(여는 표시 · 구분 글자 · 칸 이름)을 글자 그대로 찾아 상태창 · 말풍선 · 버튼을 그린다.
-//   틀이 번역되면 정규식이 맞지 않아 창이 안 그려지거나 빈칸이 된다(할 일 창의 제목 칸이 번역돼 깨짐, 칸 이름이 '날짜:'로 옮겨져 빈칸).
+// 왜: 화면용 정규식은 원문의 프레임(여는 표시 · 구분 글자 · 칸 이름)을 글자 그대로 찾아 상태창 · 말풍선 · 버튼을 그린다.
+//   프레임이 번역되면 정규식이 맞지 않아 창이 안 그려지거나 빈칸이 된다(할 일 창의 제목 칸이 번역돼 깨짐, 칸 이름이 '날짜:'로 옮겨져 빈칸).
 //
 // 늘 가리는 것(구조 보호를 꺼도): 정규식의 찾는 식에 적힌 칸 이름(이름: · [이름|값]), 태그 사이의 정해진 낱말, 글자 그대로 찾는 【…】,
 //   정규식이 그리는 화면 코드가 이름으로 찾는 칸.
 //   모양만 보고 가리지 않는다: 정규식에 없는 '이름:' 줄(이야기 속 목록)과 【…】(물건 · 기술 이름)까지 원문으로 남았다.
-// 구조 보호가 켜져 있을 때(extension_settings.llmt.structure) 더 가리는 것: 정규식이 잡는 블록의 틀.
+// 구조 보호가 켜져 있을 때(extension_settings.llmt.structure) 더 가리는 것: 정규식이 잡는 블록의 프레임.
 //   - 바꿀 글에 화면 글자로 쓰이는 그룹이 없는 정규식: 맞은 글 통째(그려진 글자는 상태창 번역이 옮긴다)
-//   - 그런 그룹이 있고 그 그룹이 아무 문장이나 받는 정규식: 그룹의 글은 본문과 같이 번역하고 그 밖의 틀만 가린다
+//   - 그런 그룹이 있고 그 그룹이 아무 문장이나 받는 정규식: 그룹의 글은 본문과 같이 번역하고 그 밖의 프레임만 가린다
 //     (통째로 가리면 일기 · 게시판 같은 칸의 글이 본문 번역에서 빠졌다)
 //   - 그룹이 문장을 못 받는 정규식(한자만 · 숫자 · 낱말 목록)과 사용자가 통째로 가리게 한 정규식: 맞은 글 통째
-//   - JSON 자료가 든 블록: JSON 은 열어 두고 그 밖의 틀(머리표 · 닫는 표시)만 가린다(JSON 을 가리면 자리표 수백 개가 섞여 모델이 헷갈렸다)
+//   - JSON 자료가 든 블록: JSON 은 열어 두고 그 밖의 프레임(머리표 · 닫는 표시)만 가린다(JSON 을 가리면 자리표 수백 개가 섞여 모델이 헷갈렸다)
 // 실리태번을 모른다: 설정과 그 답에 걸리는 정규식 목록, 답의 글을 넘겨받는다. 글만 다룬다.
 
 import { scriptKey } from './kept.js';
@@ -38,7 +38,7 @@ function cached(compute) {
 const onScreen = script => !script.promptOnly || Boolean(script.markdownOnly);
 const drawingScript = script => Boolean(script) && !script.disabled && onScreen(script) && typeof script.findRegex === 'string' && Array.isArray(script.placement);
 
-/** 찾는 식 → { source, flags }('/본문/깃발' 꼴이 아니면 글 전체가 본문) */
+/** 찾는 식 → { source, flags }('/본문/깃발' 형식이 아니면 글 전체가 본문) */
 function partsOf(findRegex) {
     const slashed = /^\/([\s\S]+)\/([a-z]*)$/i.exec(findRegex.trim());
     return slashed ? { source: slashed[1], flags: slashed[2] } : { source: findRegex, flags: '' };
@@ -59,7 +59,7 @@ const finderOf = cached(findRegex => {
 const LABEL_WORD = /^[\p{L}\p{N}][\p{L}\p{N} '&/.\-]{0,39}$/u;
 // 칸 이름 뒤 구분자: 쌍점, 쌍점이나 세로줄이 든 문자 묶음([:：] · [-|]), 글자로 쓴 세로줄(\|)
 const LABEL_END = /(?<!\\)\[[^\]]*[:：][^\]]*\]|(?<!\\)\[[^\]]*\|[^\]]*\]|[:：]|\\\|/g;
-// 구분자 앞에 낀 빈칸 · 별표 꼴(\s* · [ \t]* · \*\* …)
+// 구분자 앞에 낀 빈칸 · 별표 형식(\s* · [ \t]* · \*\* …)
 const LABEL_PAD = /(?:\\s[*+?]?|\[ ?\\t\][*+?]?|\\\*(?:\{\d*,?\d*\}|[*+?])?|\*\{\d*,?\d*\}|[ ?*+])$/;
 const PLAIN_WORD = /(?:[A-Za-z][A-Za-z0-9 '&/.\-]{0,38}|[㐀-鿿가-힣]{1,12})$/;
 
@@ -105,7 +105,7 @@ export const regexLabels = cached(findRegex => {
     return out;
 });
 
-/** 바꿀 글의 화면 코드(<script>)가 이름으로 찾는 칸: 코드 안의 짧은 한자 낱말(객체 열쇠 · 따옴표 글). 찾는 식에는 이 이름이 없다 */
+/** 바꿀 글의 화면 코드(<script>)가 이름으로 찾는 칸: 코드 안의 짧은 한자 낱말(객체 키 · 따옴표 글). 찾는 식에는 이 이름이 없다 */
 export const scriptLabels = cached(replaceString => {
     const out = new Set();
     for (const [, code] of replaceString.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
@@ -194,7 +194,7 @@ export const textGroups = cached(replaceString => {
 // ── 찾는 식의 그룹이 번역된 한국어 문장도 받는가 ──
 
 const PROBES = ['그가 웃으며 말했다, 오늘은 비가 온다.', '그는 잠깐 멈췄다'];
-// 따옴표까지 그룹에 넣은 정규식은 맨 문장을 못 받아 틀로 가려졌고 대사가 원문 그대로 남았다: 감싼 꼴도 시험한다
+// 따옴표까지 그룹에 넣은 정규식은 맨 문장을 못 받아 프레임으로 가려졌고 대사가 원문 그대로 남았다: 감싼 형식도 시험한다
 const WRAPS = [['', ''], ['"', '"'], ['“', '”'], ['「', '」'], ['『', '』']];
 
 /** 찾는 식의 잡는 그룹마다 그 안쪽 식 → { bodies: Map(번호 → 식), names: Map(이름 → 번호) } */
@@ -274,7 +274,7 @@ function hasForeignString(value) {
     return Boolean(value) && typeof value === 'object' && Object.values(value).some(hasForeignString);
 }
 
-// ── 블록의 틀 ──
+// ── 블록의 프레임 ──
 
 /** 블록(맞은 글)에서 열어 둘 구간을 뺀 나머지 조각들 */
 function outside(block, ranges) {
@@ -305,7 +305,7 @@ function drawsBlock(script) {
         && /<[a-z!]/i.test(replace) && !/\$&|\$0(?!\d)|\{\{match\}\}/i.test(replace);
 }
 
-/** 정규식 하나가 이 글에서 잡는 블록들의 틀 조각을 pieces 에 넣는다. @returns {boolean} JSON 자료 블록을 만났나 */
+/** 정규식 하나가 이 글에서 잡는 블록들의 프레임 조각을 pieces 에 넣는다. @returns {boolean} JSON 자료 블록을 만났나 */
 function collectFrames(script, text, thinks, whole, pieces) {
     const made = finderOf(script.findRegex);
     if (!made) return false;
@@ -316,7 +316,7 @@ function collectFrames(script, text, thinks, whole, pieces) {
         if (!hit[0]) { find.lastIndex += 1; continue; }
         const from = hit.index, to = from + hit[0].length;
         // 추론글 안에서 시작한 것(추론글이 꼬리표 이름을 말하는 줄 등)은 건너뛰고 그 추론글 뒤부터 다시 찾는다:
-        // 거기서부터 본문 끝 꼬리표까지 한 덩이로 맞아 틀을 하나도 못 가렸고, 본문의 [小冰块] 가 번역돼 정규식이 깨졌다
+        // 거기서부터 본문 끝 꼬리표까지 한 덩어리로 맞아 프레임을 하나도 못 가렸고, 본문의 [小冰块] 가 번역돼 정규식이 깨졌다
         const inside = thinks.find(([a, b]) => from >= a && from < b);
         if (inside) { find.lastIndex = inside[1]; continue; }
         if (!thinks.some(([a, b]) => from < b && to > a)) {
@@ -343,7 +343,7 @@ function wholeRule(script) {
     }
 }
 
-/** 구조 보호가 켜져 있을 때의 규칙: 통째로 가릴 정규식들 → 이 글에서 찾은 틀 조각(글자 그대로) */
+/** 구조 보호가 켜져 있을 때의 규칙: 통째로 가릴 정규식들 → 이 글에서 찾은 프레임 조각(글자 그대로) */
 function blockRules(scripts, text, wholeKeys) {
     const thinks = [...text.matchAll(THINK)].map(hit => [hit.index, hit.index + hit[0].length]);
     const pieces = new Set(), out = [];
@@ -358,7 +358,7 @@ function blockRules(scripts, text, wholeKeys) {
 
 /**
  * @param {object} extensionSettings 실리태번 extension_settings(llmt.structure 구조 보호, llmt.wholeScripts 통째로 가릴 정규식)
- * @param {object[]} scripts 그 답에 걸리는 화면용 정규식(실리태번 정규식 꼴)
+ * @param {object[]} scripts 그 답에 걸리는 화면용 정규식(실리태번 정규식 형식)
  * @param {string} text 그 답의 원문(매크로를 푼 글)
  * @returns {RegExp[]} 새 정규식들
  */
@@ -378,18 +378,18 @@ export function frameRules(extensionSettings, scripts, text) {
         if (recentRules.size >= RECENT_LIMIT) recentRules.delete(recentRules.keys().next().value);
     }
     recentRules.set(key, rules);
-    // 정규식은 g 꼴이라 lastIndex 를 품는다. 부르는 쪽끼리 섞이지 않게 사본을 준다
+    // 정규식은 g 형식이라 lastIndex 를 품는다. 부르는 쪽끼리 섞이지 않게 사본을 준다
     return rules.map(rule => new RegExp(rule));
 }
 
-// 스와이프로 같은 답에 돌아올 때마다 정규식마다 답 전체를 다시 훑지 않게, 최근 결과를 글 · 정규식 · 설정을 열쇠로 기억한다.
-// 셋 중 하나라도 다르면 열쇠가 달라 새로 만든다.
+// 스와이프로 같은 답에 돌아올 때마다 정규식마다 답 전체를 다시 훑지 않게, 최근 결과를 글 · 정규식 · 설정을 키로 기억한다.
+// 셋 중 하나라도 다르면 키가 달라 새로 만든다.
 // 채팅을 열면 그려진 답마다(실리태번이 처음 그리는 답이 100개, 더 불러오면 그만큼 더) 한 번씩 불린다: 칸이 그보다 적으면
 // 앞 답의 결과가 밀려나 다음에 다시 그릴 때 모두 새로 만들었다(20칸일 때). 더 불러온 것까지 담되 끝없이 쌓이지는 않게 둔다
 const RECENT_LIMIT = 200;
-const recentRules = new Map();   // 열쇠 → RegExp[] (넣은 차례 = 오래된 것부터)
+const recentRules = new Map();   // 키 → RegExp[] (넣은 차례 = 오래된 것부터)
 
-const scriptKeys = new WeakMap();   // 정규식 → 열쇠 글과 그때의 값들(값이 바뀌면 다시 만든다)
+const scriptKeys = new WeakMap();   // 정규식 → 키 글과 그때의 값들(값이 바뀌면 다시 만든다)
 
 function scriptPart(s) {
     const was = scriptKeys.get(s);

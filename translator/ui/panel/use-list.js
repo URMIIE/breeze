@@ -1,6 +1,6 @@
-// 프리필 · 재번역 자리 아래의 작은 목록: 그 쓰임으로 저장해 둔 프롬프트를 고르면 글 칸에 들어간다. 새로 추가(이름 · 글) · 고치기 · 지우기.
+// 프리필 · 재번역 자리 아래의 작은 목록: 그 용도로 저장해 둔 프롬프트를 고르면 글 칸에 들어간다. 새로 추가(이름 · 글) · 고치기 · 지우기.
 // 프리필용은 프리필 자리에서, 재번역용은 재번역 자리에서만 만든다. 프롬프트 자체는 번역 프롬프트와 같은 자리(store/prompts.js)에
-// 쓰임만 달리해 둔다. 번역 프롬프트 화면의 목록에는 보이지 않는다.
+// 용도만 달리해 둔다. 번역 프롬프트 화면의 목록에는 보이지 않는다.
 // 이 파일은 글(html)과 누름 처리만 한다. 그려 넣고 다시 그리는 것은 품은 화면(more.js 프리필, prompts.js 재번역)이 한다.
 //
 //   useListHtml(ctx) → html           ctx = { use, es, layers, state, current() }
@@ -39,7 +39,7 @@ export function useListHtml(ctx) {
     return `<div class="btr-uses-box" data-uses="${esc(ctx.use)}">${list}${naming}</div>`;
 }
 
-/** 새로 추가하는 칸의 이름 · 글로 그 쓰임의 프롬프트를 만든다 */
+/** 새로 추가하는 칸의 이름 · 글로 그 용도의 프롬프트를 만든다 */
 function make(box, ctx) {
     const input = box.querySelector('[data-uname]'), text = box.querySelector('[data-unew-text]')?.value ?? '';
     const id = P.addPromptText(ctx.es, ctx.layers, input?.value, text, ctx.use);

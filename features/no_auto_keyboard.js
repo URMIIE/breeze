@@ -5,10 +5,10 @@
 //   - 고치기(연필)를 누를 때: 새로 연 고치는 칸에 초점(messageEdit)
 // 하는 일: 폭 768 이하에서 이 세 칸에 초점이 들어오는 순간, 마지막으로 누른 곳이 그 칸이 아니면 초점을 바로 뺀다.
 //          아래 입력칸은 채팅을 연 뒤 사람이 아무것도 안 누른 동안만 본다(보내기를 누른 뒤 입력칸으로 초점을 돌려주는 실리태번 동작은 그대로).
-// PC(폭 769 이상)는 초점 신호를 받아도 바로 돌아감.
+// PC(폭 769 이상)는 초점 이벤트를 받아도 바로 돌아감.
 // 겹침 감지(폭 768 이하, 그 세 칸에서만):
-//   ① 그 칸에 사람이 고르지 않은 초점이 든 뒤 우리 말고 다른 확장이 초점을 빼면(focusout 의 호출 기록, lib/who.js fromScripted) 같은 일 → 쉼
-//   ② 채팅을 열 때 아래 입력칸에 실리태번 틀(index.html)에 없는 inputmode="none" 이나 readonly 가 걸려 있으면 다른 길로 키보드를 막음 → 쉼.
+//   ① 그 칸에 사람이 고르지 않은 초점이 든 뒤 우리 말고 다른 확장이 초점을 빼면(focusout 의 스택, lib/who.js fromScripted) 같은 일 → 쉼
+//   ② 채팅을 열 때 아래 입력칸에 실리태번 프레임(index.html)에 없는 inputmode="none" 이나 readonly 가 걸려 있으면 다른 길로 키보드를 막음 → 쉼.
 //      누가는 기록이 없어, HTMLElement.prototype.focus 가 바뀌어 있으면 그 함수 글의 주인(fromSource), 아니면 모름
 //   실리태번 자체, 실리태번 안 확장, breeze 가 뺀 것은 실리 기본으로 봄
 import { fromScripted, fromSource, isOther } from '../lib/who.js';
@@ -24,7 +24,7 @@ function onPress(e) {
     byKey = false;
     chatOpening = false;
 }
-// 글쇠로 옮겨 다니는 초점(Tab 등)은 사람이 한 것이라 막지 않음
+// 키로 옮겨 다니는 초점(Tab 등)은 사람이 한 것이라 막지 않음
 function onKey() {
     byKey = true;
     chatOpening = false;

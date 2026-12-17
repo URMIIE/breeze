@@ -1,4 +1,4 @@
-// 메시지별 정규식 유지: 프롬프트 토글을 켜고 끌 때 그 꼴을 그리는 짝 꾸밈 정규식도 같이 켜고 끄기(pairLooks).
+// 메시지별 정규식 유지: 프롬프트 토글을 켜고 끌 때 그 형식을 그리는 짝 꾸밈 정규식도 같이 켜고 끄기(pairLooks).
 import * as engine from '../../../../regex/engine.js';
 import { promptManager } from '../../../../../openai.js';
 import { esc, nfc } from '../../lib/util.js';
@@ -8,9 +8,9 @@ import { mayMatch, rangesOf, looseCache } from './loose-chunks.js';
 import { renderCache } from './foreign-blocks.js';
 
 // ── 토글을 켜면 짝 꾸밈도 켜기 ───────────────────────────────
-// 머리줄, 상태창, 선택지 토글은 모델에게 쓸 꼴(태그)을 알려 주고, 그 꼴을 그리는 꾸밈 정규식은 따로 켜야 해서 하나만 켜면 태그 글자 그대로 보였다.
-// 짝 찾기: 토글 글 안의 꼴 예시에 실제로 맞는 꾸밈(같은 프리셋 · 바꿀 글 있음). 이미 맞는 꾸밈이 켜져 있으면 그대로,
-// 여럿이 맞으면 태그 모음이 토글과 가장 비슷한 것, 그래도 같으면(같은 꼴의 다른 모양) 목록에서 앞의 것. 끄는 쪽은 건드리지 않음(예전 답 모양 유지).
+// 머리줄, 상태창, 선택지 토글은 모델에게 쓸 형식(태그)을 알려 주고, 그 형식을 그리는 꾸밈 정규식은 따로 켜야 해서 하나만 켜면 태그 글자 그대로 보였다.
+// 짝 찾기: 토글 글 안의 형식 예시에 실제로 맞는 꾸밈(같은 프리셋 · 바꿀 글 있음). 이미 맞는 꾸밈이 켜져 있으면 그대로,
+// 여럿이 맞으면 태그 모음이 토글과 가장 비슷한 것, 그래도 같으면(같은 형식의 다른 모양) 목록에서 앞의 것. 끄는 쪽은 건드리지 않음(예전 답 모양 유지).
 const TAG_SET_RE = /<\\?\/?([A-Za-z_][\w-]*|[\u4e00-\u9fff]{1,8})/g;
 const tagSet = (text) => new Set([...String(text ?? '').matchAll(TAG_SET_RE)].map(m => m[1]).filter(t => !COMMON_TAGS.has(t.toLowerCase())));
 /** 이 정규식이 꾸밈 자리 대부분(절반 넘게)을 차지하나: 그 블록을 통째로 지우거나 그리는 것만 ‘이미 맡음’으로 봄.
@@ -18,7 +18,7 @@ const tagSet = (text) => new Set([...String(text ?? '').matchAll(TAG_SET_RE)].ma
 const covers = (rs, lookRanges) => rs.some(r => lookRanges.some(l => Math.min(r.end, l.end) - Math.max(r.start, l.start) >= (l.end - l.start) / 2));
 function pairFor(content, scripts, others = [], declined = new Set()) {
     const text = String(content ?? '');
-    if (!text.trim()) return null;   // 꼴은 태그만이 아님(`:::이름 |…` 같은 줄 꼴): 맞는지는 정규식으로만 봄
+    if (!text.trim()) return null;   // 형식은 태그만이 아님(`:::이름 |…` 같은 줄 형식): 맞는지는 정규식으로만 봄
     let low = null;
     const lower = () => (low ??= text.toLowerCase());
     const ranged = (s) => (s?.findRegex && Array.isArray(s.placement) && s.placement.includes(AI_OUTPUT) && (s.markdownOnly || !s.promptOnly) && mayMatch(s, text, lower)) ? rangesOf(s, text) : [];
@@ -78,7 +78,7 @@ function forgetUserChanges(mine, byId) {
     return changed;
 }
 
-/** 방금 눌러 끈 토글: 그 글의 꼴을 그리는 켜진 꾸밈은, 같은 꼴을 쓰는 다른 켜진 토글이 없고 화면에 기록 없는 그 꼴 답도 없으면 같이 끔. 끈 [토글 이름, 정규식] 목록 */
+/** 방금 눌러 끈 토글: 그 글의 형식을 그리는 켜진 꾸밈은, 같은 형식을 쓰는 다른 켜진 토글이 없고 화면에 기록 없는 그 형식 답도 없으면 같이 끔. 끈 [토글 이름, 정규식] 목록 */
 function dropForTurnedOff(order, before, enabled, scripts, mine) {
     const dropped = [];
     const justOff = order.filter(e => e && !e.enabled && before.has(e.identifier)).map(e => promptManager.getPromptById(e.identifier)).filter(p => p?.content);

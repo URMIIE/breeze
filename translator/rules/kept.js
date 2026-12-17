@@ -1,12 +1,12 @@
-// 사용자가 골라 둔 화면용 정규식을 '번역에 보내지 않고 제자리에 원문 그대로 둘 글'의 규칙(rules/hold.js 가 모으는 꼴)으로 바꾼다.
+// 사용자가 골라 둔 화면용 정규식을 '번역에 보내지 않고 제자리에 원문 그대로 둘 글'의 규칙(rules/hold.js 가 모으는 형식)으로 바꾼다.
 //
-// 고른 목록은 설정 extension_settings.llmt 에 정규식의 열쇠(id, 없으면 이름, 없으면 찾을 글)로 적혀 있다:
+// 고른 목록은 설정 extension_settings.llmt 에 정규식의 키(id, 없으면 이름, 없으면 찾을 글)로 적혀 있다:
 //   keepScripts   원문으로 볼 정규식. 그 정규식이 그리는 블록은 번역된 답에서도 원문으로 보인다
-//   wholeScripts  통째로 가릴 정규식. 블록 안 글을 번역했더니 정규식이 찾는 꼴에서 벗어나 칸이 덜 그려졌던 것
+//   wholeScripts  통째로 가릴 정규식. 블록 안 글을 번역했더니 정규식이 찾는 형식에서 벗어나 칸이 덜 그려졌던 것
 // 둘 다 새 번역기에서는 같은 일이 된다: 그 블록을 보내지 않으면 번역문의 그 자리에 원문 블록이 그대로 남고,
 // 화면용 정규식이 원문일 때와 똑같이 그린다. 요청에 싣지 않으니 토큰도 들지 않는다.
 //
-// 처음 맞은 것 하나만 바꾸는 정규식(g 없음)은 화면에서도 첫 블록만 그린다. 규칙을 정규식 그대로 주면 뒤의 같은 꼴까지 원문으로 남으므로,
+// 처음 맞은 것 하나만 바꾸는 정규식(g 없음)은 화면에서도 첫 블록만 그린다. 규칙을 정규식 그대로 주면 뒤의 같은 형식까지 원문으로 남으므로,
 // 그 답의 글에서 첫 블록을 찾아 그 글자 그대로를 규칙으로 준다.
 // 실리태번을 모른다: 설정과 그 답에 걸리는 정규식 목록, 답의 글을 넘겨받는다.
 
@@ -14,12 +14,12 @@ import { LLMT_KEY } from '../store/settings.js';
 
 const AI_OUTPUT = 2;   // 실리태번 정규식의 placement 값: AI 답에 쓰는 정규식
 
-/** 정규식 한 줄의 열쇠(설정에 적힌 것과 견준다) */
+/** 정규식 한 줄의 키(설정에 적힌 것과 견준다) */
 export const scriptKey = script => script?.id || script?.scriptName || script?.findRegex || '';
 
 const strings = value => (Array.isArray(value) ? value.filter(item => typeof item === 'string' && item) : []);
 
-/** 설정에서 고른 정규식의 열쇠들. @returns {{ keep: string[], whole: string[] }} */
+/** 설정에서 고른 정규식의 키들. @returns {{ keep: string[], whole: string[] }} */
 export function keptKeys(extensionSettings) {
     const own = extensionSettings?.[LLMT_KEY] ?? {};
     return { keep: strings(own.keepScripts), whole: strings(own.wholeScripts) };
@@ -32,7 +32,7 @@ function onScreen(script) {
         && Array.isArray(script.placement) && script.placement.includes(AI_OUTPUT);
 }
 
-/** 찾을 글('/본문/깃발' 꼴이나 맨 글) → 전부 찾는 정규식과, 원래 처음 것만 바꾸는지. 못 읽거나 빈 글에 맞으면 null */
+/** 찾을 글('/본문/깃발' 형식이나 맨 글) → 전부 찾는 정규식과, 원래 처음 것만 바꾸는지. 못 읽거나 빈 글에 맞으면 null */
 function readFinder(findRegex) {
     const raw = findRegex.trim(), slashed = /^\/([\s\S]+)\/([a-z]*)$/i.exec(raw), flags = slashed ? slashed[2] : '';
     try {
@@ -43,7 +43,7 @@ function readFinder(findRegex) {
     }
 }
 
-// 채팅을 열 때 번역된 답마다 정규식마다 불려, 같은 찾을 글을 거듭 읽었다: 찾을 글을 열쇠로 읽은 결과를 기억한다.
+// 채팅을 열 때 번역된 답마다 정규식마다 불려, 같은 찾을 글을 거듭 읽었다: 찾을 글을 키로 읽은 결과를 기억한다.
 // 정규식은 lastIndex 를 품으므로 기억한 것은 그대로 내주지 않고 사본을 준다(부르는 쪽끼리 섞이지 않게)
 const FINDER_MAX = 300;   // 정규식을 고치는 동안 옛 찾을 글이 쌓이지 않게: 넘으면 가장 먼저 읽은 것부터 버린다
 const finders = new Map();   // 찾을 글 → { find, firstOnly } | null
@@ -84,7 +84,7 @@ const erases = (script, depth) => Boolean(script.markdownOnly) && atDepth(script
 
 /**
  * @param {object} extensionSettings 실리태번 extension_settings
- * @param {object[]} scripts 그 답에 걸리는 화면용 정규식(실리태번 정규식 꼴)
+ * @param {object[]} scripts 그 답에 걸리는 화면용 정규식(실리태번 정규식 형식)
  * @param {string} [text] 그 답의 원문(매크로를 푼 글). 처음 것만 바꾸는 정규식의 첫 블록을 찾는 데 쓴다
  * @param {number} [depth] 그 답의 깊이(맨 끝 메시지가 0, 시스템 메시지는 세지 않는다: 실리태번 messageFormatting 과 같은 셈).
  *   화면에서 지우는 정규식의 깊이 조건을 보는 데 쓴다. 안 주면 깊이 조건을 보지 않는다

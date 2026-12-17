@@ -1,4 +1,4 @@
-// 메시지가 바뀌었다는 신호 처리: 원문이 바뀐 답의 옛 번역 떼기, 실리태번 메시지 수정(연필) 들어감과 취소, 번역이 붙었을 때의 원문 적기.
+// 메시지가 바뀌었다는 이벤트 처리: 원문이 바뀐 답의 옛 번역 떼기, 실리태번 메시지 수정(연필) 들어감과 취소, 번역이 붙었을 때의 원문 적기.
 
 import { viewOf } from '../store/message.js';
 import { noteAttached, sourceEdited } from '../store/edited.js';
@@ -26,7 +26,7 @@ export function createMessageUpdates(deps) {
     }
 
     /**
-     * 메시지가 바뀌었다는 신호: 번역이 붙은 답의 원문이 바뀌었으면 옛 글의 번역을 뗀다(그림 표시만 바뀌었으면 번역문의 그 자리만 바꾼다).
+     * 메시지가 바뀌었다는 이벤트: 번역이 붙은 답의 원문이 바뀌었으면 옛 글의 번역을 뗀다(그림 표시만 바뀌었으면 번역문의 그 자리만 바꾼다).
      * 뗀 번역은 store/edited.js 가 맡아 두고, 다시 번역할 때 글이 그대로인 문단에 쓴다.
      */
     function onMessageUpdated(id) {
@@ -41,7 +41,7 @@ export function createMessageUpdates(deps) {
         }
         c.updateMessageBlock(Number(id), message);
         deps.paintMessage(Number(id));
-        // 편집 저장은 실리태번이 이 신호 뒤에 저장한다. 그림 표시만 바뀐 것, 수정 밖에서 원문이 바뀐 것(다른 확장이 낸 신호)은 여기서 저장한다
+        // 편집 저장은 실리태번이 이 이벤트 뒤에 저장한다. 그림 표시만 바뀐 것, 수정 밖에서 원문이 바뀐 것(다른 확장이 낸 이벤트)은 여기서 저장한다
         if (done === 'pictures' || (done === 'kept' && !fromEdit)) c.saveChat();
     }
 

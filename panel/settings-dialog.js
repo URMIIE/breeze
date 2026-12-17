@@ -170,7 +170,7 @@ function menuHtml() {
     const q = ui.query.trim();
     return PLACES.map(p => `<div class="etk-mi${!q && p.key === ui.place ? ' etk-cur' : ''}" role="tab" tabindex="0" data-place="${p.key}" aria-selected="${!q && p.key === ui.place}">${ic(PARTS[p.key].icon)}<span>${esc(placeName(p))}${newBadge(placeNew(p))}</span></div>`).join('');
 }
-// PC 왼쪽: 실리태번 화면 그림. 자리마다 같은 꼴의 머리(아이콘, 이름, 숫자, 화살표)를 달아 누르는 메뉴로 읽히게
+// PC 왼쪽: 실리태번 화면 그림. 자리마다 같은 형식의 머리(아이콘, 이름, 숫자, 화살표)를 달아 누르는 메뉴로 읽히게
 function mapHtml() {
     const q = ui.query.trim(), by = Object.fromEntries(PLACES.map(p => [p.key, p]));
     const head = (k) => `<div class="etk-rl">${ic(PARTS[k].icon)}<b>${esc(PARTS[k].name)}${newBadge(placeNew(by[k]))}</b><span class="etk-grow"></span>${countHtml(placeFeatures(by[k]))}${ic('chevron-right', 'etk-cv')}</div>`;
@@ -287,7 +287,7 @@ function toServerRow(main) {
 function toggleServer() {
     srvTop = !opened.delete(SRV); if (srvTop) { opened.add(SRV); fresh = SRV; }
     tailPad = 0;
-    rerenderList();
+    if (srvTop) rerenderList(); else closeSoft(dialog()?.querySelector('.etk-main .etk-srv-open'), dialog()?.querySelector('.etk-main .etk-nav[data-act="server"]'));
 }
 function openServer() {
     ui.place = 'etc'; ui.query = ''; opened.add(SRV); srvTop = true; tailPad = 0;
@@ -306,7 +306,7 @@ function jumpToFeature(id) {
     ui.place = place; ui.query = ''; ui.jump = id; ui.favOpen = false; tailPad = 0;
     renderDialog();
 }
-// 서버 화면의 줄: 그 서버 기능을 가진 줄이 목록에 있으면 그 줄로, 없으면 그 갈래가 있는 자리만 열고 줄은 가리키지 않음(엉뚱한 줄에 바탕이 깔렸음)
+// 서버 화면의 줄: 그 서버 기능을 가진 줄이 목록에 있으면 그 줄로, 없으면 그 분류가 있는 자리만 열고 줄은 가리키지 않음(엉뚱한 줄에 바탕이 깔렸음)
 function jumpTo(group, bundle, names) {
     const own = ALL.find(x => x.group && x.server?.some(k => names.includes(k)));
     if (own) return jumpToFeature(own.id);
@@ -324,8 +324,21 @@ function renderOptions(id) {
     if (mod?.options && settings().enabled[id]) { mod.options(box, makeApi(id)); addWandCheck(box, id); }
 }
 function toggleOpen(id) {
-    if (!opened.delete(id)) { opened.add(id); markSeen(id); fresh = id; }
-    rerenderList();
+    if (!opened.delete(id)) { opened.add(id); markSeen(id); fresh = id; return rerenderList(); }
+    const row = dialog()?.querySelector(`.etk-main .etk-f[data-id="${CSS.escape(id)}"]`);
+    closeSoft(row?.querySelector(':scope > .etk-f-open'), row?.querySelector('.etk-rs-more'));
+}
+// 접을 때도 펼칠 때처럼 줄어들며 닫힘(전에는 바로 사라졌음).
+//   화살표는 누르는 순간 바꾸고, 다 줄어든 뒤 목록을 다시 그림. 줄이는 중에 다른 일로 다시 그리면 그때 바로 사라짐
+function closeSoft(box, btn) {
+    if (!box || box.classList.contains('etk-closing') || matchMedia('(prefers-reduced-motion: reduce)').matches) return rerenderList();
+    if (btn) { btn.setAttribute('aria-expanded', 'false'); btn.querySelector('.fa-chevron-up')?.classList.replace('fa-chevron-up', 'fa-chevron-down'); }
+    box.classList.remove('etk-opening');
+    box.classList.add('etk-closing');
+    let done = false;
+    const end = () => { if (done) return; done = true; if (box.isConnected) rerenderList(); };
+    box.addEventListener('animationend', end, { once: true });
+    setTimeout(end, 400);   // 움직임이 돌지 않을 때(창이 가려짐 등)에도 닫힘
 }
 
 function onCheck(box) {
@@ -414,7 +427,7 @@ export function openDialog() {
     wireDialog(root);
     setTimeout(() => win.classList.remove('etk-new'), 100);
 }
-// 창의 틀(위 줄 · 즐겨찾기 · 메뉴 · 그림과 목록 · 크기 손잡이)을 만들어 붙임
+// 창의 프레임(위 줄 · 즐겨찾기 · 메뉴 · 그림과 목록 · 크기 손잡이)을 만들어 붙임
 function buildDialog() {
     const root = document.createElement('div');
     root.id = 'etk_dialog';
@@ -435,7 +448,7 @@ function buildDialog() {
     document.body.append(root);
     return root;
 }
-// 창의 신호 잇기: 스크롤 자리 기억, 창 크기, 닫기 · Esc, 옮기기 · 크기, 찾기 칸, 누름 · 글쇠 · 체크
+// 창의 이벤트 잇기: 스크롤 자리 기억, 창 크기, 닫기 · Esc, 옮기기 · 크기, 찾기 칸, 누름 · 키 · 체크
 function wireDialog(root) {
     const main = root.querySelector('.etk-main');
     main.addEventListener('scroll', () => { if (!ui.view) ui.scroll = main.scrollTop; }, { passive: true });
@@ -460,7 +473,7 @@ function wireDialog(root) {
     wireMove(root);
     wireSheet(root, close);
     wireResize(root);
-    // 찾기: 글자마다 통째로 다시 그리지 않게 잠깐 모아서(한글은 자모마다 신호가 옴)
+    // 찾기: 글자마다 통째로 다시 그리지 않게 잠깐 모아서(한글은 자모마다 이벤트가 옴)
     root.querySelector('.etk-search input').addEventListener('input', (e) => {
         ui.query = e.target.value;
         clearTimeout(finding);

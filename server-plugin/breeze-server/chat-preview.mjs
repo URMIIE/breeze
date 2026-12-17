@@ -15,7 +15,7 @@ let TAG = '[breeze]';
 // 새로 읽었을 땐 응답 항목마다 마지막 메시지의 보이는 번역문 · 내 말 여부 · 만든 프리셋을 덧붙여, 화면 쪽 확장이 미리보기를 화면처럼 만들 수 있게 한다.
 const chatMemo = new Map();
 
-// 기억 칸: 꺼낼 때 맨 뒤로 옮기고, 넣을 때 상한을 넘으면 가장 오래 안 쓴 것부터 뺌(같은 열쇠는 바꿔 넣음)
+// 기억 칸: 꺼낼 때 맨 뒤로 옮기고, 넣을 때 상한을 넘으면 가장 오래 안 쓴 것부터 뺌(같은 키는 바꿔 넣음)
 function memoGet(map, key) {
     const hit = map.get(key);
     if (hit !== undefined) { map.delete(key); map.set(key, hit); }
@@ -30,6 +30,7 @@ function memoSet(map, key, value, max) {
 // 채팅 파일 조각 크기. 처음엔 작게 읽고 모자라면 4배씩 넓힘
 const HEAD_CHUNK = 64 * 1024;          // 앞 조각 · 펼쳐 보기의 앞 · 끝 조각 첫 크기
 const TAIL_CHUNK = 256 * 1024;         // 마지막 메시지 찾기의 끝 조각 첫 크기
+const RECENT_MAX = 20;                 // 캐릭터 메시지 여러 개를 줄 때 상한
 const CHUNK_LIMIT = 64 * 1024 * 1024;  // 미리보기 칸용으로 넓힐 상한. 넘으면 못 찾은 것으로
 const PEEK_WHOLE_MAX = 512 * 1024;     // 펼쳐 보기: 이보다 작은 파일은 통째로 보냄
 
@@ -79,6 +80,22 @@ async function lastCharacterMessage(file) {
             return undefined;
         }) ?? null;
     } catch { return null; }
+}
+
+// 끝에서부터 캐릭터 메시지를 n 개까지(가장 최근 것이 앞). 마지막 메시지에 대사가 없을 때 그 앞 메시지에서 찾으려고
+async function lastCharacterMessages(file, n) {
+    try {
+        return await readEdge(file, { tail: true, first: TAIL_CHUNK, max: CHUNK_LIMIT }, (text, whole) => {
+            const lines = text.split('\n'), found = [];
+            for (let i = lines.length - 1; i >= (whole ? 0 : 1) && found.length < n; i--) {
+                if (!lines[i].trim()) continue;
+                let m;
+                try { m = JSON.parse(lines[i]); } catch { continue; }
+                if (m && typeof m.mes === 'string' && !m.is_user && !m.is_system && !('chat_metadata' in m)) found.push(m);
+            }
+            return found.length >= n || whole ? found : undefined;
+        }) ?? [];
+    } catch { return []; }
 }
 
 // 파일 앞 조각만 읽어 첫 메시지(머리 줄 다음 줄)를 얻음. 채팅 이름의 날짜는 분기 채팅이면 원래 채팅 것이라 시작 날짜로 못 씀
@@ -205,7 +222,7 @@ function cachedList(key, stampOf, fileOf, withSource = false, memo = true) {
     };
 }
 
-// 폴더 지문(index.mjs 의 folderStamp 와 같은 꼴)을 비동기로: 파일 이름 · 수정 시각 · 크기를 이어 붙인 글
+// 폴더 지문(index.mjs 의 folderStamp 와 같은 형식)을 비동기로: 파일 이름 · 수정 시각 · 크기를 이어 붙인 글
 async function folderStampAsync(dir, ext) {
     let names;
     try { names = await fsp.readdir(dir); } catch { return '(없음)'; }
@@ -283,8 +300,12 @@ export function chatPeekRoutes(router, route) {
             // characterOnly: 내 말 · 시스템 글은 건너뛰고 캐릭터의 마지막 메시지(캐릭터 목록 창 미리보기)
             const m = request.body?.characterOnly ? await lastCharacterMessage(file) : await lastMessage(file);
             if (!m || typeof m.mes !== 'string') return response.send({ last: null });
-            const shown = typeof m.extra?.display_text === 'string' && m.extra.display_text ? m.extra.display_text : m.mes;
-            return response.send({ last: { text: shown, is_user: !!m.is_user, preset: typeof m.extra?.regex_preset === 'string' ? m.extra.regex_preset : '' } });
+            const shownOf = (x) => (typeof x.extra?.display_text === 'string' && x.extra.display_text ? x.extra.display_text : x.mes);
+            const shown = shownOf(m);
+            // recent: 캐릭터 메시지 여러 개(캐릭터 목록 창 마지막 대사). 옛 화면은 이 칸을 모르고 last 만 씀
+            const recent = Math.min(Number(request.body?.recent) || 0, RECENT_MAX);
+            const lasts = request.body?.characterOnly && recent > 1 ? (await lastCharacterMessages(file, recent)).map(shownOf) : undefined;
+            return response.send({ lasts, last: { text: shown, is_user: !!m.is_user, preset: typeof m.extra?.regex_preset === 'string' ? m.extra.regex_preset : '' } });
         }
         if (st.size <= PEEK_WHOLE_MAX) return response.send({ all: parse(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) });
         const headText = await readEdge(file, { first: HEAD_CHUNK }, (text, whole) => (whole || text.split('\n').length > 3 ? text : undefined));

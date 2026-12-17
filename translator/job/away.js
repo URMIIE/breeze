@@ -30,8 +30,8 @@ const drop = (row, why) => { awayLog(`뺌 #${row.index}: ${why}`); return 'drop'
 const wait = (row, why) => { awayLog(`미룸 #${row.index}: ${why}`); return 'wait'; };
 
 /**
- * 적어 두는 채팅 열쇠: 그룹 · (그룹이 아니면) 캐릭터 파일 · 채팅 id. 새로고침 뒤에도 같은 채팅을 가리키게 캐릭터는 번호가 아니라 파일 이름으로 적는다
- * (번호는 캐릭터를 더하거나 지우면 바뀐다: 번호로 적는 열린 채팅 열쇠는 job/guard.js chatKey).
+ * 적어 두는 채팅 키: 그룹 · (그룹이 아니면) 캐릭터 파일 · 채팅 id. 새로고침 뒤에도 같은 채팅을 가리키게 캐릭터는 번호가 아니라 파일 이름으로 적는다
+ * (번호는 캐릭터를 더하거나 지우면 바뀐다: 번호로 적는 열린 채팅 키는 job/guard.js chatKey).
  */
 export function chatName(context) {
     const group = context.groupId ?? null;
@@ -60,7 +60,7 @@ export function findAgain(chat, message, index) {
 }
 
 /**
- * 적어 둔 줄(rowOf 의 꼴)의 답을 찾는다: 같은 자리의 같은 날짜, 아니면 날짜가 같은 답. 없으면 null.
+ * 적어 둔 줄(rowOf 의 형식)의 답을 찾는다: 같은 자리의 같은 날짜, 아니면 날짜가 같은 답. 없으면 null.
  * 새로고침하거나 채팅을 다시 열면 객체가 바뀌어 자리와 보낸 날짜로 찾는다(글이 그대로인지는 부르는 쪽이 지문으로 본다)
  */
 export function findRow(chat, row) {
@@ -70,7 +70,7 @@ export function findRow(chat, row) {
     return at && at.send_date === row.sent ? at : list.find(m => m && m.send_date === row.sent && !m.is_system) ?? null;
 }
 
-// 받은 번역 그대로를 두는 열쇠: 문단 열쇠와 겹치지 않게 앞머리를 다르게, 답의 자리 · 날짜 · 스와이프 · 원문 지문으로
+// 받은 번역 그대로를 두는 키: 문단 키와 겹치지 않게 앞머리를 다르게, 답의 자리 · 날짜 · 스와이프 · 원문 지문으로
 const awayAnswerKey = row => fingerprint(`away\u0000${row.index}\u0000${row.sent}\u0000${row.swipe}\u0000${row.hash}`);
 
 /** 다른 채팅에 있는 동안 받은 번역 그대로(text · 문단 짝)를 기억 저장소에 둔다. memory: store/memory.js createMemory 의 것 */

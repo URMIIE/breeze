@@ -12,9 +12,9 @@
 }
 /* 테마 바탕색이 반투명이면 뒤의 글이 비쳐 겹쳐 보여서 같은 색을 불투명하게(breeze 설정 창과 같은 방법) */
 @supports (color: rgb(from red r g b)) { .etk-pf-panel, .etk-pf-win { background: rgb(from var(--SmartThemeBlurTintColor) r g b / 1); } }
-/* 목록 판 머리(찾기 칸, 연결 목록의 편집 줄)는 목록 위에 반투명하게 겹쳐 띄움(위에 막대가 따로 있는 느낌이 들지 않게): 밑줄 없이 뒤로 지나가는 줄이 머리 아래 여백에서만 흐리게 비침. 뒤 흐림(backdrop-filter)은 판 가장자리 밖 색까지 끌어와 머리 바탕이 목록 바탕과 달라 보여서 뺌.
+/* 목록 패널 머리(찾기 칸, 연결 목록의 편집 줄)는 목록 위에 반투명하게 겹쳐 띄움(위에 막대가 따로 있는 느낌이 들지 않게): 밑줄 없이 뒤로 지나가는 줄이 머리 아래 여백에서만 흐리게 비침. 뒤 흐림(backdrop-filter)은 패널 가장자리 밖 색까지 끌어와 머리 바탕이 목록 바탕과 달라 보여서 뺌.
    목록 칸 위 여백은 lib/float-head.js 가 머리 높이만큼 늘림 */
-/* 반투명은 찾기 칸 바로 밑 여백만: 찾기 칸과 편집 줄이 있는 곳은 판과 같은 불투명 바탕, 그 아래 여백(--etk-head-fade)은 점점 투명해짐(딱 잘리지 않고 흐려지게). 편집 줄은 아래 여백이 4px 이라 번지는 자리 8px 를 만듦 */
+/* 반투명은 찾기 칸 바로 밑 여백만: 찾기 칸과 편집 줄이 있는 곳은 패널과 같은 불투명 바탕, 그 아래 여백(--etk-head-fade)은 점점 투명해짐(딱 잘리지 않고 흐려지게). 편집 줄은 아래 여백이 4px 이라 번지는 자리 8px 를 만듦 */
 .etk-pf-panel > .etk-pf-head, .etk-pf-panel > .etk-cp-head { position: absolute; top: 0; left: 0; right: 0; z-index: 2; border-bottom: 0; --etk-head-solid: var(--SmartThemeBlurTintColor); --etk-head-clear: color-mix(in srgb, var(--SmartThemeBlurTintColor) 0%, transparent); background: linear-gradient(to bottom, var(--etk-head-solid) calc(100% - var(--etk-head-fade)), var(--etk-head-clear)); }
 .etk-pf-panel > .etk-pf-head { --etk-head-fade: 8px; }
 .etk-pf-panel > .etk-cp-head { --etk-head-fade: 8px; padding-bottom: 8px; }

@@ -16,7 +16,7 @@
 
 html:not(.btr-line-icons) #chat .mes .btr-button.fa-right-left::before { position: relative; top: clamp(0px, calc(1em - 13px), 1px); }
 
-/* 진행 표시: 내용만큼의 작은 알 모양. 판 색이 72% 비치고 뒤가 흐려진다 */
+/* 진행 표시: 내용만큼의 작은 알 모양. 패널 색이 72% 비치고 뒤가 흐려진다 */
 .btr-bar {
     --btr-ink: var(--SmartThemeBodyColor);
     /* 배경색에 섞인 투명도는 빼고 쓴다(글자가 비치지 않게) */

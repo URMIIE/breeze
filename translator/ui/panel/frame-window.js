@@ -1,11 +1,11 @@
-// 번역기 판 틀(frame.js)의 창 모양: 휴대폰 아래 판과 PC 떠 있는 창, 머리로 옮기기, 옆 가장자리로 폭, 모서리로 크기, 두 번 눌러 처음 크기.
+// 번역기 패널 프레임(frame.js)의 창 모양: 휴대폰 아래 패널과 PC 떠 있는 창, 머리로 옮기기, 옆 가장자리로 폭, 모서리로 크기, 두 번 눌러 처음 크기.
 import { savedHeight, saveHeight } from '../../../lib/sheet_drag.js';
 
 const PC_MIN = { w: 340, h: 360 };
 const PHONE_MAX = 768;
 const CORNER = 18;              // 오른쪽 아래 모서리의 크기 바꾸는 곳(브라우저가 그리는 손잡이)의 한 변(px)
-const PHONE_MIN_SHARE = 0.5;    // 휴대폰 판을 끌어 낮출 수 있는 만큼: 화면의 절반(Material 아래 판의 반쯤 펼친 높이 기본값 halfExpandedRatio 0.5)
-const PHONE_GAP = 8;            // 휴대폰 판을 끌어 올릴 수 있는 위 끝(frame.css 의 휴대폰 판 top 과 같은 값)
+const PHONE_MIN_SHARE = 0.5;    // 휴대폰 패널을 끌어 낮출 수 있는 만큼: 화면의 절반(Material 아래 패널의 반쯤 펼친 높이 기본값 halfExpandedRatio 0.5)
+const PHONE_GAP = 8;            // 휴대폰 패널을 끌어 올릴 수 있는 위 끝(frame.css 의 휴대폰 패널 top 과 같은 값)
 
 /** 창이 화면 밖으로 나가지 않게 자리와 크기를 줄인다 */
 function clampRect({ x, y, w, h }) {
@@ -21,9 +21,9 @@ function centerRect(size) {
 }
 
 /**
- * 판 하나의 창 모양을 맡는다. 신호는 달지 않는다: 돌려준 손(onDown 등)을 판 틀이 제 차례에 단다.
+ * 패널 하나의 창 모양을 맡는다. 이벤트는 달지 않는다: 돌려준 손(onDown 등)을 패널 프레임이 제 차례에 단다.
  * @param {object} o
- * @param {HTMLElement} o.root 판의 뿌리  @param {HTMLElement} o.panel 판  @param {HTMLElement} o.head 판 머리
+ * @param {HTMLElement} o.root 패널의 뿌리  @param {HTMLElement} o.panel 패널  @param {HTMLElement} o.head 패널 머리
  * @param {object} o.api frame.js mount 의 api  @param {{ w: number, h: number }} o.size PC 창의 처음 크기
  * @param {() => void} o.fitSplit 폭이 바뀐 뒤 부른다(두 칸으로 둘지 다시 가린다)
  */
@@ -46,7 +46,7 @@ export function frameWindow({ root, panel, head, api, size, fitSplit }) {
         placePanel();
     }
 
-    // 휴대폰 판 높이: 위 끝(top)으로 정한다(판은 화면 아래에 붙어 있다)
+    // 휴대폰 패널 높이: 위 끝(top)으로 정한다(패널은 화면 아래에 붙어 있다)
     const phoneMin = () => Math.round(window.innerHeight * PHONE_MIN_SHARE);
     const phoneMax = () => window.innerHeight - PHONE_GAP;
     function phoneTopFor(height) {
@@ -65,7 +65,7 @@ export function frameWindow({ root, panel, head, api, size, fitSplit }) {
     }
 
     // PC 창을 머리로 옮긴다. 누르는 곳(버튼) 위에서는 시작하지 않는다.
-    // 손을 뗄 때까지 머리가 포인터를 붙잡으므로 판 바깥으로 나가도 이어진다
+    // 손을 뗄 때까지 머리가 포인터를 붙잡으므로 패널 바깥으로 나가도 이어진다
     function startDrag(event) {
         if (phone || event.button !== 0 || !event.target.closest('.btr-frame-head') || event.target.closest('button')) return;
         drag = { id: event.pointerId, dx: event.clientX - rect.x, dy: event.clientY - rect.y };
@@ -138,7 +138,7 @@ export function frameWindow({ root, panel, head, api, size, fitSplit }) {
     return {
         isPhone: () => phone,
         setMode, phoneHeight, onDown, moveDrag, endDrag, onDouble, sizeWatch,
-        /** 판을 닫을 때: 기다리는 자리 알림을 거두고 크기 감시를 끊는다 */
+        /** 패널을 닫을 때: 기다리는 자리 알림을 거두고 크기 감시를 끊는다 */
         stop() { clearTimeout(rectTimer); sizeWatch.disconnect(); },
     };
 }

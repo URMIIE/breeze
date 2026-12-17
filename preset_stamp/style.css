@@ -51,5 +51,5 @@
 .etk-pst-cell > small { font-size: 11px; line-height: 1; color: var(--pst-ink-dim); }
 .etk-pst-cell > span { font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
-/* 메시지 버튼(도장 아이콘)은 메시지 틀에 넣어 모든 메시지에 따라오므로, 사람 메시지에서는 숨김 */
+/* 메시지 버튼(도장 아이콘)은 메시지 프레임에 넣어 모든 메시지에 따라오므로, 사람 메시지에서는 숨김 */
 #chat .mes[is_user="true"] .etk_answer_info { display: none; }

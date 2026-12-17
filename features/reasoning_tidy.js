@@ -126,7 +126,7 @@ export function stop() {
     claimPlace('reasoning', false);
 }
 
-// 견본은 <details> 대신 <div>(실리태번이 화면의 추론 칸 <details> 를 메시지 기록대로 닫아 버림). [open] 꼴은 같은 규칙에 걸림
+// 견본은 <details> 대신 <div>(실리태번이 화면의 추론 칸 <details> 를 메시지 기록대로 닫아 버림). [open] 형식은 같은 규칙에 걸림
 const SAMPLE_OPEN = `<div class="mes_reasoning_details" data-has-content="true" open><div class="etk-summary"><div class="mes_reasoning_header_block"><div class="mes_reasoning_header"></div></div></div><div class="mes_reasoning"><p>Considering the scene and the next line…</p></div></div>`;
 
 export function options(box, a) {

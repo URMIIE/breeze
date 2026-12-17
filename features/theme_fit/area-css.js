@@ -44,8 +44,8 @@ export function themeFontOff(on) {
             if (icons.length && r.selectorText) add(list, r, `${icons.join(', ')} { font-family: ${fam}${pr} }`);
             return;
         }
-        // font 줄임 꼴에 var() 가 있으면 글꼴 값이 비어 읽혀(크기 · 굵기와 한 덩어리) 따로 뺄 수 없어,
-        // 같은 셀렉터 규칙을 바로 뒤에 넣어 글꼴만 물려받게 함. 줄임 꼴 뒤에 font-style 등을 덧붙이면 font 값도 비어 읽혀 cssText 로 봄
+        // font 줄임 형식에 var() 가 있으면 글꼴 값이 비어 읽혀(크기 · 굵기와 한 덩어리) 따로 뺄 수 없어,
+        // 같은 셀렉터 규칙을 바로 뒤에 넣어 글꼴만 물려받게 함. 줄임 형식 뒤에 font-style 등을 덧붙이면 font 값도 비어 읽혀 cssText 로 봄
         if (ICON_FONT.test(st.cssText) || !r.selectorText) return;
         add(list, r, `${rest.join(', ')} { font-family: inherit${pr} }`);
     };
@@ -142,7 +142,7 @@ export function measurePad0(a) {
     return true;
 }
 // 바꾼 뒤 한 줄짜리 프롬프트 줄 높이를 재 둠(목록이 보일 때만). 재면 그 값을 따라가는 줄(그룹 줄)도 같이 맞춰짐
-// 사진 크기: 테마마다 사진을 그리는 방식이 달라(액자째 그림 · 화면 폭의 % · 떠 있는 틀을 최소 폭과 고정 높이로 묶음) 방법 하나로는 깨지는 테마가 있었음 →
+// 사진 크기: 테마마다 사진을 그리는 방식이 달라(액자째 그림 · 화면 폭의 % · 떠 있는 프레임을 최소 폭과 고정 높이로 묶음) 방법 하나로는 깨지는 테마가 있었음 →
 // 방법을 차례로 걸어 실제로 목표 크기가 된 것을 씀. 떠 있는 사진이면 바뀐 높이만큼 글 위 여백 · 사진 밑 표시를 옮기고, 이름 · 글을 덮으면 비켜 놓음.
 // 끝으로 사진이 보이는지 · 메시지 밖으로 삐져나오지 않는지 · 이름과 글을 덮지 않는지 다시 재서 하나라도 어긋나면 걸지 않고 되돌림(처음 보는 방식의 테마에서 화면이 깨진 채 남지 않게)
 const AV_S = 'html:not(#etk-tf-a):not(#etk-tf-b):not(#etk-tf-c) body #chat .mes';

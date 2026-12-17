@@ -1,10 +1,10 @@
 // 내 글을 다른 언어로 옮기는 두 기능의 설정: 보낼 때 번역해 보내기, 입력창에 쓴 글을 그 자리에서 번역하기.
-// 옛 번역 확장의 설정 칸의 열쇠를 그대로 읽고 쓴다(저장 꼴을 바꾸지 않는다):
+// 옛 번역 확장의 설정 칸의 키를 그대로 읽고 쓴다(저장 형식을 바꾸지 않는다):
 // 그 확장이나 같은 뿌리의 확장을 쓰던 사람의 값이 손대지 않아도 그대로 먹는다.
 //
 // 켜고 끄는 값(send_translate)은 옛 확장에서 채팅마다 · 캐릭터마다 따로 둘 수 있었다. 그 값도 읽는다:
 //   이 채팅   chat_metadata.llmt_chat = { scoped, groups, values }   groups 에 'send' 가 있을 때(groups 가 없으면 전부)
-//   이 캐릭터 char_scopes[아바타 파일 이름] = 같은 꼴(그룹 채팅에는 없다)
+//   이 캐릭터 char_scopes[아바타 파일 이름] = 같은 형식(그룹 채팅에는 없다)
 //   모든 채팅 llmt_common_values.send_translate(옛 확장이 전용 값을 설정에 덮어 둔 동안 치워 둔 공통 값) → send_translate
 // 바꿀 때는 지금 값이 나온 그 자리에 적는다.
 
@@ -29,7 +29,7 @@ const DISPLAYS = [
 
 /**
  * 설정 칸의 목록. 화면은 이것으로 칸을 그리고 getOutgoing · setOutgoing 으로 읽고 쓴다.
- * key: 화면이 쓰는 이름, old: 저장 열쇠, kind: 'switch' | 'text' | 'pick' | 'prompt', fallback: 저장된 값이 없을 때의 값
+ * key: 화면이 쓰는 이름, old: 저장 키, kind: 'switch' | 'text' | 'pick' | 'prompt', fallback: 저장된 값이 없을 때의 값
  */
 export const OUTGOING_FIELDS = [
     { key: 'on', old: 'send_translate', kind: 'switch', fallback: false, label: '내 글도 번역해서 보내기', hint: '보내기를 누르면 내 글을 아래 언어로 옮겨서 보내요.' },

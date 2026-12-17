@@ -7,8 +7,10 @@
 const BLOCKS = 'div|details|summary|table|section|aside|pre|ul|ol|header|footer|nav|figure|center|svg|style|script';
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', '#39': '\'', nbsp: ' ' };
 
+// 추론글 안에서 닫는 태그를 `</think>` 처럼 글자로 적기도 함: 바로 앞이 백틱이면 끝으로 보지 않음(거기서 끊으면 남은 추론글이 대사로 뽑혔음)
 const dropThinking = (text) => text
-    .replace(/<(think|thinking)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->(?!`)/g, ' ')
+    .replace(/<(think|thinking)\b[^>]*>[\s\S]*?(?<!`)<\/\1\s*>/gi, ' ')
     // 닫는 태그 없이 끝난 추론 칸(답이 추론 도중 끊김): 뒤는 전부 추론이라 뺌
     .replace(/<(think|thinking)\b[^>]*>[\s\S]*$/i, ' ');
 
@@ -56,22 +58,19 @@ function plainLines(raw) {
 
 // 따옴표 대사: 곧은 따옴표, 둥근 따옴표, 낫표, 겹낫표
 const QUOTES = /"([^"\n]{2,})"|“([^”\n]{2,})”|「([^」\n]{2,})」|『([^』\n]{2,})』/g;
-// 영어 낱말 하나만 감싼 것은 말이 아니라 서술 속 강조("saving" 같은)
-const ONE_WORD = /^[A-Za-z'’-]+$/;
+// 말은 문장 부호로 끝남. 부호 없이 감싼 것은 제목, 항목 이름, 서술 속 강조("LA Streamer Crew", "saving" 같은)
+const SPOKEN = /[.!?,。！？，…~～♡♥\u2014]\s*$/;
 
 /**
- * 마지막 대사: 따옴표로 감싼 말이 있으면 그중 마지막(캐릭터가 마지막으로 한 말), 없으면 첫 문장.
- * 따옴표는 감싼 모양 그대로 붙여 보여 줌(서술이 아니라 말이라는 표시)
+ * 마지막 대사: 따옴표로 감싼 말 중 마지막. 따옴표는 감싼 모양 그대로 붙여 보여 줌(서술이 아니라 말이라는 표시).
+ * 말이 없으면 빈 글(정보 화면에서 칸째 뺌): 서술이나 꾸밈 글을 대사라고 보여 주지 않음
  */
 export function spokenLine(raw) {
-    const lines = plainLines(raw);
-    const text = lines.join('\n');
-    let last = null;
-    for (const m of text.matchAll(QUOTES)) if (!ONE_WORD.test(m.slice(1).find(Boolean))) last = m;
-    if (last) return last[0].trim();
-    const first = lines[0] || '';
-    const sentence = first.match(/^.*?[.!?。！？…](?=\s|$)/);
-    return (sentence ? sentence[0] : first).trim();
+    // 백틱으로 감싼 것은 설정 값이나 태그 이름이라 그 안의 따옴표는 말이 아님
+    const text = plainLines(String(raw ?? '').replace(/(?<!`)`[^`\n]+`(?!`)/g, ' ')).join('\n');
+    let last = '';
+    for (const m of text.matchAll(QUOTES)) if (SPOKEN.test(m.slice(1).find(Boolean))) last = m[0];
+    return last.trim();
 }
 
 /** 한 줄 소개: 실리태번 목록이 이름 밑에 보여 주는 제작자 메모의 첫 줄(태그 · 마크다운만 걷고 안 글은 남김) */

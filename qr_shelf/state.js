@@ -4,8 +4,6 @@
 export const shelfState = {
     qrApi: null,
     busy: false,               // a shelf-run QR is executing
-    replyHold: null,           // 첫 줄로(features/reply_jump_start.js)가 지금 첫머리를 지키는 답 메시지(qr_shelf/messages.js 가 지울 때 그 자리를 지킴)
-    midRerun: false,           // 중간 메시지의 QR 답을 넘겨서 다시 돌리는 중(features/reply_jump_start.js 가 손대지 않게)
     curRun: null,              // { run, item, aside, chatId }: 답이 들어오는 순간 바로 QR 이름을 적음
     runAside: false,           // the running QR's output is a side activity (gets hidden/archived)
     tidying: 0,                // QR 실행 뒤 뒷정리(보낸 말 자르기, 기록으로 치우기)가 도는 수. 그동안 다른 치우기는 기다림

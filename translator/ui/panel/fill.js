@@ -14,7 +14,7 @@ import { find, apply, connectionReady, partsOf, sourcesOf, sortedEntries, entrie
 import { isHidden } from '../../store/layers.js';
 import { SETTINGS_KEY } from '../../store/settings.js';
 
-// 번역된 답의 대사 짝까지 재료에 싣는 갈래. 번역된 답이 없으면 카드 · 월드인포만 실려 한 요청으로 둘을 다 한다
+// 번역된 답의 대사 짝까지 재료에 싣는 분류. 번역된 답이 없으면 카드 · 월드인포만 실려 한 요청으로 둘을 다 한다
 const MODE = 'translated';
 const LEVELS = /존댓말|반말|하오체|하게체|해요체|합쇼체|해라체|하십시오체/;
 
@@ -209,7 +209,7 @@ const partsHtml = (context, view) => peopleRowHtml(context, view) + checkRowHtml
 
 const startButton = label => `<div class="btns fstart"><button type="button" class="go sm line fillb" data-act="start"><i class="fa-solid fa-list-check" aria-hidden="true"></i>${label}</button><small class="fcost">요청 1번</small></div>`;
 
-/** 사람 줄의 말투 딱지: 찾은 말투 글에서 높임의 갈래만 */
+/** 사람 줄의 말투 딱지: 찾은 말투 글에서 높임의 분류만 */
 const levelOf = style => LEVELS.exec(String(style ?? ''))?.[0] ?? '';
 
 const GENDER_KO = { male: '남', female: '여' };
