@@ -105,6 +105,23 @@ export function extensionLater(host) {
         marks.laterDone = now();
         for (const ms of [1000, 3000]) setTimeout(tellChat, ms);   // 파일을 더 읽은 뒤 처리기를 거는 확장
     }
+    // 준비 알림(APP_READY)이 다 돈 뒤에 켜기 시작함. 실리태번은 처리기를 하나씩 기다리며 부르고, 뒤늦게 건 처리기에 바로 알리는 값은 다 부른 뒤에야 적음.
+    // 알림이 도는 중에 켠 확장은 준비 알림을 끝내 못 받아 요술봉 메뉴 줄과 설정 칸을 만들지 않았음.
+    // 1분이 지나도 안 끝나면(어느 처리기가 멈춤) 그 값을 실리태번이 적을 것과 똑같이 먼저 적고 켬: 그 뒤에 건 처리기는 실리태번이 바로 불러 줌
+    const READY_WAIT_MS = host.readyWaitMs ?? 60000;
+    const readyTold = () => !(eventSource.autoFireLastArgs instanceof Map) || eventSource.autoFireLastArgs.has(event_types.APP_READY);
+    function runAfterReady() {
+        if (readyTold()) {
+            run();
+            return;
+        }
+        if (now() - marks.ready > READY_WAIT_MS) {
+            eventSource.autoFireLastArgs.set(event_types.APP_READY, []);
+            run();
+            return;
+        }
+        setTimeout(runAfterReady, 50);
+    }
     /** 미룰 확장이면 CSS 만 제자리에 넣고 true. 실리태번이 확장을 다시 훑을 때(Extras 연결)도 두 번 켜지지 않게 계속 true */
     function hold(name, manifest) {
         if (held.has(name)) return true;
@@ -129,7 +146,7 @@ export function extensionLater(host) {
     const onReady = () => {
         if (marks.ready != null) return;
         marks.ready = now();
-        if (waiting.length) setTimeout(run);
+        if (waiting.length) setTimeout(runAfterReady);
         else eventSource.removeListener(event_types.CHAT_CHANGED, onChat);
     };
     eventSource.on(event_types.APP_READY, onReady);

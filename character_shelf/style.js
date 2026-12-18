@@ -64,7 +64,7 @@ export const CSS = `
 #bcs_win .bcs-edit .bcs-name { border: 1px solid var(--bcs-line) !important; background: var(--SmartThemeBlurTintColor) !important; box-shadow: none !important; }
 .bcs-strip { display: flex; gap: 14px; padding: 4px 16px 14px; overflow-x: auto; scrollbar-width: thin; overscroll-behavior-x: contain; }
 /* 선반 맨 위 큰 배너: 사진 위 글 · 버튼이라 색은 테마를 따르지 않고 흰색 고정 */
-.bcs-heroes { display: flex; gap: 16px; margin: 4px 0 8px; padding: 0 16px 2px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.bcs-heroes { display: flex; gap: 16px; margin: 0 0 8px; padding: 0 16px 2px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; overscroll-behavior-x: contain; scrollbar-width: thin; }
 .bcs-hero { flex: none; display: block; position: relative; width: 100%; height: 200px; scroll-snap-align: start; border-radius: 14px; overflow: hidden; }
 /* 배너 아래 점: 누르는 자리는 넉넉히(버튼 16px), 보이는 점은 작게. 지금 배너 점만 길고 진하게 */
 .bcs-hero-dots { display: flex; justify-content: center; gap: 2px; margin: -4px 0 6px; }
@@ -76,8 +76,9 @@ export const CSS = `
 .bcs-hero::after { content: ''; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
 .bcs-hero-txt { position: absolute; z-index: 1; left: 16px; right: 130px; bottom: 14px; display: flex; flex-direction: column; }
 .bcs-hero-txt b, .bcs-hero-txt small { color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bcs-hero-txt b { font-size: 20px; }
-.bcs-hero-txt small { font-size: 12px; }
+/* 줄 높이를 글마다 직접 줌: 묶음(span)의 줄 높이를 고정 길이로 바꾸는 확장이 있으면 그 값을 물려받아, 큰 이름 글자의 아래(g, y)가 잘렸음 */
+.bcs-hero-txt b { font-size: 20px; line-height: 1.35; }
+.bcs-hero-txt small { font-size: 12px; line-height: 1.45; }
 .bcs-hero-go { position: absolute; z-index: 1; right: 14px; bottom: 16px; display: flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 17px; background: #fff; color: #222; font-size: 12.5px; font-weight: 600; }
 .bcs-list > .bcs-favs { margin: 0 -8px 4px; }   /* 목록 · 격자 칸의 좌우 여백(8px)을 빼서 선반과 같은 자리에 둠 */
 .bcs-fav { width: 66px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11.5px; }
@@ -165,6 +166,8 @@ export const CSS = `
 /* 전체 보기(한 칸 목록) */
 .bcs-lib { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
 .bcs-lib-top { padding: 2px 16px 12px; border-bottom: 1px solid var(--bcs-line); }
+/* 선반은 바로 아래 배너가 칸을 나눠 줘서 선을 뺌 */
+.bcs-lib-top-shelf { border-bottom: 0; }
 .bcs-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px 8px 10px; }
 .bcs-list-shelf { padding: 8px 0 14px; }   /* 선반 줄은 저마다 좌우 여백(16px)을 가짐 */
 .bcs-sec { padding: 10px 8px 4px; font-size: 11.5px; color: var(--bcs-mute); }

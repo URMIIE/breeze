@@ -254,7 +254,7 @@ const layoutBtn = (s, layout, iconName, label) => `<button type="button" class="
  */
 export function libTopHtml(s, sorts, tagList) {
     const layouts = `<span class="bcs-layout">${layoutBtn(s, 'shelf', 'layer-group', '선반으로 보기')}${layoutBtn(s, 'list', 'list', '목록으로 보기')}${layoutBtn(s, 'grid', 'table-cells-large', '격자로 보기')}</span>`;
-    if (s.layout === 'shelf') return `<div class="bcs-lib-top"><div class="bcs-lib-row">${searchBoxHtml('', s.query, '이름으로 찾기', 'lib-q')}${layouts}</div></div>`;
+    if (s.layout === 'shelf') return `<div class="bcs-lib-top bcs-lib-top-shelf"><div class="bcs-lib-row">${searchBoxHtml('', s.query, '이름으로 찾기', 'lib-q')}${layouts}</div></div>`;
     const tf = s.filter.tags;
     const anyFilter = s.filter.fav || s.filter.group || s.filter.folder || tf.selected.length > 0 || tf.excluded.length > 0;
     const fbtn = (f) => `<button type="button" class="bcs-chip${s.filter[f.key] ? ' bcs-on' : ''}" data-act="filter" data-key="${f.key}" aria-pressed="${!!s.filter[f.key]}">${icon(f.icon)}<span>${f.label}</span></button>`;
