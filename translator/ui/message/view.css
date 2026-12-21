@@ -15,12 +15,25 @@
     margin: 6px 0 16px; padding: 8px 0 8px 12px;
     --btr-box-fill: transparent; --btr-box-line: color-mix(in srgb, var(--btr-rose) 55%, transparent);
     border-left: 2px solid var(--btr-box-line);
-    /* 글자 크기는 고를 수 있다(prefs.js 가 <html> 에 건다). 두지 않으면 작게 */
-    font-size: max(13px, var(--btr-orig-size, .88em)); line-height: 1.6; color: var(--btr-mute);
+    /* 글자 크기는 고를 수 있다(prefs.js 가 <html> 에 건다). 두지 않으면 작게: 본문 크기의 0.88배(본문이 커지고 작아지는 대로 따라간다, 11px 아래로는 안 내려감) */
+    font-size: max(11px, var(--btr-orig-size, .88em)); line-height: 1.6; color: var(--btr-mute);
     /* 본문에 낱말 단위 줄바꿈이 걸려 있으면 띄어쓰기 없는 원문이 통째로 다음 줄로 넘어간다: 칸은 보통 줄바꿈 */
     white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; cursor: pointer;
 }
 .btr-view .btr-view-box[data-on] { --btr-box-fill: color-mix(in srgb, var(--btr-rose) 5%, transparent); background: var(--btr-box-fill); border-radius: 0 8px 8px 0; }
+/* 고른 모양(prefs.js 가 <html> 에 건다, 없으면 위의 옆줄). 값은 <html> 의 변수로 내려보낸다: 묶인 대사의 칸은 shadow root 안이라 바깥 선택자는 닿지 않고 물려받는 변수만 닿는다 */
+:root[data-btr-orig-look="plain"] { --btr-look-pad: 0; --btr-look-line: 0; --btr-look-radius: 0; --btr-look-fill: transparent; }
+:root[data-btr-orig-look="fill"] { --btr-look-pad: 8px 12px; --btr-look-line: 0; --btr-look-radius: 8px; --btr-look-fill: color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent); }
+:root[data-btr-orig-look="rule"] { --btr-look-pad: 0 0 12px; --btr-look-line: 0; --btr-look-radius: 0; --btr-look-fill: transparent; --btr-look-rule: 32px; }
+.btr-view .btr-view-box { padding: var(--btr-look-pad, 8px 0 8px 12px); border-left-width: calc(2px * var(--btr-look-line, 1)); border-radius: var(--btr-look-radius, 0); --btr-box-fill: var(--btr-look-fill, transparent); }
+.btr-view .btr-view-box[data-on] { --btr-box-fill: var(--btr-look-fill, color-mix(in srgb, var(--btr-rose) 5%, transparent)); border-radius: var(--btr-look-radius, 0 8px 8px 0); }
+/* 짧은 선: 원문 아래에 짧고 가는 선 하나(번역문과 원문이 한 묶음으로 보이게). 다른 모양에서는 폭이 0 이라 보이지 않는다 */
+.btr-view .btr-view-box:not(.btr-view-piece, .btr-view-bubble)::after { content: ""; position: absolute; left: 0; bottom: 3px; width: var(--btr-look-rule, 0); height: 1px; background: color-mix(in srgb, currentColor 55%, transparent); pointer-events: none; }
+/* 바탕을 !important 로 정하는 테마가 있다: 고른 것이므로 그보다 세게 건다 */
+:root[data-btr-orig-look="fill"] #chat.btr-view .btr-view-box:not(.btr-view-piece, .btr-view-bubble) { --btr-box-fill: var(--btr-look-fill) !important; }
+/* 본문 안 모든 글자 크기를 !important 로 정하는 글꼴 확장이 있다: 고른 크기(작게, 본문과 같게)가 그보다 앞서게 건다. 안의 요소는 그 크기를 물려받는다 */
+#chat.btr-view .btr-view-box:not(.btr-view-piece, .btr-view-bubble) { font-size: max(11px, var(--btr-orig-size, .88em)) !important; }
+#chat.btr-view .btr-view-box:not(.btr-view-piece, .btr-view-bubble) :not(.btr-view-act, .btr-view-act *) { font-size: inherit !important; }
 .btr-view .btr-view-fixed { margin: 2px 0 10px; }
 /* HTML 칸(표 칸, 꾸민 칸, 상태창)의 줄 아래 칸: 그 칸의 글 크기 · 줄 맞춤을 넘겨받지 않고, 간격은 작게 */
 /* 옆줄 없이 옅은 바탕 면으로 가른다(바탕은 그 줄 글자색을 옅게: 칸마다 바탕색이 달라도 보인다) */

@@ -141,6 +141,11 @@ async function failReason(e) {
     } catch { return null; }
 }
 
+// 실리태번 1.20 부터 사설 주소 차단이 켜져 있으면 저장소 주소가 https 가 아니거나 내부 주소인 확장의 업데이트를 403 으로 거절함(extensions.js sendGitError).
+// git 상태와 상관없는 거절이라 서버 플러그인에 물으면 엉뚱한 까닭이 나옴 → 이때는 묻지 않고 바로 알림
+const REMOTE_BLOCKED = '실리태번의 사설 주소 차단이 이 확장의 저장소 주소를 막았어요. 확장을 지우고 https 주소로 다시 깔아 주세요.';
+const remoteBlocked = (status, said) => status === 403 && /private request filter/i.test(said);
+
 async function updateOne(name) {
     const e = (exts || []).find(x => x.name === name);
     if (!e || updating.has(name)) return false;
@@ -150,7 +155,8 @@ async function updateOne(name) {
         if (!res.ok) {
             const said = (await res.text()) || res.statusText;
             // 까닭이 길어 읽기 전에 사라지지 않게 오래 띄움(15초는 안 잰 값). 까닭이 두 줄일 수 있어 글은 esc 로 걸러내고 줄바꿈만 HTML 로
-            toastr.error((await failReason(e)) || esc(said), esc(`${e.display || e.name} 업데이트 실패`), { escapeHtml: false, timeOut: 15000, extendedTimeOut: 15000 });
+            const why = remoteBlocked(res.status, said) ? REMOTE_BLOCKED : (await failReason(e)) || esc(said);
+            toastr.error(why, esc(`${e.display || e.name} 업데이트 실패`), { escapeHtml: false, timeOut: 15000, extendedTimeOut: 15000 });
             return false;
         }
         note(name, true);

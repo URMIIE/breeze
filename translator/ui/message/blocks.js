@@ -218,7 +218,7 @@ export function fromValues(text, values) {
     if (!hasLetter(key)) return null;
     if (values.has(key)) return values.get(key)[1];
     const around = lengthOf(key) > 1 ? [...values.keys()].filter(whole => whole.includes(key)).sort((x, y) => x.length - y.length) : [];
-    // 나머지가 모두 가장 짧은 값을 품은 더 긴 덩이면 한 곳의 글이다
+    // 나머지가 모두 가장 짧은 값을 품은 더 긴 덩어리면 한 곳의 글이다
     if (around.length && around.every(whole => whole.includes(around[0]))) return values.get(around[0])[1];
     const inside = [...values.values()].filter(([mine]) => lengthOf(mine) > 1 && line.includes(mine)).sort((x, y) => lengthOf(y[0]) - lengthOf(x[0]));
     return inside.length ? swapAll(line, inside) : null;

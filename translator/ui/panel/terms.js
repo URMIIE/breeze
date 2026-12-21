@@ -1,5 +1,5 @@
 // 용어집 화면(시안 t2-settings-plan-more.html 의 '용어집' 탭).
-// 차례: 머리(용어집 · 개수 · 사용) → 걸러 보기 한 줄과 정렬 → 낱말 목록(줄을 누르면 그 자리에서 고치는 칸, 맨 아래 넣는 줄)
+// 차례: 머리(용어집 · 개수 · 찾기 · 사용) → 걸러 보기 한 줄과 정렬 → 낱말 목록(줄을 누르면 그 자리에서 고치는 칸, 맨 아래 넣는 줄)
 //       → 아래 세 줄(예전 번역에서 나온 이름 · 다른 캐릭터에서 가져오기 · 더 보기).
 // 사람과 말투는 이 화면에 나오지 않는다(사람 화면의 일). 사람과 용어를 같이 찾는 것은 채우기 화면(fill.js).
 // 저장은 쓰는 곳 층(store/layers.js)과 용어집 store(terms-options · terms-move)로만 한다.
@@ -28,8 +28,17 @@ const placesOf = context => (ownerOf(context) && context.getCurrentChatId?.() ? 
 // ── 그리기 ──
 
 // 화면 이름 '용어집'은 패널 머리(휴대폰) · 오른쪽 칸 이름(PC)에 이미 있다: 여기서는 수와 사용 체크만
-function titleHtml(count, on) {
-    return `<div class="rtitle"><span><small>용어 ${count}개</small></span>
+/** 윗줄의 용어 수: 찾는 글이 있으면 남은 줄 수도 */
+const countText = (count, query, hits) => (query ? `용어 ${count}개 중 ${hits}개` : `용어 ${count}개`);
+
+/** 찾기: 원문이나 번역에 적은 글이 든 줄만 남긴다. 지우기 버튼은 적은 글이 있을 때만 보인다 */
+function findHtml(query) {
+    return `<span class="gfind">${icon('magnifying-glass')}<input type="text" class="input" data-find value="${esc(query)}" placeholder="원문, 번역에서 찾기" enterkeyhint="search" autocomplete="off" aria-label="용어 찾기">
+<button type="button" class="gfind-x" data-act="find-clear" aria-label="찾는 글 지우기"${query ? '' : ' hidden'}>${icon('xmark')}</button></span>`;
+}
+
+function titleHtml(count, on, query, hits) {
+    return `<div class="rtitle"><span><small data-count>${countText(count, query, hits)}</small></span>${count ? findHtml(query) : ''}
 <button type="button" class="keep" data-act="use" role="checkbox" aria-checked="${on}">${check(on)}<span>사용</span></button></div>`;
 }
 
@@ -131,23 +140,53 @@ function render(box, api) {
     const { layers } = api;
     const context = () => contextOf(api);
     const notice = (text, kind = 'info') => (api.notice ?? toast)(text, kind);
-    // filter: 걸러 볼 쓰는 곳('' = 전부). edit: 고치는 줄. foot: 편 아래 줄. from: 다른 캐릭터 목록({ loading } | { list, pick } | { error })
-    const state = { filter: '', sortOpen: false, edit: null, foot: '', from: null, draft: { src: '', dst: '', place: placesOf(context()).includes('card') ? 'card' : 'all' } };
+    // query: 찾는 글. filter: 걸러 볼 쓰는 곳('' = 전부). edit: 고치는 줄. foot: 편 아래 줄. from: 다른 캐릭터 목록({ loading } | { list, pick } | { error })
+    const state = { query: '', filter: '', sortOpen: false, edit: null, foot: '', from: null, draft: { src: '', dst: '', place: placesOf(context()).includes('card') ? 'card' : 'all' } };
 
     const rowsNow = () => sorted(layers.view().names, sortKey(context().extensionSettings));
     const seenNow = () => oldSuggestions(context(), layers.view());
 
+    const queryNow = () => state.query.trim().toLowerCase();
+    /** 보일 줄: 고른 쓰는 곳의 것 가운데 원문이나 번역에 찾는 글이 든 것 */
+    function shownOf(rows) {
+        const q = queryNow();
+        const hit = row => !q || row.src.toLowerCase().includes(q) || row.dst.toLowerCase().includes(q);
+        return rows.filter(row => (!state.filter || row.place === state.filter) && hit(row));
+    }
+    function listHtml(shown, places) {
+        const none = queryNow() && !shown.length ? '<div class="note gnone">찾는 글이 든 용어가 없어요.</div>' : '';
+        return shown.map(row => rowHtml(row, state, places)).join('') + none + addHtml(state.draft, places);
+    }
+    /** 찾는 글을 적는 동안: 목록과 수만 다시 그린다(찾기 입력은 그대로 두어 커서를 지킨다) */
+    function paintList() {
+        const rows = rowsNow(), shown = shownOf(rows);
+        root.querySelector('.glist').innerHTML = listHtml(shown, placesOf(context()));
+        root.querySelector('[data-count]').textContent = countText(rows.length, queryNow(), shown.length);
+        root.querySelector('.gfind-x').hidden = !state.query;
+    }
+    /** 찾기 입력에 있던 커서 자리(없으면 -1): 통째로 다시 그린 뒤 되돌린다 */
+    function findCaret() {
+        const now = root.getRootNode().activeElement;
+        return now && root.contains(now) && now.matches('[data-find]') ? now.selectionStart ?? 0 : -1;
+    }
+    function focusFind(caret) {
+        const input = root.querySelector('[data-find]');
+        input?.focus({ preventScroll: true });
+        input?.setSelectionRange(caret, caret);
+    }
+
     function paint() {
         const c = context(), rows = rowsNow(), places = placesOf(c), seen = seenNow();
-        const shown = rows.filter(row => !state.filter || row.place === state.filter);
-        const list = shown.map(row => rowHtml(row, state, places)).join('');
-        root.innerHTML = titleHtml(rows.length, termsOn(c.extensionSettings))
+        const shown = shownOf(rows), caret = findCaret();
+        const list = listHtml(shown, places);
+        root.innerHTML = titleHtml(rows.length, termsOn(c.extensionSettings), queryNow(), shown.length)
             + (rows.length ? barHtml(rows, state, sortKey(c.extensionSettings)) : '')
-            + `<div class="group glist">${list}${addHtml(state.draft, places)}</div>`
+            + `<div class="group glist">${list}</div>`
             + (rows.length || c.getCurrentChatId?.() ? '' : '<div class="note">채우기는 채팅을 열면 쓸 수 있어요.</div>')
             + `<div class="gfoot">${footLine('seen', '예전 번역에서 나온 이름', seen.length ? `<b class="cnt">${seen.length}개</b>` : '', 'clock-rotate-left', seenHtml(seen), state.foot === 'seen')}
 ${footLine('from', '다른 캐릭터에서 가져오기', '', 'right-to-bracket', fromHtml(state.from, planOf, importPlace()), state.foot === 'from')}
 <div class="gkeeps">${moreHtml(c)}</div></div>`;
+        if (caret >= 0) focusFind(caret);
     }
 
     /** 고친 뒤: 실패한 고침은 까닭을 알리고, 됐으면 이 화면과 첫 화면의 줄을 다시 그린다 */
@@ -217,6 +256,7 @@ ${footLine('from', '다른 캐릭터에서 가져오기', '', 'right-to-bracket'
         sort: () => change(() => setSortKey(context(), sortKey(context().extensionSettings) === 'dst' ? 'src' : 'dst')),
         add: addTerm, save: saveEdit, remove: removeEdit,
         'from-go': importFrom,
+        'find-clear': () => { state.query = ''; paint(); focusFind(0); },
         'skip-card': () => change(toggleSkipCard), 'apply-send': () => change(toggleApplySend),
     };
 
@@ -243,6 +283,8 @@ ${footLine('from', '다른 캐릭터에서 가져오기', '', 'right-to-bracket'
     // 적는 동안은 다시 그리지 않는다(커서를 지키려고): 값만 들고 있는다
     function onInput(event) {
         const t = event.target;
+        // 찾기는 적을 때만 본다: 입력을 떠날 때(change)도 다시 그리면 그때 누르던 줄이 사라져 눌리지 않는다
+        if (t.matches('[data-find]')) { if (event.type === 'input') { state.query = t.value; paintList(); } return; }
         if (t.dataset.add) state.draft[t.dataset.add] = t.value;
         else if (t.dataset.edit && state.edit) state.edit[t.dataset.edit] = t.value;
     }

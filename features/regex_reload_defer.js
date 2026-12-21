@@ -32,7 +32,7 @@ let armed = false;   // 마지막으로 누르거나 친 곳이 정규식 칸(�
 let pending = null;   // { id } 미뤄 둔 다시 읽기(몇 번을 미뤄도 하나)
 let observer = null, checkFrame = 0;
 let flushing = false;
-let api = null, rival = null, calledAt = 0;
+let api = null, rival = null, calledAt = 0, misses = 0;
 const resting = restOnce(() => api);
 const TOGGLES = '.regex-toggle-on, .regex-toggle-off, .disable_regex';
 async function findRival() {
@@ -44,9 +44,29 @@ function onToggle(e) {
     if (!rival || resting.on || busy() || !getCurrentChatId() || !e.target?.closest?.(PANEL) || !e.target.closest(TOGGLES)) return;
     const at = Date.now();
     setTimeout(() => {
+        if (calledAt >= at) misses = 0;
         if (resting.on || calledAt >= at || !on || busy()) return;   // 답을 받는 중이면 다시 읽기를 기다리게만 하는 확장일 수 있음
+        if (++misses < 2) return;   // 한 번 안 온 것은 그때만 늦은 것일 수 있음: 두 번 이어 안 올 때만 쉼
         resting.rest('same', { saw: '정규식을 켜거나 꺼도 채팅을 바로 다시 불러오지 않아요.', who: rival });
     }, 1000);
+}
+
+// 미뤄 둔 동안 정규식 창 맨 위에 안내 줄과 바로 반영 버튼: 정규식을 켜고 꺼도 채팅이 그대로라 고장처럼 보였음
+const NOTE = 'etk-rrd-note';
+function showNote() {
+    const body = document.querySelector(PANEL_BODY);
+    if (!body || body.querySelector(`:scope > .${NOTE}`)) return;
+    const note = document.createElement('div');
+    note.className = NOTE;
+    note.innerHTML = '<span>채팅에는 정규식 창을 닫을 때 반영돼요</span><div class="menu_button etk-rrd-now" tabindex="0">지금 반영</div>';
+    note.querySelector('.etk-rrd-now').addEventListener('click', () => flush());
+    body.prepend(note);
+}
+const hideNote = () => document.querySelector(`${PANEL_BODY} > .${NOTE}`)?.remove();
+function setPending(value) {
+    pending = value;
+    if (value) showNote();
+    else hideNote();
 }
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -118,7 +138,7 @@ async function flush() {
     try {
         while (busy()) await sleep(IDLE_POLL_MS);
         const p = pending;
-        pending = null;
+        setPending(null);
         if (!p || getCurrentChatId() !== p.id) return;   // 그사이 다른 채팅을 열었으면 그 채팅은 이미 지금 정규식으로 그려짐
         await saveChatConditional();
         await reloadCurrentChat();
@@ -130,7 +150,7 @@ async function flush() {
 // 다른 채팅을 열거나 채팅이 새로 그려지면(CHAT_CHANGED) 그 그림이 이미 지금 정규식을 따름 → 미룬 것 버림
 function onChatChanged() {
     if (!pending) return;
-    pending = null;
+    setPending(null);
     unwatch();
 }
 
@@ -139,7 +159,7 @@ function onChatChanged() {
 const deferringReload = (prev, live) => function (...args) {
     if (live()) calledAt = Date.now();
     if (live() && !resting.on && shouldDefer()) {
-        pending = { id: getCurrentChatId() };
+        setPending({ id: getCurrentChatId() });
         watch();
         return Promise.resolve();
     }

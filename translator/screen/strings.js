@@ -21,6 +21,12 @@ export function worth(text) {
 }
 
 /**
+ * 한자, 가나, 한글이 든 줄에 섞인 대문자 영어 이름표(LOG, TIMELINE 같은 조각)인가. 꾸밈으로 둔 글이라 번역하지 않고 원문 그대로 둔다.
+ * 같은 화면의 이름표 가운데 모델이 옮긴 것만 한국어로 바뀌어 서로 달라 보였다
+ */
+export const isLabel = (text, lineText) => /^[A-Z][A-Z0-9 ]*$/.test(String(text).trim()) && /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(lineText);
+
+/**
  * 화면에 보이는 글이 번역할 글인가. 이미 화면에 글로 그려진 것이라 코드 모양(; = | { })은 따지지 않는다:
  * 그 규칙은 스크립트 문자열에서 코드 조각을 걸러내는 것이고, 화면의 줄에 쓰면 '时间：10:30 | 地点：…' 같은 줄이 빠진다.
  * 한자 · 가나는 한 글자도 번역한다. 그 밖의 글자(영어 등)는 두 글자 이상이고 한글보다 많을 때(버튼 이름 같은 한 낱말도).
@@ -37,9 +43,40 @@ export function readable(text) {
     return !(!/\s/.test(t) && /^[\w.\-:/#@%]+$/.test(t) && /[_\-./:#@%\d]|[a-z][A-Z]/.test(t));
 }
 
+/**
+ * 화면에는 틀만 그려지고 화면 스크립트가 따로 읽어 쓰는 자료 블록에서, 나중에 화면에 나올 글을 뽑는다('이름|설명|단계'처럼 | 로 나눈 줄의 칸마다).
+ * 그 블록의 글은 번역할 때 화면에 없어서, 스크립트가 나중에 띄우는 창(모아 보기 등)에 원문으로 나왔다. 미리 글 기록에 받아 두면 창이 뜰 때 바로 입힌다.
+ * 지우기만 하는 정규식(바꿀 글이 빈 것: 추론 지우기 등)과, 잡은 글을 화면에 넣는 맞음($1 이 든 것)은 뺀다.
+ * @param {RegExp} re 정규식의 찾는 식  @param {string} template 바꿀 글  @param {string} source 메시지 원문  @param {Set<string>} [out]
+ */
+export function hiddenFields(re, template, source, out = new Set()) {
+    if (!String(template ?? '').trim()) return out;
+    // 맞은 글을 통째로 화면에 넣는 정규식: 이미 보이는 글이라 숨은 자료가 아니다
+    if (/\$0(?!\d)|\{\{match\}\}/i.test(template)) return out;
+    const refs = /\$(?:\d|<)/.test(template);
+    const all = new RegExp(re.source, re.flags.replace(/[gy]/g, '') + 'g');
+    for (const hit of source.matchAll(all)) {
+        if (!hit[0] || refs && hit.slice(1).some(group => group && group.trim())) continue;
+        for (const line of hit[0].replace(/<[^>]*>/g, '\n').split('\n')) {
+            if (!line.includes('|')) continue;
+            for (const part of line.split('|')) {
+                const text = part.trim();
+                if (out.size >= HIDDEN_MAX) return out;
+                // 띄어쓰기 없는 영어 한 낱말(dice, soap)은 스크립트가 쓰는 이름이라 뺀다
+                if (text.length > 1 && text.length <= 300 && readable(text) && (/[^\x00-\x7f]/.test(text) || /\s/.test(text))) out.add(text);
+            }
+        }
+    }
+    return out;
+}
+const HIDDEN_MAX = 200;   // 답 하나에서 미리 받는 글의 상한
+
 // 길이 · 구멍 수로는 자르지 않는다. 스크립트 문자열 2만여 개로 잼: 한자가 든 글 중 300자를 넘는 것 0개,
 //   80자를 넘는 템플릿 16개 가운데 15개는 코드 모양(< > ; = \\)이라 아래 규칙에 이미 걸린다. 코드인지는 길이가 아니라 모양으로 가린다
 const NOT_SHOWN = /(?:console\.\w+|\bError)\([^)]*$/;
+
+// '글' + 값 + '글': 값은 이름, 점으로 이은 이름, 인자 없는 호출(n, s.length, count())
+const JOINED = /(['"])((?:\\.|(?!\1)[^\\\n])*?)\1\s*\+\s*([\w$.]+(?:\(\))?)\s*\+\s*(['"])((?:\\.|(?!\4)[^\\\n])*?)\4/g;
 
 /**
  * 스크립트 글에서 번역 단위를 뽑는다.
@@ -48,9 +85,17 @@ const NOT_SHOWN = /(?:console\.\w+|\bError)\([^)]*$/;
 export function stringsOf(code) {
     const out = new Set();
     const text = String(code ?? '');
+    // 값을 사이에 끼워 이어 붙인 글('A ' + n + ' B')은 한 문장이다: 반쪽씩 따로 번역하면 화면 글에 한쪽만 맞아 원문과 번역이 섞였다
+    const joined = new Set();   // 한 문장으로 뽑은 따옴표 글의 자리
+    for (const m of text.matchAll(JOINED)) {
+        const tp = squash(`${m[2]}{0}${m[5]}`);
+        if (!CJK.test(tp) || CODE.test(m[2] + m[5])) continue;
+        out.add(tp);
+        joined.add(m.index).add(m.index + m[0].length - m[5].length - 2);
+    }
     for (const m of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*?)\1/g)) {
         const raw = m[2], t = raw.trim();
-        if (!t) continue;
+        if (!t || joined.has(m.index)) continue;
         // 콘솔에 찍는 글 · 오류로 던지는 글은 화면에 그려지지 않는다(그 호출의 괄호 안에 있는 문자열)
         //   같은 줄의 바로 앞 300자만 본다: 한 줄로 뭉친 스크립트에서 문자열마다 줄 처음까지 거슬러 가면 한 파일에 265ms 가 걸렸다(11-24 잼, 300자로 끊어도 뽑히는 수는 같았다)
         const before = text.slice(Math.max(0, m.index - 300), m.index);
@@ -134,9 +179,11 @@ function templatesOf(dict) {
     const list = [];
     for (const key of dict.keys()) {
         if (!key.includes('{')) continue;
-        const fixed = key.split(/\{\d\}/).reduce((a, b) => (b.length > a.length ? b : a), '');
-        list.push([key, fixed]);
+        const parts = key.split(/\{\d\}/), fixed = parts.reduce((a, b) => (b.length > a.length ? b : a), '');
+        list.push([key, fixed, parts.join('').length]);
     }
+    // 고정 글자가 많은 템플릿부터 맞춰 본다: 문장 전체의 템플릿('A {0} B')이 그 반쪽('{0} B')보다 먼저 맞게
+    list.sort((a, b) => b[2] - a[2]);
     templateLists.set(dict, { size: dict.size, list });
     return list;
 }
@@ -149,6 +196,13 @@ function templatesOf(dict) {
  */
 // 값 여럿을 ' · ' 같은 구분자로 이어 만든 줄("2 个对话 · 98 条消息")의 구분자
 const SEP = /\s+[·•|｜/]\s+/;
+const LEAD_SEP = /^[\u00B7\u2022|\uFF5C]\s+(?=\S)/;
+
+/** 구분자 뒤 조각이 구분자까지 든 템플릿에만 맞을 때: 구분자를 붙여 맞추고 번역에서 구분자를 뗀다 */
+function fillLed(sep, part, dict) {
+    const got = fill(`${sep.trim()} ${part}`, dict);
+    return got === null ? null : got.replace(LEAD_SEP, '');
+}
 
 export function fill(text, dict) {
     const t = squash(text);
@@ -161,16 +215,30 @@ export function fill(text, dict) {
         if (!m) continue;
         // 값 자리가 구분자를 삼켰으면 이 템플릿은 줄 전체가 아니라 끝 조각에만 맞은 것이다('{0} 条消息'이 '2 个对话 · 98'을 값으로 삼켰다, 12-09 사용자 휴대폰 화면)
         if (m.slice(1).some(g => SEP.test(g) && !SEP.test(key))) continue;
+        // 구분자로 시작하는 글의 구분자를 값으로 삼킨 것도 마찬가지다
+        if (!LEAD_SEP.test(key) && m.slice(1).some(g => LEAD_SEP.test(g))) continue;
         const holes = key.match(/\{\d\}/g), got = {};
         holes.forEach((ph, i) => { const g = m[i + 1].trim(); got[ph] = dict.get(g) ?? g; });
         const out = value.replace(/\{\d\}/g, ph => got[ph] ?? ph);
         if (out !== t) return out;
     }
+    // 앞 조각에 이어 붙이느라 구분자로 시작하는 글: 구분자가 든 템플릿이 없으면 구분자를 떼고 맞춘다
+    const led = LEAD_SEP.exec(t);
+    if (led) {
+        const rest = fill(t.slice(led[0].length), dict);
+        return rest === null ? null : led[0] + rest;
+    }
     // 줄 전체에 맞는 것이 없으면 구분자로 나눠 조각마다 번역한다(구분자는 그대로)
     if (SEP.test(t)) {
         const parts = t.split(new RegExp(`(${SEP.source})`));
         let changed = false;
-        const out = parts.map((part, i) => { if (i % 2) return part; const got = fill(part, dict); if (got === null || got === part) return part; changed = true; return got; }).join('');
+        const out = parts.map((part, i) => {
+            if (i % 2) return part;
+            const got = fill(part, dict) ?? (i ? fillLed(parts[i - 1], part, dict) : null);
+            if (got === null || got === part) return part;
+            changed = true;
+            return got;
+        }).join('');
         if (changed) return out;
     }
     return null;

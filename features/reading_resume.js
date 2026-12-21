@@ -1,6 +1,7 @@
 // 채팅을 열면 읽던 자리로.
 // 스크롤해 읽는 동안 화면 맨 위에 걸친 메시지와 그 안에서 얼마나 내려갔는지를 브라우저에만 적어 두고(채팅 파일 · 설정은 안 건드림),
-// 그 채팅을 다시 열면 그 자리로 옮긴다. 맨 아래에서 읽던 채팅은 실리태번이 원래 맨 아래로 가므로 손대지 않는다.
+// 그 채팅을 다시 열면 그 자리로 옮긴다. 맨 아래에서 읽던 채팅은 실리태번이 맨 아래로 내린 뒤 늦게 길어지는 만큼만 따라 내린다(reading_resume/bottom.js).
+// 실리태번은 긴 채팅을 끝의 몇 개만 그리므로, 읽던 메시지가 그보다 앞이면 거기까지 더 그린 뒤 옮긴다.
 // 그림 · 카드가 늦게 그려지며 높이가 바뀌므로 자리가 두 번 연속 그대로일 때까지(최대 2초) 다시 맞추고, 그동안은 채팅을 가려 튀는 모습을 감춘다.
 // 다른 확장 · 테마가 같은 일을 하면 쉰다(둘이 스크롤을 번갈아 당기지 않게). 채팅이 바뀐 직후 우리가 손대기 전에 한 번만 본다:
 // 그쪽이 ‘읽던 자리로 옮기는 중’ 이벤트(chat-reading-resume)를 냈거나, 채팅을 인라인 opacity 로 가려 두었거나, 이미 맨 아래가 아닌 자리로 옮겨 놨으면 그쪽 것.
@@ -14,6 +15,8 @@ import { onThemeCss } from '../lib/theme-css.js';
 import { createPlace } from '../lib/keep-place.js';
 import { proseIn } from '../lib/prose.js';
 import { swapIn } from '../lib/wrap.js';
+import { createBottomKeeper } from './reading_resume/bottom.js';
+import { showMoreMessages } from '../../../../../script.js';
 
 const STORE = 'breeze.reading-positions';
 const MAX_CHATS = 300;
@@ -37,6 +40,16 @@ function chatKey() {
 
 // 메시지를 알아보는 표시: 번호만으로는 앞 메시지를 지우면 어긋나므로 보낸 시각까지
 const stamp = m => `${m?.send_date ?? ''}|${m?.is_user ? 1 : 0}`;
+
+// 읽던 메시지의 지금 번호 맞추기: 그 번호의 메시지가 그대로면 손대지 않고, 앞쪽 메시지를 지워 번호가 당겨졌으면 보낸 시각이 같은 가장 가까운 메시지의 번호로 고친다.
+// 전에는 번호와 보낸 시각이 둘 다 맞아야 해서, 읽던 곳보다 앞의 메시지를 하나만 지워도 자리를 잃고 맨 아래로 갔음. 못 찾으면 그대로 둠(전처럼 맨 아래)
+function fixId(entry) {
+    const list = api.ctx().chat;
+    if (!entry || entry.bottom || !entry.stamp || entry.stamp.startsWith('|') || !list?.length || stamp(list[entry.id]) === entry.stamp) return;
+    let best = -1;
+    for (let i = 0; i < list.length; i++) if (stamp(list[i]) === entry.stamp && (best < 0 || Math.abs(i - entry.id) < Math.abs(best - entry.id))) best = i;
+    if (best >= 0) entry.id = best;
+}
 
 function capture() {
     const key = chatKey();
@@ -99,6 +112,7 @@ function onGesture(e) {
     userMoved = true;
     movedKey = chatKey();
     finish();   // 자리 맞추는 중에 사람이 움직이면 그 사람 뜻대로
+    bottom?.end();
 }
 
 // 옮긴 뒤 실리태번이 맨 아래로 한 번 더 내림(채팅을 열 때 늦게 부르는 맨 아래로 이동): 그대로 두면 맨 아래가 한 번 보였다가 돌아왔음.
@@ -128,7 +142,9 @@ function guardOn() {
         set(v) {
             const t = job?.jumped ? targetTop() : null;
             const far = t !== null && Math.abs(Number(v) - t) > this.clientHeight / 2;
-            if (far) otherPull(new Error().stack || '');
+            // 맨 아래로 당기는 것은 읽던 자리로 옮기는 일이 아님(메시지 아래에 무엇을 끼우고 끼우기 전 자리인 맨 아래로 되돌리는 확장).
+            // 막기만 하고 겹침으로 세지 않음: 읽던 자리를 기억하는 쪽이면 맨 아래가 아닌 제 자리로 당김
+            if (far && Number(v) < this.scrollHeight - this.clientHeight - 2) otherPull(new Error().stack || '');
             protoTop.set.call(this, far ? t : v);
         },
     });
@@ -147,15 +163,18 @@ function guardOn() {
 const CALL_MS = 1500;   // 부드럽게 옮기기는 스크롤 이벤트가 조금 뒤에 옴
 let pathSlots = [], lastCall = null;
 
-// 겹침 보기: 막은 값을 넣은 쪽이 다른 확장 · 테마면 그쪽도 읽던 자리로 옮기는 중(둘이 기억한 자리가 다르면 2초 동안 서로 당김).
-// 실리태번이 맨 아래로 내리는 것은 실리태번 것이라 안 걸림(그게 먼저 오므로 첫 번만 보면 놓침). 채팅을 열 때마다 다른 스택 몇 개까지만 봄
-// (실리태번은 같은 자리에서 여러 번 내려서, 횟수로 세면 그것만으로 다 써 버려 뒤에 온 다른 쪽을 놓쳤음)
-const PULL_CHECKS = 8;
+// 겹침 보기: 막은 값을 같은 자리에서 거듭 넣는 쪽이 다른 확장이나 테마면 그쪽도 읽던 자리로 옮기는 중(둘이 기억한 자리가 다르면 2초 동안 서로 당김).
+// 한두 번 당기고 마는 것은 겹침이 아님(메시지 아래에 무엇을 끼우고 끼우기 전 자리로 한 번 되돌리는 확장을 같은 기능으로 잘못 알렸음).
+// 그런 당김은 위에서 막기만 함. 실리태번이 맨 아래로 내리는 것은 실리태번 것이라 누구인지 볼 때 걸러짐.
+// 채팅을 열 때마다 다른 스택 몇 개까지만 셈(스택마다 따로 세어, 실리태번이 여러 번 내려도 뒤에 온 다른 쪽을 놓치지 않음)
+const PULL_CHECKS = 8, PULL_TIMES = 3;
 function otherPull(stack) {
     if (!job) return;
-    const seen = job.pullSeen ||= new Set();
-    if (seen.has(stack) || seen.size >= PULL_CHECKS) return;
-    seen.add(stack);
+    const seen = job.pullSeen ||= new Map();
+    if (!seen.has(stack) && seen.size >= PULL_CHECKS) return;
+    const times = (seen.get(stack) || 0) + 1;
+    seen.set(stack, times);
+    if (times !== PULL_TIMES) return;
     const at = job;
     import('../lib/who.js').then(async (who) => {
         const w = await who.fromStack(stack);
@@ -182,6 +201,26 @@ function finish() {
     job = null;
 }
 
+// 읽던 메시지가 채팅에는 있는데 아직 안 그려진 앞쪽 메시지면 거기까지 그림.
+// 메시지를 붙이는 일은 부른 그 자리에서 끝나고(뒤에 남는 것은 다 그렸다는 이벤트뿐) 그 뒤 바로 자리를 잴 수 있음
+const DRAW_MAX = 300;   // 한꺼번에 더 그릴 메시지 수
+const firstDrawn = () => Number(chat.querySelector(':scope > .mes')?.getAttribute('mesid'));
+/** 읽던 메시지가 너무 앞에 있나: 거기까지 다 그리면 채팅을 열 때마다 화면이 멈추므로, 돌아갈 자리가 없는 채팅으로 봄 */
+const tooFar = (entry) => firstDrawn() - entry.id > DRAW_MAX;
+function drawUpTo(entry) {
+    const firstId = firstDrawn();
+    if (!Number.isInteger(firstId) || entry.id >= firstId) return;
+    if (stamp(api.ctx().chat?.[entry.id]) !== entry.stamp) return;
+    showMoreMessages(firstId - entry.id).catch(() => {});
+}
+
+/** 보이는 곳이 마지막 메시지 둘보다 위인가(메시지가 셋보다 적으면 아님) */
+function aboveLastTwo() {
+    const list = chat.querySelectorAll(':scope > .mes');
+    if (list.length < 3) return false;
+    return chat.getBoundingClientRect().bottom < list[list.length - 2].getBoundingClientRect().top;
+}
+
 function restore() {
     finish();
     userMoved = false;
@@ -189,15 +228,19 @@ function restore() {
     if (generating) return;
     const key = chatKey();
     const entry = key && entries[key];
+    fixId(entry);
     resting = false;
-    if (!entry || entry.bottom) return;
+    if (!entry || entry.bottom || tooFar(entry)) return;
     const opened = Date.now();
     job = { key, entry, until: opened + 2000, lastTop: null, stable: 0, timer: 0, checked: false, jumped: false };
     const tryOnce = () => {
         if (!job || chatKey() !== job.key) return finish();
         if (!job.checked) {
             job.checked = true;
-            const moved = chat.scrollTop > 0 && chat.scrollHeight - chat.scrollTop - chat.clientHeight > chat.clientHeight * 1.5;   // 그림이 늦게 그려져 조금 떨어진 것은 옮긴 것으로 안 봄
+            // 다른 쪽이 옮겼는지: 맨 아래에서 멀고, 보이는 곳이 마지막 메시지 둘보다 위일 때만.
+            // 맨 아래까지 거리만 보면, 연 직후 아래쪽 메시지 안의 글(늦게 그려지는 꾸밈)이 늘어난 것도 옮긴 것으로 읽혀 쉬었음
+            const far = chat.scrollTop > 0 && chat.scrollHeight - chat.scrollTop - chat.clientHeight > chat.clientHeight * 1.5;
+            const moved = far && aboveLastTwo();
             if (otherSignal >= opened - 500 || chat.style.opacity === '0' || (moved && !job.jumped)) {
                 resting = true;
                 api?.rest?.('same', { saw: otherSignal >= opened - 500 ? '채팅을 열면 읽던 자리로 이미 이동해 있어요.' : chat.style.opacity === '0' ? '채팅을 열면 채팅이 잠깐 가려져요.' : '채팅을 열면 스크롤 위치가 이미 바뀌어 있어요.', who: { kind: 'unknown' }, back: '비슷한 기능이 있는 확장을 끄거나 테마를 바꾼 뒤 새로고침하면 다시 작동해요.' });
@@ -225,6 +268,7 @@ function restore() {
     };
     // 채팅을 가리지 않고, 채팅이 바뀐 이 순간(메시지는 이미 그려져 있고 화면엔 아직 안 나간 때) 바로 그 자리로 옮김:
     // 채팅을 가린 채 기다리면 열 때마다 바탕(검은 화면)이 잠깐 보임.
+    drawUpTo(entry);
     const mes = chat.querySelector(`:scope > .mes[mesid="${entry.id}"]`);
     if (mes && stamp(api.ctx().chat?.[entry.id]) === entry.stamp) {
         chat.scrollTop = Math.max(0, chat.scrollTop + mes.getBoundingClientRect().top - chat.getBoundingClientRect().top + entry.offset);
@@ -238,15 +282,23 @@ function restore() {
 
 // 채팅을 그리는 동안(메시지가 붙는 그 순간, 화면에 나가기 전) 읽던 메시지가 붙으면 바로 옮김: 채팅이 다 열렸다는 이벤트까지 기다리면
 // 그사이 실리태번이 맨 아래로 내린 화면이 한 번 보였다가 돌아왔음. 채팅이 비워지면(다른 채팅으로 바뀜) 다시 볼 준비
-let early = null, earlyKey = null;
+let early = null, earlyKey = null, bottom = null;
 function onChatChildren() {
     if (!chat.querySelector(':scope > .mes')) { earlyKey = null; return; }
     const key = chatKey();
     if (!key || key === earlyKey || generating) return;
     const entry = entries[key];
-    if (!entry || entry.bottom) return;
+    fixId(entry);
+    // 돌아갈 자리가 없는 채팅(처음 열거나, 맨 아래에서 읽었거나, 읽던 메시지가 없어졌거나 너무 앞에 있음)은 맨 아래를 지킴
+    if (!entry || entry.bottom || tooFar(entry) || stamp(api.ctx().chat?.[entry.id]) !== entry.stamp) {
+        // 실리태번 설정에서 자동 스크롤을 껐거나 비주얼 노벨 모드(마지막 메시지 머리로 감)면 맨 아래로 가지 않음
+        const power = api.ctx().powerUserSettings;
+        if (power?.auto_scroll_chat_to_bottom && !power.waifuMode) bottom?.start(key);
+        return;
+    }
+    bottom?.end();
     const mes = chat.querySelector(`:scope > .mes[mesid="${entry.id}"]`);
-    if (!mes || stamp(api.ctx().chat?.[entry.id]) !== entry.stamp) return;
+    if (!mes) return;
     earlyKey = key;
     restore();
 }
@@ -289,13 +341,14 @@ export function start(a) {
     if (!chat) return;
     load();
     const ev = events = eventGroup(a.ctx());
-    ev.on('CHAT_CHANGED', () => { generating = false; if (!(job && job.key === chatKey() && job.jumped)) restore(); });   // 그리는 중에 이미 옮겼으면 그대로
+    ev.on('CHAT_CHANGED', () => { generating = false; if (!(job && job.key === chatKey() && job.jumped)) restore(); bottom?.opened(); });   // 그리는 중에 이미 옮겼으면 그대로
+    bottom = createBottomKeeper(chat);
     early = new MutationObserver(onChatChildren);
     early.observe(chat, { childList: true });
-    ev.on('GENERATION_STARTED', (type, _opts, dryRun) => { if (dryRun || type === 'quiet') return; onLeave(); generating = true; finish(); userMoved = false; });
+    ev.on('GENERATION_STARTED', (type, _opts, dryRun) => { if (dryRun || type === 'quiet') return; onLeave(); generating = true; finish(); bottom?.end(); userMoved = false; });
     ev.on('GENERATION_ENDED', () => { generating = false; });
     ev.on('GENERATION_STOPPED', () => { generating = false; });
-    for (const name of ['MESSAGE_SENT', 'MESSAGE_SWIPED', 'MESSAGE_DELETED']) ev.on(name, () => { finish(); userMoved = false; });
+    for (const name of ['MESSAGE_SENT', 'MESSAGE_SWIPED', 'MESSAGE_DELETED']) ev.on(name, () => { finish(); bottom?.end(); userMoved = false; });
     for (const g of GESTURES) document.addEventListener(g, onGesture, { capture: true, passive: true });
     chat.addEventListener('scroll', onScroll, { passive: true });
     chat.addEventListener('scroll', noteViewSoon, { passive: true });
@@ -319,6 +372,7 @@ export function stop() {
     keeper?.stop(); keeper = null;
     chat?.removeEventListener('scroll', holdPlace);
     early?.disconnect(); early = null;
+    bottom?.end(); bottom = null;
     window.removeEventListener('pagehide', onLeave);
     document.removeEventListener('visibilitychange', onVisibility);
     document.removeEventListener('chat-reading-resume', onOtherSignal);

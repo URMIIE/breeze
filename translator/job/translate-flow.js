@@ -56,7 +56,7 @@ export function createTranslateFlow(deps) {
         const c = context(), all = deps.regexScripts();
         const scripts = new Map(messages.map(m => [m, scriptsFor(c.chat?.indexOf(m) ?? -1)]));
         const pin = { home: chatName(c), key: guards.key(), context: pinChat(c), picked: null };
-        pin.holdFor = message => skipRulesIn(pin.context, scripts.get(message) ?? all, message);
+        pin.holdFor = (message, mes) => skipRulesIn(pin.context, scripts.get(message) ?? all, message, mes);
         pin.spacersFor = message => spacerRules(scripts.get(message) ?? all);
         layers.ready().then(() => { if (chatName(context()) === pin.home) pin.picked = gathered(); });
         return pin;
@@ -150,7 +150,7 @@ export function createTranslateFlow(deps) {
     function skipRulesWithPrior(message, guard) {
         const prior = priorFor(message, sourceOf(message), skipRulesFor(message));
         if (!prior) return skipRulesFor;
-        return other => (other === guard.target() ? offerPrior(skipRulesFor(other), prior) : skipRulesFor(other));
+        return (other, mes) => (other === guard.target() ? offerPrior(skipRulesFor(other, mes), prior) : skipRulesFor(other, mes));
     }
 
     /** 채팅 전부 번역을 시작하기 전 화면에 보일 프롬프트와 모델 이름 */

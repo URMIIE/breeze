@@ -47,3 +47,33 @@ export function setOrigSize(value) {
     applyOrigSize();
     return true;
 }
+
+// ── 원문 자리의 모양 ──
+// 고른 모양은 <html> 의 속성 하나로 넘긴다(채팅과 설정 화면의 예시가 같은 값을 쓴다, 모양은 view.css 와 panel/settings.css). 기본값일 때는 속성을 두지 않는다.
+const LOOK_ATTR = 'btrOrigLook';
+const ORIG_LOOKS = [
+    { value: 'line', name: '옆줄' },
+    { value: 'plain', name: '글만' },
+    { value: 'fill', name: '옅은 바탕' },
+    { value: 'rule', name: '짧은 선' },
+];
+
+/** 고를 수 있는 모양 @returns {{ value: string, name: string }[]} */
+export const origLookChoices = () => ORIG_LOOKS.map(({ value, name }) => ({ value, name }));
+
+/** 지금 모양. 적힌 것이 없거나 모르는 값이면 'line' */
+export const origLook = () => (ORIG_LOOKS.find(each => each.value === saved().llmt_orig_look) ?? ORIG_LOOKS[0]).value;
+
+/** 저장된 모양을 화면에 건다 */
+export function applyOrigLook() {
+    const data = document.documentElement.dataset, look = origLook();
+    if (look === ORIG_LOOKS[0].value) delete data[LOOK_ATTR]; else if (data[LOOK_ATTR] !== look) data[LOOK_ATTR] = look;
+}
+
+/** 모양을 바꿔 저장하고 바로 건다. 모르는 값은 받지 않는다 @returns {boolean} 바꿨으면 true */
+export function setOrigLook(value) {
+    if (!ORIG_LOOKS.some(each => each.value === value)) return false;
+    write('llmt_orig_look', value);
+    applyOrigLook();
+    return true;
+}

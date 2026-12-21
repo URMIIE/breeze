@@ -256,11 +256,23 @@ function bindPanelDetailClick(P) {
         if (act === 'restore') await detailRestore(P, s, c, store);
         if (act === 'export1') P.openExport(e.target.closest('.qln-more'), () => [archiveExportItem(s, P)].filter(Boolean), true);
         if (act === 'del') {
-            const ok = await c.Popup.show.confirm('이 QR 기록을 지울까요?', '지우면 되돌릴 수 없어요.');
+            const ok = await c.Popup.show.confirm('이 QR 기록을 지울까요?', '지운 뒤에 뜨는 알림을 누르면 되돌릴 수 있어요.');
             if (!ok) return;
-            store.splice(store.indexOf(s.en), 1);
+            const en = s.en, at = store.indexOf(en);
+            if (at < 0) return;
+            store.splice(at, 1);
             await c.saveMetadata();
             P.sel = null; P.render();
+            // 답 하나 지우기, 여러 개 지우기와 같은 되돌리기(지운 자리에 다시 넣음)
+            toastr.info('QR 기록을 지웠어요.<br><b><u>되돌리기</u></b>', 'QR 책장', {
+                timeOut: 10000, extendedTimeOut: 5000, escapeHtml: false,
+                onclick: async () => {
+                    if (!store.includes(en)) store.splice(Math.min(at, store.length), 0, en);
+                    await c.saveMetadata();
+                    if (document.getElementById('qsp_line')) { P.sel = en; P.render(); }
+                    toastr.success('되돌렸어요.');
+                },
+            });
         }
     });
 }

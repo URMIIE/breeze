@@ -3,6 +3,7 @@
 // 알림을 띄우는 함수(info · success · warning · error)를 한 줄 거쳐 가게 해, 그 알림의 옵션에 닫기 버튼을 켬(실리태번 · 다른 확장 알림 모두).
 // 고르는 것(옵션 mode): 'sticky' 저절로 안 사라지거나(timeOut 0) 눌러도 안 닫히는(tapToDismiss false) 알림에만 · 'all' 모든 알림. 안 달려면 기능을 끔.
 // 알림을 직접 닫기 버튼 없이 띄우라고 한 경우(closeButton: false)는 그대로 둠. × 는 어느 알림이든 오른쪽 위 모서리 한 자리(style.css). 끄면 원래 함수로.
+// 알림이 셋 넘게 쌓이면 알림 묶음 맨 위에 '모두 닫기' 버튼을 붙인다(오류 알림이 여러 개 쌓이면 하나씩 눌러 닫아야 했음). 둘 아래로 줄면 뗀다.
 // 겹침 감지:
 //   ① 뜬 알림 안에 실리태번 × 말고 다른 쪽이 붙인 닫기 요소가 있으면 같은 일 → 쉼(누가는 그 요소의 표시, lib/who.js fromMarks)
 //   ② toastr.options.closeButton 이 실리태번 기본(false)이 아니라 true 면 다른 쪽이 모든 알림에 × 를 켬 → 쉼.
@@ -67,6 +68,38 @@ function readable(toast) {
     x.style.setProperty('color', pick, 'important');
 }
 
+// ───────── 모두 닫기 ─────────
+// 버튼은 div 가 아니라 button 으로 붙인다: 알림 도구의 스타일이 묶음 바로 아래 div 를 모두 알림 모양으로 그림
+const MANY = 3;
+let stackWatch = null, stackBox = null;
+function drawCloseAll() {
+    const box = stackBox;
+    if (!box?.isConnected) return;
+    let btn = box.querySelector(':scope > .etk-toast-all');
+    const many = !!api && !resting.on && box.querySelectorAll(':scope > .toast').length >= MANY;
+    if (!many) { btn?.remove(); return; }
+    if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'etk-toast-all';
+        btn.textContent = '모두 닫기';
+        btn.addEventListener('click', (e) => { e.stopPropagation(); window.toastr?.clear(); });
+    }
+    if (box.firstElementChild !== btn) box.prepend(btn);
+}
+// 알림 묶음은 알림이 하나도 없으면 사라졌다가 다음 알림 때 새로 생긴다: 알림이 뜰 때마다 지금 묶음을 지켜보는지 확인
+function syncStack() {
+    const box = document.getElementById('toast-container');
+    if (!box) return;
+    if (box !== stackBox) {
+        stackWatch?.disconnect();
+        stackBox = box;
+        stackWatch = new MutationObserver(drawCloseAll);
+        stackWatch.observe(box, { childList: true });
+    }
+    drawCloseAll();
+}
+
 export function start(a) {
     api = a;
     document.documentElement.classList.add('etk-toast-close');   // × 자리 맞추기(style.css)
@@ -76,6 +109,7 @@ export function start(a) {
         if (typeof toastr[kind] !== 'function') continue;
         const w = wrapMethod(toastr, kind, (orig) => function (message, title, options) {
             const m = mode();
+            if (w.active() && api) requestAnimationFrame(syncStack);
             if (!w.active() || resting.on || m === 'none' || options?.closeButton === false || (m === 'sticky' && !sticky(options))) return orig.apply(this, arguments);
             const el = orig.call(this, message, title, { ...(options || {}), closeButton: true });
             requestAnimationFrame(() => { readable(el?.[0] || el); checkToast(el?.[0] || el); });
@@ -89,6 +123,8 @@ export function start(a) {
 // 우리 뒤에 다른 확장이 또 감쌌으면 그쪽 것을 지우지 않게 그대로 두고(그땐 그냥 지나가게) false 를 돌려줌: 새로고침해야 완전히 꺼짐
 export function stop() {
     optWatch?.stop(); optWatch = null;
+    stackWatch?.disconnect(); stackWatch = null; stackBox = null;
+    document.querySelector('#toast-container > .etk-toast-all')?.remove();
     resting.reset();
     const all = wraps.splice(0).map(w => w.unwrap()).every(Boolean);
     document.documentElement.classList.remove('etk-toast-close');

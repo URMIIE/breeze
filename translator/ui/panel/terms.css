@@ -102,3 +102,21 @@
 .btr-plan .fillscreen .wbh { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:13px; }
 .btr-plan .fillscreen .wbh b { flex:1 1 160px; min-width:0; font-weight:600; overflow-wrap:anywhere; }
 .btr-plan .fillscreen .wbh button { height:26px; padding:0 10px; font-size:12px; }
+
+/* 찾기: 윗줄의 용어 수와 사용 사이. 돋보기와 지우기 버튼은 입력 위에 겹쳐 둔다 */
+.btr-plan .gloss .rtitle > span:first-child { flex:0 0 auto; display:flex; align-items:center; }
+.btr-plan .gloss .rtitle .keep { flex:0 0 auto; margin-left:auto; }
+.btr-plan .gloss .gfind { position:relative; flex:1 1 auto; min-width:0; max-width:240px; margin:0 12px; display:flex; align-items:center; }
+.btr-plan .gloss .gfind > i { position:absolute; left:11px; font-size:12px; line-height:1; color:var(--mute); pointer-events:none; }
+.btr-plan .gloss .gfind input.input { height:32px; min-height:32px; padding:0 30px; font-size:13px; font-weight:400; }
+.btr-plan .gloss button.gfind-x { position:absolute; right:2px; width:28px; height:28px; padding:0; border:0; background:none; color:var(--mute); display:inline-flex; align-items:center; justify-content:center; }
+.btr-plan .gloss button.gfind-x[hidden] { display:none; }
+.btr-plan .gloss button.gfind-x i { font-size:12px; line-height:1; }
+.btr-plan .gloss .glist .gnone { margin:0; padding:12px 16px; }
+
+/* 걸러 보기 줄: 정렬 버튼은 늘 같은 줄 오른쪽 끝에 둔다(좁은 화면에서 둘째 줄로 내려가 간격 없이 목록에 붙었다). 걸러 보기가 넘치면 그 안에서 옆으로 스크롤한다 */
+.btr-plan .gloss .gbar { flex-wrap:nowrap; gap:8px; }
+.btr-plan .gloss .gbar .gset { flex:1 1 auto; min-width:0; overflow-x:auto; scrollbar-width:none; }
+.btr-plan .gloss .gbar .gset::-webkit-scrollbar { display:none; }
+.btr-plan.btr-frame-phone .gloss .gset span { padding:0 4px; }
+.btr-plan.btr-frame-phone .gloss .gset span.on { padding:0 10px; }

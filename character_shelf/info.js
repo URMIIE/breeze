@@ -3,6 +3,7 @@
 // 태그 붙이고 떼기, 즐겨찾기, 더 보기, 이어서 대화 · 새 대화.
 import * as data from './data.js';
 import * as tagWork from './tags.js';
+import { keepScroll } from './library.js';
 import { growFrom } from './motion.js';
 import { infoHtml, tagPickHtml, placeOptsHtml, infoPickHave } from './view.js';
 
@@ -39,7 +40,7 @@ async function fillFull(S, entry) {
 
 /** 정보 화면 열기. 대화 수 · 마지막 대사는 이번에 창을 연 동안 캐릭터마다 한 번만 요청 */
 export async function open(S, H, key) {
-    if (S.view === 'library') S.lib.scroll = S.body.querySelector('.bcs-list')?.scrollTop || 0;
+    if (S.view === 'library') keepScroll(S);
     S.info = fresh(key, S.view === 'info' ? S.info.from : S.view);
     S.view = 'info';
     S.menu = null;
@@ -112,7 +113,8 @@ const ACTIONS = {
         paint(S);
         growFrom(S.body.querySelector('.bcs-desc p'), from);
     },
-    continue: closing(data.continueChat),
+    // 배너의 이어서 대화와 같게: 채팅 목록을 먼저 띄우는 확장이 있으면 그 목록, 없으면 마지막 채팅
+    continue: closing(data.openLikeList),
     new: async (S, H, e) => {
         H.close();
         if (!(await data.startNewChat(e))) toastr.info('지금은 이 채팅을 열 수 없어서 새 대화를 만들지 못했어요. 답을 다 받은 뒤 다시 눌러 주세요.');

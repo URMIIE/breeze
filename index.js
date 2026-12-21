@@ -113,7 +113,52 @@ function setState(id, st, info) {
         if (keep) keep.who = null;   // 찾는 동안은 '누가' 줄을 비워 둠
     }
     paintState(id);
+    tellOutside(id);
 }
+// 설정 창 밖 알림: 켜 둔 기능이 오류로 멈추거나, 다른 쪽과 겹쳐 쉬거나 물러나면 화면에 알림을 한 번 띄움(누르면 그 기능의 까닭 글로).
+// 전에는 설정 창의 목록에만 표시가 붙어서, 설정 창을 열어 보기 전에는 켠 기능이 왜 안 되는지 알 길이 없었음.
+// 오류는 화면을 열 때마다 한 번. 쉼과 물러남은 상대가 켜져 있는 동안 화면을 열 때마다 생기므로 같은 상태로는 한 번만 알림(설정의 told 에 적어 둠).
+// 기능을 끄면 적어 둔 것을 지워서, 다시 켠 뒤 겹치면 또 알림. 잇따라 생긴 것은 한 알림에 모음
+const TELL_STATES = new Set(['error', 'clash', 'same']);
+const TELL_WAIT_MS = 1500, TELL_PRUNE_MS = 30000;
+const tellQueue = new Set(), toldErrors = new Set();
+let tellTimer = 0;
+function tellOutside(id) {
+    if (id.startsWith('srv:') || !TELL_STATES.has(featureState.get(id))) return;
+    tellQueue.add(id);
+    clearTimeout(tellTimer);
+    tellTimer = setTimeout(flushTell, TELL_WAIT_MS);
+}
+function flushTell() {
+    const s = settings();
+    s.told ??= {};
+    const errors = [], rests = [];
+    let changed = false;
+    for (const id of tellQueue) {
+        const st = shownState(id);
+        if (!TELL_STATES.has(st)) continue;
+        if (st === 'error') { if (!toldErrors.has(id)) { toldErrors.add(id); errors.push(id); } continue; }
+        if (s.told[id] === st) continue;
+        s.told[id] = st; changed = true;
+        rests.push(id);
+    }
+    tellQueue.clear();
+    if (changed) save();
+    if (dialog()) return;   // 설정 창이 열려 있으면 목록의 표시로 이미 보임
+    const names = (ids) => ids.map(id => `'${FEATURES.find(f => f.id === id)?.name || id}'`).join(', ');
+    const opts = (ids) => ({ timeOut: 10000, extendedTimeOut: 5000, onclick: () => openOptions(ids[0]) });
+    if (errors.length) toastr.warning('여기를 누르면 자세히 볼 수 있어요.', `${names(errors)} 기능이 오류로 멈췄어요`, opts(errors));
+    if (rests.length) toastr.info('여기를 누르면 까닭을 볼 수 있어요.', `${names(rests)} 기능이 다른 쪽과 겹쳐서 쉬고 있어요`, opts(rests));
+}
+// 끈 기능은 적어 둔 것을 지움. 켜 둔 기능은 지금 겹침이 보이지 않아도 둠:
+// 무언가를 눌러야 겹침을 아는 기능은 화면을 연 뒤 한참 그 상태가 아니라서, 지우면 새로고침할 때마다 같은 알림이 다시 떴음
+setTimeout(() => {
+    const told = settings().told;
+    if (!told) return;
+    let changed = false;
+    for (const id of Object.keys(told)) if (!settings().enabled[id]) { delete told[id]; changed = true; }
+    if (changed) save();
+}, TELL_PRUNE_MS);
 // 서버 기능(srv:*)은 켜고 끔이 서버 쪽이라 상태는 켜져 돌 때만 알려 옴 → 그대로 보임
 const shownState = (id) => (id.startsWith('srv:') || settings().enabled[id] ? featureState.get(id) : null);
 // 누가 하는지 알 때의 머리글. 이름 뒤에는 받침에 따라 바뀌지 않는 조사(도, 에)만 붙임

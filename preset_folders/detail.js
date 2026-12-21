@@ -3,11 +3,12 @@
 // 이름 바꾸기, 폴더 옮기기, 메모, 휴지통을 다 한다. 묻는 것도 따로 뜨는 창 없이 그 자리(펼친 줄, 아래 줄)에서.
 import { esc } from '../lib/util.js';
 import * as M from './model.js';
-import { memoHtml, renamePlan, olderVersions, foldVersions, FOLDER_COLORS } from './core.js';
+import { memoHtml, renamePlan, olderVersions, foldVersions, familyMates, FOLDER_COLORS } from './core.js';
 import { dropped, dot, FAV_MARK, tintNames } from './rows.js';
 import { viewChips, searchBox } from './list.js';
 import { makeDraggable } from '../lib/row-drag.js';
 import { frame, narrow } from './window.js';
+import { backupsOf, backupDiff, restoreBackup, whenOf } from '../features/preset_backup.js';
 
 const ALL = ':all', DUP = ':dup', TRASH = ':trash';
 const PROBLEM = { empty: '바꿀 이름이 비어 있어요', bad: '파일 이름으로 쓸 수 없는 이름이에요', taken: '같은 이름이 이미 있어요', clash: '고른 프리셋끼리 이름이 같아져요' };
@@ -21,6 +22,12 @@ const checked = new Set();
 const olderOpen = new Set();
 let dupGroups = [], trashItems = [];
 let memoTimer = 0;
+// 펼친 프리셋의 사본 목록(프리셋 사본 남기기가 켜져 있을 때만 줄이 보임): { name, items: 받는 중이면 undefined, 못 받으면 null, diffs: 파일 → 다른 곳 글 줄, armed: 한 번 더 누르면 되돌릴 파일 }
+let backups = null;
+// 펼친 프리셋에 다른 버전의 켜고 끈 토글 가져오기: { name, from: 가져올 프리셋, rows: 바뀔 토글, off: 가져오지 않기로 한 줄 키 }
+let carry = null;
+const carryKey = (r) => `${r.row}|${r.identifier}`;
+const backupOn = () => { try { return !!globalThis[Symbol.for('breeze.api')]?.isOn?.('preset_backup'); } catch { return false; } };
 
 const toast = () => window.toastr;
 
@@ -33,7 +40,7 @@ export function close() {
     win.remove(); win = null;
     document.removeEventListener('keydown', onKey, true);
     checked.clear(); olderOpen.clear();
-    selecting = false; editFolder = false; renaming = false; ask = null; query = ''; openName = null; picking = false;
+    selecting = false; editFolder = false; renaming = false; ask = null; query = ''; openName = null; picking = false; backups = null; carry = null;
 }
 
 export function open({ name = null } = {}) {
@@ -209,7 +216,127 @@ function openBody(name, cur) {
         <div class="etk-pf-kv"><span class="etk-pf-k">폴더</span><button type="button" class="etk-pf-pick" data-act="move1">${where}<i class="fa-solid fa-chevron-down"></i></button></div>
         <div class="etk-pf-kv etk-pf-top-align"><span class="etk-pf-k">메모</span><textarea class="text_pole etk-pf-ta" data-field="pmemo" rows="3" maxlength="4000" placeholder="메모를 적을 수 있어요">${esc(M.noteOf(name))}</textarea></div>
         ${M.noteOf(name) ? `<div class="etk-pf-kv"><span class="etk-pf-k"></span><div class="etk-pf-memoview">${memoHtml(M.noteOf(name), esc)}</div></div>` : ''}
+        ${backupOn() ? `<div class="etk-pf-backups">${backupsHtml(name)}</div>` : ''}
+        <div class="etk-pf-backups etk-pf-carry">${carryHtml(name)}</div>
         ${acts}</div>`;
+}
+// 사본 줄: 누르면 그 프리셋을 저장하기 전 파일들이 새 것부터 펼쳐짐. 줄마다 지금 파일과 다른 곳 보기, 되돌리기(같은 버튼을 한 번 더)
+function backupsHtml(name) {
+    const open = backups?.name === name;
+    const head = `<div class="etk-pf-kv"><span class="etk-pf-k">사본</span><button type="button" class="etk-pf-pick" data-act="backups" aria-expanded="${open}">저장하기 전 사본 보기<i class="fa-solid fa-chevron-${open ? 'up' : 'down'}"></i></button></div>`;
+    if (!open) return head;
+    const { items, diffs, armed } = backups;
+    if (items === undefined) return `${head}<div class="etk-pf-bempty">불러오는 중이에요</div>`;
+    if (items === null) return `${head}<div class="etk-pf-bempty">서버 플러그인에서 사본 목록을 받지 못했어요</div>`;
+    if (!items.length) return `${head}<div class="etk-pf-bempty">아직 사본이 없어요. 이 프리셋을 저장하면 저장하기 전 파일이 여기에 남아요</div>`;
+    const rows = items.map(item => {
+        const diff = diffs.get(item.file);
+        const more = diff === undefined ? '' : diff === WAIT ? '<div class="etk-pf-bdiff">불러오는 중이에요</div>' : `<div class="etk-pf-bdiff">${(diff || ['사본을 읽지 못했어요']).map(line => `<div>${esc(line)}</div>`).join('')}</div>`;
+        return `<div class="etk-pf-brow"><span class="etk-pf-bwhen">${esc(whenOf(item.file).slice(2, 16))}</span>${item.note ? `<span class="etk-pf-bnote">${esc(item.note)}</span>` : ''}<span class="etk-pf-grow"></span>
+            <button type="button" class="etk-pf-btn" data-act="bdiff" data-file="${esc(item.file)}" aria-expanded="${diff !== undefined}">바뀐 곳</button>
+            <button type="button" class="etk-pf-btn${armed === item.file ? ' etk-pf-danger-fill' : ''}" data-act="brestore" data-file="${esc(item.file)}">${armed === item.file ? '한 번 더 눌러 되돌리기' : '되돌리기'}</button></div>${more}`;
+    }).join('');
+    // '바뀐 곳'을 펼치면 사본이 적어도 다섯 줄 높이로(한 줄 높이로는 펼친 글이 가려졌음)
+    const height = (diffs.size ? 5 : Math.min(items.length, 5)) * 38;
+    return `${head}<div class="etk-pf-blist" style="height: ${height}px">${rows}</div>`;
+}
+// 사본 줄만 다시 그림(창 전체를 다시 그리면 쓰던 메모와 스크롤 자리가 흔들림)
+function paintBackups() {
+    const box = win?.querySelector('.etk-pf-backups');
+    if (!box || !openName) return;
+    const keep = box.querySelector('.etk-pf-blist')?.scrollTop || 0;
+    box.innerHTML = backupsHtml(openName);
+    const list = box.querySelector('.etk-pf-blist');
+    if (list) list.scrollTop = keep;
+}
+async function loadBackups(name) {
+    backups = { name, items: undefined, diffs: new Map(), armed: '' };
+    paintBackups();
+    const items = await backupsOf('openai', name);
+    if (backups?.name !== name) return;
+    backups.items = items;
+    paintBackups();
+}
+function actBackups() {
+    if (backups?.name === openName) { backups = null; return paintBackups(); }
+    return loadBackups(openName);
+}
+const backupItem = (file) => (backups?.name === openName ? backups.items?.find(item => item.file === file) : null);
+const WAIT = 'wait';   // diffs 의 값: 사본을 읽는 중
+async function actBackupDiff(file) {
+    const item = backupItem(file);
+    if (!item) return;
+    if (backups.diffs.has(file)) { backups.diffs.delete(file); return paintBackups(); }
+    const now = backups;
+    now.diffs.set(file, WAIT);
+    paintBackups();
+    const lines = await backupDiff(item);
+    if (backups !== now || !now.diffs.has(file)) return;   // 그사이 접었거나 다른 프리셋으로 옮김
+    now.diffs.set(file, lines);
+    paintBackups();
+}
+async function actBackupRestore(file) {
+    const item = backupItem(file);
+    if (!item) return;
+    if (backups.armed !== file) {
+        backups.armed = file;
+        paintBackups();
+        setTimeout(() => { if (backups?.armed === file) { backups.armed = ''; paintBackups(); } }, 4000);
+        return;
+    }
+    backups.armed = '';
+    const name = backups.name;
+    if (await restoreBackup(item) && backups?.name === name) await loadBackups(name);
+    else paintBackups();
+}
+
+// 토글 줄: 같은 계열의 다른 버전이 있을 때만 보임. 버전을 고르면 그 버전과 켜짐이 다른 토글이 줄마다 펼쳐지고, 고른 것만 가져옴
+function carryHtml(name) {
+    if (!familyMates(name, M.names()).length) return '';
+    const open = carry?.name === name;
+    const head = `<div class="etk-pf-kv"><span class="etk-pf-k">토글</span><button type="button" class="etk-pf-pick" data-act="carry" aria-expanded="${open}"><span class="etk-pf-cfrom">${open ? `${esc(carry.from)}에서 가져오기` : '다른 버전의 켜고 끈 상태 가져오기'}</span><i class="fa-solid fa-chevron-${open ? 'up' : 'down'}"></i></button></div>`;
+    if (!open) return head;
+    const { rows, off } = carry;
+    if (!rows.length) return `${head}<div class="etk-pf-bempty">켜고 끈 상태가 이미 같아요</div>`;
+    const lines = rows.map(r => {
+        const on = !off.has(carryKey(r));
+        return `<button type="button" class="etk-pf-crow" data-act="carrytick" data-key="${esc(carryKey(r))}" aria-pressed="${on}">
+            <span class="etk-pf-ck${on ? ' etk-pf-on' : ''}" aria-hidden="true">${on ? '<i class="fa-solid fa-check"></i>' : ''}</span><span class="etk-pf-cdir">${r.to ? '켜기' : '끄기'}</span><span class="etk-pf-cname">${esc(r.name)}</span></button>`;
+    }).join('');
+    const n = rows.length - off.size;
+    return `${head}<div class="etk-pf-blist" style="height: ${Math.min(rows.length, 5) * 38}px">${lines}</div>
+        <div class="etk-pf-acts"><small class="etk-pf-hint etk-pf-chint">${n}개를 바꿔요.${backupOn() ? ' 바꾸기 전 파일은 사본으로 남아요.' : ''}</small><span class="etk-pf-grow"></span><button type="button" class="etk-pf-btn" data-act="carryno">취소</button><button type="button" class="etk-pf-btn etk-pf-pri" data-act="carryyes"${n ? '' : ' disabled'}>가져오기</button></div>`;
+}
+// 토글 줄만 다시 그림(사본 줄과 같은 까닭)
+function paintCarry() {
+    const box = win?.querySelector('.etk-pf-carry');
+    if (!box || !openName) return;
+    const keep = box.querySelector('.etk-pf-blist')?.scrollTop || 0;
+    box.innerHTML = carryHtml(openName);
+    const list = box.querySelector('.etk-pf-blist');
+    if (list) list.scrollTop = keep;
+}
+function actCarry(el) {
+    if (carry?.name === openName) { carry = null; return paintCarry(); }
+    const name = openName;
+    return menu(el, familyMates(name, M.names()).map(from => ({ label: from, run: () => { carry = { name, from, rows: M.carryPlan(from, name), off: new Set() }; paintCarry(); } })));
+}
+function actCarryTick(key) {
+    if (carry?.name !== openName) return;
+    if (carry.off.has(key)) carry.off.delete(key); else carry.off.add(key);
+    paintCarry();
+}
+async function actCarryYes() {
+    if (carry?.name !== openName) return;
+    const { name, from, rows, off } = carry;
+    const picked = rows.filter(r => !off.has(carryKey(r)));
+    if (!picked.length) return;
+    try {
+        const n = await M.carryToggles(name, picked);
+        toast()?.success(`토글 ${n}개를 '${from}'에 맞춰 바꿨어요.${name === M.current() ? ' 지금 쓰는 프리셋이라 바로 적용했어요.' : ''}`, `프리셋 '${name}'`);
+        if (carry?.name === name) carry = null;
+    } catch (e) { toast()?.error(e.message); }
+    paintCarry();
 }
 
 function listHtml(data, cur) {
@@ -461,6 +588,13 @@ async function action(act, el) {
         case 'fav': return M.toggleFav(openName);
         case 'move1': return menu(el, moveTargets(data, [openName]));
         case 'rename1': return actRename1();
+        case 'backups': return actBackups();
+        case 'bdiff': return actBackupDiff(el.dataset.file);
+        case 'brestore': return actBackupRestore(el.dataset.file);
+        case 'carry': return actCarry(el);
+        case 'carrytick': return actCarryTick(el.dataset.key);
+        case 'carryno': carry = null; return paintCarry();
+        case 'carryyes': return actCarryYes();
         case 'trash1': ask = { kind: 'trash', names: [openName], single: openName }; return render();
         case 'trash': return actTrash();
         case 'trashyes': return doTrash(ask?.names || []);

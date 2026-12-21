@@ -12,6 +12,7 @@ const MIN = { w: 260, h: 240 };
 const SIZE = { w: 340, h: 480 };
 
 let win = null, shownId = null, offFrame = null, anchor = null;
+let onMatch = null;   // '같은 토글로' 를 누르면 부를 것(지금 보이는 답의 것)
 
 const { savedPos, remember } = windowPos(POS_KEY);
 
@@ -25,7 +26,13 @@ function toggleItem(name, enabled, change) {
     return `<div class="${cls}"><i class="fa-regular ${icon}" aria-hidden="true"></i><span>${esc(name)}</span>${tag}</div>`;
 }
 
-function toggleSection(info) {
+/** 지금 설정이 그 답 때와 다르면 무엇이 다른지와 그 답 때로 맞추는 버튼. match = { text, label }(없으면 줄 없음) */
+function matchLine(match) {
+    if (!match?.label) return '';
+    return `<div class="etk-pst-match"><span>${esc(match.text)}</span><button type="button" class="etk-pst-same menu_button">${esc(match.label)}</button></div>`;
+}
+
+function toggleSection(info, match) {
     const toggles = info.stamp?.toggles;
     if (!Array.isArray(toggles)) return '<div class="etk-pst-sec">토글</div><p class="etk-pst-note">이 답에는 토글 기록이 없어요. 채팅 완성으로 새로 받은 답부터 기록이 남아요.</p>';
     const diff = info.diff;
@@ -34,6 +41,7 @@ function toggleSection(info) {
     const removed = diff ? diff.removed.map(name => toggleItem(name, 0, 'off')) : [];
     const all = toggles.filter(t => !diff?.ids.has(t[0])).map(t => toggleItem(t[1], t[2], ''));
     return `<div class="etk-pst-sec">토글</div><p class="etk-pst-sum">${esc(togglesLine(toggles, diff))}</p>${diff ? '' : `<p class="etk-pst-note">${esc(NO_DIFF_NOTE)}</p>`}`
+        + matchLine(match?.all ? null : match)
         + (changed.length + removed.length ? `<div class="etk-pst-list etk-pst-changed">${changed.join('')}${removed.join('')}</div>` : '')
         + `<div class="etk-pst-list">${all.join('')}</div>`;
 }
@@ -90,10 +98,12 @@ function sealHtml(info, flags) {
 const section = (title, html) => (html ? `<div class="etk-pst-sec">${esc(title)}</div>${html}` : '');
 
 /** flags = 설정의 패널 쪽 켜고 끈 값(extension_settings.presetStamp.panel) */
-function bodyHtml(info, flags) {
+function bodyHtml(info, flags, match) {
     if (!info.stamp && !info.data?.extra?.model) return '<p class="etk-pst-note">이 답에는 기록이 없어요. 프리셋 스탬프를 켠 뒤에 받은 답부터 기록이 남아요.</p>';
+    // 연결 프로필이나 프리셋까지 다르면 맞추기 줄을 도장 바로 아래에(토글만 다르면 토글 목록 위 원래 자리)
     const html = sealHtml(info, flags)
-        + (flags.toggles ? toggleSection(info) : '')
+        + matchLine(match?.all ? match : null) + (match?.note ? `<p class="etk-pst-note">${esc(match.note)}</p>` : '')
+        + (flags.toggles ? toggleSection(info, match) : '')
         + section('번역', rowsHtml(translationRows(info.translation, flags)));
     return html || '<p class="etk-pst-note">설정의 \u2018메시지에 보일 것\u2019에서 패널 칸을 켜 주세요.</p>';
 }
@@ -145,16 +155,19 @@ function onKey(e) { if (e.key === 'Escape' && win?.contains(document.activeEleme
 function frame() {
     win.addEventListener('pointerdown', onPointerDown);
     win.querySelector('.etk-pst-close').addEventListener('click', close);
+    win.addEventListener('click', (e) => { if (e.target.closest('.etk-pst-same')) onMatch?.(); });
     addEventListener('resize', place);
     document.addEventListener('keydown', onKey);
     place();
     return () => { removeEventListener('resize', place); document.removeEventListener('keydown', onKey); };
 }
 
-/** info = 프리셋 스탬프 속 파일의 answerInfo(id), flags = 패널에 보일 것, from = 누른 메시지(처음 뜰 자리).
+/** info = 프리셋 스탬프 속 파일의 answerInfo(id), flags = 패널에 보일 것, from = 누른 메시지(처음 뜰 자리),
+ *  match = 지금 설정이 그 답 때와 다를 때 { text 다른 것, label 버튼 이름, run 그 답 때로 맞추기, all 프로필이나 프리셋도 다름, note 맞출 수 없는 까닭 }(같으면 null).
  *  창이 없으면 만들고, 있으면 내용만 바꿈(자리는 그대로) */
-export function open(info, flags, from = null) {
+export function open(info, flags, from = null, match = null) {
     if (!info) return;
+    onMatch = match?.run ?? null;
     if (!win) {
         anchor = from?.getBoundingClientRect?.() || null;
         win = document.createElement('div');
@@ -171,7 +184,7 @@ export function open(info, flags, from = null) {
     win.querySelector('.etk-pst-title').textContent = info.title;
     const body = win.querySelector('.etk-pst-body');
     const top = body.scrollTop;
-    body.innerHTML = bodyHtml(info, flags);
+    body.innerHTML = bodyHtml(info, flags, match);
     // 같은 답을 다시 그릴 때(스와이프 뒤 등)는 읽던 자리 그대로, 다른 답이면 맨 위부터
     body.scrollTop = sameAnswer ? top : 0;
 }
@@ -183,5 +196,5 @@ export function close() {
     if (!win) return;
     offFrame?.(); offFrame = null;
     win.remove();
-    win = null; shownId = null;
+    win = null; shownId = null; onMatch = null;
 }

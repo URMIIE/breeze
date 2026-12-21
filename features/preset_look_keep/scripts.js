@@ -5,9 +5,9 @@ import * as engine from '../../../../regex/engine.js';
 import { nfc } from '../../lib/util.js';
 import { AI_OUTPUT, manager, currentPreset, isAllowed, presetScripts, OUTSIDE, messageAt, noMessage, setOutside, featureOptions } from './common.js';
 import { originOf, bareGreeting } from './guess.js';
-import { withLooks } from './looks.js';
+import { withLooks, isLook } from './looks.js';
 import { foreignRenders, foreignStripper, foreignTags, synthetic, blockRegex } from './foreign-blocks.js';
-import { looseRenders } from './loose-chunks.js';
+import { looseRenders, shownOn, mayMatch, rangesOf, overlaps } from './loose-chunks.js';
 
 // ── 정규식 목록 바꾸기 ───────────────────────────────────────
 
@@ -32,7 +32,7 @@ export function provider(list, raw, placement, { isMarkdown, isPrompt, isEdit, d
     if (isMarkdown) {
         const taken = [];
         const name = baseName(i);
-        const snap = withSnapshot(i, base ?? list);
+        const snap = withSnapshot(i, base ?? list, raw, depth);
         const kept = withLooks(i, snap ?? base ?? list) ?? snap;
         const extra = [...foreignRenders(raw, name, taken), ...(bareGreeting(i) ? [] : looseRenders(raw, kept ?? base ?? list, name, depth, taken, i))];
         const result = extra.length ? [...extra, ...(kept ?? base ?? list)] : (kept ?? base);
@@ -143,8 +143,12 @@ function snapshotOf(i) {
     if (!hit) setCache.set(key, hit = { on: new Set(raw.on || []), off: new Set(raw.off || []), names: new Set(raw.names || []) });
     return hit;
 }
-/** 그 답이 만들어질 때의 켜짐대로 바꾼 목록, 기록이 없거나 바꿀 게 없으면 null */
-function withSnapshot(i, list) {
+/**
+ * 그 답이 만들어질 때의 켜짐대로 바꾼 목록, 기록이 없거나 바꿀 게 없으면 null.
+ * raw(그 답의 글)와 depth 를 주면, 그때는 꺼져 있었지만 지금 켜 둔 꾸밈 가운데 그 답에서 아무 정규식도 맡지 않은 자리를 그리는 것은 켠 대로 쓴다:
+ * 그 자리는 태그가 글자 그대로 보이는 곳이라 지킬 옛 모양이 없다(맞는 꾸밈을 다시 켜도 그 답만 안 그려졌다)
+ */
+function withSnapshot(i, list, raw = null, depth = null) {
     const snap = snapshotOf(i);
     if (!snap || !Array.isArray(list)) return null;
     let changed = false;
@@ -156,6 +160,20 @@ function withSnapshot(i, list) {
         changed = true;
         return { ...s, disabled };
     });
+    if (changed && typeof raw === 'string' && raw) {
+        let low = null, taken = null;
+        const lower = () => (low ??= raw.toLowerCase());
+        const ranged = s => (shownOn(s, depth) && mayMatch(s, raw, lower) ? rangesOf(s, raw) : []);
+        out.forEach((s, idx) => {
+            const now = list[idx];
+            if (s === now || !s.disabled || now.disabled || !isLook(now)) return;   // 그때 꺼짐 → 지금 켜 둔 꾸밈만
+            const mine = ranged(now);
+            if (!mine.length) return;
+            taken ??= out.flatMap(o => (o && !o.disabled ? ranged(o) : []));
+            if (!mine.some(r => overlaps(r, taken))) out[idx] = now;
+        });
+        changed = out.some((s, idx) => s !== list[idx]);
+    }
     return changed ? out : null;
 }
 
@@ -172,7 +190,7 @@ export function displayScriptsFor(i) {
     const m = chat[i];
     if (!m || m.is_user) return base;
     const name = baseName(i);
-    const snap = withSnapshot(i, base ?? allowedScripts());
+    const snap = withSnapshot(i, base ?? allowedScripts(), m.mes, chat.length - 1 - Number(i));
     const list = snap ?? base ?? allowedScripts();
     const tags = foreignTags(m.mes, name);
     const taken = [];

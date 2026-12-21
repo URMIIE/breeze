@@ -55,10 +55,17 @@ function unrecordedTexts() {
 const regexState = () => {
     try { return (manager()?.readPresetExtensionField({ path: 'regex_scripts' }) || []).map(x => (x?.disabled ? 0 : 1)).join(''); } catch { return ''; }
 };
-export async function pairAfterClick() {
+// 누르고 아직 보지 않은 토글들: 잇달아 누르면 먼저 온 확인이 그사이 누른 것까지 같이 봄(하나만 보면 둘째 토글의 짝이 켜진 채 남았음)
+const waiting = new Set();
+export async function pairAfterClick(clicked = null) {
+    if (clicked) waiting.add(clicked);
     const before = regexState();
     await new Promise(r => setTimeout(r, 400));
-    if (regexState() !== before) { pairSig = ''; return; }
+    if (regexState() !== before) {
+        waiting.delete(clicked);
+        pairSig = '';
+        return;
+    }
     pairLooks(true);
 }
 
@@ -78,10 +85,12 @@ function forgetUserChanges(mine, byId) {
     return changed;
 }
 
-/** 방금 눌러 끈 토글: 그 글의 형식을 그리는 켜진 꾸밈은, 같은 형식을 쓰는 다른 켜진 토글이 없고 화면에 기록 없는 그 형식 답도 없으면 같이 끔. 끈 [토글 이름, 정규식] 목록 */
-function dropForTurnedOff(order, before, enabled, scripts, mine) {
+/** 방금 눌러 끈 토글: 그 글의 형식을 그리는 켜진 꾸밈은, 같은 형식을 쓰는 다른 켜진 토글이 없고 화면에 기록 없는 그 형식 답도 없으면 같이 끔. 끈 [토글 이름, 정규식] 목록.
+ *  사용자가 누른 토글(clicked)만 본다: 프리셋 스크립트가 알아서 켜고 끄는 토글이 그사이 꺼진 것까지 세면, 누른 토글과 상관없는 꾸밈이 꺼졌다 */
+function dropForTurnedOff(order, before, enabled, scripts, mine, clicked) {
     const dropped = [];
-    const justOff = order.filter(e => e && !e.enabled && before.has(e.identifier)).map(e => promptManager.getPromptById(e.identifier)).filter(p => p?.content);
+    if (!clicked.size) return dropped;
+    const justOff = order.filter(e => e && !e.enabled && clicked.has(e.identifier) && before.has(e.identifier)).map(e => promptManager.getPromptById(e.identifier)).filter(p => p?.content);
     if (!justOff.length) return dropped;
     const kept = new Set(mine.kept);
     let shown = null;
@@ -115,13 +124,39 @@ function turnOnPairs(enabled, scripts, mine) {
 }
 
 /** 바꾼 켜짐을 프리셋에 적고, 열린 정규식 목록의 체크 칸 · 그린 덩어리 기억을 맞추고 알림 */
-async function applyChanges(pm, scripts, turned, dropped) {
+/** 알림을 눌러 되돌림: 방금 켠 짝은 끄고 끈 짝은 켠다. 다음 확인 때 forgetUserChanges 가 '사용자가 바꿈'으로 적어 그 짝은 다시 건드리지 않는다 */
+async function undoPair(name, onIds, offIds) {
+    const pm = manager();
+    if (!pm || nfc(currentPreset()) !== nfc(name)) return void toastr.warning('프리셋이 바뀌어서 되돌릴 수 없어요.', 'breeze');
+    const scripts = pm.readPresetExtensionField({ path: 'regex_scripts' });
+    if (!Array.isArray(scripts)) return;
+    let n = 0;
+    for (const s of scripts) {
+        const disabled = onIds.includes(s?.id) ? true : offIds.includes(s?.id) ? false : null;
+        if (disabled === null || !!s.disabled === disabled) continue;
+        s.disabled = disabled;
+        n++;
+        const box = document.querySelector(`#saved_preset_scripts [id="${CSS.escape(s.id)}"] .disable_regex`);
+        if (box) box.checked = disabled;
+    }
+    if (!n) return;
+    await pm.writePresetExtensionField({ path: 'regex_scripts', value: scripts });
+    renderCache.clear(); looseCache.clear();
+    pairSig = '';
+    toastr.info('짝인 정규식을 원래대로 돌렸어요.', 'breeze', { timeOut: 2500 });
+}
+
+async function applyChanges(pm, scripts, turned, dropped, name) {
     await pm.writePresetExtensionField({ path: 'regex_scripts', value: scripts });
     for (const [list, off] of [[turned, false], [dropped, true]]) for (const [, s] of list) { const box = document.querySelector(`#saved_preset_scripts [id="${CSS.escape(s.id)}"] .disable_regex`); if (box) box.checked = off; }
     renderCache.clear(); looseCache.clear();
     const say = (list) => list.map(([p, s]) => `${esc(p)} → ${esc(s.scriptName)}`).join('<br>');
-    if (turned.length) toastr.info(say(turned), '토글과 짝인 정규식도 켰어요', { escapeHtml: false, timeOut: 6000 });
-    if (dropped.length) toastr.info(say(dropped), '토글과 짝인 정규식도 껐어요', { escapeHtml: false, timeOut: 6000 });
+    const ids = (list) => list.map(([, s]) => s.id);
+    const undo = '<br><u>되돌리기</u>';
+    // 되돌린 짝은 다시 건드리지 않으므로, 알림을 닫으려고 누른 것은 빼고 '되돌리기' 글을 누른 때만 되돌림
+    const tell = (list, title, back) => toastr.info(say(list) + undo, title, { escapeHtml: false, timeOut: 6000 })?.find('u').on('click', back);
+    if (turned.length) tell(turned, '토글과 짝인 정규식도 켰어요', () => undoPair(name, ids(turned), []));
+    if (dropped.length) tell(dropped, '토글과 짝인 정규식도 껐어요', () => undoPair(name, [], ids(dropped)));
 }
 
 export async function pairLooks(fromClick = false) {
@@ -142,7 +177,9 @@ export async function pairLooks(fromClick = false) {
         const enabled = order.filter(e => e?.enabled).map(e => promptManager.getPromptById(e.identifier)).filter(p => p?.content);
         const before = lastEnabled.get(nfc(name));
         lastEnabled.set(nfc(name), new Set(order.filter(e => e?.enabled).map(e => e.identifier)));
-        const dropped = fromClick && before ? dropForTurnedOff(order, before, enabled, scripts, mine) : [];
+        const clicked = new Set(waiting);
+        waiting.clear();
+        const dropped = fromClick && before ? dropForTurnedOff(order, before, enabled, scripts, mine, clicked) : [];
         if (dropped.length) changed = true;
         // 켜진 토글 · 그 글 · 정규식 켜짐이 지난번과 같으면 다시 맞춰 보지 않음
         const sig = nfc(name) + '\u0001' + enabled.map(p => p.identifier + ':' + p.content.length).join(',') + '\u0001' + scripts.map(s => (s?.disabled ? 0 : 1)).join('') + '\u0001' + mine.declined.join(',');
@@ -153,7 +190,7 @@ export async function pairLooks(fromClick = false) {
         if (changed) savePairStore(store);
         if (!turned.length && !dropped.length) return;
         pairSig = '';   // 켠 뒤 상태로 다음에 다시 잼
-        await applyChanges(pm, scripts, turned, dropped);
+        await applyChanges(pm, scripts, turned, dropped, name);
     } catch (error) {
         console.warn('[Breeze] 짝 꾸밈 켜기 실패', error);
     } finally {

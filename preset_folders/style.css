@@ -176,6 +176,23 @@ body.etk-pf-nocolor .etk-pf-tinted { color: inherit; }
     border-radius: 8px; border: 1px solid var(--pf-line); cursor: pointer; font-size: .95em; }
 .etk-pf-pick > i:not(.etk-pf-dot) { margin-left: auto; font-size: .7em; opacity: .5; line-height: 1; }
 .etk-pf-pick:hover { background: var(--pf-soft); }
+/* 펼친 줄의 사본 목록: 줄 높이 38px, 다섯 줄까지 보이고 그 뒤는 안에서 스크롤 */
+.etk-pf-backups { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.etk-pf-blist { overflow-y: auto; min-height: 38px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--pf-line); padding: 0 8px; box-sizing: border-box; }
+.etk-pf-brow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 38px; font-size: .9em; min-width: 0; }
+.etk-pf-brow .etk-pf-btn { flex: none; height: 28px; padding: 0 10px; white-space: nowrap; }
+.etk-pf-bwhen { flex: none; font-variant-numeric: tabular-nums; }
+.etk-pf-bnote { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pf-muted); }
+.etk-pf-bdiff { padding: 0 0 8px; font-size: .82em; line-height: 1.5; color: var(--pf-muted); overflow-wrap: anywhere; }
+.etk-pf-carry:empty { display: none; }
+.etk-pf-btn:disabled { opacity: .45; pointer-events: none; }
+.etk-pf-cfrom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etk-pf-crow { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 4px 0; font-size: .9em; cursor: pointer; min-width: 0; }
+.etk-pf-crow:focus-visible { outline: 2px solid var(--pf-accent); outline-offset: -2px; border-radius: 6px; }
+.etk-pf-cdir { flex: none; width: 2.6em; color: var(--pf-muted); }
+.etk-pf-cname { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.etk-pf-chint { flex: 1 1 160px; white-space: normal; }
+.etk-pf-bempty { font-size: .85em; color: var(--pf-muted); padding: 4px 0 0 66px; }
 .etk-pf-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .etk-pf-favbtn[aria-pressed="true"] { color: inherit; border-color: color-mix(in srgb, var(--pf-fav) 60%, transparent); }
 .etk-pf-favbtn[aria-pressed="true"] i { color: var(--pf-fav); }
@@ -208,7 +225,8 @@ body.etk-pf-nocolor .etk-pf-tinted { color: inherit; }
 
 /* 휴대폰(breeze 창과 같은 너비 기준): 아래에서 올라오는 창, 왼쪽 폴더 목록 대신 위에 옆으로 미는 버튼 줄 */
 .etk-pf-win.etk-pf-sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto; border-radius: 16px 16px 0 0; border-bottom: 0; box-shadow: 0 -8px 30px rgb(0 0 0 / .2); }
-.etk-pf-sheet .etk-pf-top { flex-wrap: wrap; padding: 6px 12px; cursor: default; }
+/* 가로 간격 6px: 폭 375 에서 닫기 버튼만 아랫줄로 떨어지지 않게 */
+.etk-pf-sheet .etk-pf-top { flex-wrap: wrap; column-gap: 6px; padding: 6px 12px; cursor: default; }
 .etk-pf-sheet .etk-pf-handle { display: block; position: absolute; left: 50%; top: 4px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--pf-line); }
 .etk-pf-sheet .etk-pf-top { padding-top: 14px; }
 .etk-pf-sheet :is(.etk-pf-grip, .etk-pf-topsearch, .etk-pf-rz, .etk-pf-side) { display: none; }

@@ -18,11 +18,12 @@
 //   api.onWide?(): void       두 칸인데 오른쪽 칸이 비었을 때(처음 열 때, 창을 넓혔을 때). 넘겨받은 쪽이 push 로 채운다
 //   api.onShown?(page|null)   오른쪽 칸(휴대폰은 맨 위)에 보이는 화면이 바뀐 뒤. 첫 화면만 보이면 null
 //   api.onRect?(rect): void   PC 창을 옮기거나 크기를 바꾼 뒤 한 번, 같은 형식 {x, y, w, h}. 처음 크기로 되돌렸을 때는 null(기억한 것을 지우라는 뜻)
+//   api.askLeave?(): Promise<boolean>  저장하지 않은 글이 있는 화면(handle.dirty)을 치우기 전에 부른다. false 면 그대로 둔다
 //   api.phone?: boolean       휴대폰 패널로 그릴지. 없으면 창 폭 768 이하일 때 휴대폰
 //   api.phoneTop?: number     휴대폰 패널의 위 끝(화면 맨 위에서 px). 없으면 44. 내용이 짧은 패널(다시 번역, 채팅 전부 번역)을 낮게 띄울 때
 //   api.phoneHeightKey?: string  휴대폰 패널의 높이를 위 막대 · 머리를 끌어 바꾸게 하고 그 높이를 이 키로 기억한다(localStorage)
 // 휴대폰 패널은 위 막대 · 머리를 아래로 확 내리면 닫힌다(api.onClose, lib/sheet_drag.js)
-// Page = { title: string, sub?: string, whole?: boolean, open(view): { refresh?(), close?() } | void }
+// Page = { title: string, sub?: string, whole?: boolean, open(view): { refresh?(), close?(), dirty?() } | void }
 //   title 은 머리 제목이자, 그 위에 열린 화면의 '뒤로' 글이 된다
 //   view = { body: HTMLElement(스크롤 자리), foot: HTMLElement(맨 아래 고정 줄, 비어 있으면 안 보임), setHead }
 //   whole 이 true 인 화면(통짜 화면)은 view = { box, setHead } 를 받는다. box 는 머리 아래를 다 차지하는 높이 고정 상자이고,
@@ -30,7 +31,7 @@
 //   setHead({ title, sub, back }): 머리 글을 바꾼다. title 이 빈 글이면 머리에 제목을 보이지 않는다.
 //     back = { label, onBack } 이면 머리의 '뒤로'가 그 글로 보이고 onBack 을 부른다(화면 안쪽의 뒤로 가기).
 //     back 이 없거나 null 이면 프레임이 하던 대로 앞 화면으로 간다
-// 돌려주는 값: { push(page), back(), refresh(), close() }
+// 돌려주는 값: { push(page), back(), refresh(), close(), dirty() }
 //   refresh(): 휴대폰/PC 를 다시 가리고 보이는 화면들의 refresh()를 부른다
 
 import { esc, SV } from './text.js';
@@ -83,6 +84,21 @@ function headOf(stack, split) {
     return { back: top.back?.label ?? stack.at(-2).page.title, title: top.title ?? top.page.title };
 }
 
+/**
+ * 저장하지 않은 글이 있는 화면(handle.dirty)을 치우는 일(닫기, 뒤로, 오른쪽 화면 바꾸기)은 먼저 묻는다(api.askLeave).
+ * 없으면 묻지 않고 바로 한다
+ */
+function leaveGuard(root, stack, api) {
+    const dirtyIn = entries => entries.some(entry => entry.handle?.dirty?.());
+    function leaving(entries, go) {
+        if (!api.askLeave || !dirtyIn(entries)) return go();
+        api.askLeave().then(ok => {
+            if (ok && root.isConnected && entries.every(entry => stack.includes(entry))) go();
+        });
+    }
+    return { dirtyIn, leaving, askClose: () => leaving([...stack], api.onClose) };
+}
+
 export function mount(host, api) {
     const root = document.createElement('div');
     root.className = 'btr-frame btr-plan phone fix';
@@ -91,6 +107,7 @@ export function mount(host, api) {
     const head = root.querySelector('.btr-frame-head');
     const cols = root.querySelector('.btr-frame-cols');
     const stack = [];               // 열린 화면들: { page, view, handle, title?, back? }(title, back 은 화면이 setHead 로 알린 것)
+    const { dirtyIn, leaving, askClose } = leaveGuard(root, stack, api);
 
     const size = api.size ?? PC_DEFAULT;
     // 창 모양(휴대폰 패널 · PC 창, 옮기기, 폭과 크기 바꾸기)은 frame-window.js 가 맡는다. 폭이 바뀌면 fitSplit 으로 두 칸을 다시 가린다
@@ -163,7 +180,7 @@ export function mount(host, api) {
     }
 
     function onClick(event) {
-        if (event.target.closest('.btr-frame-x') || event.target === root.querySelector('.btr-frame-dim')) api.onClose();
+        if (event.target.closest('.btr-frame-x') || event.target === root.querySelector('.btr-frame-dim')) askClose();
         else if (event.target.closest('.btr-frame-back')) headBack();
     }
     // 머리의 '뒤로': 화면이 뒤로 가기를 맡았으면 그 화면에 넘기고, 아니면 앞 화면으로
@@ -173,7 +190,7 @@ export function mount(host, api) {
         else back();
     }
     function onKey(event) {
-        if (event.key === 'Escape') { event.stopPropagation(); api.onClose(); }
+        if (event.key === 'Escape') { event.stopPropagation(); askClose(); }
     }
 
     /** 새로 보이는 화면이 미끄러져 들어오게 한다. toward: 'in' 더 안쪽 화면으로, 'inback' 앞 화면으로 */
@@ -183,8 +200,8 @@ export function mount(host, api) {
         view.classList.add(`btr-frame-${toward}`);
     }
 
-    function back() {
-        if (stack.length < 2) return;
+    const back = () => { if (stack.length > 1) leaving([stack.at(-1)], goBack); };
+    function goBack() {
         const hadFocus = hasFocus();
         dropTop();
         layout(hadFocus);
@@ -192,7 +209,8 @@ export function mount(host, api) {
         stack[stack.length - 1].handle?.refresh?.();
     }
 
-    function push(page) {
+    const push = page => leaving(isSplit() && !page.whole ? stack.slice(1) : [], () => goPush(page));
+    function goPush(page) {
         // 두 칸에서는 오른쪽 칸의 화면을 바꾼다(오른쪽에 쌓지 않는다)
         const hadFocus = hasFocus(), split = isSplit();
         if (split && !page.whole) while (stack.length > 1) dropTop();
@@ -247,7 +265,7 @@ export function mount(host, api) {
 
     const dropSheetDrag = sheetDrag(panel, {
         zone: '.btr-frame-grip, .btr-frame-head',
-        close: () => api.onClose(),
+        close: askClose,
         active: () => shape.isPhone(),
         height: shape.phoneHeight,
     });
@@ -258,5 +276,5 @@ export function mount(host, api) {
     layout();
     shape.sizeWatch.observe(panel);
     panel.focus({ preventScroll: true });
-    return { push, back, refresh, close, isSplit, depth: () => stack.length };
+    return { push, back, refresh, close, isSplit, depth: () => stack.length, dirty: () => dirtyIn(stack) };
 }

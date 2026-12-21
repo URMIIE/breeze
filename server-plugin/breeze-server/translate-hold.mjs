@@ -128,7 +128,9 @@ function startUpstream(job, request, hosts) {
     for (const name of PASS_HEADERS) if (request.headers[name]) headers[name] = request.headers[name];
     const transport = request.socket?.encrypted ? https : http;
     const attempt = (at) => {
-        const req = transport.request({ host: hosts[at], port: request.socket?.localPort, method: 'POST', path: request.originalUrl, headers, agent: false, rejectUnauthorized: false });
+        // 연결은 보통 Agent 를 직접 만들어 쓴다. agent: false 는 Node 가 전역 Agent 와 같은 종류를 기본값으로 새로 만드는데,
+        // 실리태번이 사설 주소 차단을 켜면 전역 Agent 가 차단기라서 허용 목록이 빈 차단기가 생기고 127.0.0.1 이 막힌다
+        const req = transport.request({ host: hosts[at], port: request.socket?.localPort, method: 'POST', path: request.originalUrl, headers, agent: new transport.Agent(), rejectUnauthorized: false });
         job.upReq = req;
         req.on('response', res => onUpstream(job, res));
         req.on('error', (e) => {

@@ -17,7 +17,7 @@
 // 파일 이름: 새 번역기는 translation-status-<해시>.json 에 쓴다. 옛 번역기가 쓰는 llmt-screen-<해시>.json 은 읽기만 한다
 //   (새 파일이 아직 없을 때 처음 값으로). 같은 파일에 새 형식으로 쓰면 옛 번역기가 제 기록을 못 읽는다.
 
-import { keyOf, answer } from '../core/line-text.js';
+import { keyOf, answer, spreadLine } from '../core/line-text.js';
 import { hashOf } from './layers.js';
 
 /** 캐릭터 키(아바타 파일 이름, 그룹은 'group:id') → 새 파일 이름 / 옛 번역기의 파일 이름(읽기만) */
@@ -40,6 +40,8 @@ const isTemplate = id => id.startsWith('s:') && /\{\d\}/.test(id);
 /** 원문이 적혀 있는가(조각이 여럿인 줄은 조각이 다 비어 있으면 없는 것이다) */
 const hasSrc = row => [row.src].flat().some(Boolean);
 const srcOf = line => (line.nodes.length > 1 ? line.nodes.map(n => squash(n.nodeValue)) : line.text);
+/** 원문의 한 문장을 조각내 그린 줄이면 그 구간과 문장 [첫 조각, 끝 조각 다음, 문장](screen/lines.js scan 의 spread). 다시 번역받을 때 문장째로 묻는 데 쓴다 */
+const runOf = line => (line.spread ? [line.spread.from, line.spread.to, line.spread.text] : undefined);
 
 /** 받은 자료 → 줄 모음(Map). 옛 형식이면 바꿔 읽는다 */
 function readRows(data) {
@@ -134,15 +136,15 @@ function writers(state) {
         return true;
     }
     /** 모델 번역을 적는다. 직접 고친 줄은 다시 번역받기로 표시했을 때만 덮는다 */
-    function learnRow(id, t, src, from) {
+    function learnRow(id, t, src, from, run) {
         const old = rows.get(id);
         if (old?.hand && !old.redo) return;
-        put(id, clean({ t, src, seen: today(), at: from ?? old?.at }));
+        put(id, clean({ t, src, run, seen: today(), at: from ?? old?.at }));
     }
-    function giveUp(id, src, from) {
+    function giveUp(id, src, from, run) {
         const old = rows.get(id);
         if (old?.t != null) { if (old.redo) { delete old.redo; state.dirty = true; } return; }
-        put(id, clean({ t: null, src, seen: today(), at: from ?? old?.at }));
+        put(id, clean({ t: null, src, run, seen: today(), at: from ?? old?.at }));
     }
     const wanted = id => { const row = rows.get(id); return !row || !!row.redo; };
     return { touch, put, drop, learnRow, giveUp, wanted };
@@ -160,7 +162,7 @@ function lineTools(state, { touch, put, drop, learnRow, giveUp, wanted }) {
             return row.t;
         },
         /** 모델이 준 번역. from: 원문이 있던 곳(placer 가 만든 것, 모르면 안 준다) */
-        learn: (line, record, from) => learnRow(lineId(line), record, srcOf(line), from),
+        learn: (line, record, from) => learnRow(lineId(line), record, srcOf(line), from, runOf(line)),
         learnString: (text, value, from) => learnRow(stringId(text), value, text, from),
         /** 손으로 고친 번역. 늘 이긴다 */
         fix: (line, record) => put(lineId(line), clean({ ...rows.get(lineId(line)), t: record, src: srcOf(line), seen: today(), hand: 1, redo: undefined })),
@@ -174,7 +176,7 @@ function lineTools(state, { touch, put, drop, learnRow, giveUp, wanted }) {
             return true;
         },
         /** 보냈는데 원문 그대로 돌아온 것. 다시 보내지 않는다 */
-        gaveUp: (line, from) => giveUp(lineId(line), srcOf(line), from),
+        gaveUp: (line, from) => giveUp(lineId(line), srcOf(line), from, runOf(line)),
         gaveUpString: (text, from) => giveUp(stringId(text), text, from),
         /** 번역을 요청해야 하는가(없는 줄, 다시 번역받기로 표시한 줄) */
         wants: line => wanted(lineId(line)),
@@ -249,9 +251,10 @@ function item(id, row, isNow) {
     });
 }
 
-/** 다시 번역받을 때 모델에 보낼 글(조각이 여럿이면 ⟪n⟫ 번호표: screen/lines.js 의 ask 와 같은 형식) */
+/** 다시 번역받을 때 모델에 보낼 글(조각이 여럿이면 ⟪n⟫ 번호표, 문장을 조각내 그린 줄은 그 문장: screen/lines.js 의 ask 와 같은 형식) */
 function askText(id, row) {
     if (!hasSrc(row)) return '';
+    if (row.run) return row.run[2];
     if (Array.isArray(row.src)) return row.src.map((p, i) => `⟪${i + 1}⟫${p}`).join('');
     return row.src || '';
 }
@@ -361,7 +364,7 @@ function listRedo({ rows, put, today }) {
             if (!row) return 'rejected';
             const n = Array.isArray(row.src) ? row.src.length : 1, sent = askText(id, row);
             if (squash(reply).replace(/\s/g, '') === sent.replace(/\s/g, '')) { put(id, clean({ ...row, redo: undefined })); return 'unchanged'; }
-            const t = answer({ nodes: { length: n } }, reply);
+            const t = row.run ? spreadLine(row.src, { from: row.run[0], to: row.run[1], text: row.run[2] }, reply) : answer({ nodes: { length: n } }, reply);
             const slotsKept = (sent.match(/\{\d\}/g) || []).every(slot => String(reply).includes(slot));
             if (t == null || !slotsKept) return 'rejected';
             put(id, clean({ ...row, t, seen: today(), hand: undefined, redo: undefined }));

@@ -286,11 +286,13 @@ export const CLIENT_PATCHES = [
             configurable: true,
             enumerable: true,
             get() {
+                // 받기 전에 이름을 바꾼 프리셋은 지금 이름으로 물음(처음 이름으로는 파일이 없음)
+                const name = Object.keys(openai_setting_names).find(key => openai_setting_names[key] === i) ?? lazyPresetNames[i];
                 const xhr = new XMLHttpRequest();
                 xhr.open('POST', '/api/settings/get-preset', false);
                 for (const [k, v] of Object.entries(getRequestHeaders())) xhr.setRequestHeader(k, v);
-                xhr.send(JSON.stringify({ name: lazyPresetNames[i] }));
-                if (xhr.status !== 200) throw new Error(\`Could not load preset "\${lazyPresetNames[i]}" (\${xhr.status})\`);
+                xhr.send(JSON.stringify({ name }));
+                if (xhr.status !== 200) throw new Error(\`Could not load preset "\${name}" (\${xhr.status})\`);
                 const value = JSON.parse(xhr.responseText);
                 fill(value);
                 return value;

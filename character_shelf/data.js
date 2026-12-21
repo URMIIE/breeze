@@ -71,18 +71,23 @@ function hiddenByClosedFolder(entity, closedIds) {
 /**
  * 창 하나를 그릴 자료를 한 번에 읽는다(창을 열 때 · 바꾼 뒤에만 부름).
  * 차례는 실리태번 목록과 같은 정렬(getEntitiesList 가 사용자가 고른 정렬로 줄 세움).
- * all = 캐릭터 · 그룹 전부, shown = 닫힌 폴더에 든 것을 뺀 것, folders = 실리태번 목록에 보이는 폴더
+ * all = 캐릭터 · 그룹 전부, shown = 닫힌 폴더에 든 것을 뺀 것, folders = 실리태번 목록에 보이는 폴더.
+ * 항목의 inFolder = 닫힌 폴더에 들어 shown 에서 빠진 것이면 그 폴더 이름, 아니면 빈 글
  */
 export function readAll() {
     const entities = getEntitiesList({ doFilter: false });
     const tagEntities = entities.filter(e => e.type === 'tag');
-    const closedIds = tagEntities.filter(e => TAG_FOLDER_TYPES[e.item.folder_type] === TAG_FOLDER_TYPES.CLOSED).map(e => e.id);
+    const closedTags = tagEntities.filter(e => TAG_FOLDER_TYPES[e.item.folder_type] === TAG_FOLDER_TYPES.CLOSED);
+    const closedIds = closedTags.map(e => e.id);
     const all = [], shown = [];
     for (const entity of entities) {
         if (entity.type !== 'character' && entity.type !== 'group') continue;
         const entry = toEntry(entity);
         all.push(entry);
-        if (!hiddenByClosedFolder(entity, closedIds)) shown.push(entry);
+        const hidden = hiddenByClosedFolder(entity, closedIds);
+        // 이름으로 찾으면 닫힌 폴더에 든 것도 나옴: 그때 어느 폴더에 들었는지 보여 줄 이름
+        entry.inFolder = hidden ? closedTags.find(t => entitiesFilter.isElementTagged(entity, t.id))?.item.name || '' : '';
+        if (!hidden) shown.push(entry);
     }
     const byKey = new Map(all.map(e => [e.key, e]));
     // 실리태번 목록은 안에 보일 것이 없는 폴더를 숨김(검색하지 않을 때)

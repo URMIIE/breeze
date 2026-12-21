@@ -5,11 +5,12 @@
 // 옵션: separate(확장 칸에 따로 보이기, 켜면 확장 칸에 ‘프리셋 스탬프’ 줄, 끄면 설정은 breeze 세부 설정에만), chip(이름 줄 '토글 +n −n', 처음엔 켜짐)
 // 채팅 표시(이름 줄 표시, 메시지 버튼, 프리셋 스탬프 패널)는 ../preset_stamp/ 에. 따로 깔아 쓰는 확장에는 없는 breeze 쪽 화면이라 속 파일에 넣지 않음
 
-import { getGeneratingModel, getGeneratingApi, main_api, saveChatDebounced } from '../../../../../script.js';
+import { getGeneratingModel, getGeneratingApi, main_api, saveChatDebounced, is_send_press } from '../../../../../script.js';
 import { promptManager } from '../../../../openai.js';
 import { extension_settings } from '../../../../extensions.js';
 import { power_user } from '../../../../power-user.js';
 import { createPresetStamp, SHOW_ROWS } from '../lib/preset-stamp-core.js';
+import { readToggles } from '../lib/preset-stamp-info.js';
 import { fromInsert, fromStarter, isOther } from '../lib/who.js';
 import { twice } from '../lib/stopped.js';
 import { shareStyle, unshareStyle } from '../lib/util.js';
@@ -27,6 +28,53 @@ const core = createPresetStamp({
 });
 
 // ---------------- 설정 칸 · 켜기 · 끄기 ----------------
+
+// ---------------- 패널의 '같은 토글로': 지금 토글 읽기와 그 답 때 값으로 맞추기 ----------------
+// 채팅 완성일 때만. 실리태번이 켜고 끌 수 없게 둔 프롬프트는 읽을 때부터 빼서 맞출 목록에 들지 않음
+function togglesNow() {
+    const pm = promptManager;
+    if (main_api !== 'openai' || !pm?.activeCharacter) return null;
+    const allowed = (id) => { const prompt = pm.getPromptById(id); return prompt && pm.isPromptToggleAllowed(prompt) ? prompt : undefined; };
+    return readToggles(pm.getPromptOrderForCharacter(pm.activeCharacter), allowed);
+}
+function presetNow() {
+    try { return ctx().getPresetManager()?.getSelectedPresetName() || null; } catch { return null; }
+}
+/** list = [[identifier, 이름, 1 | 0], …] 대로 켜고 끔 → 바꾼 수. 프롬프트 목록을 다시 그리고 프리셋 설정에 저장 */
+function applyToggles(list) {
+    const pm = promptManager;
+    if (!pm?.activeCharacter) return 0;
+    const want = new Map(list.map(([id, , enabled]) => [id, !!enabled]));
+    let changed = 0;
+    for (const entry of pm.getPromptOrderForCharacter(pm.activeCharacter) || []) {
+        if (!want.has(entry.identifier) || !!entry.enabled === want.get(entry.identifier)) continue;
+        entry.enabled = want.get(entry.identifier);
+        changed++;
+    }
+    if (!changed) return 0;
+    if (typeof pm.renderDebounced === 'function') pm.renderDebounced();
+    else pm.render();
+    Promise.resolve(pm.saveServiceSettings()).catch(err => console.warn('[Breeze] 프리셋 스탬프', err));
+    return changed;
+}
+// 패널의 '같은 설정으로': 연결 프로필과 프리셋을 읽고 바꾸기. 이름으로 찾고, 목록에 없는 이름이면 바꾸지 않음
+const profiles = () => ctx().extensionSettings?.connectionManager || {};
+const profileNow = () => { const cm = profiles(); return cm.profiles?.find(p => p.id === cm.selectedProfile)?.name || null; };
+const hasProfile = (name) => !!name && !!profiles().profiles?.some(p => p.name === name);
+async function useProfile(name) {
+    if (!hasProfile(name)) return false;
+    await ctx().executeSlashCommandsWithOptions(`/profile await=true ${JSON.stringify(name)}`);
+    return profileNow() === name;
+}
+const presetValue = (name) => { try { return ctx().getPresetManager()?.findPreset(name); } catch { return undefined; } };
+const hasPreset = (name) => !!name && presetValue(name) !== undefined;
+async function usePreset(name) {
+    const value = presetValue(name);
+    if (value === undefined) return false;
+    await ctx().getPresetManager().selectPreset(value);
+    return presetNow() === name;
+}
+const toggleHost = { now: togglesNow, preset: presetNow, apply: applyToggles, profile: profileNow, hasProfile, useProfile, hasPreset, usePreset, busy: () => is_send_press };
 
 const DRAWER_ID = 'etk_preset_stamp_drawer';
 // 줄마다 알림(이름을 누르면 뜨는 것)과 패널(도장 아이콘으로 여는 것)을 따로 켬. 값은 settings().show 와 .panel
@@ -67,7 +115,7 @@ export function start(a) {
     api.rest(null);
     core.attach();
     shareStyle(STYLE_ID, STYLE_URL, 'pst');
-    marks.start(core, api);
+    marks.start(core, api, toggleHost);
     window.addEventListener('click', watchOther, true);   // 가장 앞 단계: 다른 쪽 누름 처리보다 먼저 지켜보기 시작
     on = true;
     placeDrawer();

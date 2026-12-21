@@ -5,11 +5,11 @@
 //   open {mine: [id], name: [키]}, nameFixed {이름: 키 또는 ''}, nameOrder [키], nameItems {키: [이름]}, nameLabels {키: 이름}, nameNotes {키: 메모},
 //   seen [이름](새 프리셋 알아채기)
 // 프리셋 칸(#settings_preset_openai)의 글이 프리셋 이름이다(값은 목록 번호).
-import { openai_settings, openai_setting_names, oai_settings } from '../../../../openai.js';
+import { openai_settings, openai_setting_names, oai_settings, promptManager } from '../../../../openai.js';
 import { pluginPost } from '../lib/plugin-api.js';
 import { emojiColor } from '../lib/emoji-color.js';
 import { koPrepare, koMatchPrepared } from '../lib/ko-match.js';
-import { sameKey, nameView, folderTree, autoGroups, pruneNameItems, assignAutoColors, currentColor } from './core.js';
+import { sameKey, nameView, folderTree, autoGroups, pruneNameItems, assignAutoColors, currentColor, toggleCarry, applyToggles } from './core.js';
 
 export const SELECT_ID = 'settings_preset_openai';
 export const LOOSE = '';          // 폴더 밖
@@ -422,6 +422,30 @@ export async function restorePreset(id, name) {
     S.seen = [...new Set([...S.seen, name])];
     save();
     return r;
+}
+
+// ───────── 다른 버전의 켜고 끈 토글 가져오기 ─────────
+// 지금 쓰는 프리셋은 화면에서 켜고 끈 상태(아직 프리셋 파일에 저장하지 않은 것까지), 그 밖은 실리태번이 들고 있는 프리셋 값
+const presetOf = (name) => (name === current() ? oai_settings : openai_settings[openai_setting_names[name]]);
+/** from 프리셋의 켜고 끈 상태를 to 로 가져오면 바뀔 토글(core.js toggleCarry) */
+export const carryPlan = (from, to) => toggleCarry(presetOf(from), presetOf(to));
+/**
+ * 고른 토글을 name 프리셋에 넣고 프리셋 파일에 저장한다. 지금 쓰는 프리셋이면 화면의 토글도 바로 바꾼다. 돌려주는 것: 바꾼 수.
+ * 파일에는 실리태번이 들고 있는 그 프리셋 값에 토글만 바꿔 넣어 보낸다(화면에서 고치고 아직 저장하지 않은 다른 값은 딸려 가지 않게)
+ */
+export async function carryToggles(name, changes) {
+    const stored = openai_settings[openai_setting_names[name]];
+    if (!stored) throw new Error('프리셋을 찾을 수 없어요');
+    const next = structuredClone(stored);
+    const n = applyToggles(next, changes);
+    const res = await fetch('/api/presets/save', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ apiId: 'openai', name, preset: next }) });
+    if (!res.ok) throw new Error(`프리셋을 저장하지 못했어요(${res.status})`);
+    applyToggles(stored, changes);
+    if (name !== current()) return n;
+    const live = applyToggles(oai_settings, changes);
+    if (typeof promptManager?.renderDebounced === 'function') promptManager.renderDebounced(); else promptManager?.render?.();
+    ctx().saveSettingsDebounced();
+    return Math.max(n, live);
 }
 
 /** 찾기: 초성(ㄹㅁㄴ → 레모나), 치는 중인 글자도 맞게. NFD 이름도 sameKey 로 NFC 로 맞춘 뒤 비교 */

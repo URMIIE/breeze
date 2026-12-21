@@ -12,6 +12,11 @@
 //   맨 위 메시지를 붙잡음 → 그 스크롤에 실리태번도 따라 내리기를 멈춰 화면이 앞 답에 남았다.
 //   글이 바뀐 즉시(MutationObserver, 다음 화면보다 먼저) 맨 아래로 두면 그 확장도 맨 아래로 보고 같이 내려간다.
 // 스크롤은 scrollTop 에 값을 넣는 것만 쓴다(부드러운 스크롤은 안 씀).
+// 이어 쓰기: 시작할 때 그 메시지의 글이 어디서 끝났는지(메시지 위에서부터의 높이)를 적어 두고, 끝나면 그 자리가 화면 위쪽에 오게 옮긴다(앞 글 몇 줄은 남김).
+//   전에는 이어 쓰기를 보지 않아, 끝나면 맨 아래에 있고 어디서부터 이어졌는지 거슬러 올라가 찾아야 했음. 이어진 글이 통째로 보이면 옮기지 않는다.
+// 그룹 채팅에서 여러 캐릭터가 이어서 답하는 한 차례(round): 첫 답의 첫머리에 머문다.
+//   전에는 다음 캐릭터가 답하기 시작하면 첫 답 지키기를 풀고 맨 아래로 맞춰서, 첫 답을 읽다가 끌려 내려가고 끝엔 마지막 답의 첫머리만 보였음.
+//   사람이 채팅을 만진 차례는 남은 답에 손대지 않고, 답이 붙을 때마다 실리태번이 맨 아래로 내리는 것만 되돌려 읽던 자리에 둔다(stay).
 // 다른 길로 붙은 답(스크립트의 /sendas, 백그라운드 답장, 그 밖의 확장): 실리태번이 직접 답을 받지 않으면 위의 시작 · 끝 이벤트가 없다.
 //   그래서 채팅 맨 끝에 새 AI 메시지 칸이 생기는 것을 지켜본다(어디서 붙였든 같은 규칙). 생기면 첫머리로 옮기고, 잠깐 동안은 다른 코드가 맨 아래 · 가운데로 옮기면 다시 첫머리로 돌린다.
 //   채팅을 열어 통째로 그릴 때(칸이 한꺼번에 여럿 생김)와 실리태번이 답을 받는 중(위의 길이 맡음)은 보지 않는다.
@@ -31,6 +36,7 @@ const HOLD_MS = 3000;
 // 까닭: 문제 보고에서 본 것: 답 끝 직후 답 칸 높이가 171px(글 16000자)이라 '통째로 보임'으로 보고 안 옮김,
 //   그 뒤 칸이 다시 그려져 길어졌는데(MESSAGE_RECEIVED 1.3초, 보낸 말 지운 뒤 다시 그림 1.1초) 3초 지키기가 끝나 맨 아래에 남았음
 const HOLD_MAX = 15000;       // 끝난 뒤 맨 아래로 다시 내리는 것을 되돌리는 한도. 스크립트 끝의 메시지 지우기가 내린 것이 끝난 뒤 0.95초(PC에서 잼, 휴대폰은 안 잼)
+const KEEP_ABOVE = 72;        // 이어 쓰기 뒤 이어진 곳 위로 남겨 보여 줄 앞 글 높이(세 줄쯤)
 const GESTURES = ['wheel', 'touchmove', 'pointerdown'];
 const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/;
 
@@ -39,6 +45,10 @@ let armed = null, hold = null, follow = null;
 let touched = false;   // 받는 동안 사람이 만졌나
 let jumpedTo = null;   // 우리가 마지막으로 첫머리로 옮겨 둔 scrollTop(다른 확장의 쓰기가 같은 자리인지 견줌)
 let watchWrites = null;
+let round = null;      // 그룹 채팅의 한 차례: { first: 첫 답 메시지, touched: 사람이 만졌나, over: 차례가 끝났나 }
+let stay = null;       // 사람이 만진 차례에서 읽던 자리 지키기: { spot, watch, onScroll, timer }
+let lastGesture = 0, pointerHeld = false;   // 스크롤 막대를 끄는 동안은 누른 채라 이벤트가 더 안 옴
+const onPointerUp = () => { pointerHeld = false; lastGesture = Date.now(); };
 const resting = restOnce(() => api);
 let added = null, openedAt = 0, known = 0, openedChat = null;   // 다른 길로 붙은 답 지켜보기
 const OPEN_MS = 8000;       // 채팅을 연 뒤 이 사이에 이미 있던 칸을 채운 답도 새 답으로 챙김(onRendered)
@@ -59,16 +69,34 @@ function stopFollow() { follow?.disconnect(); follow = null; }
 
 // 다른 확장의 조용한 요청(quiet) · 이어 쓰기 · 대신 쓰기는 보지 않음(받던 답의 표시를 덮어쓰지 않게)
 function onStarted(type, _opts, dryRun) {
-    if (dryRun || !TYPES.has(type)) return;
+    if (dryRun) return;
+    if (round?.over) round = null;
+    if (type !== 'continue' && !TYPES.has(type)) return;
     // 중간 메시지 스와이프(실리태번이 지난 메시지를 다시 만드는 경우): 답이 맨 끝에 붙지 않으니 맨 아래 따라가기와 첫머리로 옮기기를 모두 안 함
     //   까닭: 문제 보고에서 본 것: 본체의 '보던 자리 지키기'와 맨 아래 따라가기가 답 받는 2분 내내 화면을 오르내림.
     //   원래 실리태번에서는 스와이프 대상이 늘 마지막 메시지라 이 조건에 걸리지 않음
     // QR 책장이 중간 메시지의 QR 답을 다시 돌리는 중(그 답 받기는 normal 로 옴)도 같음: 화면은 qr_shelf/run.js 가 지킴
-    if ((type === 'swipe' && getNextMessageId('swipe') !== api.ctx().chat.length - 1) || replyShare.midRerun) {
+    if ((type === 'swipe' && getNextMessageId('swipe') !== api.ctx().chat.length - 1) || (type !== 'continue' && replyShare.midRerun)) {
         disarm();
         log('답 받기 시작(중간 메시지 다시 만들기) → 손대지 않음');
         return;
     }
+    // 그룹 채팅의 둘째 답부터: 사람이 만진 차례면 손대지 않고, 아니면 첫 답 첫머리를 그대로 지킴(맨 아래로 맞추지 않음)
+    if (round?.touched) {
+        endHold(); stopFollow();
+        armed = { from: api.ctx().chat.length, type, skip: true, noFollow: true };
+        return log('답 받기 시작(그룹 다음 답, 사람이 만진 차례) → 손대지 않음');
+    }
+    const first = round?.first && api.ctx().chat.includes(round.first) ? round.first : null;
+    if (first) {
+        stopFollow();
+        touched = false;
+        armed = { from: api.ctx().chat.length, type, keep: first, noFollow: true };
+        log('답 받기 시작(그룹 다음 답) → 첫 답 첫머리에 머묾');
+        return jumpAndHold(first, '그룹 다음 답', { stay: () => !!armed?.keep });
+    }
+    // 그룹 차례 안에서 실리태번이 스스로 이어 쓰는 것은 위에서 다음 답과 같게 다룸
+    if (type === 'continue') return onContinue();
     endHold();
     touched = false;
     jumpedTo = null;
@@ -77,10 +105,64 @@ function onStarted(type, _opts, dryRun) {
     startFollow();   // 실리태번도 답 받기를 시작할 때 맨 아래로 내린다(script.js generate 의 scrollLock = false)
 }
 
+// 방금 끝난 답 { message, offset, at }. 자동 이어 쓰기는 답이 끝나고 채팅을 저장한 뒤 바로 시작하므로,
+// 이 시간 안에 사람이 아무것도 누르지 않았는데 같은 답을 이어 쓰면 자동으로 봄
+const AUTO_CONTINUE_MS = 10000;
+let lastEnd = null;
+function autoContinued(message) {
+    if (!api.ctx().powerUserSettings?.auto_continue?.enabled) return false;
+    if (lastEnd?.message !== message || lastGesture > lastEnd.at) return false;
+    return Date.now() - lastEnd.at < AUTO_CONTINUE_MS;
+}
+
+// 이어 쓰기 시작: 마지막 메시지의 글이 지금 끝나는 높이를 적어 둠(끝나면 그 자리로). 맨 아래 따라가기는 실리태번에 맡김
+function onContinue() {
+    const list = api.ctx().chat, message = list[list.length - 1];
+    const mes = message && mesOf(message), body = mes?.querySelector('.mes_text');
+    if (!body) return;
+    endHold();
+    touched = false;
+    jumpedTo = null;
+    // 답이 짧아 실리태번이 스스로 이어 쓰는 것(자동 이어 쓰기)은 받던 답의 계속이라, 끝나면 그 답을 옮기려던 자리로
+    if (autoContinued(message)) {
+        armed = { from: list.length, type: 'continue', offset: lastEnd.offset, noFollow: true };
+        return log('자동 이어 쓰기 시작 → 끝나면 받던 답의 자리로');
+    }
+    const end = Math.round(body.getBoundingClientRect().bottom - mes.getBoundingClientRect().top);
+    armed = { from: list.length, type: 'continue', offset: Math.max(0, end - KEEP_ABOVE), noFollow: true };
+    log(`이어 쓰기 시작, 글 끝 ${end}px → 끝나면 그 자리로`);
+}
+
+// 사람이 만진 그룹 차례: 답이 붙을 때 실리태번이 맨 아래로 내린 것(한 번에 멀리, 사람이 방금 옮긴 것이 아님)만 읽던 자리로 되돌림
+function startStay() {
+    if (stay) return;
+    const check = () => {
+        if (!stay) return;
+        const now = chat.scrollTop;
+        // 맨 아래인지는 '맨 아래 가까이'로 봄: 내린 직후 받는 글이 늘어 딱 맨 아래가 아닐 때가 있음
+        const byHand = pointerHeld || Date.now() - lastGesture < 400;
+        if (!byHand && now - stay.spot > chat.clientHeight / 3 && gap() < chat.clientHeight * 1.5) { chat.scrollTop = stay.spot; log(`만진 차례: 맨 아래로 내려간 것을 읽던 자리로 되돌림(${Math.round(now - stay.spot)}px)`); return; }
+        stay.spot = now;
+    };
+    stay = { spot: chat.scrollTop, watch: new MutationObserver(check), onScroll: check, timer: 0 };
+    stay.watch.observe(chat, { childList: true, subtree: true, characterData: true });
+    chat.addEventListener('scroll', check, { passive: true });
+}
+function endStay() {
+    if (!stay) return;
+    clearTimeout(stay.timer);
+    stay.watch.disconnect();
+    chat.removeEventListener('scroll', stay.onScroll);
+    stay = null;
+}
+
 function disarm() { armed = null; touched = false; jumpedTo = null; endHold(); stopFollow(); }
 
 function onGesture(e) {
     if (e.type === 'keydown' && (!NAV_KEYS.test(e.key) || e.target?.closest?.('input, textarea, select, [contenteditable]'))) return;
+    lastGesture = Date.now();
+    if (e.type === 'pointerdown') pointerHeld = true;
+    if (stay) stay.spot = chat.scrollTop;
     // 답을 받는 동안: 맨 아래로 맞추기만 멈춤(끝나면 옮기는 것은 그대로)
     if (!hold && (armed || follow)) {
         if (!touched) log(`만짐(${e.type}) → 맨 아래로 맞추기 멈춤`);
@@ -89,6 +171,8 @@ function onGesture(e) {
         return;
     }
     if (hold) log(`만져서 그만둠(${e.type})`);
+    // 그룹 차례에서 첫 답을 본 뒤 만졌으면 남은 답은 읽던 자리에 둠
+    if (round && !round.over && round.first && !round.touched) { round.touched = true; startStay(); }
     disarm();
 }
 
@@ -111,14 +195,15 @@ function offStart(top, height, view) {
     return Math.abs(top) >= AT_BOTTOM;
 }
 
-function jump(message, why) {
+// off: 메시지 위에서부터 이만큼 내려간 자리를 화면 위에 둠(이어 쓰기의 이어진 곳). 0 이면 첫머리
+function jump(message, why, off = 0) {
     const mes = mesOf(message);
     if (!mes) return log(`${why}: 답 칸을 못 찾음`);
-    const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top;
-    if (!offStart(top, mes.offsetHeight, chat.clientHeight)) { if (why !== '되돌림') log(`${why}: 안 옮김(통째로 보이거나 첫머리가 이미 위), 첫머리 ${Math.round(top)}px, 높이 ${mes.offsetHeight}, 화면 ${chat.clientHeight}`); return; }
+    const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top + off;
+    if (!offStart(top, mes.offsetHeight - off, chat.clientHeight)) { if (why !== '되돌림') log(`${why}: 안 옮김(통째로 보이거나 첫머리가 이미 위), 첫머리 ${Math.round(top)}px, 높이 ${mes.offsetHeight - off}, 화면 ${chat.clientHeight}`); return; }
     chat.scrollTop += top;
     jumpedTo = chat.scrollTop;
-    log(`${why}: ${Math.round(top)}px 옮김 → 첫머리 ${topOf(mes)}px, 맨 아래에서 ${gap()}px`);
+    log(`${why}: ${Math.round(top)}px 옮김 → 첫머리 ${topOf(mes) + off}px, 맨 아래에서 ${gap()}px`);
 }
 
 /** QR 책장이 QR 답을 스와이프로 다시 받는 동안은 새 답 칸을 숨기고 그 글을 그 QR 답 칸(마지막 메시지 표시가 붙은 칸)에 옮겨 그린다
@@ -132,22 +217,22 @@ function shownReply(message) {
 }
 
 /** 첫머리로 옮기고, 잠깐 동안 다른 코드가 맨 아래 · 다른 자리로 옮기면 되돌린다(사람이 만지면 disarm 이 그만두게 함) */
-function jumpAndHold(message, why) {
+function jumpAndHold(message, why, { offset = 0, stay: keepOn = null } = {}) {
     if (resting.on) return log(`${why}: 안 옮김(다른 확장이 같은 일을 해서 쉼)`);
     message = shownReply(message);
-    jump(message, why);
+    jump(message, why, offset);
     endHold();
-    watchOthers(message);
+    watchOthers(message, offset);
+    const off = (mes) => { const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top + offset; return atBottom() || offStart(top, mes.offsetHeight - offset, chat.clientHeight); };
     const onScroll = () => {
         const mes = mesOf(message);
-        if (!mes) return;
-        const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top;
-        if (atBottom() || offStart(top, mes.offsetHeight, chat.clientHeight)) jump(message, '되돌림');
+        if (mes && off(mes)) jump(message, '되돌림', offset);
     };
     const begun = Date.now();
-    const done = () => { const mes = mesOf(message); log(`지키기 끝(${((Date.now() - begun) / 1000).toFixed(1)}초): 첫머리 ${mes ? topOf(mes) : '?'}px, 맨 아래에서 ${gap()}px`); endHold(); };
+    // keepOn 이 참인 동안(그룹의 다음 답을 받는 중)은 시간이 다 돼도 지키기를 이어 감
+    const done = () => { if (hold && keepOn?.()) { hold.timer = setTimeout(done, 1000); return; } const mes = mesOf(message); log(`지키기 끝(${((Date.now() - begun) / 1000).toFixed(1)}초): 첫머리 ${mes ? topOf(mes) : '?'}px, 맨 아래에서 ${gap()}px`); endHold(); };
     hold = { timer: setTimeout(done, HOLD_MS), onScroll, raf: 0, grow: null, size: null, sized: null };
-    replyShare.replyHold = message;
+    replyShare.replyHold = offset ? null : message;   // QR 책장은 이 값을 '첫머리를 지키는 답'으로 씀
     chat.addEventListener('scroll', onScroll, { passive: true });
     // 칸이 다시 그려지거나 자람: 다음 화면에 한 번 다시 맞추고 지키기를 늘림(한도 HOLD_MAX)
     const recheck = () => {
@@ -156,8 +241,7 @@ function jumpAndHold(message, why) {
         const mes = mesOf(message);
         if (mes && mes !== hold.sized) { hold.size.disconnect(); hold.size.observe(mes); hold.sized = mes; }
         if (!mes) return;
-        const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top;
-        if (atBottom() || offStart(top, mes.offsetHeight, chat.clientHeight)) jump(message, '다시 그려짐');
+        if (off(mes)) jump(message, '다시 그려짐', offset);
         clearTimeout(hold.timer);
         const left = HOLD_MAX - (Date.now() - begun);
         hold.timer = setTimeout(done, Math.max(0, Math.min(HOLD_MS, left)));
@@ -221,22 +305,23 @@ function onRendered(id, type) {
 
 /** 받는 동안 올려 읽다가 맨 아래로 돌아오면 다시 맨 아래로 맞춤 */
 function onChatScroll() {
-    if (touched && armed && !hold && !follow && atBottom()) startFollow();
+    if (touched && armed && !armed.noFollow && !hold && !follow && atBottom()) startFollow();
 }
 
 function onChatChanged() {
     // 같은 채팅을 막 연 것으로 이미 쳤으면(답 채우기가 먼저 옴) 그때 건 첫머리 지키기는 두고, 연 때도 그대로
     if (chatNow() === openedChat && hold) { armed = null; stopFollow(); }
     else { disarm(); openedAt = Date.now(); }
+    round = null; endStay();
     openedChat = chatNow();
     known = api.ctx().chat.length;
 }
 
 // 지키는 동안 다른 확장이 채팅 칸을 옮기면: 새 답 첫머리 자리면 same, 다른 자리를 두 번 넘게 쓰면 clash
-function watchOthers(message) {
+function watchOthers(message, offset = 0) {
     watchWrites?.stop();
-    // 그 답 첫머리를 맨 위에 두는 scrollTop
-    const startOf = (mes) => chat.scrollTop + (mes.getBoundingClientRect().top - chat.getBoundingClientRect().top);
+    // 그 답 첫머리(이어 쓰기는 이어진 곳)를 맨 위에 두는 scrollTop
+    const startOf = (mes) => chat.scrollTop + (mes.getBoundingClientRect().top - chat.getBoundingClientRect().top) + offset;
     // 조금만 옮기는 쓰기(제자리 맞추기)는 lib/scroll-rival.js 가 뺌
     watchWrites = watchScrollRival(chat, {
         ms: HOLD_MS,
@@ -276,14 +361,19 @@ function onEnded() {
     // 실리태번의 맨 아래 내리기는 다음 화면 직전에 돌므로 그 뒤에 옮김.
     // 멈춤을 누르면 끝 이벤트 바로 뒤에 멈춤 이벤트가 와서 armed 가 비므로 여기서 걸러짐
     // 답 메시지는 끝 이벤트 때 바로 잡아 둠: 두 화면 뒤에 찾으면 그사이 QR 이 보낸 말을 지워 번호가 당겨져 못 찾았음
-    const early = replyOf(run);
+    const early = run.keep ? null : replyOf(run);
+    if (early) lastEnd = { message: early, offset: run.offset || 0, at: Date.now() };
+    // 그룹의 첫 답은 여기서 바로 기억함: 다음 캐릭터의 답 받기가 두 화면이 지나기 전에 시작되면 아래에서 기억할 틈이 없었음
+    if (round && !round.first && run.type === 'normal' && early) round.first = early;
     requestAnimationFrame(() => requestAnimationFrame(() => {
         if (armed !== run) return log('답 끝: 안 옮김(그사이 멈춤, 새 요청)');
         armed = null;
-        const message = (early && api.ctx().chat.includes(early) ? early : null) ?? replyOf(run);
+        if (run.skip) return log('답 끝: 안 옮김(그룹 다음 답, 사람이 만진 차례)');
+        const message = run.keep ? (api.ctx().chat.includes(run.keep) ? run.keep : null) : (early && api.ctx().chat.includes(early) ? early : null) ?? replyOf(run);
         if (!message) return log('답 끝: 답 메시지가 아직 없음 → 새 답 칸이 붙으면 옮김');
         if (chat.querySelector('#curEditTextarea')) return log('답 끝: 안 옮김(수정 칸 열림)');
-        jumpAndHold(message, '답 끝');
+        if (round && !round.first && run.type === 'normal') round.first = message;
+        jumpAndHold(message, run.keep ? '그룹 다음 답 끝' : '답 끝', { offset: run.offset || 0, stay: () => !!armed?.keep });
     }));
 }
 
@@ -296,6 +386,9 @@ export function start(a) {
     ev.on('GENERATION_ENDED', onEnded);
     ev.on('GENERATION_STOPPED', disarm);
     ev.on('CHAT_CHANGED', onChatChanged);
+    ev.on('GROUP_WRAPPER_STARTED', () => { round = { first: null, touched: false, over: false }; endStay(); });
+    // 차례가 끝난 뒤에도 잠깐은 실리태번이 맨 아래로 내려서, 읽던 자리 지키기는 조금 더 둠
+    ev.on('GROUP_WRAPPER_FINISHED', () => { if (round) round.over = true; if (stay) stay.timer = setTimeout(endStay, HOLD_MS); });
     // 메시지가 지워지면 본 개수도 줄임: QR 이 보낸 말을 지운 뒤 다시 붙는 답 칸이 '이미 본 번호'로 걸려 새 답으로 안 셌음
     ev.on('MESSAGE_DELETED', () => { known = Math.min(known, api.ctx().chat.length); });
     ev.on('CHARACTER_MESSAGE_RENDERED', onRendered);
@@ -306,14 +399,19 @@ export function start(a) {
     chat.addEventListener('scroll', onChatScroll, { passive: true });
     for (const g of GESTURES) chat.addEventListener(g, onGesture, { capture: true, passive: true });
     document.addEventListener('keydown', onGesture, { capture: true, passive: true });
+    for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, onPointerUp, { capture: true, passive: true });
 }
 
 export function stop() {
     events?.off(); events = null;
     for (const g of GESTURES) chat?.removeEventListener(g, onGesture, true);
     document.removeEventListener('keydown', onGesture, true);
+    for (const t of ['pointerup', 'pointercancel']) window.removeEventListener(t, onPointerUp, true);
+    pointerHeld = false;
     added?.disconnect(); added = null;
     chat?.removeEventListener('scroll', onChatScroll);
     disarm();
+    lastEnd = null;
+    round = null; endStay();
     resting.reset();
 }

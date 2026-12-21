@@ -20,7 +20,7 @@ const freshFilter = () => ({ fav: false, group: false, folder: false, tags: { se
 export function freshState() {
     return {
         layout: 'shelf', query: '', sort: -1, sortOpen: false, filter: freshFilter(),
-        picking: false, selected: new Set(), anchor: null, rowTagKey: null, tagQuery: '', bulkTagOpen: false, scroll: 0,
+        picking: false, selected: new Set(), anchor: null, rowTagKey: null, tagQuery: '', bulkTagOpen: false, scroll: 0, heroLeft: 0,
     };
 }
 
@@ -48,7 +48,9 @@ function filtered(S) {
     // 폴더만 보기: 실리태번처럼 걸러내기에 건 태그의 폴더는 뺌
     const tagged = new Set([...f.tags.selected, ...f.tags.excluded]);
     if (f.folder) return { folders: S.data.folders.filter(x => !tagged.has(x.id) && (!q || koNameHit(x, q))) };
-    let list = byTag ? tagBase(S, f.tags.selected).filter(e => tagMatch(e, f.tags)) : S.data.shown;
+    // 이름으로 찾을 땐 닫힌 폴더에 든 것도 찾음: 폴더를 열어 봐야만 나오면 어디 넣었는지 잊은 캐릭터를 못 찾았음
+    const base = q ? S.data.all : byTag ? tagBase(S, f.tags.selected) : S.data.shown;
+    let list = byTag ? base.filter(e => tagMatch(e, f.tags)) : base;
     if (f.fav) list = list.filter(e => e.fav);
     if (f.group) list = list.filter(e => e.type === 'group');
     if (q) list = list.filter(e => koNameHit(e, q));
@@ -64,10 +66,10 @@ const selectedEntries = (S) => [...S.lib.selected].map(k => S.data.byKey.get(k))
 
 // ── 그리기 ──
 function topHtml(S) { return libTopHtml(S.lib, data.SORTS, tagWork.allTags()); }
-/** 선반: 찾기 칸에 글자가 있으면 이름이 맞는 카드 격자(닫힌 폴더에 든 것은 빼고) */
+/** 선반: 찾기 칸에 글자가 있으면 이름이 맞는 카드 격자(닫힌 폴더에 든 것도 찾음) */
 function shelfPart(S) {
     const q = koPrepare(S.lib.query);
-    const hits = q ? S.data.shown.filter(e => koNameHit(e, q)) : null;
+    const hits = q ? S.data.all.filter(e => koNameHit(e, q)) : null;
     return `<div class="bcs-shelf-main">${shelfMainHtml(data.shelfOf(S.data, S.lib.heroSeed), S.data.folders, hits, Date.now())}</div>`;
 }
 function listPart(S) {
@@ -87,6 +89,9 @@ export function paint(S) {
     S.body.innerHTML = libraryHtml({ top: topHtml(S), list: listPart(S), bulk: bulkPart(S) }, S.lib);
     const box = $in(S, '.bcs-list');
     if (box) box.scrollTop = S.lib.scroll;
+    // 배너로 정보 화면에 갔다 돌아오면 보던 배너 그대로
+    const heroes = $in(S, '.bcs-heroes');
+    if (heroes) heroes.scrollLeft = S.lib.heroLeft;
     heroRotate.watch(S.body);
 }
 
@@ -139,6 +144,7 @@ export function enter(S) {
 /** 폴더 · 정보 화면으로 갈 때 목록 스크롤을 적어 둠(돌아오면 paint 가 되돌림) */
 export function keepScroll(S) {
     S.lib.scroll = $in(S, '.bcs-list')?.scrollTop || 0;
+    S.lib.heroLeft = $in(S, '.bcs-heroes')?.scrollLeft || 0;
 }
 
 // ── 바꾼 뒤 다시 읽기 ──

@@ -176,16 +176,23 @@ function listen() {
     eventSource.on(eventTypes.CHAT_CHANGED, onChatChanged);
 }
 
-/** 패널을 새로 연다(열려 있던 패널은 닫는다). needChat: 채팅이 없으면 열지 않는다 */
+/** 저장하지 않은 글을 버릴지 묻는다 @returns {Promise<boolean>} 버리기로 했으면 true */
+async function askDiscard() {
+    const c = context(), html = '<h3>고친 것을 버릴까요?</h3>저장하지 않고 나가면 고친 내용이 사라져요.';
+    return Boolean(await c.callGenericPopup(html, c.POPUP_TYPE.CONFIRM, '', { okButton: '버리기', cancelButton: '계속 고치기' }));
+}
+
+/** 패널을 새로 연다(열려 있던 패널은 닫는다, 저장하지 않은 글이 있으면 먼저 묻는다). needChat: 채팅이 없으면 열지 않는다 */
 async function show(page, options = {}, needChat = true) {
     if (needChat && !hasChat(context())) { notice('채팅을 먼저 열어 주세요.'); return false; }
+    if (floating.frame?.dirty() && !(await askDiscard())) return false;
     close();
     listen();
     const [into] = await Promise.all([panelRoot(), layers.ready(), api.memory.ready()]);
     // 기다리는 사이 다른 누름이 패널을 열었으면 닫는다(패널이 둘 뜨지 않게)
     const shownPage = await page();
     close();
-    floating.frame = mountFrame(into, { page: shownPage, onClose: close, rect: savedRect(SMALL_RECT_KEY), onRect: keepRect(SMALL_RECT_KEY), ...options });
+    floating.frame = mountFrame(into, { page: shownPage, onClose: close, askLeave: askDiscard, rect: savedRect(SMALL_RECT_KEY), onRect: keepRect(SMALL_RECT_KEY), ...options });
     markOpen(true);
     return true;
 }

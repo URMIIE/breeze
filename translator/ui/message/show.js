@@ -18,7 +18,7 @@ import { mount as mountView } from './view.js';
 import { mount as mountEdit } from './edit.js';
 import { mount as mountLive } from './live.js';
 import { createPlace } from '../../../lib/keep-place.js';
-import { applyOrigSize } from './prefs.js';
+import { applyOrigSize, applyOrigLook } from './prefs.js';
 import { onClosed } from '../../job/closed.js';
 import { match, mark, guess, cutSource, wholeRows, editParagraphs } from '../../store/pairs.js';
 import { viewOf, translationOf, attach, detach } from '../../store/message.js';
@@ -36,9 +36,17 @@ function screenRules(scripts, isUser) {
         .filter(Boolean);
 }
 
+/** 고친 번역을 버릴지 묻는다 @returns {Promise<boolean>} 버리기로 했으면 true */
+async function askDiscard(c) {
+    const html = '<h3>고친 것을 버릴까요?</h3>저장하지 않고 닫으면 고친 번역이 사라져요.';
+    const ok = await c.callGenericPopup(html, c.POPUP_TYPE.CONFIRM, '', { okButton: '버리기', cancelButton: '계속 고치기' });
+    return Boolean(ok);
+}
+
 export function mountShow(api) {
     const chat = document.getElementById('chat');
     applyOrigSize();
+    applyOrigLook();
     const place = createPlace(chat);
     let editing = null;   // 열린 수정 화면: { id, body, host, handle, from }. from 은 열기 전에 읽던 자리
 
@@ -85,7 +93,7 @@ export function mountShow(api) {
         return body.closest('.mes').querySelector('.edit_textarea') ? null : body;
     }
     const live = mountLive({
-        bodyOf: liveBody, clean: api.clean, keepSource: () => api.view().main === 'src',
+        bodyOf: liveBody, clean: api.clean, keepSource: () => api.view().main === 'src', attach: (el, text) => view.preview(el, text),
         shown: (text, id) => { const message = api.context().chat?.[id]; return message ? shownText(text, rulesFor(id, message)) : ''; },
     });
     onClosed(live.handle);
@@ -109,6 +117,13 @@ export function mountShow(api) {
         if (back && from && body.isConnected) place.restore(from);
         if (repaint) paint(id);
     }
+
+    /**
+     * 수정 화면을 닫아도 되나: 고친 것이 없으면 바로 true, 있으면 버릴지 묻는다.
+     * 사람이 눌러서 닫히는 길(취소, 재번역, 다른 수정 열기, 실리태번 연필, 번역 지우기)에서 부른다.
+     * 스와이프, 메시지 삭제, 채팅 바꾸기처럼 본문이 이미 바뀐 뒤에 닫히는 길은 묻지 않는다
+     */
+    const mayLeave = async () => !editing?.handle.dirty() || askDiscard(api.context());
 
     /** 고친 번역을 붙인다. 열어 둔 사이 메시지나 스와이프가 바뀌었으면 붙이지 않는다 */
     async function save(id, guard, shape) {
@@ -140,13 +155,16 @@ export function mountShow(api) {
         return found?.translation[at]?.start;
     }
 
-    function openEdit(id, at = -1, el = null) {
+    async function openEdit(id, at = -1, el = null) {
         const message = api.context().chat?.[id], body = messageBody(id);
         if (!message || !body) return;
         // 실리태번 메시지 수정 칸은 본문(.mes_text) 안에 들어간다: 본문을 가리면 그 칸도 가려진다
         if (body.querySelector('.edit_textarea')) { notice('메시지 수정을 먼저 끝내 주세요.'); return; }
         if (api.busy(message)) { notice('번역하는 중에는 고칠 수 없어요.'); return; }
         if (viewOf(message) === 'none') { notice('고칠 번역이 없어요. 먼저 번역해 주세요.'); return; }
+        // 열려 있는 수정 화면(이 메시지 것이든 다른 메시지 것이든)에 고친 것이 있으면 닫기 전에 묻는다
+        if (!(await mayLeave())) return;
+        if (!body.isConnected || api.context().chat?.[id] !== message) return;
         // 같은 메시지의 수정 화면이 열려 있으면 본문이 가려져 있어, 처음 열 때 적은 자리를 그대로 쓴다
         const from = editing?.body === body ? editing.from : place.capture(el);
         closeEdit({ back: false });
@@ -162,13 +180,19 @@ export function mountShow(api) {
             translation: translationOf(message), source: sourceOf(message), rules: rulesFor(id, message),
             kept: { pairs: message.extra.llmt_pairs ?? null, hash: message.extra.original_text_hash },
             offset: offsetOf(message, at),
-            onRedo: () => { closeEdit(); api.onRedo(message, []); },
+            onRedo: async () => {
+                if (!(await mayLeave())) return;
+                closeEdit();
+                api.onRedo(message, []);
+            },
             // 문단 줄(원문과 번역을 같이 고치고 지움). 매크로({{user}} 등)가 든 원문은 창에 풀린 글로 보여서,
             // 고쳐 쓰면 매크로가 이름으로 굳는다: 그때는 번역문 한 칸으로 두고 원문은 건드리지 않는다
             wholeRows: () => (message.mes === sourceOf(message) ? wholeRows(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), api.hold(message)) : null),
             editParagraphs: change => (message.mes === sourceOf(message) ? editParagraphs(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), change, api.hold(message)) : null),
             cutSource: text => (message.mes === sourceOf(message) ? cutSource(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), text, api.hold(message)) : null),
-            onCancel: closeEdit,
+            onCancel: async () => {
+                if (await mayLeave()) closeEdit();
+            },
             onSave: shape => save(id, guard, shape),
         });
         editing = { id, body, host, handle, from };
@@ -178,10 +202,21 @@ export function mountShow(api) {
     // 번역 수정이 열린 메시지에서 실리태번 메시지 수정(연필)을 누르면 번역 수정을 먼저 닫는다(취소와 같다).
     // 실리태번은 본문(.mes_text)을 비우고 그 안에 수정 칸을 넣는데, 번역 수정이 본문을 가려 둔 채라 수정 칸이 보이지 않았다.
     // 잡는 단계에서 받아 실리태번의 처리보다 먼저 닫는다
+    // 고친 것이 있으면 실리태번의 처리를 막고 먼저 묻는다. 버리기로 하면 닫고 연필을 다시 누른다
     chat.addEventListener('click', event => {
-        if (!editing || !event.target.closest?.('.mes_edit')) return;
-        const id = Number(event.target.closest('.mes')?.getAttribute('mesid'));
-        if (id === editing.id) closeEdit({ repaint: false, back: false });
+        const pencil = editing ? event.target.closest?.('.mes_edit') : null;
+        if (!pencil || Number(pencil.closest('.mes')?.getAttribute('mesid')) !== editing.id) return;
+        if (!editing.handle.dirty()) {
+            closeEdit({ repaint: false, back: false });
+            return;
+        }
+        event.stopPropagation();
+        event.preventDefault();
+        mayLeave().then(ok => {
+            if (!ok) return;
+            closeEdit({ repaint: false, back: false });
+            pencil.click();
+        }).catch(error => console.warn('[번역] 수정 화면을 닫을지 묻지 못했어요', error));
     }, true);
 
     return {
@@ -205,5 +240,7 @@ export function mountShow(api) {
         /** 번역 수정 창이 열린 메시지 번호(없으면 -1) */
         editingId: () => editing?.id ?? -1,
         closeEdit,
+        /** 고친 것이 있는 수정 화면이면 버릴지 묻는다(없으면 바로 true). 닫지는 않는다 */
+        mayLeave,
     };
 }

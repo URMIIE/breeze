@@ -58,6 +58,31 @@ const currentBook = () => { const v = editorSelect()?.value; const i = Number(v)
 
 async function loadSummary() {
     try { const res = await fetch('/api/plugins/breeze-server/worldinfo-summary', { headers: ctx().getRequestHeaders() }); summary = res.ok ? await res.json() : {}; noServer = res.status === 404; } catch { summary = {}; }
+    findIndex = null;   // 월드인포가 바뀌었을 수 있어 다음에 찾을 때 다시 받음
+}
+// 왼쪽 찾기 칸이 항목 제목, 키워드로도 찾게: 처음 글을 칠 때 서버에서 제목, 키워드만 한 번 받아 둠(항목 내용은 받지 않음)
+let findIndex = null, findLoading = false;   // { 월드인포 이름: [{ title, hay }] }
+async function loadFindIndex() {
+    findLoading = true;
+    let raw = {};
+    try {
+        const res = await fetch('/api/plugins/breeze-server/worldinfo-find', { headers: ctx().getRequestHeaders() });
+        if (res.ok) raw = await res.json();
+    } catch { /* 못 받으면 이름으로만 찾음 */ }
+    findIndex = {};
+    for (const [name, rows] of Object.entries(raw)) {
+        findIndex[name] = rows.map(([comment, keys]) => ({ title: nfc(comment || keys || '(제목 없음)'), hay: nfc(`${comment} ${keys}`).toLowerCase() }));
+    }
+    findLoading = false;
+    renderSide();
+}
+/** 찾는 글이 제목이나 키워드에 든 그 월드인포의 항목 제목들 */
+const entryHits = (name, q) => (findIndex?.[name] || []).filter(e => e.hay.includes(q)).map(e => e.title);
+const HITS_SHOWN = 3;
+function hitsLine(titles) {
+    if (!titles.length) return '';
+    const rest = titles.length - HITS_SHOWN;
+    return `<span class="etk-wip-hits">항목: ${esc(titles.slice(0, HITS_SHOWN).join(', '))}${rest > 0 ? ` 외 ${rest}개` : ''}</span>`;
 }
 // 항목 줄 표시 뜻: 처음 한 번만 목록 위에 작게(× 로 닫으면 다시 안 뜸). 동그라미는 실리태번 상태 고르기 칸 그대로(🔵 상시 · 🟢 키워드 · 🔗 벡터)
 const LEGEND_KEY = 'breeze.wiLegendSeen';
@@ -259,8 +284,33 @@ function onBookPointerDown(e) {
     document.addEventListener('pointermove', move, true); document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true); window.addEventListener('blur', up);
 }
 
+// 지운 뒤 알림을 누르면 되돌림(폴더, 묶음, 항목)
+function undoToast(text, back) {
+    toastr.info(`${esc(text)}<br><b><u>되돌리기</u></b>`, '월드인포 폴더', { timeOut: 10000, extendedTimeOut: 5000, escapeHtml: false, onclick: () => { if (api) back(); } });
+}
+// 실리태번은 월드인포 이름을 바꿀 때 새 이름으로 저장하고 옛 것을 지울 뿐 알리지 않아, 이름으로 적어 둔 폴더, 즐겨찾기, 항목 묶음이 다 풀렸음
+// → 이름 바꾸기 버튼을 누른 때의 이름과 목록을 적어 두고, 그 이름이 사라지고 새 이름이 하나 생겼으면 새 이름으로 옮겨 적음
+let renaming = null;   // { old, names: 누를 때 있던 이름들, at }
+function followRename() {
+    const r = renaming;
+    if (!r) return;
+    if (Date.now() - r.at > 300000) { renaming = null; return; }
+    if (world_names.includes(r.old)) return;   // 아직 안 바꿈(이름 창이 떠 있거나 새 이름만 저장된 때)
+    renaming = null;
+    const fresh = world_names.filter(n => !r.names.has(n));
+    if (fresh.length !== 1) return;   // 지우기만 했거나 그사이 다른 것도 생김: 어느 것이 새 이름인지 알 수 없음
+    const o = opts(), to = fresh[0], swap = (a) => a.map(n => (n === r.old ? to : n));
+    for (const f of o.folders) f.books = swap(f.books);
+    o.favs = swap(o.favs);
+    if (o.looseOrder) o.looseOrder = swap(o.looseOrder);
+    if (o.groups[r.old]) { o.groups[to] = o.groups[r.old]; delete o.groups[r.old]; }
+    if (o.lastBook === r.old) o.lastBook = to;
+    api.save();
+}
+
 function renderSide() {
     if (!side) return;
+    followRename();
     if (side.querySelector('.etk-wip-fname') === document.activeElement) return;   // 폴더 이름을 치는 중엔 다시 그리지 않음(다른 이벤트로 다시 그리면 친 글이 사라졌음)
     const o = opts(), names = [...world_names], cur = currentBook();
     for (const f of o.folders) f.books = f.books.filter(n => names.includes(n));
@@ -268,10 +318,13 @@ function renderSide() {
     if (!side.querySelector('.etk-wip-sidehead')) {
         // 휴대폰 맨 위 한 줄: 월드인포 고르기 · 더 보기(새 항목 + 는 ⋯ 안 실리태번 줄에)(실리태번 버튼 줄은 ⋯ 안으로)
         side.innerHTML = `<div class="etk-wip-top"><div class="etk-wip-now" tabindex="0"><i class="fa-solid fa-folder-open"></i><span></span><i class="fa-solid fa-chevron-down"></i></div><div class="menu_button etk-wip-more fa-solid fa-ellipsis" title="더 보기"></div></div>
-            <div class="etk-wip-sidebody"><div class="etk-wip-sidehead"><input type="search" class="text_pole etk-wip-find" placeholder="월드인포 찾기"></div><div class="etk-wip-viewrow"><div class="etk-wip-views"><span class="etk-wip-view" data-view="auto" tabindex="0">연결별</span><span class="etk-wip-view" data-view="mine" tabindex="0">내 폴더</span></div><div class="menu_button etk-wip-newfolder fa-solid fa-folder-plus" tabindex="0" title="새 폴더"></div></div><div class="etk-wip-tree"></div></div>`;
+            <div class="etk-wip-sidebody"><div class="etk-wip-sidehead"><input type="search" class="text_pole etk-wip-find" placeholder="월드인포, 항목 찾기"></div><div class="etk-wip-viewrow"><div class="etk-wip-views"><span class="etk-wip-view" data-view="auto" tabindex="0">연결별</span><span class="etk-wip-view" data-view="mine" tabindex="0">내 폴더</span></div><div class="menu_button etk-wip-newfolder fa-solid fa-folder-plus" tabindex="0" title="새 폴더"></div></div><div class="etk-wip-tree"></div></div>`;
     }
     const q = nfc(side.querySelector('.etk-wip-find')?.value || '').toLowerCase();
-    const show = (n) => !q || nfc(n).toLowerCase().includes(q);
+    if (q && !findIndex && !findLoading) loadFindIndex();
+    const hits = new Map();   // 월드인포 이름 → 찾는 글이 든 항목 제목들
+    const hitsOf = (n) => { if (!hits.has(n)) hits.set(n, q ? entryHits(n, q) : []); return hits.get(n); };
+    const show = (n) => !q || nfc(n).toLowerCase().includes(q) || hitsOf(n).length > 0;
     const globalSet = new Set(selected_world_info || []), chatBook = chat_metadata?.[METADATA_KEY];
     const personaBooks = new Set(Object.values(power_user?.persona_descriptions || {}).map(d => d?.lorebook).filter(Boolean));
     const byBook = charsByBook(), c = ctx(), shownBooks = [];
@@ -285,7 +338,7 @@ function renderSide() {
             : globalSet.has(n) ? '<span class="etk-wip-where">모든 채팅</span>' : chatBook === n ? '<span class="etk-wip-where">이 채팅</span>' : personaBooks.has(n) ? '<span class="etk-wip-where">페르소나</span>' : '';
         const tok = bookTokOf(n);
         const meta = s ? `<span class="etk-wip-bmeta">켜짐 ${s.enabled} / ${s.entries}<span class="etk-wip-tokn">${tok != null ? ` · ${kTok(tok)} 토큰` : ''}</span></span>` : '';
-        return `<div class="etk-wip-book${on ? ' etk-on' : ''}${picked ? ' etk-picked' : ''}" data-book="${esc(n)}" tabindex="0">${ui.pickBooks ? `<input type="checkbox" tabindex="-1"${picked ? ' checked' : ''}>` : ''}<span class="etk-wip-bcol"><span class="etk-wip-bname">${esc(n)}</span>${where || meta ? `<span class="etk-wip-bsub">${where}${meta}</span>` : ''}</span>${ui.pickBooks ? '' : `<i class="etk-wip-star fa-star ${o.favs.includes(n) ? 'fa-solid etk-on' : 'fa-regular'} interactable" tabindex="0" title="${o.favs.includes(n) ? '즐겨찾기에서 빼기' : '즐겨찾기(맨 위에 늘 보임)'}"></i>`}</div>`;
+        return `<div class="etk-wip-book${on ? ' etk-on' : ''}${picked ? ' etk-picked' : ''}" data-book="${esc(n)}" tabindex="0">${ui.pickBooks ? `<input type="checkbox" tabindex="-1"${picked ? ' checked' : ''}>` : ''}<span class="etk-wip-bcol"><span class="etk-wip-bname">${esc(n)}</span>${where || meta ? `<span class="etk-wip-bsub">${where}${meta}</span>` : ''}${hitsLine(hitsOf(n))}</span>${ui.pickBooks ? '' : `<i class="etk-wip-star fa-star ${o.favs.includes(n) ? 'fa-solid etk-on' : 'fa-regular'} interactable" tabindex="0" title="${o.favs.includes(n) ? '즐겨찾기에서 빼기' : '즐겨찾기(맨 위에 늘 보임)'}"></i>`}</div>`;
     };
     const folder = (f, books, real, auto, sub) => {
         const shown = books.filter(n => show(n) || (sub?.get(n) || []).some(show));
@@ -408,6 +461,7 @@ async function decorate() {
     const l = list(), book = currentBook(), seq = ++decoSeq;
     if (!l || !bar) return;
     if (!book) { bar.hidden = true; l.classList.remove('etk-wip-list'); return; }
+    followRename();
     bar.hidden = false;
     const data = await loadWorldInfo(book);
     if (!data || currentBook() !== book) return;
@@ -584,6 +638,22 @@ async function choose(title, items, initial) {
 }
 const ask = async (title, value = '') => { const v = await ctx().Popup.show.input(title, '', value); return typeof v === 'string' && v.trim() ? v.trim() : null; };
 
+// 지운 항목 되돌리기: 같은 번호로 다시 넣고(그사이 그 번호를 새 항목이 썼으면 새 번호), 들어 있던 묶음도 다시 적음
+async function restoreEntries(book, kept, was) {
+    if (!world_names.includes(book)) return void toastr.warning('그 월드인포가 없어져서 되돌릴 수 없어요.', '월드인포 폴더');
+    const g = opts().groups[book], ids = new Set((g?.list || []).map(x => x.id));
+    await mutate(book, (d) => {
+        for (const e of kept) {
+            const uid = d.entries[e.uid] ? Math.max(-1, ...Object.keys(d.entries).map(Number)) + 1 : e.uid;
+            d.entries[uid] = { ...e, uid };
+            if (g && ids.has(was[e.uid])) g.of[uid] = was[e.uid];
+        }
+    });
+    api.save();
+    await loadSummary(); renderSide(); scheduleDecorate();
+    toastr.info(`항목 ${kept.length}개를 되돌렸어요.`, '월드인포 폴더');
+}
+
 async function act(kind) {
     const book = currentBook(), uids = [...ui.picked];
     const o = opts(), { callGenericPopup, POPUP_TYPE, POPUP_RESULT } = ctx();
@@ -605,9 +675,14 @@ async function act(kind) {
         api.save();
         toastr.info(`항목 ${uids.length}개를 '${to}' 월드인포로 옮겼어요.`);
     } else if (kind === 'delete') {
-        const ok = await callGenericPopup(`<h3>항목 ${uids.length}개를 지울까요?</h3><small>지우면 되돌릴 수 없어요.</small>`, POPUP_TYPE.CONFIRM, '', { okButton: '지우기', cancelButton: '취소' });
+        const ok = await callGenericPopup(`<h3>항목 ${uids.length}개를 지울까요?</h3><small>지운 뒤 뜨는 알림을 누르면 되돌릴 수 있어요.</small>`, POPUP_TYPE.CONFIRM, '', { okButton: '지우기', cancelButton: '취소' });
         if (ok !== POPUP_RESULT.AFFIRMATIVE) return;
+        // 되돌릴 수 있게 지우기 전 항목과 묶음 자리를 들고 있음(묶음 자리는 다음 꾸미기가 없는 항목 것을 지움)
+        const before = await loadWorldInfo(book), g = o.groups[book];
+        const kept = uids.filter(u => before?.entries?.[u]).map(u => structuredClone(before.entries[u]));
+        const was = Object.fromEntries(uids.filter(u => g?.of[u]).map(u => [u, g.of[u]]));
         await mutate(book, async (d) => { for (const u of uids) await deleteWorldInfoEntry(d, Number(u), { silent: true }); });
+        if (kept.length) undoToast(`항목 ${kept.length}개를 지웠어요.`, () => restoreEntries(book, kept, was));
     }
     ui.selecting = false; ui.picked.clear();
     await loadSummary(); renderSide();
@@ -623,7 +698,30 @@ export async function openInEditor(book, uid) {
     if (g && uid != null) { const grp = g.list.find(x => x.id === g.of[uid]); if (grp) grp.collapsed = false; else g.looseCollapsed = false; }
     if (uid == null) return;
     const sel = `#world_popup_entries_list .world_entry[uid="${uid}"]`;
-    for (let i = 0; i < 60 && !document.querySelector(sel); i++) await new Promise(r => setTimeout(r, 100));
+    // 목록이 다 그려질 때까지(같은 모습이 0.3초 이어지면 다 그린 것, 길어도 6초). 그 항목이 보이면 바로 끝
+    const shape = () => { const all = document.querySelectorAll('#world_popup_entries_list .world_entry'); return `${all.length}:${all[0]?.getAttribute('uid') ?? ''}`; };
+    const drawn = async (was = null) => {
+        for (let i = 0, same = 0, last = shape(); i < 60 && !document.querySelector(sel); i++) {
+            await new Promise(r => setTimeout(r, 100));
+            const now = shape();
+            same = now === last ? same + 1 : 0; last = now;
+            if (same >= 3 && now !== was && !now.startsWith('0:')) break;
+            if (same >= 20) break;   // 2초 동안 그대로면 바뀔 것이 없음(빈 월드인포, 넘겨도 같은 쪽)
+        }
+    };
+    await drawn();
+    // 실리태번 목록은 한 쪽에 25개씩이라 그 항목이 다른 쪽에 있으면 눌러도 열리지 않았음(월드인포 정리를 켜면 한 쪽에 다 나옴) → 쪽을 넘기며 찾음
+    if (!document.querySelector(sel)) {
+        const pager = $('#world_info_pagination');
+        let total = 1, at = 1;
+        try { total = Number(pager.pagination('getTotalPage')) || 1; at = Number(pager.pagination('getCurrentPageNum')) || 1; } catch { /* 쪽 넘김이 없는 목록 */ }
+        for (let page = 1; page <= total && !document.querySelector(sel); page++) {
+            if (page === at) continue;
+            const was = shape();
+            try { pager.pagination('go', page); } catch { break; }
+            await drawn(was);
+        }
+    }
     if (api && bar) await decorate();
     const el = document.querySelector(sel);
     if (!el) return;
@@ -676,7 +774,20 @@ async function onSideClick(e) {
     const folder = hit('.etk-wip-folder');
     if (hit('.etk-wip-fname')) return;   // 이름 고치는 칸 안 누르기는 그대로
     if (hit('.etk-wip-frename')) { ui.editFolder = folder.dataset.folder; renderSide(); focusFolderName(); return; }
-    if (hit('.etk-wip-fdel')) { o.folders = o.folders.filter(x => x.id !== folder.dataset.folder); api.save(); return renderSide(); }
+    if (hit('.etk-wip-fdel')) {
+        const i = o.folders.findIndex(x => x.id === folder.dataset.folder), f = o.folders[i];
+        if (!f) return;
+        o.folders.splice(i, 1); api.save(); renderSide();
+        // 되돌리기: 원래 자리에 다시 넣음. 그사이 다른 폴더로 옮긴 월드인포는 옮긴 곳에 둠
+        undoToast(`'${f.name}' 폴더를 지웠어요.`, () => {
+            const now = opts();
+            if (now.folders.some(x => x.id === f.id)) return;
+            const taken = new Set(now.folders.flatMap(x => x.books));
+            now.folders.splice(Math.min(i, now.folders.length), 0, { ...f, books: f.books.filter(n => !taken.has(n)) });
+            api.save(); renderSide();
+        });
+        return;
+    }
     // 고르는 중 폴더 제목의 체크: 그 폴더(찾기로 걸러졌으면 보이는 것만) 월드인포를 한꺼번에(하나씩 누르기 번거로웠음)
     if (hit('.etk-wip-fall')) {
         const books = [...folder.querySelectorAll('.etk-wip-book')].map(x => x.dataset.book);
@@ -727,7 +838,21 @@ async function onListClick(e) {
         const g = o.groups[book], id = head.dataset.group;
         if (hit('.etk-wip-switch')) return;
         if (hit('.etk-wip-grename')) { const it = g.list.find(x => x.id === id); const n = await ask('묶음 이름', it.name); if (n) { it.name = n; api.save(); decorate(); } return; }
-        if (hit('.etk-wip-gdel')) { g.list = g.list.filter(x => x.id !== id); for (const [u, v] of Object.entries(g.of)) if (v === id) delete g.of[u]; api.save(); return decorate(); }
+        if (hit('.etk-wip-gdel')) {
+            const i = g.list.findIndex(x => x.id === id), it = g.list[i];
+            if (!it) return;
+            const uids = Object.entries(g.of).filter(([, v]) => v === id).map(([u]) => u);
+            g.list.splice(i, 1); for (const u of uids) delete g.of[u]; api.save();
+            // 되돌리기: 원래 자리에 다시 넣음. 그사이 다른 묶음에 넣은 항목은 넣은 곳에 둠
+            undoToast(`'${it.name}' 묶음을 지웠어요.`, () => {
+                const now = opts().groups[book];
+                if (!now || now.list.some(x => x.id === id)) return;
+                now.list.splice(Math.min(i, now.list.length), 0, it);
+                for (const u of uids) if (!now.of[u]) now.of[u] = id;
+                api.save(); if (currentBook() === book) decorate();
+            });
+            return decorate();
+        }
         const it = id ? g.list.find(x => x.id === id) : null;
         if (it) it.collapsed = !it.collapsed; else g.looseCollapsed = !g.looseCollapsed;
         api.save(); return decorate();
@@ -874,6 +999,10 @@ function setupBookSelect() {
     // (실리태번이 목록을 그릴 때마다 이 버튼의 click 처리를 통째로 갈아 끼워서 jQuery 로 걸면 지워짐 → 문서에 캡처로)
     const onNew = (e) => { if (!e.target.closest?.('#world_popup_new')) return; const b = currentBook(), g = b && opts().groups[b]; if (g?.looseCollapsed) { g.looseCollapsed = false; api.save(); } ui.chip = 'all'; };
     document.addEventListener('click', onNew, true);
+    // 이름 바꾸기 버튼: 누른 때의 이름과 목록을 적어 둠(followRename 이 씀)
+    // 그 뒤에 삭제 버튼을 눌렀으면 이름 바꾸기를 취소한 것: 지운 월드인포의 자리를 그사이 만든 월드인포에 옮겨 적지 않게
+    const onRename = (e) => { if (e.target.closest?.('#world_popup_delete')) renaming = null; if (!e.target.closest?.('#world_popup_name_button')) return; const b = currentBook(); renaming = b ? { old: b, names: new Set(world_names), at: Date.now() } : null; };
+    document.addEventListener('click', onRename, true);
     // 캐릭터 연결 · 모든 채팅 목록은 다른 창에서 바뀌어도 알림이 없는 경우가 있음 → 월드인포 창을 열 때 왼쪽 칸만 다시(가벼움)
     const onOpen = (e) => { if (e.target.closest?.('#WIDrawerIcon')) { setTimeout(renderSide, 0); checkOnOpen(); } };
     // 창이 열리는 것 자체를 봄(테마 옆줄 · 단축키처럼 아이콘을 안 누르고 여는 길도 있어서)
@@ -886,6 +1015,8 @@ function setupBookSelect() {
         openWatch?.disconnect();
         document.removeEventListener('click', onOpen, true);
         document.removeEventListener('click', onNew, true);
+        document.removeEventListener('click', onRename, true);
+        renaming = null;
         $('#world_editor_select').off('change.etkwip');
     };
 }

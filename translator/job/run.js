@@ -136,7 +136,8 @@ function earlierFor({ context, message, template, hold }) {
  * @param {object} o.message 번역할 메시지
  * @param {object} [o.picked] job/sources.js gather 의 값(없으면 사람 줄 · 이름 · 규칙 없이 캐릭터 · 페르소나만)
  * @param {object} [o.memory] 문단 번역 기억(store/memory.js createMemory 의 것)
- * @param {(message: object) => RegExp[]} [o.holdFor] 그 메시지의 뺄 글 규칙(사용자가 고른 화면용 정규식의 블록까지 든 것). 없으면 설정의 규칙만
+ * @param {(message: object, mes?: string) => RegExp[]} [o.holdFor] 그 메시지의 뺄 글 규칙(사용자가 고른 화면용 정규식의 블록까지 든 것). 없으면 설정의 규칙만.
+ *   mes: 그 메시지의 글을 바꿔서 볼 때의 글(메시지는 채팅에 있는 그대로 넘긴다)
  * @param {string} [o.mes] 번역할 글(매크로를 풀기 전). 그 메시지의 다른 스와이프가 보이는 중일 때 번역하던 스와이프의 글을 준다. 안 주면 message.mes
  * @returns {{ original, hold, lang, method, promptTitle, keepKorean, people, always, names, rules, memory, speech } | null}
  *   method: 매크로를 푼 프롬프트. 프롬프트에 앞 대화 자리가 있으면 그 자리에 앞 대화가 든 글이다.
@@ -145,8 +146,8 @@ function earlierFor({ context, message, template, hold }) {
 export function prepare({ context, settings, message, picked, memory, holdFor, mes = message.mes }) {
     const original = context.substituteParams(mes, context.name1, message.name);
     if (!String(original ?? '').trim()) return null;
-    // 뺄 글 규칙은 번역할 글로 만든다(다른 스와이프가 보이는 중이면 그 글을 든 사본으로)
-    const hold = holdFor ? holdFor(mes === message.mes ? message : { ...message, mes }) : holdRules(settings, context);
+    // 뺄 글 규칙은 번역할 글로 만든다(다른 스와이프가 보이는 중이면 그 글로)
+    const hold = holdFor ? holdFor(message, mes === message.mes ? undefined : mes) : holdRules(settings, context);
     // 원문 언어는 보내는 글로만 가린다
     const lang = sourceLanguage(withoutHeld(original, hold));
     const prompt = settings.prompt(lang);

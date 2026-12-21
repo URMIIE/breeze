@@ -424,6 +424,15 @@ function pickAll() {
     if (!every) chatNow().forEach((_, i) => picked.add(i));
     paintPicks();
 }
+// 숨긴 메시지만 고름. 이미 그것만 골라져 있으면 풂
+function pickHidden() {
+    const hidden = chatNow().map((m, i) => (m?.is_system ? i : -1)).filter(i => i >= 0);
+    if (!hidden.length) { toastr.info('숨긴 메시지가 없어요.', 'breeze'); return; }
+    const same = picked.size === hidden.length && hidden.every(i => picked.has(i));
+    clearPicked();
+    if (!same) hidden.forEach(i => picked.add(i));
+    paintPicks();
+}
 function pickInverse() {
     const next = chatNow().map((_, i) => i).filter(i => !picked.has(i));
     clearPicked();
@@ -452,10 +461,11 @@ const ACTIONS = {
     top: () => { listEl.scrollTop = 0; fillNear(); },
     bottom: () => { listEl.scrollTop = listEl.scrollHeight; fillNear(); },
     invert: pickInverse,
+    hidden: pickHidden,
     new: () => { clearPicked(); setMode('insert'); setInsertAt(chatNow().length); listEl.scrollTop = listEl.scrollHeight; },   // 처음 자리는 맨 끝이라 목록도 맨 아래(넣기 칸이 생겨 목록이 줄어든 뒤)
     pick: (el, id, e) => { if (mode === 'pick') togglePick(id, e.shiftKey); },
     jump: (el, id) => { if (mode === 'pick') jumpTo(id); },   // 옮기거나 넣는 중엔 하던 일을 잃지 않게 가지 않음
-    eye: (el, id) => { const m = chatNow()[id]; if (m) run(() => setHidden([id], !m.is_system)); },
+    eye: (el, id) => { const m = chatNow()[id]; if (m) run(() => setHidden([id], !m.is_system, showChanged)); },   // 줄 모양은 저장을 기다리지 않고 바로
     hide: () => doHide(true),
     show: () => doHide(false),
     move: () => setMode('move'),
@@ -611,6 +621,7 @@ const HTML = `
 <div class="etk-ch-tools">
   <button type="button" class="etk-ch-btn" data-act="all">전체</button>
   <button type="button" class="etk-ch-btn" data-act="invert">반전</button>
+  <button type="button" class="etk-ch-btn" data-act="hidden">숨긴 메시지</button>
   <button type="button" class="etk-ch-btn etk-ch-push" data-act="new"><i class="fa-solid fa-plus" aria-hidden="true"></i>새 메시지 넣기</button>
 </div>
 <div class="etk-ch-editbox" hidden></div>

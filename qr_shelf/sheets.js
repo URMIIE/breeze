@@ -11,19 +11,27 @@ import { openTraceCleaner, exportShelf, importShelf } from './transfer.js';
 
 // ---------- sheets ----------
 /** kind: 높이를 기억하는 창 종류(없으면 높이를 바꾸지 않음: 정리 · 설정 패널은 책장 높이를 그대로 따름) */
-export function openSheet(html, kind = 'sheet') {
+// canClose: 닫기 전에 물어볼 것이 있는 창이 넘김(false 를 돌려주면 닫지 않음). 닫기 버튼, 바깥 누르기, 끌어서 닫기에 다 걸림
+export function openSheet(html, kind = 'sheet', { canClose } = {}) {
     const d = document.getElementById('qrs_drawer');
     d.querySelector('.qrs-sheet')?.remove();
     const sheet = el(`<div class="qrs-sheet"><div class="qrs-sheet-inner">
         <button class="qrs-sheet-close fa-solid fa-xmark" title="닫기"></button>${html}</div></div>`);
     const openedAt = Date.now();
     // ignore the click that a touch long-press fires right after the sheet opens
-    sheet.addEventListener('click', e => { if (e.target === sheet && Date.now() - openedAt > 450) sheet.remove(); });
-    sheet.querySelector('.qrs-sheet-close').addEventListener('click', () => sheet.remove());
+    let asking = false;
+    const close = async () => {
+        if (asking) return;
+        asking = true;
+        try { if (canClose && !await canClose(sheet)) return; } finally { asking = false; }
+        sheet.remove();
+    };
+    sheet.addEventListener('click', e => { if (e.target === sheet && Date.now() - openedAt > 450) close(); });
+    sheet.querySelector('.qrs-sheet-close').addEventListener('click', close);
     const inner = sheet.querySelector('.qrs-sheet-inner');
     d.append(sheet);
     const size = kind ? panelHeight(inner, kind, () => Math.round(d.clientHeight * 0.98)) : null;
-    dragToClose(inner, '.qrs-sheet-inner > .qrs-detail-name, .qrs-sheet-inner > .qrs-detail-head', () => sheet.remove(), size ? { height: size } : {});
+    dragToClose(inner, '.qrs-sheet-inner > .qrs-detail-name, .qrs-sheet-inner > .qrs-detail-head', close, size ? { height: size } : {});
     if (size) edgeHeight(inner, size);
     return sheet;
 }
@@ -131,11 +139,12 @@ export function openSettingsSheet() {
     const items = collect();
     const total = items.length;
     const done = items.filter(i => !needsOrganize(i)).length;
-    const sheet = openSheet(settingsSheetHtml(s, done, total), null);
+    const sheet = openSheet(settingsSheetHtml(s, done, total), null, { canClose: sh => okToDropCats(sh, '카테고리를 저장하지 않고 닫을까요?') });
 
     bindSettingsInputs(sheet, s);
     bindSettingsActions(sheet, s);
-    catModel = textToCatModel(s.categoriesText);
+    // 저장 전 고친 카테고리를 들고 다시 여는 길(뺀 항목 다시 넣기)에서는 고친 것을 그대로 둠
+    if (!keepCatEdits) catModel = textToCatModel(s.categoriesText);
     // 패널을 새로 열면 그룹은 전부 접힌 채(머리 줄만). 저장 뒤 다시 그린 패널은 펼쳐 둔 그대로
     if (!settingsReopen) { catUnfolded = new Set(); catMenu = null; catRenaming = null; }
     renderCatEditor(sheet);
@@ -278,24 +287,18 @@ function bindSettingsInputs(sheet, s) {
 function bindSettingsActions(sheet, s) {
     sheet.addEventListener('click', e => {
         const act = e.target.closest('[data-act]')?.dataset.act;
-        if (act === 'org-new') organize(false);
-        if (act === 'org-all') organize(true);
-        if (act === 'org-cat') {
-            const cat = sheet.querySelector('[data-recat]')?.value;
-            const n = collect().filter(i => i.section === 'general' && i.meta?.cat === cat && !i.meta?.manual).length;
-            ctx().Popup.show.confirm(`'${esc(cat)}' 안의 QR ${n}개를 다시 정리할까요?`, 'AI가 이름, 설명, 카테고리를 다시 정해요. 직접 고친 QR은 바뀌지 않아요.').then(ok => { if (ok) organize(false, cat); });
-        }
+        if (act?.startsWith('org-')) { startOrganize(sheet, act); return; }
         if (act === 'traces') openTraceCleaner();
         const unhideQr = e.target.closest('[data-unhide-qr]')?.dataset.unhideQr;
         if (unhideQr) {
             s.hiddenQrs = (s.hiddenQrs ?? []).filter(k => k !== unhideQr);
-            save(); renderDrawer(); reopenSettings();
+            save(); renderDrawer(); reopenSettings(sheet);
             toastr.success('책장에 다시 넣었어요.');
         }
         const unhide = e.target.closest('[data-unhide]')?.dataset.unhide;
         if (unhide) {
             s.hiddenSets = (s.hiddenSets ?? []).filter(n => n !== unhide);
-            save(); renderDrawer(); reopenSettings();
+            save(); renderDrawer(); reopenSettings(sheet);
             toastr.success(`'${unhide}' 세트를 책장에 다시 넣었어요.`);
         }
         if (act === 'export') exportShelf(!!sheet.querySelector('[data-exp-mine]')?.checked);
@@ -310,6 +313,21 @@ function bindSettingsActions(sheet, s) {
         if (act === 'cated-addgroup') { const c = { label: '새 카테고리', hint: '', orig: '' }; catOpen.add(c); catModel.push({ group: '새 그룹', cats: [c] }); catUnfolded.add('새 그룹'); renderCatEditor(sheet); }
         if (act === 'cated-addcat') { const c = { label: '새 카테고리', hint: '', orig: '' }; catOpen.add(c); catUnfolded.add(''); (catModel.find(g => !g.group) ?? catModel[catModel.push({ group: '', cats: [] }) - 1]).cats.push(c); renderCatEditor(sheet); }
     });
+}
+
+/** 정리 시작: 정리는 책장을 닫으므로 저장 전 카테고리가 있으면 먼저 묻고, 다시 정리(전부, 한 카테고리)는 개수를 보여 주고 물음 */
+async function startOrganize(sheet, act) {
+    if (!await okToDropCats(sheet, '카테고리를 저장하지 않고 정리할까요?')) return;
+    if (act === 'org-new') { organize(false); return; }
+    const again = 'AI가 이름, 설명, 카테고리를 다시 정해요. 직접 고친 QR은 바뀌지 않아요.';
+    if (act === 'org-all') {
+        const n = collect().filter(i => String(i.qr.message ?? '').trim() && !i.meta?.manual).length;
+        if (await ctx().Popup.show.confirm(`QR ${n}개를 전부 다시 정리할까요?`, again)) organize(true);
+        return;
+    }
+    const cat = sheet.querySelector('[data-recat]')?.value;
+    const n = collect().filter(i => i.section === 'general' && i.meta?.cat === cat && !i.meta?.manual).length;
+    if (await ctx().Popup.show.confirm(`'${esc(cat)}' 안의 QR ${n}개를 다시 정리할까요?`, again)) organize(false, cat);
 }
 
 // ---------- category editor ----------
@@ -444,6 +462,21 @@ function renameCatGroup(sheet, g, name) {
     g.group = name;
     renderCatEditor(sheet);
 }
+/** 지금 편집 중인 카테고리(글로 고치는 중이면 그 글) */
+function catModelNow(sheet) {
+    const ta = sheet.querySelector('.qrs-cats');
+    return ta && !ta.classList.contains('qrs-hidden') ? textToCatModel(ta.value) : catModel;
+}
+/** 저장된 카테고리와 다르게 고쳐 둔 것이 있는지 */
+function catDirty(sheet) {
+    const text = model => catModelToText(model.map(g => ({ ...g, cats: g.cats.filter(c => c.label) })));
+    return text(catModelNow(sheet)) !== text(textToCatModel(S().categoriesText));
+}
+/** 저장 전 카테고리가 있으면 버려도 되는지 물음. 없으면 바로 true */
+async function okToDropCats(sheet, title) {
+    if (!sheet.querySelector('.qrs-cated') || !catDirty(sheet)) return true;
+    return !!await ctx().Popup.show.confirm(title, '고친 카테고리는 아직 저장되지 않았어요. 이대로 가면 고친 내용이 사라져요.');
+}
 function saveCatEditor(sheet) {
     const s = S();
     const ta = sheet.querySelector('.qrs-cats');
@@ -516,9 +549,13 @@ function groupChecks(sec) {
     box.append(...checks);
 }
 let settingsReopen = false;
-function reopenSettings() {
+let keepCatEdits = false;
+/** from: 저장 전 카테고리를 들고 갈 지금 창(카테고리를 저장한 뒤 다시 열 때는 넘기지 않음) */
+function reopenSettings(from = null) {
     settingsReopen = true;
-    try { openSettingsSheet(); } finally { settingsReopen = false; }
+    keepCatEdits = !!from;
+    if (from) catModel = catModelNow(from);
+    try { openSettingsSheet(); } finally { settingsReopen = false; keepCatEdits = false; }
 }
 
 // ---------- target character sheet ----------

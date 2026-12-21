@@ -18,9 +18,9 @@ html.bw-probe #extensionsMenu {
     backdrop-filter: blur(var(--bw-blur)) saturate(1.4);
 }
 .bw-glass[hidden] { display: none !important; }
-/* 아이콘 줄은 창이 아니라 늘 떠 있는 줄이라, 다른 확장 창(z-index 10000 인 창 등)이 위에 열리면 그 창에 가려지게 낮춤.
-   실리태번 화면(입력칸, 옆 서랍)보다는 위 */
-#bw_dock { z-index: 9000; }
+/* 아이콘 줄은 창이 아니라 늘 떠 있는 줄이라, 열린 창에는 가려지게 낮춤: 실리태번 위쪽 메뉴 창(z-index 3000)과 다른 확장 창보다 아래.
+   채팅과 입력창보다는 위(9000 이던 때는 열어 둔 메뉴 창 위에 줄이 떠서 창의 글과 버튼을 가렸음) */
+#bw_dock { z-index: 2990; }
 #bw_win { display: flex; flex-direction: column; border-radius: 26px; min-width: 150px; min-height: 160px; }
 #bw_win.bw-look-b { border-radius: 30px; border-color: color-mix(in srgb, var(--SmartThemeBodyColor) 22%, transparent); }
 #bw_win.bw-moving { transition: none; will-change: transform; }

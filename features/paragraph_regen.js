@@ -84,7 +84,7 @@ const isLast = id => id === (ctx().chat?.length ?? 0) - 1;
 const editing = id => Boolean(document.querySelector(`#chat .mes[mesid="${id}"] .edit_textarea`));
 
 function toggle(id) {
-    if (open && open.id === id) { close(); return; }
+    if (open && open.id === id) { askClose(); return; }
     show(id);
 }
 
@@ -242,16 +242,22 @@ function paint() {
     }
     html += `<div class="${ROOT}-rows${got ? ' got' : ''}">${open.rows.map(rowHtml).join('')}</div>`;
     if (open.error) html += `<div class="${ROOT}-msg err">${esc(open.error)}</div>`;
-    if (!got) html += `<input type="text" class="${ROOT}-ask" data-act="ask" placeholder="더 바라는 점 (적지 않아도 괜찮아요)" value="${esc(open.guidance)}" ${busy ? 'disabled' : ''}>`;
+    // 바라는 점은 후보를 받은 뒤에도 고칠 수 있다('다시 받기'가 그때 적힌 글로 보냄)
+    html += `<input type="text" class="${ROOT}-ask" data-act="ask" placeholder="더 바라는 점 (적지 않아도 괜찮아요)" value="${esc(open.guidance)}" ${busy ? 'disabled' : ''}>`;
     const count = open.picked.size;
-    if (!got) {
-        html += `<div class="${ROOT}-foot"><div class="${ROOT}-note">문단 ${count}/${open.rows.length} 선택</div><div class="${ROOT}-btns">${busy
+    // 받는 동안은 받는 중이라는 글과 지난 시간(스트리밍 없이 한 번에 받아서 그동안 화면이 그대로였음)
+    const wait = busy ? `<div class="${ROOT}-note ${ROOT}-wait">${waitText()}</div>` : '';
+    if (open.askClose) {
+        // 넣지 않은 후보가 있을 때 닫기를 누르면 그 자리에서 한 번 묻는다
+        html += `<div class="${ROOT}-foot"><div class="${ROOT}-note">받은 문단을 넣지 않고 닫을까요?</div><div class="${ROOT}-btns"><button type="button" class="${ROOT}-btn" data-act="closeno">계속 보기</button><button type="button" class="${ROOT}-btn main" data-act="closeyes">닫기</button></div></div>`;
+    } else if (!got) {
+        html += `<div class="${ROOT}-foot">${wait || `<div class="${ROOT}-note">문단 ${count}/${open.rows.length} 선택</div>`}<div class="${ROOT}-btns">${busy
             ? `<button type="button" class="${ROOT}-btn" data-act="stop"><i class="fa-solid fa-stop ${ROOT}-ic"></i>멈추기</button>`
             : `<button type="button" class="${ROOT}-btn main" data-act="go" ${count ? '' : 'disabled'}><i class="fa-solid fa-rotate ${ROOT}-ic"></i>재생성</button>`}</div></div>`;
     } else {
         const cand = open.cands[open.at];
         const usable = [...open.picked].some(n => cand.texts.has(n)) && cand.tr?.state !== 'busy';
-        html += `<div class="${ROOT}-foot"><div class="${ROOT}-cand"><button type="button" class="${ROOT}-ar" data-act="prev" ${open.at > 0 && !busy ? '' : 'disabled'} title="이전 후보"><i class="fa-solid fa-chevron-left ${ROOT}-ic"></i></button><b>${open.at + 1}/${open.cands.length}</b><button type="button" class="${ROOT}-ar" data-act="next" ${open.at < open.cands.length - 1 && !busy ? '' : 'disabled'} title="다음 후보"><i class="fa-solid fa-chevron-right ${ROOT}-ic"></i></button></div><div class="${ROOT}-btns">${busy
+        html += `<div class="${ROOT}-foot">${wait || `<div class="${ROOT}-cand"><button type="button" class="${ROOT}-ar" data-act="prev" ${open.at > 0 ? '' : 'disabled'} title="이전 후보"><i class="fa-solid fa-chevron-left ${ROOT}-ic"></i></button><b>${open.at + 1}/${open.cands.length}</b><button type="button" class="${ROOT}-ar" data-act="next" ${open.at < open.cands.length - 1 ? '' : 'disabled'} title="다음 후보"><i class="fa-solid fa-chevron-right ${ROOT}-ic"></i></button></div>`}<div class="${ROOT}-btns">${busy
             ? `<button type="button" class="${ROOT}-btn" data-act="stop"><i class="fa-solid fa-stop ${ROOT}-ic"></i>멈추기</button>`
             : `<button type="button" class="${ROOT}-btn" data-act="go" ${count ? '' : 'disabled'}><i class="fa-solid fa-rotate ${ROOT}-ic"></i>다시 받기</button><button type="button" class="${ROOT}-btn main" data-act="apply" ${usable ? '' : 'disabled'}>넣기</button>`}</div></div>`;
     }
@@ -260,12 +266,30 @@ function paint() {
     if (rows) rows.scrollTop = scroll;
 }
 
+const waitText = () => `받는 중이에요 (${Math.max(0, Math.round((Date.now() - (open?.busy?.at || Date.now())) / 1000))}초)`;
+/** 받는 동안 1초마다 지난 시간 글만 바꾼다(창을 통째로 다시 그리지 않음) */
+function tickWait(state) {
+    const timer = setInterval(() => {
+        if (open !== state || !state.busy) { clearInterval(timer); return; }
+        const el = state.host.querySelector(`.${ROOT}-wait`);
+        if (el) el.textContent = waitText();
+    }, 1000);
+}
+
+/** 사람이 닫을 때(닫기 버튼, Esc, 메시지 버튼을 다시 누름): 넣지 않은 후보가 있으면 먼저 묻는다 */
+function askClose() {
+    if (!open) return;
+    if (!open.cands.length || open.askClose) { close(); return; }
+    open.askClose = true;
+    paint();
+}
+
 function onPanelInput(e) {
     if (open && e.target.matches?.(`.${ROOT}-ask`)) open.guidance = e.target.value;
 }
 
 function onPanelKey(e) {
-    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    if (e.key === 'Escape') { e.stopPropagation(); if (open?.askClose) { open.askClose = false; paint(); } else askClose(); return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.(`.${ROOT}-row`)) { e.preventDefault(); e.target.click(); }
     if (e.key === 'Enter' && e.target.matches?.(`.${ROOT}-ask`)) { e.preventDefault(); if (open?.picked.size && !open.busy) regenerate(); }
 }
@@ -276,7 +300,9 @@ function onPanelClick(e) {
     if (!el || !open.host.contains(el)) return;
     e.stopPropagation();
     const act = el.dataset.act;
-    if (act === 'close') { close(); return; }
+    if (act === 'close') { askClose(); return; }
+    if (act === 'closeyes') { close(); return; }
+    if (act === 'closeno') { open.askClose = false; paint(); return; }
     if (act === 'menu') { if (!open.busy) open.menu = open.menu === el.dataset.kind ? null : el.dataset.kind; paint(); return; }
     if (act === 'choose') {
         const o = opts();
@@ -422,10 +448,12 @@ async function regenerate() {
     const picked = new Set(state.picked);
     const input = req.buildInput(state.rows.map(r => ({ ...r, picked: picked.has(r.n) })), state.guidance);
     const history = req.historyBefore(ctx().chat, state.id);
-    state.busy = { gen: `breeze-regen-${Date.now()}`, stopped: false };
+    state.busy = { gen: `breeze-regen-${Date.now()}`, stopped: false, at: Date.now() };
     state.error = '';
     state.menu = null;
+    state.askClose = false;
     paint();
+    tickWait(state);
     let cand = null;
     try {
         const answer = await req.send({

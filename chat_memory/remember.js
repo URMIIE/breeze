@@ -107,7 +107,7 @@ function notice(head, notes, { onUndo, timeOut = 8000, always = false } = {}) {
 }
 
 /** 채팅을 열 때: 마지막 프리셋으로 바꾸고(설정에 따라), 그 프리셋에서 기억한 토글을 맞춤 */
-// 맞추다 멈춤(다른 채팅을 열었거나 기억한 프리셋이 없음): 알림 · 다시 그리기를 하지 않는다
+// 맞추다 멈춤(다른 채팅을 열었음): 알림, 다시 그리기를 하지 않는다
 const STOPPED = Symbol('stopped');
 
 /** 기억한 종류마다 실제 설정을 맞추고 바뀐 것을 notes 에 적는다. 바뀐 정규식 수, 멈추면 STOPPED */
@@ -125,10 +125,11 @@ async function applyKinds(mem, kinds, stale, notes) {
     for (const [k, v] of cardDone) note(k, v, 'card');
     if (kinds.toggles && settings().restorePreset && mem.preset && nfc(mem.preset) !== nfc(currentPreset())) {
         if (!(await switchPreset(mem.preset))) {
+            // 프리셋만 건너뛰고 나머지(월드인포, 정규식)는 맞춘다: 여기서 멈추면 앞에서 이미 바꾼 연결, 페르소나가 알림도 되돌리기도 없이 남았음
             toast.warning(tr`Saved preset "${mem.preset}" was not found.`, tr`Chat Preset Memory`);
-            return STOPPED;
+        } else {
+            note(tr`Preset`, mem.preset, 'toggles');
         }
-        note(tr`Preset`, mem.preset, 'toggles');
     }
     if (stale()) return STOPPED;
     if (kinds.toggles) {
@@ -244,6 +245,12 @@ function watchToggleClash(mem, atSwitch, before, presetBefore, stale) {
 /** 채팅을 열며 바뀐 것을 그 전으로: 되돌린 상태를 이 채팅이 기억함 */
 async function undoRestore(before, kinds, chatId) {
     if (ctx().getCurrentChatId() !== chatId) return void toast.warning(tr`You're in another chat now, so this can't be undone.`, tr`Chat Preset Memory`);
+    // 채팅을 여는 일(정규식이 바뀌어 한 번 더 다시 그리는 것까지)이 끝난 뒤에 되돌린다: 그 전에 되돌리면 되돌린 상태를 기억하지 못해(store 가 건너뜀)
+    // 다시 그려지며 도로 맞춰졌음. 길어도 6초까지만 기다림
+    for (let i = 0; i < 60 && !sameChat(); i++) {
+        await new Promise(r => setTimeout(r, 100));
+        if (ctx().getCurrentChatId() !== chatId) return void toast.warning(tr`You're in another chat now, so this can't be undone.`, tr`Chat Preset Memory`);
+    }
     S.restoring = true;
     let regexChanged = 0;
     try {

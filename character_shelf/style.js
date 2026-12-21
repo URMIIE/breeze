@@ -73,7 +73,8 @@ export const CSS = `
 .bcs-hero-dots button.bcs-on { width: 24px; }
 .bcs-hero-dots button.bcs-on::before { width: 16px; background: var(--bcs-mute); }
 .bcs-hero .bcs-face { width: 100%; height: 100%; border-radius: 0; font-size: 48px; }
-.bcs-hero::after { content: ''; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
+.bcs-hero-open { display: block; position: relative; width: 100%; height: 100%; }
+.bcs-hero-open::after { content: ''; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
 .bcs-hero-txt { position: absolute; z-index: 1; left: 16px; right: 130px; bottom: 14px; display: flex; flex-direction: column; }
 .bcs-hero-txt b, .bcs-hero-txt small { color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 줄 높이를 글마다 직접 줌: 묶음(span)의 줄 높이를 고정 길이로 바꾸는 확장이 있으면 그 값을 물려받아, 큰 이름 글자의 아래(g, y)가 잘렸음 */

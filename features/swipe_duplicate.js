@@ -1,9 +1,13 @@
 import { readySwipes } from '../lib/swipes.js';
 import { commandOwner } from '../lib/who.js';
 import { overlapFor } from '../lib/overlap.js';
+import * as stScript from '../../../../../script.js';   // isGenerating 은 버전마다 있을 수도 없을 수도 있어서 이름공간으로
 // 지금 보는 답을 새 스와이프로 하나 더: 글만이 아니라 메시지 정보(extra: 번역 등)까지.
 // 글만 복사하면 복사한 쪽으로 넘겼다 오면 번역 같은 덧붙은 정보가 사라진다.
 // 메시지 ⋯ 메뉴 버튼과 명령 /dup(예전 이름 /swipe-dup 도 됨) 둘 다.
+// 답을 받는 중이거나 그 메시지를 고치는 중에는 복사하지 않는다: 실리태번은 받는 글을 그때의 스와이프 번호 자리에 써서, 받는 중에 번호를 옮기면
+//   원래 스와이프에는 받다 만 글이 남고 나머지가 복사본에 들어갔다. 고치는 중이면 다시 그리면서 고치던 글이 덮인다(문단 재생성과 같은 판정).
+// 버튼은 스와이프를 넘길 수 있는 메시지에만 보인다(style.css: 마지막 메시지, 또는 모든 메시지에 스와이프 번호를 보이게 켠 경우). 명령은 번호를 적으면 어느 답이든 된다.
 
 async function duplicateSwipe(messageId) {
     const c = api.ctx();
@@ -12,6 +16,8 @@ async function duplicateSwipe(messageId) {
     if (!Number.isInteger(messageId)) while (id >= 0 && (chat[id]?.is_user || chat[id]?.is_system)) id--;
     const m = chat[id];
     if (!m || m.is_user) { toastr.info('복사할 AI 메시지가 없어요.'); return ''; }
+    if (typeof stScript.isGenerating === 'function' ? stScript.isGenerating() : stScript.is_send_press) { toastr.info('답을 받는 중에는 복사할 수 없어요. 다 받은 뒤에 눌러 주세요.'); return ''; }
+    if (document.querySelector(`#chat .mes[mesid="${id}"] .edit_textarea`)) { toastr.info('메시지 수정을 먼저 끝내 주세요.'); return ''; }
     readySwipes(m);
     m.swipes.push(m.mes);
     m.swipe_info.push({ send_date: m.send_date, gen_started: m.gen_started ?? null, gen_finished: m.gen_finished ?? null, extra: structuredClone(m.extra || {}) });

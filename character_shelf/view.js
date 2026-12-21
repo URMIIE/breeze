@@ -53,6 +53,9 @@ export function addMenuHtml() {
     return `<div class="bcs-menu" role="menu">${row('new-character', 'user-plus', '새 캐릭터')}${row('import-file', 'file-import', '파일로 가져오기')}${row('import-url', 'cloud-arrow-down', '주소로 가져오기')}${row('new-group', 'users-gear', '새 그룹')}</div>`;
 }
 
+/** 찾기 결과에만: 닫힌 폴더에 들어 있던 것이면 어느 폴더인지(목록에서는 폴더를 열어야 보이는 것이라) */
+const folderNote = (e, found) => (found && e.inFolder ? `${esc(e.inFolder)} 폴더, ` : '');
+const finding = (s) => !!s.query?.trim();
 /** 정보 버튼: 카드 · 줄을 누르면 바로 가고, 이 버튼만 그 캐릭터 정보 화면을 엶 */
 const infoBtn = (e) => `<button type="button" class="bcs-info" data-act="info" data-key="${esc(e.key)}" aria-label="${esc(e.name)} 정보">${icon('circle-info')}</button>`;
 
@@ -62,10 +65,10 @@ const infoBtn = (e) => `<button type="button" class="bcs-info" data-act="info" d
  * o = { act: 카드를 누를 때 일(기본 go), star: 사진 위 별 표시, over: 사진 위에 둘 버튼들, mark: 고르기 표시, disabled }
  */
 function cardHtml(e, now, o = {}) {
-    const { act = 'go', star = e.fav, over = infoBtn(e), mark = '', disabled = false } = o;
+    const { act = 'go', star = e.fav, over = infoBtn(e), mark = '', disabled = false, found = false } = o;
     return `<div class="bcs-card"><button type="button" class="bcs-go" data-act="${act}" data-key="${esc(e.key)}"${disabled ? ' disabled' : ''}>`
         + `<span class="bcs-photo">${faceHtml(e.faces, e.name, '', star ? STAR : '')}</span>`
-        + `<b>${esc(e.name)}</b><small>${ago(e.last, now)}</small></button>`
+        + `<b>${esc(e.name)}</b><small>${folderNote(e, found)}${ago(e.last, now)}</small></button>`
         + `<span class="bcs-ov">${mark}${over}</span></div>`;
 }
 
@@ -99,10 +102,9 @@ function railHtml(rail, i, now) {
 
 function hitsHtml(hits, now) {
     if (!hits.length) return '<div class="bcs-empty">맞는 이름이 없어요</div>';
-    return `<div class="bcs-grid">${hits.map(e => cardHtml(e, now)).join('')}</div>`;
+    return `<div class="bcs-grid">${hits.map(e => cardHtml(e, now, { found: true })).join('')}</div>`;
 }
 
-// 배너에 올리는 수(정한 값, 잰 값 아님)
 // 배너 위 작은 글: 왜 이 캐릭터가 떴는지(data.js shelfOf 의 heroes 종류)
 const HERO_NOTE = {
     recent: (e, now) => `마지막 대화 | ${ago(e.last, now)}`,
@@ -111,10 +113,12 @@ const HERO_NOTE = {
     new: (e) => (e.last ? '최근에 추가한' : '처음 만나는'),
 };
 
-/** 선반 맨 위 큰 배너 하나. 누르면 그 캐릭터의 마지막 채팅으로(대화한 적 없으면 그리팅부터) */
+/** 선반 맨 위 큰 배너 하나. 배너를 누르면 정보 화면, 오른쪽 아래 버튼은 목록에서 캐릭터를 누른 것과 같게(채팅 목록을 먼저 띄우는 확장이 있으면 그 목록, 없으면 마지막 채팅) */
 function heroHtml({ entry: e, kind }, now) {
-    return `<button type="button" class="bcs-hero" data-act="resume" data-key="${esc(e.key)}">${faceHtml(e.photo, e.name)}`
-        + `<span class="bcs-hero-txt"><small>${HERO_NOTE[kind](e, now)}</small><b>${esc(e.name)}</b></span><span class="bcs-hero-go">${e.last ? '이어서 대화' : '대화하기'}</span></button>`;
+    const key = esc(e.key);
+    return `<div class="bcs-hero"><button type="button" class="bcs-hero-open" data-act="info" data-key="${key}">${faceHtml(e.photo, e.name)}`
+        + `<span class="bcs-hero-txt"><small>${HERO_NOTE[kind](e, now)}</small><b>${esc(e.name)}</b></span></button>`
+        + `<button type="button" class="bcs-hero-go" data-act="go" data-key="${key}">${e.last ? '이어서 대화' : '대화하기'}</button></div>`;
 }
 
 /** 옆으로 넘겨 보는 배너 줄. data-rail: 별을 눌러 다시 그려도 넘긴 자리 그대로. 배너가 없으면 뺌 */
@@ -300,9 +304,9 @@ function rowTagsHtml(e, s, rowTagIds, allTags) {
 function gridCardHtml(e, s, now) {
     if (s.picking) {
         const pickable = e.type === 'character';
-        return cardHtml(e, now, { act: 'select', star: false, over: '', mark: checkMark(s.selected.has(e.key), pickable), disabled: !pickable });
+        return cardHtml(e, now, { act: 'select', star: false, over: '', mark: checkMark(s.selected.has(e.key), pickable), disabled: !pickable, found: finding(s) });
     }
-    return cardHtml(e, now, { star: false, over: toolBtns(e, s) + infoBtn(e) });
+    return cardHtml(e, now, { star: false, over: toolBtns(e, s) + infoBtn(e), found: finding(s) });
 }
 
 /**
@@ -349,15 +353,15 @@ function rowHtml(e, s, rowTagIds, allTags, now) {
     if (s.picking) {
         const pickable = e.type === 'character';
         return `<div class="bcs-row"><button type="button" class="bcs-go" data-act="select" data-key="${key}"${pickable ? '' : ' disabled'}>`
-            + `${checkMark(s.selected.has(e.key), pickable)}${faceHtml(e.faces, e.name)}${rowTextHtml(e, now)}</button></div>`;
+            + `${checkMark(s.selected.has(e.key), pickable)}${faceHtml(e.faces, e.name)}${rowTextHtml(e, now, finding(s))}</button></div>`;
     }
-    return `<div class="bcs-row"><button type="button" class="bcs-go" data-act="go" data-key="${key}">${faceHtml(e.faces, e.name)}${rowTextHtml(e, now)}</button>`
+    return `<div class="bcs-row"><button type="button" class="bcs-go" data-act="go" data-key="${key}">${faceHtml(e.faces, e.name)}${rowTextHtml(e, now, finding(s))}</button>`
         + `<span class="bcs-tools">${toolBtns(e, s)}${infoBtn(e)}</span></div>`
         + rowTagsHtml(e, s, rowTagIds, allTags);
 }
 
-function rowTextHtml(e, now) {
-    return `<span class="bcs-row-txt"><b>${esc(e.name)}</b><small>${e.type === 'group' ? '그룹, ' : ''}${ago(e.last, now)}</small></span>`;
+function rowTextHtml(e, now, found = false) {
+    return `<span class="bcs-row-txt"><b>${esc(e.name)}</b><small>${e.type === 'group' ? '그룹, ' : ''}${folderNote(e, found)}${ago(e.last, now)}</small></span>`;
 }
 
 function folderRowHtml(f) {

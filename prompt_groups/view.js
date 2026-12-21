@@ -2,7 +2,7 @@
 import * as stScript from '../../../../../script.js';   // isGenerating 은 버전마다 있을 수도 없을 수도 있어서 이름공간으로
 import { saveSettingsDebounced } from '../../../../../script.js';
 import { promptManager } from '../../../../openai.js';
-import { POPUP_TYPE, callGenericPopup } from '../../../../popup.js';
+import { POPUP_TYPE, POPUP_RESULT, callGenericPopup } from '../../../../popup.js';
 import { escapeHtml, download, getFileText } from '../../../../utils.js';
 import {
     tr, readBoxGroups, LIST_ID, currentOrder, ROW_SEL, presetKey, save, CONTAINER_ID, settings, presetData,
@@ -355,7 +355,13 @@ async function editSet(g, set = null, ids = null) {
         <input type="text" class="text_pole etk-pg-set-name" maxlength="30" placeholder="${e(tr`Set name (e.g. Daily, Serious)`)}" value="${e(set?.name || '')}">
         <small class="etk-pg-help">${e(one ? tr`Pick the one toggle this set turns on.` : tr`Check the toggles this set turns on. The rest of the group is turned off.`)}</small>
         <div class="etk-pg-set-list">${items.map(id => `<label class="etk-pg-set-row"><input type="${one ? 'radio' : 'checkbox'}" name="etk-pg-set-pick" value="${e(id)}"${checked.has(id) ? ' checked' : ''}><span>${e(promptNameOf(id))}</span></label>`).join('')}</div>`;
-    const ok = await callGenericPopup(box, POPUP_TYPE.CONFIRM, '', { okButton: tr`Save`, cancelButton: tr`Cancel` });
+    // 고른 토글이 없는 세트는 저장하지 않음: 그런 세트를 고른 그룹은 스위치를 켜도 아무것도 켜지지 않음
+    const onClosing = popup => {
+        if (popup.result !== POPUP_RESULT.AFFIRMATIVE || box.querySelector('.etk-pg-set-list input:checked')) return true;
+        toastr.warning(tr`Pick at least one toggle for this set to turn on.`, tr`Prompt Folders`);
+        return false;
+    };
+    const ok = await callGenericPopup(box, POPUP_TYPE.CONFIRM, '', { okButton: tr`Save`, cancelButton: tr`Cancel`, onClosing });
     if (!ok) return;
     const name = box.querySelector('.etk-pg-set-name').value.trim() || tr`Set ${groupSets(g).length + 1}`;
     const pick = [...box.querySelectorAll('.etk-pg-set-list input:checked')].map(x => x.value);

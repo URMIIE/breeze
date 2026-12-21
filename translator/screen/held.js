@@ -147,6 +147,9 @@ function fixMessage(mes) {
     if (swapped || maps.get(id).size) dress(mes);
 }
 
+// 보기 방식이 일부러 원문을 보여 주는 곳(원문으로 바꿔 둔 문단, 문단 아래에 붙인 글). 덩어리 앞 줄이 이런 문단이면 원문 자리에 번역이 들어갔다
+const SOURCE_SIDE = '[data-btr-swapped], .btr-view-box';
+
 /** 원문 조각과 똑같은 글 조각을 번역문 조각으로(앞에 붙은 # @ 는 둔다). 열린 그림자 칸 안까지 보고, 그 칸의 바뀜도 지켜본다 */
 function dress(root) {
     if (!maps.size) return;
@@ -160,7 +163,8 @@ function dress(root) {
         }
     };
     const walk = el => {
-        const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+        const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+            node => (node.nodeType === Node.ELEMENT_NODE && node.matches(SOURCE_SIDE) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
         for (let node = tw.currentNode; node; node = tw.nextNode()) {
             if (node.nodeType === Node.TEXT_NODE) { if (node.nodeValue.trim()) look(node); continue; }
             if (node.shadowRoot) { watchRoot(node.shadowRoot); walk(node.shadowRoot); }

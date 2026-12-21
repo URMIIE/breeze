@@ -20,6 +20,7 @@
 //   refresh()  다시 그린다
 //   close()    화면을 떼고 듣기를 멈춘다
 //   value()    번역문 한 칸의 글(그려지는 부분만)
+//   dirty()    열고 나서 고치거나 지운 것이 있나(닫기 전에 물을지 정한다)
 //
 // 고치는 칸에는 본문에 그려지는 글만 보인다: 맨 앞, 맨 뒤의 숨김 주석과 화면에서 지워지는 덩어리(추론 글 등)는 떼어 뒀다가
 // 저장할 때 원래대로 붙인다. 보이지 않는 글을 칸에 두면 지우거나 깨뜨리기 쉽다.
@@ -340,5 +341,6 @@ export function mount(host, api) {
         refresh: () => showBody(ui, api),
         close() { clearTimeout(wait); document.removeEventListener('selectionchange', onSelection); ui.listBox.removeEventListener('beforeinput', onBefore); ui.listBox.removeEventListener('input', onListInput); el.removeEventListener('click', onClick); el.removeEventListener('input', onInput); el.remove(); },
         value: () => ui.area.value,
+        dirty: () => (ui.listBox.hidden ? ui.area.value !== ui.ends.body : Boolean(ui.dropped.size || ui.typed.src.size || ui.typed.tr.size)),
     };
 }

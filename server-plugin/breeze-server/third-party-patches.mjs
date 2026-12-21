@@ -20,6 +20,10 @@ export const THIRD_PARTY_PATCHES = [
     // 차례로 끝난 뒤에야 나와서 메시지가 뜬 뒤 몇 초 동안 상태창 자리에 코드만 보였음. 게다가 화면 밖 상태창까지 한꺼번에 읽어 보이는 것이 더 늦었음.
     // → '채팅 바뀜' 맨 앞에서 맨 아래 메시지 둘의 상태창부터 그리고, 그중 화면 아래쪽 두 화면 높이 안에 있는 것이 뜰 때까지(길어도 1초)
     //   다음 처리를 기다리게 함. 나머지는 원래대로 '채팅 다 열림' 때 그리되 먼저 그린 것은 다시 그리지 않음. 그룹 채팅은 원래대로.
+    // 채팅 칸이 이미 맨 위가 아닌 자리로 옮겨져 있으면(읽던 자리로 돌아온 채팅) 보는 곳은 맨 아래가 아니라 그 자리:
+    //   그때는 화면에 걸친 메시지를 먼저 그리고 그것이 뜰 때까지만 기다림. 맨 아래로 가는 채팅은 이때 아직 맨 위(0)라 예전과 같음.
+    //   먼저 그릴 메시지는 그 확장의 그리기 깊이 설정 안에 든 것만(밖의 것은 '채팅 다 열림' 때 도로 지워져 깜빡임),
+    //   아래 조각(가까워질 때 그리기)에는 가까운 메시지로 알려 '채팅 다 열림' 때 지워지지 않게 함
     // 이 파일은 압축돼 있어 버전마다 이름이 바뀌므로 이름은 코드 모양에서 뽑아 씀. 하나라도 못 찾으면 원본 그대로 보냄
     {
         feature: 'early_message_frames',
@@ -34,22 +38,28 @@ export const THIRD_PARTY_PATCHES = [
                     if (!whole) return null;
                     const [found, bus, set, list, redrawAll] = whole;
                     // '고른 메시지만 그리기' 함수와 새 표시 만드는 함수
-                    const some = one(new RegExp(`function ${q(redrawAll)}\\(${I},${I}\\)\\{return (${I})\\(${I}\\(${I},${I}\\),(${I})\\(\\)\\)\\}`, 'g'));
+                    const some = one(new RegExp(`function ${q(redrawAll)}\\(${I},${I}\\)\\{return (${I})\\((${I})\\(${I},${I}\\),(${I})\\(\\)\\)\\}`, 'g'));
                     // '이미 그린 것은 두고 빠진 것만 그리기' 함수
                     const keep = new Set([...text.matchAll(new RegExp(`${q(list)}\\.value=(${I})\\(${q(list)}\\.value,${q(set)}\\.settings\\.render\\.depth,`, 'g'))].map(m => m[1]));
                     // 메시지 하나의 매크로 글자를 바꿔 주는 함수(먼저 해 두지 않으면 나중에 메시지를 통째로 다시 써서 먼저 그린 상태창이 지워짐)
                     const macro = one(new RegExp(`function (${I})\\(${I}\\)\\{${I}\\(\\$\\(\`#chat > \\.mes\\[mesid="\\$\\{${I}\\}"\\]\`\\)\\)\\}`, 'g'));
-                    if (!some || keep.size !== 1 || !macro) return null;
-                    const [, drawSome, stamp] = some, keepDrawn = [...keep][0], macroOne = macro[1];
+                    // 그 함수를 이름 없이 그 자리에서 바로 부르는 버전도 있음: 안에서 부르는 '메시지 요소 하나의 매크로 바꾸기' 함수 이름을 뽑아 같은 일을 하는 함수를 만들어 씀
+                    const inline = macro ? null : one(new RegExp(`function\\((${I})\\)\\{(${I})\\(\\$\\(\`#chat > \\.mes\\[mesid="\\$\\{\\1\\}"\\]\`\\)\\)\\}\\(`, 'g'));
+                    if (!some || keep.size !== 1 || (!macro && !inline)) return null;
+                    const [, drawSome, pickIds, stamp] = some, keepDrawn = [...keep][0];
+                    const macroOne = macro ? macro[1] : `(e=>${inline[2]}($(\`#chat > .mes[mesid="\${e}"]\`)))`;
                     const on = `${set}.settings.render`;
                     const early = `${bus}.makeFirst(\`chat_id_changed\`,async()=>{if(!${on}.enabled||${on}.allow_streaming||SillyTavern.getContext().groupId)return;`
-                        + 'let n=$(`#chat > .mes[mesid]`).slice(-2).toArray().map(e=>Number(e.getAttribute(`mesid`)));if(n.length===0)return;'
-                        + `${set}.settings.macro?.enabled&&n.forEach(${macroOne});`
-                        + `let r=${list}.value.filter(e=>e.elements.every(e=>e.isConnected));`
-                        + `let i=${drawSome}(_.difference(n,r.map(e=>e.message_id)),${stamp}());if(i.length===0){${list}.value=r;return}${list}.value=_.concat(r,i);`
+                        + 'let bzChat=document.getElementById(`chat`),bzHeight=bzChat.clientHeight,bzTop=bzChat.getBoundingClientRect().top,bzAll=$(`#chat > .mes[mesid]`).toArray(),'
+                        + 'bzSeen=bzChat.scrollTop>0?bzAll.filter(e=>{let t=e.getBoundingClientRect();return t.height>0&&t.bottom>bzTop&&t.top<bzTop+bzHeight}):[],bzPick=[...new Set([...bzSeen,...bzAll.slice(-2)])];'
+                        + 'bzPick.forEach(e=>globalThis.__nearMessageFrames?.near.add(e));'
+                        + `let bzIds=${pickIds}(${on}.depth,${on}.depth_ignore_hidden),bzNums=bzPick.map(e=>Number(e.getAttribute(\`mesid\`))).filter(e=>bzIds.includes(e));if(bzNums.length===0)return;`
+                        + `${set}.settings.macro?.enabled&&bzNums.forEach(${macroOne});`
+                        + `let bzKept=${list}.value.filter(e=>e.elements.every(e=>e.isConnected));`
+                        + `let bzNew=${drawSome}(_.difference(bzNums,bzKept.map(e=>e.message_id)),${stamp}());if(bzNew.length===0){${list}.value=bzKept;return}${list}.value=_.concat(bzKept,bzNew);`
                         + 'await new Promise(e=>setTimeout(e,0));'
-                        + 'let o=document.getElementById(`chat`),s=o.getBoundingClientRect().top-o.scrollTop+o.scrollHeight,a=i.flatMap(e=>e.elements).map(e=>e.querySelector(`iframe`)).filter(e=>e&&s-e.getBoundingClientRect().top<2*o.clientHeight);'
-                        + 'await Promise.race([Promise.all(a.map(e=>new Promise(t=>e.addEventListener(`load`,t,{once:!0})))),new Promise(e=>setTimeout(e,1e3))])})';
+                        + 'let bzEnd=bzTop-bzChat.scrollTop+bzChat.scrollHeight,bzWait=bzNew.flatMap(e=>e.elements).map(e=>e.querySelector(`iframe`)).filter(e=>e&&(bzSeen.length?bzSeen.some(t=>t.contains(e)):bzEnd-e.getBoundingClientRect().top<2*bzHeight));'
+                        + 'await Promise.race([Promise.all(bzWait.map(e=>new Promise(t=>e.addEventListener(`load`,t,{once:!0})))),new Promise(e=>setTimeout(e,1e3))])})';
                     const later = `${bus}.on(\`chatLoaded\`,()=>{${on}.enabled&&(${list}.value=${keepDrawn}(${list}.value.filter(e=>e.elements.every(e=>e.isConnected&&e.querySelector(\`iframe\`))),${on}.depth,${on}.depth_ignore_hidden))})`;
                     return text.replace(found, () => `${early},${later}`);
                 },

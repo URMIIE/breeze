@@ -93,7 +93,7 @@ button.etk-sel-item:hover { background: color-mix(in srgb, currentColor 10%, tra
 /* 안내 글: 낱말 묶음마다 줄을 안 바꾸고(좁은 칸에서 '메시지에 / 바로 표시 ·'처럼 꺾였음), 모자라면 묶음째 다음 줄로 */
 /* 좁은 칸에서 안내 글이 제 글보다 좁게 눌려 정렬 칸이 그 위에 겹쳤음 → 한 줄에 다 안 들어가면 정렬 칸이 아랫줄로. 묶음 하나도 안 들어갈 만큼 좁으면 그 묶음 안에서만 줄바꿈 */
 /* 설정 줄의 small 공통 규칙(flex 1 · 최소 폭 0)이 걸려 글보다 좁게 눌렸음 → 그보다 강하게 */
-.etk-pin-legend, .etk-settings .etk-options .etk-flex > small.etk-pin-legend { flex: 1 1 auto; min-width: auto; overflow: visible; display: flex; flex-wrap: wrap; gap: 2px 12px; opacity: .6; }
+.etk-pin-legend, .etk-settings .etk-options .etk-flex > small.etk-pin-legend { flex: 1 1 auto; min-width: auto; overflow: visible; display: flex; flex-wrap: wrap; gap: 2px 10px; opacity: .6; }
 .etk-pin-legend > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .etk-pin-legend i { width: 1em; text-align: center; }
 .etk-pin-head .etk-pin-sort { margin-left: auto !important; }
@@ -253,6 +253,8 @@ button.etk-sel-item:hover { background: color-mix(in srgb, currentColor 10%, tra
 
 /* 스와이프 복사 버튼은 메시지 프레임에 넣어 두어 내 말 · 시스템 메시지에도 따라 붙음: 복사할 답이 없는 그 메시지에선 감춤 */
 #chat .mes:is([is_user="true"], [is_system="true"]) .etk_swipe_dup { display: none !important; }
+/* 마지막 답에만: 실리태번은 마지막 메시지가 아니면 스와이프 화살표를 숨겨서, 복사한 뒤 원래 스와이프로 돌아갈 수 없음. 모든 메시지에 스와이프 번호를 보이게 켠 경우(body.swipeAllMessages)는 넘길 수 있어 그대로 */
+body:not(.swipeAllMessages) #chat .mes:not(.last_mes) .etk_swipe_dup { display: none !important; }
 html.btr-line-icons .etk_swipe_dup::before { content: ""; display: inline-block; width: 1em; height: 1em; vertical-align: -.125em; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 17l5-5-5-5'/%3E%3Cpath d='M13 17l5-5-5-5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 17l5-5-5-5'/%3E%3Cpath d='M13 17l5-5-5-5'/%3E%3C/svg%3E") center / contain no-repeat; }
 /* 스와이프 복사 버튼: 꽉 찬 아이콘 글자 대신 가는 선 화살표 둘(글자색으로 칠함) */
 
@@ -331,6 +333,10 @@ html.btr-line-icons .etk_swipe_dup::before { content: ""; display: inline-block;
    숨기기 버튼은 원래 자리(오른쪽 아래) 그대로, 한 줄 알림에서 × 와 위아래로 겹치지 않게 × 가 있는 알림은 최소 높이를 늘림 */
 /* 눈 버튼 그림이 × 보다 넓어서 오른쪽 끝만 맞추면 가운데가 3px 어긋났음 → 가운데를 × 와 한 세로줄로, 아래 여백은 × 의 위 여백과 같게 */
 html.etk-toast-close #toast-container > div:has(> .toast-close-button) > .etk-toast-hide { right: 4px; bottom: 4px; }
+/* 알림이 셋 넘게 쌓이면 묶음 맨 위에 붙는 '모두 닫기' */
+#toast-container > .etk-toast-all { all: unset; box-sizing: border-box; display: block; width: fit-content; margin: 0 auto 6px; padding: 5px 14px; border-radius: 999px; pointer-events: auto; cursor: pointer; font-size: 12px; line-height: 1.3;
+    color: var(--SmartThemeBodyColor, #fff); background: var(--SmartThemeBlurTintColor, #222); border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, .5)); box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+#toast-container > .etk-toast-all:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 html.etk-toast-close #toast-container > div > .toast-close-button { position: absolute; top: 4px; right: 7px; float: none; margin: 0; padding: 0 3px; z-index: 3; }
 html.etk-toast-close #toast-container > div:has(> .toast-close-button) > div:first-of-type { padding-right: 18px; }
 html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .etk-toast-hide) { min-height: 56px; align-content: center; }   /* 높이를 늘린 만큼 글을 세로 가운데로(위 14 · 아래 25 로 치우쳤음) */
@@ -1081,6 +1087,10 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 창 높이 고정: 실리태번 창은 내용 높이만큼 커지고 화면 가운데에 놓여서, 펼칠 때마다 창이 커지며 위로 밀려 줄 · 아이콘이 움직였음 */
 #select_chat_popup:has(> #select_chat_div.etk-cfl) { height: calc(100dvh - var(--topBarBlockSize) - 40px); }
 #select_chat_popup > .etk-cfl-foot[hidden] { display: none; }
+/* 닫기 버튼은 첫 줄 오른쪽 끝에: 실리태번 머리줄은 폭이 모자라면 줄이 넘어가고 닫기 버튼이 마지막 항목이라,
+   다른 확장이 버튼을 넣었거나 창이 좁으면 닫기 버튼만 둘째 줄 왼쪽으로 떨어졌음. 머리줄 오른쪽에 자리를 비워 두고 거기에 고정 */
+#select_chat_popup:has(> #select_chat_div.etk-cfl) [name="selectChatPopupHeader"] { position: relative; padding-right: 26px; }
+#select_chat_popup:has(> #select_chat_div.etk-cfl) [name="selectChatPopupHeader"] > #select_chat_cross { position: absolute; top: 6px; right: 0; margin: 0; }
 #select_chat_popup .etk-cfl-gap { flex: 1; }
 #select_chat_popup .etk-cfl-sort { width: auto; min-width: 0; height: auto; flex: none; margin: 0; padding: 0 26px 0 10px; font-size: 1em; border-radius: 999px; height: 2.1em !important; min-height: 0 !important; line-height: 1; }
 #select_chat_popup .etk-cfl-bar .menu_button, #select_chat_popup .etk-cfl-foot .menu_button { margin: 0; padding: 3px 12px; white-space: nowrap; border-radius: 999px; font-size: 1em; }
@@ -1240,6 +1250,9 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 .etk-rxu-pop .etk-rxu-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
 .etk-rxu-pop .etk-rxu-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--SmartThemeQuoteColor, #8a7fd6); }
 .etk-rxu-pop .etk-rxu-dot.etk-send { background: color-mix(in srgb, var(--SmartThemeBodyColor, #888) 38%, transparent); }
+/* 정규식 창에서 열 수 없는 정규식의 내용(features/regex_used.js showScript): 긴 식은 칸 안에서 스크롤 */
+.etk-rxu-pop .etk-rxu-code { margin: 0 0 4px; padding: 4px 6px; max-height: 96px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 6px; font-family: var(--monoFontFamily, monospace); font-size: .92em; line-height: 1.45; background: color-mix(in srgb, var(--SmartThemeBodyColor, #888) 8%, transparent); }
+.etk-rxu-pop .etk-rxu-back { flex: none; width: 8px; display: inline-flex; align-items: center; justify-content: center; line-height: 1; font-size: .8em; opacity: .6; }
 /* 표시 옆에 뜨는 작은 목록(창 대신). 높이는 정해 두고 길면 안에서 스크롤 */
 .etk-wif-pop { position: fixed; z-index: 2147482001; width: min(280px, calc(100vw - 16px)); max-height: min(260px, 50dvh); overflow-y: auto; padding: 6px 8px; text-align: left;
     font-size: calc(var(--mainFontSize, 15px) * .85); background: var(--wif-bg, var(--SmartThemeBlurTintColor, #222)); color: var(--SmartThemeBodyColor, #eee);
@@ -1325,6 +1338,7 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 .etk-wip-avs img:first-child { margin-left: 0; }
 .etk-wip-avs b { margin-left: 4px; font-weight: 400; opacity: .6; }
 .etk-wip-where, .etk-wip-bmeta { opacity: .6; white-space: nowrap; }
+.etk-wip-hits { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; font-size: max(12px, .8em); font-weight: 400; opacity: .8; }   /* 찾는 글이 든 항목 제목 */
 .etk-wip-bmeta { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .etk-wip-who { display: block; font-size: .82em; opacity: .55; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .etk-wip-mark { opacity: .45; font-size: .8em; }
@@ -1857,8 +1871,8 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 설정 창 아이콘 고르기(lib/icon-pick.js): 위에 입력창 버튼 줄 미리보기, 아래 묶음별 아이콘 칸 격자 */
 .etk-ip { --ip-accent: var(--SmartThemeQuoteColor, #6b8afd); margin: 6px 0 10px; padding: 10px; border: 1px solid var(--etk-line, color-mix(in srgb, currentColor 14%, transparent)); border-radius: 10px; }
 .etk-ip-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.etk-ip-title { font-weight: 600; }
-.etk-ip-bar { display: inline-flex; align-items: center; gap: 0; padding: 6px 8px 6px 12px; border-radius: 999px; border: 1px solid var(--etk-line, color-mix(in srgb, currentColor 14%, transparent)); background: var(--SmartThemeBlurTintColor, transparent); font-size: 16px; }
+.etk-ip-title { flex: none; font-weight: 600; white-space: nowrap; }
+.etk-ip-bar { min-width: 0; max-width: 100%; overflow: hidden; display: inline-flex; align-items: center; gap: 0; padding: 6px 8px 6px 12px; border-radius: 999px; border: 1px solid var(--etk-line, color-mix(in srgb, currentColor 14%, transparent)); background: var(--SmartThemeBlurTintColor, transparent); font-size: 16px; }
 .etk-ip-b { display: inline-flex; align-items: center; justify-content: center; position: relative; min-width: 1em; }
 .etk-ip-mine, .etk-ip-mine i { color: var(--ip-accent) !important; }   /* 고르는 버튼은 강조색(아래 점 대신) */
 .etk-ip-now { margin: 8px 0 6px; font-size: .9em; opacity: .75; }
@@ -2023,3 +2037,8 @@ html.btr-line-icons .etk_para_regen::before { content: ""; display: inline-block
 .etk-exl-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9em; }
 .etk-exl-row > small { flex: none; opacity: .65; white-space: nowrap; }
 .etk-exl-row > b { flex: none; width: 4.5em; text-align: right; font-weight: normal; font-size: .85em; font-variant-numeric: tabular-nums; }
+
+/* 정규식 반영 미루기: 미뤄 둔 동안 정규식 창 맨 위 안내 줄(스크롤해도 위에 남음) */
+.etk-rrd-note { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; margin: 0 0 6px; padding: 6px 6px 6px 10px; border-radius: 8px; font-size: .9em; background: color-mix(in srgb, var(--SmartThemeQuoteColor) 12%, var(--SmartThemeBlurTintColor)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.etk-rrd-note > span { flex: 1; min-width: 0; line-height: 1.35; }
+.etk-rrd-note > .menu_button { flex: none; margin: 0; white-space: nowrap; }

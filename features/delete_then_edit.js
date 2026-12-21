@@ -18,6 +18,7 @@ import { Popup } from '../../../../popup.js';
 import { offsetIn, mesById } from './edit_scroll_hold.js';
 import { fromInsert, fromScripted, outerCaller } from '../lib/who.js';
 import { restOnce } from '../lib/rest-once.js';
+import { twice } from '../lib/stopped.js';
 
 // 고친 글 확인이 끝나기를 기다리는 한도(안 잰 값). 넘으면 누른 것을 버린다(고친 글이 빠진 채 보내지 않게)
 const COMMIT_WAIT = 10000;
@@ -27,7 +28,12 @@ let api = null, chat = null, listeners = [];
 let live = false, deleting = false, editHeld = null, committing = false, replaying = false;
 let sendAt = 0, ownDone = false;
 const resting = restOnce(() => api);
-const restSame = (saw, who) => resting.restIfOther('same', { saw, who });
+// 한 번 본 것으로는 쉬지 않음: 같은 확장이 같은 일을 두 번 이어 할 때만(본 것마다 따로 셈)
+const seenTwice = new Map();
+const restSame = (saw, who) => {
+    if (!seenTwice.has(saw)) seenTwice.set(saw, twice());
+    return seenTwice.get(saw).hit(who) && resting.restIfOther('same', { saw, who });
+};
 // 저장이 끝날 때까지(늦어도 COMMIT_WAIT) 고치는 칸을 붙이는 쪽을 봄. 우리가 연 칸(messageEdit)은 breeze 기록이라 안 잡힘
 function watchEditorInsert() {
     let over = null;

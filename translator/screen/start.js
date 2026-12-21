@@ -11,6 +11,8 @@
 //       원문으로 바꿔 보는 중이거나 번역을 지운 메시지는 다시 그려진 그대로 둔다.
 
 import * as live from './live.js';
+import { sentencesIn, changedBlocks } from './lines.js';
+import { hiddenFields } from './strings.js';
 import { markUnanswered, shared } from './bridge.js';
 import { redoLines } from './redo.js';
 import { createFonts } from './font.js';
@@ -39,6 +41,36 @@ export function inHiddenData(el) {
         if (hidden) return !e.firstElementChild;
     }
     return false;
+}
+
+let ownParts = null;   // 실리태번이 메시지 틀에서 본문 칸 옆에 두는 칸들의 첫 클래스
+/**
+ * 본문 칸 옆(같은 부모 안)에 화면 스크립트가 붙인 칸들. 실리태번 메시지 틀(#message_template)에 있는 칸과 번역기가 단 칸은 뺀다.
+ * 틀을 못 찾으면 어느 것이 붙인 칸인지 알 수 없어 빈 목록이다
+ */
+export function drawnBeside(body) {
+    const home = body?.parentElement;
+    if (!home) return [];
+    ownParts ??= ownPartNames(body.ownerDocument);
+    return ownParts ? [...home.children].filter(el => el !== body && isDrawnPart(el)) : [];
+}
+
+function ownPartNames(doc) {
+    const home = doc.querySelector('#message_template .mes_text')?.parentElement;
+    return home ? new Set([...home.children].map(el => el.classList[0]).filter(Boolean)) : null;
+}
+
+const isDrawnPart = el => !ownParts.has(el.classList[0]) && !el.classList.contains(BUSY) && !el.matches(OURS) && !/^(?:SCRIPT|STYLE)$/.test(el.tagName);
+
+/** 이 바뀜이 본문 칸 옆에 붙인 칸의 것인가(칸이 새로 붙었거나 칸 안이 다시 그려졌다) */
+function inDrawnBeside(record, el) {
+    const home = el.closest('.mes[mesid]')?.querySelector('.mes_text')?.parentElement;
+    ownParts ??= ownPartNames(el.ownerDocument);
+    if (!home || !ownParts) return false;
+    if (el === home) return [...record.addedNodes].some(n => n.nodeType === 1 && isDrawnPart(n));
+    let part = el;
+    while (part && part.parentElement !== home) part = part.parentElement;
+    return Boolean(part) && isDrawnPart(part);
 }
 
 /** 정규식 글('/식/깃발' 또는 식만) → 견줄 식 */
@@ -98,7 +130,7 @@ function fileStatus(context) {
  * @param {(id: number) => { name: string, text: string }[]} [o.regexesOf] 그 메시지에 걸린 정규식(원문이 있던 곳을 적으려고)
  * @param {(context: object, settings: object) => Function} [o.sender] 보내기 함수를 만드는 것(시험에서 바꿔 끼운다)
  */
-export function createHost({ context, layers, status, textOf: text, busy, progress, regexesOf = () => [], sender = profileSender }) {
+export function createHost({ context, layers, status, textOf: text, busy, progress, regexesOf = () => [], fieldsOf = () => [], sender = profileSender }) {
     const opened = new Map();   // 파일 이름 → { rec, save, place(원문 → 있던 곳) }
     const key = () => characterKey(context()) || 'none';
     const openRecord = shared(status);   // 설정 패널(ui/panel/open.js)과 같은 기록을 쓴다
@@ -116,13 +148,33 @@ export function createHost({ context, layers, status, textOf: text, busy, progre
      */
     const sourcesOf = ({ people, always, names }) => ({ people, always: always ?? [], names: names ?? [], outputTokens: 0 });
 
+    // 메시지 글이 그대로면 줄들을 다시 만들지 않는다(화면을 입힐 때마다 불린다). 채팅을 옮겨 다녀도 끝없이 쌓이지 않게 최근 것만
+    const sentenceMemo = new Map(), SENTENCE_MEMO_MAX = 40;
+    function sentencesOf(id) {
+        const message = context().chat?.[id];
+        const texts = [message?.mes, message?.extra?.display_text].filter(t => typeof t === 'string' && t);
+        if (!texts.length) return null;
+        const key = texts.join('\u0000');
+        if (!sentenceMemo.has(key)) {
+            sentenceMemo.set(key, sentencesIn(texts));
+            if (sentenceMemo.size > SENTENCE_MEMO_MAX) sentenceMemo.delete(sentenceMemo.keys().next().value);
+        }
+        return sentenceMemo.get(key);
+    }
+
     const host = {
-        textOf: text, busy,
+        textOf: text, busy, sentencesOf,
+        besideOf: id => drawnBeside(text(id)),
+        /** 그 메시지의 숨은 자료 블록에서 뽑은 글(strings.js hiddenFields) */
+        fieldsOf,
         // 숨겨 둔 화면(잠금을 풀어야 보이는 목록 등)은 건너뛰지 않는다: 본문 번역 요청 하나에 같이 실어야 드러날 때 원문이 안 남는다. 숨긴 자료 칸은 inHiddenData 가 막는다
         // 보기 방식이 눌러서 띄운 칸(OURS)의 글은 상태창 글이 아니다
         skip: el => el.isContentEditable || el.classList?.contains(BUSY) || el.matches?.(OURS) || inHiddenData(el),
         /** 상태창 조각에 둘 글: 원문 먼저 보기면 'src'(번역은 기록해 두고 누르면 뜬다), 아니면 'tr' */
-        side: () => (layers?.view().settings.view?.main === 'src' ? 'src' : 'tr'),
+        // 원문 먼저 보기에서 코드 블록 안의 글을 원문으로 고른 때만 원문 쪽(보기 설정의 html: 'src')
+        side: () => { const view = layers?.view().settings.view; return view?.main === 'src' && view?.html === 'src' ? 'src' : 'tr'; },
+        /** 지금 채팅의 캐릭터와 사용자 이름(채팅 밖 창에서 이름만 맞은 것은 입히지 않는다) */
+        names: () => { const c = context(); return new Set([c.name1, c.name2].filter(Boolean)); },
         recordName: () => statusFile(key()),
         /** 지금 캐릭터의 저장을 연다(설정 패널과 같은 기록) */
         async open(name) {
@@ -212,6 +264,16 @@ function frameWatcher(later) {
  * 본문 칸이 다시 그려진 메시지: 글꼴을 끼우고 저장된 번역을 입힌다. 콜백에서는 바뀐 메시지 번호만 모으고 0.3초 뒤 한 번에 한다.
  * 부르면 바로 감시를 붙이고, 이미 그려져 있는 메시지들에 한 번 한다.
  */
+/** 본문 칸 안에서 정규식이나 스크립트가 그린 칸(클래스가 붙은 요소) 안인가. 모델이 쓴 문단은 클래스 없는 태그로 그려진다 */
+function inDrawnPart(el) {
+    const body = el.closest('.mes_text');
+    if (!body) return false;
+    // 누름을 받지 않게 해 둔 칸(pointer-events: none)은 누름이 본문 칸 자체로 온다: 문단이 아니니 그려진 칸으로 친다
+    if (el === body) return true;
+    for (let up = el; up && up !== body; up = up.parentElement) if (up.classList.length) return true;
+    return false;
+}
+
 function watchChat({ context, fonts, later }) {
     const changed = new Set();
     let timer = 0;
@@ -222,6 +284,7 @@ function watchChat({ context, fonts, later }) {
         const ids = [...changed], last = (context().chat?.length ?? 0) - 1;
         changed.clear();
         fonts.scan(ids);
+        // 여기서는 저장된 번역만 입힌다. 요청은 사용자가 번역이나 재번역을 누를 때만 나간다(눌러 펼친 글도 그때 화면에 있으면 같이 묻는다)
         for (const id of ids) if (!(generating() && id === last)) later(id, false);
     }
     // 우리가 넣고 뺀 것은 다시 그려진 것으로 세지 않는다: 요청 중 표시, 보기 방식(ui/message/view.js)이 문단 옆에 단 칸과
@@ -229,6 +292,16 @@ function watchChat({ context, fonts, later }) {
     const ownNode = n => isSwapNode(n) || n.nodeType === 1 && (n.classList.contains(BUSY) || n.matches(OURS));
     const ours = (record, el) => Boolean(el.closest(OURS)) || [...record.addedNodes, ...record.removedNodes].every(ownNode);
     const chat = document.getElementById('chat');
+    // 창(window)에서 가장 먼저 듣는다: 화면 스크립트가 문서에서 누름을 먼저 받아 전달을 막거나 그 자리에서 칸을 다시 그리면, #chat 에서는 누름이 오지 않거나 눌린 요소가 이미 떼어져 있다
+    window.addEventListener('click', event => {
+        if (!chat.contains(event.target)) return;
+        const mes = event.target.closest?.('.mes[mesid]');
+        if (!mes || event.target.closest(OURS) || !inDrawnPart(event.target)) return;
+        // 접어 둔 칸은 글이 이미 들어 있고 숨겨져만 있어(숨긴 글은 자료로 보고 건너뛴다) 펼쳐도 바뀐 마디가 없다: 누른 메시지는 한 번 다시 본다
+        // 펼치는 움직임이 끝나야 숨김이 풀리는 칸이 있어, 움직임이 끝날 즈음에 본다
+        const id = Number(mes.getAttribute('mesid'));
+        setTimeout(() => { changed.add(id); if (!timer) timer = setTimeout(flush, 300); }, OPEN_SETTLE);
+    }, true);
     // 같은 #chat 감시를 보기 방식(ui/message/view.js)과 같이 쓴다
     watchSubtree(chat, records => {
         putBusy();
@@ -237,6 +310,8 @@ function watchChat({ context, fonts, later }) {
             const el = record.target.nodeType === 1 ? record.target : record.target.parentElement;
             if (el?.closest?.('.mes_text')) { if (!ours(record, el)) changed.add(Number(el.closest('.mes[mesid]')?.getAttribute('mesid'))); continue; }
             for (const n of record.addedNodes) if (n.nodeType === 1 && n.matches?.('.mes[mesid]')) changed.add(Number(n.getAttribute('mesid')));
+            // 화면 스크립트가 본문 칸 옆에 칸을 붙이거나 다시 그렸다: 그 메시지의 상태창 글을 다시 입힌다
+            if (el?.closest && !ours(record, el) && inDrawnBeside(record, el)) changed.add(Number(el.closest('.mes[mesid]').getAttribute('mesid')));
         }
         if ((changed.size || removed) && !timer) timer = setTimeout(flush, 300);
     });
@@ -244,6 +319,79 @@ function watchChat({ context, fonts, later }) {
     // 이미 그려져 있는 메시지들
     for (const mes of chat.querySelectorAll('.mes[mesid]')) changed.add(Number(mes.getAttribute('mesid')));
     flush();
+}
+
+const OPEN_SETTLE = 700;      // 누른 뒤 펼치는 움직임이 끝나기를 기다리는 시간(ms)
+const withoutNumbers = text => String(text ?? '').replace(/\d+/g, '0');
+const OUTSIDE_WAIT = 250;   // 창이 글을 다 그릴 때까지 기다렸다가 한 번에 입힌다(ms)
+
+/**
+ * 채팅 밖에 새로 뜬 칸을 지켜본다: 화면 스크립트는 창을 body 바로 아래에 붙여 띄운다.
+ * 그 칸과 그 안에서 바뀐 글에 저장된 번역을 입히고, 남은 줄은 물어 채운다(live.js paintOutside, askOutside). 창이 닫히면 감시를 뗀다
+ */
+function watchOutside(host) {
+    const watching = new Map();   // 요소 → { observer, timer, seen, ours, asking, asked(이미 물은 글), record(어느 캐릭터의 기록인지) }
+    const stop = root => {
+        const own = watching.get(root);
+        if (!own) return;
+        own.observer.disconnect();
+        clearTimeout(own.timer);
+        watching.delete(root);
+    };
+    // 다른 캐릭터의 채팅으로 옮긴 뒤에도 떠 있는 창은 이 채팅의 상태창 글인지 처음부터 다시 본다
+    const sameRecord = own => {
+        const record = host.recordName();
+        if (own.record === record) return;
+        own.record = record;
+        own.ours = false;
+        own.asked.clear();
+    };
+    const soon = root => {
+        const own = watching.get(root);
+        clearTimeout(own.timer);
+        own.timer = setTimeout(() => { paint(root, own).catch(error => console.debug('[번역] 채팅 밖 칸에 입히지 못했어요', error)); }, OUTSIDE_WAIT);
+    };
+    // 저장된 번역이 한 조각이라도 맞은 칸은 이 채팅의 상태창 글을 보여 주는 칸이다: 그런 칸에서만 남은 줄을 묻는다
+    // (아무 창이나 뜰 때마다 요청이 나가지 않게). 한 칸에 요청은 한 번에 하나
+    // 숫자만 바뀐 글(시계, 경과 시간)은 같은 글로 보고 그 창에서 한 번만 묻는다: 글이 바뀔 때마다 요청이 나갔다
+    async function paint(root, own) {
+        sameRecord(own);
+        const { put, missing } = await live.paintOutside(host, root, own.seen, own.ours);
+        if (put) own.ours = true;
+        const fresh = missing.filter(line => !own.asked.has(withoutNumbers(line.text)));
+        if (!own.ours || own.asking || !fresh.length || generating()) return;
+        for (const line of fresh) own.asked.add(withoutNumbers(line.text));
+        own.asking = true;
+        try { await live.askOutside(host, root, own.seen, fresh); }
+        finally { own.asking = false; }
+    }
+    const start = root => {
+        // 저장된 번역은 바뀐 그 자리에서 바로 입힌다(화면에 나오기 전이라 원문이 먼저 보이지 않는다). 남은 줄을 묻는 것만 잠잠해진 뒤에
+        // 바뀐 조각이 든 블록만 본다(처음 한 번은 통째로). 놓친 것이 있어도 잠잠해진 뒤 paint 가 통째로 다시 본다
+        const now = records => {
+            const own = watching.get(root);
+            if (own) sameRecord(own);
+            const parts = records ? changedBlocks(root, records.map(record => record.target), host.skip) : [root];
+            for (const part of own ? parts : []) {
+                if (live.paintOutsideNow(host, part, own.seen, own.ours)?.put) own.ours = true;
+            }
+            soon(root);
+        };
+        const observer = new MutationObserver(now);
+        watching.set(root, { observer, timer: 0, seen: new WeakMap(), ours: false, asking: false, asked: new Set(), record: host.recordName() });
+        observer.observe(root, { childList: true, subtree: true, characterData: true });
+        now();
+    };
+    // 실리태번의 창(dialog)과 이 확장의 창은 뺀다: 채팅 글을 원문으로 보여 주는 창이 있어, 입히면 원문 자리에 번역이 뜬다
+    const OWN_NAME = /^(etk|btr|bzr|bw|bcs|qrs)[-_]/;
+    const ownWindow = node => OWN_NAME.test(node.id) || [...node.classList].some(name => OWN_NAME.test(name));
+    const drawn = node => node.nodeType === 1 && !/^(DIALOG|SCRIPT|STYLE|LINK|IFRAME)$/.test(node.tagName) && !ownWindow(node);
+    new MutationObserver(records => {
+        for (const record of records) {
+            for (const node of record.removedNodes) stop(node);
+            for (const node of record.addedNodes) if (drawn(node) && !watching.has(node)) start(node);
+        }
+    }).observe(document.body, { childList: true });
 }
 
 /**
@@ -272,16 +420,22 @@ export function startScreen({ context, queue, layers, status }) {
         const shape = all.map(sc => `${scriptKey(sc)}:${sc?.disabled ? 0 : 1}:${String(sc?.findRegex ?? '').length}:${String(sc?.replaceString ?? '').length}`);
         const sources = [message.mes, message.extra?.display_text].filter(s => typeof s === 'string' && s), sig = [...sources, ...picked, ...shape].join('\u0000');
         if (matched.get(id)?.sig === sig) return matched.get(id);
-        const place = message.is_user ? 1 : 2, list = [], keptScripts = [];
+        const place = message.is_user ? 1 : 2, list = [], keptScripts = [], fields = new Set();
+        const compiled = sc => {
+            if (!scripts.has(sc.findRegex)) { try { scripts.set(sc.findRegex, regexOf(sc.findRegex)); } catch { scripts.set(sc.findRegex, null); } }
+            return scripts.get(sc.findRegex);
+        };
         for (const sc of all) {
             const drawn = sc && !sc.disabled && (!sc.promptOnly || sc.markdownOnly) && sc.placement?.includes(place);
             const keep = drawn && picked.has(scriptKey(sc));
+            // 틀만 그리고 화면 스크립트가 따로 읽는 자료 블록의 글(나중에 뜨는 창에 나온다)도 번역할 때 같이 받는다.
+            // 원문으로 볼 정규식의 자료는 묻지 않는다
+            if (drawn && !keep && String(sc.findRegex ?? '').trim() && typeof message.mes === 'string') { const re = compiled(sc); if (re) hiddenFields(re, sc.replaceString, message.mes, fields); }
             if (!drawn || !String(sc.findRegex ?? '').trim() || !keep && !/[^\P{L}\p{Script=Hangul}]/u.test(sc.replaceString || '')) continue;
-            if (!scripts.has(sc.findRegex)) { try { scripts.set(sc.findRegex, regexOf(sc.findRegex)); } catch { scripts.set(sc.findRegex, null); } }
-            if (!sources.some(s => scripts.get(sc.findRegex)?.test(s))) continue;
+            if (!sources.some(s => compiled(sc)?.test(s))) continue;
             if (keep) keptScripts.push(sc); else list.push({ name: sc.scriptName ?? '', text: sc.replaceString });
         }
-        const found = { sig, list, kept: keptOf(keptScripts, list, sources) };
+        const found = { sig, list, kept: keptOf(keptScripts, list, sources), fields: [...fields] };
         matched.set(id, found);
         return found;
     }
@@ -296,6 +450,7 @@ export function startScreen({ context, queue, layers, status }) {
     const host = createHost({
         context, layers, status: status ?? fileStatus(context), textOf: messageBody, busy: generating, progress: showBusy,
         regexesOf: id => matched.get(id)?.list ?? [],
+        fieldsOf: id => matched.get(id)?.fields ?? [],
         sender: prefillSender,   // 프리필을 켜 둔 때에는 상태창 글 요청에도 싣는다(꺼져 있으면 profileSender 그대로다)
     });
 
@@ -312,6 +467,12 @@ export function startScreen({ context, queue, layers, status }) {
         const ask = fresh && !together.delete(message);
         const result = await live.rendered({ id, fresh: ask, pressed: true, templates, kept, host });
         if (result.asked) console.info(`[번역] 메시지 ${id}: 상태창 글 ${result.asked}개를 물어 ${result.learned}개 받았어요`);
+        // 방금 번역을 누른 메시지: 화면 스크립트가 나중에 띄울 자료 블록의 글을 따로 한 번 받아 둔다.
+        // 본문 요청에 같이 실으면 글이 수십 개 늘어 답의 문단 번호가 어긋났다(본문 번역이 통째로 버려졌다): 본문과 상관없는 요청으로 보낸다
+        if (fresh) {
+            const more = await live.askHidden({ id, host });
+            if (more.asked) console.info(`[번역] 메시지 ${id}: 숨은 자료 글 ${more.asked}개를 물어 ${more.learned}개 받았어요`);
+        }
         return result;
     }
     /**
@@ -410,6 +571,7 @@ export function startScreen({ context, queue, layers, status }) {
 
     // 본문 칸이 다시 그려진 메시지를 지켜보고, 이미 그려져 있는 메시지들에도 한 번 입힌다(watchChat)
     watchChat({ context, fonts, later });
+    watchOutside(host);
     // 채팅이 바뀌면 앞 채팅의 메시지 번호로 기억한 정규식 견줌(matched)을 비우고, 앞 채팅의 iframe 에 붙인 감시를 뗀다.
     // matched 는 메시지 글 전체가 든 키를 들고 있어 비우지 않으면 열어 본 채팅마다 쌓였다
     const { eventSource, eventTypes } = context();

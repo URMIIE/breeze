@@ -62,6 +62,7 @@ function tick() {
 // 칸은 글만 다시 그려서 글 칸의 속성은 남고, 칸이 사라지면 속성도 같이 사라짐. 속성만 바꾸므로 아래 감시(#chat 바로 아래의 칸 추가만)를 다시 부르지 않음
 const JOB_CARD = '#chat > [data-job]:not(.mes)';
 let cardTimer = 0, cardWatch = null;
+const cardSeen = new WeakMap();   // 줄 → { len: 마지막으로 본 글자 수, at: 그 수가 된 시각 }
 // 칸 = [프로필 그림, [이름 줄, 글 칸]]
 const cardText = card => card.lastElementChild?.children[1] ?? null;
 function labelCard(card) {
@@ -69,7 +70,11 @@ function labelCard(card) {
     if (!text) return;
     // 아직 글이 없으면 꾸밈 요소 없이 안내 글만 들어 있음
     const len = text.firstElementChild ? text.textContent.trim().length : 0;
-    const label = len ? `받는 중: ${len.toLocaleString('ko-KR')}자` : '';
+    // 글자 수가 5초 넘게 그대로면 그 시간도 같이 적음(메시지에 바로 받는 답과 같은 규칙)
+    const seen = cardSeen.get(card);
+    if (!seen || seen.len !== len) cardSeen.set(card, { len, at: Date.now() });
+    const quiet = Math.floor((Date.now() - cardSeen.get(card).at) / 1000);
+    const label = len ? `받는 중: ${len.toLocaleString('ko-KR')}자${quiet >= 5 ? `, ${quiet}초째 새 글 없음` : ''}` : '';
     if (!label) text.removeAttribute(ATTR);
     else if (text.getAttribute(ATTR) !== label) text.setAttribute(ATTR, label);
 }

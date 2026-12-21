@@ -522,7 +522,7 @@ export function options(box, a) {
     const draw = ({ o, pinnedList, menuList }) => {
         const keepTop = box.querySelector('.etk-pin-list')?.scrollTop || 0;   // 다시 그려도 보던 자리 그대로
         const sort = o.listSort === 'name' ? 'name' : 'base';
-        box.innerHTML = '<div class="etk-flex etk-pin-head"><small class="etk-pin-legend"><span>드래그해서 순서 바꾸기, ↑↓ 한 칸씩</span><span><i class="fa-solid fa-thumbtack"></i>바로 표시</span><span><i class="fa-solid fa-eye-slash"></i>숨기기</span></small><select class="text_pole etk-pin-sort"><option value="base">켜진 순서</option><option value="name">이름순</option></select></div>'
+        box.innerHTML = '<div class="etk-flex etk-pin-head"><small class="etk-pin-legend"><span>드래그나 ↑↓ 로 순서 바꾸기</span><span><i class="fa-solid fa-thumbtack"></i>바로 표시</span><span><i class="fa-solid fa-eye-slash"></i>숨기기</span></small><select class="text_pole etk-pin-sort"><option value="base">켜진 순서</option><option value="name">이름순</option></select></div>'
             + (takenByOther ? '<small class="etk-rest">확장이나 테마가 이미 꺼내 둔 버튼은 그대로 두고 나머지만 꺼내요</small>' : '');
         const sel = box.querySelector('.etk-pin-sort');
         sel.value = sort;

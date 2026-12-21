@@ -280,5 +280,9 @@
     "Instructions": "지시문",
     "Edit instructions": "지시문 고치기",
     "Saved as you type. The reply format is added automatically.": "치는 대로 저장돼요. AI 답을 읽는 데 필요한 꼴은 확장이 붙이니, 묶는 기준만 적으면 돼요.",
-    "Reset to default": "기본값으로"
+    "Reset to default": "기본값으로",
+    "Close without saving the groups?": "그룹을 저장하지 않고 닫을까요?",
+    "What you changed in this window is not saved yet. If you close now, the changes are lost.": "이 창에서 고친 내용은 아직 저장되지 않았어요. 이대로 닫으면 고친 내용이 사라져요.",
+    "Keep editing": "계속 고치기",
+    "Pick at least one toggle for this set to turn on.": "이 세트로 켤 토글을 하나 이상 골라 주세요."
 }

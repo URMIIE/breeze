@@ -336,6 +336,64 @@ export function olderVersions(names) {
     return out;
 }
 
+// ───────── 다른 버전의 켜고 끈 토글 가져오기 ─────────
+/** 같은 계열(familyKey 가 같은)의 다른 프리셋, 새 버전부터 */
+export function familyMates(name, names) {
+    const key = familyKey(name);
+    if (!key) return [];
+    return names.filter(n => n !== name && familyKey(n) === key).sort(newerFirst);
+}
+// 실리태번이 채팅 완성에서 쓰는 prompt_order 줄. 옛 프리셋에 같이 든 다른 줄은 화면에 나오지 않음
+const USED_ROW = '100001';
+// 프리셋의 토글: prompt_order 줄마다(character_id) 프롬프트 키 → 켜짐. 실리태번이 쓰는 줄이 있으면 그 줄만
+function toggleRows(preset) {
+    const rows = new Map();
+    for (const row of preset?.prompt_order || []) {
+        if (!Array.isArray(row?.order)) continue;
+        rows.set(String(row.character_id), new Map(row.order.map(x => [x.identifier, !!x.enabled])));
+    }
+    const used = rows.get(USED_ROW);
+    return used ? new Map([[USED_ROW, used]]) : rows;
+}
+/**
+ * from 프리셋에서 켜고 끈 상태를 to 프리셋으로 가져올 때 바뀔 토글: [{ row, identifier, name, to: 켤지 }].
+ * 두 프리셋에 다 있는 프롬프트만 짝짓는다: 키(identifier)가 같은 것, 키가 다르면 이름이 양쪽에서 하나씩뿐이고 같은 것.
+ * 한쪽에만 있는 프롬프트는 건드리지 않는다
+ */
+export function toggleCarry(from, to) {
+    const nameOf = (preset) => new Map((preset?.prompts || []).map(p => [p.identifier, String(p.name ?? '')]));
+    const fromNames = nameOf(from), toNames = nameOf(to);
+    const once = (names) => {
+        const count = new Map();
+        for (const n of names.values()) count.set(n, (count.get(n) || 0) + 1);
+        return new Map([...names].filter(([, n]) => n && count.get(n) === 1).map(([id, n]) => [n, id]));
+    };
+    const fromByName = once(fromNames), toOnce = once(toNames);
+    const fromRows = toggleRows(from);
+    const out = [];
+    for (const [rowId, toRow] of toggleRows(to)) {
+        const fromRow = fromRows.get(rowId);
+        if (!fromRow) continue;
+        for (const [identifier, on] of toRow) {
+            const name = toNames.get(identifier) || identifier;
+            let was = fromRow.get(identifier);
+            if (was === undefined && toOnce.get(name) === identifier) was = fromRow.get(fromByName.get(name));
+            if (was !== undefined && was !== on) out.push({ row: rowId, identifier, name, to: was });
+        }
+    }
+    return out;
+}
+/** 고른 토글(toggleCarry 의 줄들)을 프리셋의 prompt_order 에 넣는다(그 자리에서 고침). 바꾼 수 */
+export function applyToggles(preset, changes) {
+    const want = new Map(changes.map(c => [`${c.row}|${c.identifier}`, c.to]));
+    let n = 0;
+    for (const row of preset?.prompt_order || []) for (const x of row?.order || []) {
+        const to = want.get(`${row.character_id}|${x.identifier}`);
+        if (to !== undefined && !!x.enabled !== to) { x.enabled = to; n++; }
+    }
+    return n;
+}
+
 /** 메모 글을 화면에: 주소는 누르면 새 창(그 밖은 글 그대로) */
 export function memoHtml(text, esc) {
     const parts = String(text ?? '').split(/(https?:\/\/[^\s<>"']+)/g);

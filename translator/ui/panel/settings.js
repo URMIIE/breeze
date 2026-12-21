@@ -5,7 +5,7 @@ import { esc, SV, PLACE_NAME, PLACE_ORDER } from './text.js';
 import { foldHtml } from './motion.js';
 import { registerScreen } from './screens.js';
 import { DEFAULT_VIEW } from '../../store/settings.js';
-import { origSize, setOrigSize, origSizeChoices } from '../message/prefs.js';
+import { origSize, setOrigSize, origSizeChoices, origLook, setOrigLook, origLookChoices } from '../message/prefs.js';
 
 /** 쓰는 곳 셋. 채팅이 열려 있지 않으면 모든 채팅만 고를 수 있다(나머지 둘은 적을 자리가 없다) */
 const PLACES = PLACE_ORDER;
@@ -46,15 +46,17 @@ function keyAsClick(event) {
 // ── 보기 ──
 export { DEFAULT_VIEW };   // 값은 store/settings.js 한 곳에
 const WHEN = [['tap', '문단을 누르면 그 아래에'], ['bubble', '문단을 누르면 말풍선으로'], ['every', '늘, 문단마다 아래에 붙여서'], ['said', '대사 아래에만']];
-// 예시 글: 0 대사, 1과 2 서술, 3과 4 상태창 줄
+// 예시 글: 0 대사, 1과 2 서술 (3 은 아래 코드 블록)
 const VIEW_DEMO = {
-    tr: ['"오늘은 비가 오네."', '창밖을 보다가 우산을 집어 들었다.', '빗소리가 조금씩 커졌다.', '날씨: 비', '장소: 창가 자리'],
-    src: ['"It\'s raining today."', 'After a glance out the window, the umbrella came along.', 'The rain grew a little louder.', 'Weather: Rain', 'Place: Window seat'],
+    tr: ['"이 줄은 대사입니다."', '이 줄은 서술입니다.', '서술이 한 줄 더 있습니다.'],
+    src: ['"This line is dialogue."', 'This line is narration.', 'Here is one more line of narration.'],
 };
-const tapped = when => when === 'tap' || when === 'bubble';
-/** 그 방식의 예시에서 누르면 열리는 글의 번호들. 나머지는 다른 쪽 글이 늘 붙어 있다. 문단마다 붙이는 방식에서 눌러 여는 것은 상태창 줄뿐이다 */
-const demoTaps = when => (when === 'every' ? [3, 4] : when === 'said' ? [1, 2] : [0, 1, 2]);
-const DEMO_HINT = { every: '상태창 줄을', said: '서술을' };
+// 예시의 코드 블록(HTML 로 그린 화면). 원문 먼저에서 코드 블록 안의 글을 원문으로 골랐을 때만 원문 쪽이 보인다
+const CODE_AT = 3;
+const CODE_DEMO = { tr: '코드 블록 안의 글입니다.', src: 'This is text inside a code block.' };
+/** 그 방식의 예시에서 누르면 열리는 글의 번호들. 나머지는 다른 쪽 글이 늘 붙어 있다. 코드 블록(3)은 채팅처럼 어느 방식에서나 눌러서 연다 */
+const demoTaps = when => (when === 'every' ? [CODE_AT] : when === 'said' ? [1, 2, CODE_AT] : [0, 1, 2, CODE_AT]);
+const DEMO_HINT = { said: '서술이나 코드 블록을', every: '코드 블록을' };
 
 /** 지금 보기 값과 그 값이 적힌 쓰는 곳 */
 function viewNow(layers) {
@@ -74,16 +76,19 @@ function viewSum({ main, when }) {
 function viewDemoHtml(view, size, open) {
     const self = VIEW_DEMO[view.main], other = VIEW_DEMO[view.main === 'tr' ? 'src' : 'tr'], taps = demoTaps(view.when);
     const small = size === 'small' ? ' btr-view-small' : '';
-    const box = (cls, i) => `<div class="orig ${cls}${view.main === 'src' ? ' tr' : ''}${small}">${esc(other[i])}</div>`;
+    // 예시의 원문도 고른 모양으로(설정 화면은 채팅과 다른 문서 나무라 <html> 의 속성이 닿지 않는다: 클래스로 건다)
+    const box = (cls, i) => `<div class="orig look-${origLook()} ${cls}${view.main === 'src' ? ' tr' : ''}${small}">${esc(other[i])}</div>`;
     const item = i => {
         const fixed = !taps.includes(i), on = !fixed && open.has(i);
         const bubble = on && view.when === 'bubble' ? `<div class="bub${small}">${esc(other[i])}</div>` : '';
         const below = fixed ? box('', i) : on && view.when !== 'bubble' ? box('on', i) : '';
         return `<div class="para${on ? ' picked' : ''}" data-p="${i}">${esc(self[i])}${bubble}</div>${below}`;
     };
-    const status = view.when === 'every' ? `<div class="btr-view-status">${taps.map(item).join('')}</div>` : '';
-    const hint = open.size ? '' : `<small class="btr-view-hint${tapped(view.when) ? '' : ' below'}">${DEMO_HINT[view.when] ?? '문단을'} 눌러 보세요</small>`;
-    return [0, 1, 2].map(item).join('') + status + hint;
+    const hint = open.size ? '' : `<small class="btr-view-hint">${DEMO_HINT[view.when] ?? '문단이나 코드 블록을'} 눌러 보세요</small>`;
+    const side = view.main === 'src' && view.html === 'src' ? 'src' : 'tr', on = open.has(CODE_AT);
+    const codeOther = on ? `<div class="${view.when === 'bubble' ? 'bub' : 'btr-view-code-other'}">${esc(CODE_DEMO[side === 'src' ? 'tr' : 'src'])}</div>` : '';
+    const block = `<div class="btr-view-code" data-p="${CODE_AT}"><i class="fa-solid fa-code" aria-hidden="true"></i><span>${esc(CODE_DEMO[side])}</span>${codeOther}</div>`;
+    return [0, 1, 2].map(item).join('') + block + hint;
 }
 
 /** 문단 열어두기 줄: 말풍선이 아닐 때 보인다(말풍선은 겹쳐서 하나만). other: 눌러서 열리는 글(원문, 번역) */
@@ -92,9 +97,11 @@ const keepHtml = (on, other) => `<div class="keep btr-view-keep" data-keep role=
 function viewHtml(view, size) {
     const seg = (attr, list, cur) => `<div class="seg h">${list.map(([value, name]) => `<span data-${attr}="${value}" role="button" tabindex="0"${value === cur ? ' class="s"' : ''}>${name}</span>`).join('')}</div>`;
     return `<div class="lab btr-view-first">먼저 보이는 글</div>${seg('main', [['tr', '번역 먼저'], ['src', '원문 먼저']], view.main)}
+${view.main === 'src' ? `<div class="lab">코드 블록 안의 글</div>${seg('html', [['tr', '번역'], ['src', '원문']], view.html === 'src' ? 'src' : 'tr')}` : ''}
 <div class="lab">${view.main === 'src' ? '번역' : '원문'}은 언제 보이나요</div>
 <div class="group btr-view-when">${WHEN.map(([id, name]) => `<div class="rule" data-when="${id}" role="button" tabindex="0"><span>${name}</span><i class="radio${id === view.when ? ' on' : ''}"></i></div>`).join('')}</div>
 ${view.when !== 'bubble' ? keepHtml(Boolean(view.keep), view.main === 'src' ? '번역' : '원문') : ''}
+<div class="lab">${view.main === 'src' ? '번역' : '원문'} 모양</div>${seg('look', origLookChoices().map(each => [each.value, each.name]), origLook()).replace('class="seg h"', 'class="seg h looks"')}
 <div class="lab two2 btr-view-demo-lab"><span>이렇게 보여요</span><span class="btr-view-size"><span>${view.main === 'src' ? '번역' : '원문'} 글자</span>${seg('size', origSizeChoices().map(each => [each.value, each.name]), size)}</span></div>
 <div class="demo vd"></div>
 <div data-where></div>`;
@@ -124,7 +131,7 @@ function renderView(box, api) {
     // 문단 열어두기를 바꾸면 차이가 바로 보이게 켤 때는 다, 끌 때는 하나만 열어 보인다
     let open = new Set();
 
-    const valueOf = view => ({ main: view.main, when: view.when, ...(view.keep ? { keep: true } : {}) });
+    const valueOf = view => ({ main: view.main, when: view.when, ...(view.keep ? { keep: true } : {}), ...(view.html === 'src' ? { html: 'src' } : {}) });
     /** 예시 문단을 누름: 문단 열어두기면 그 문단만 열고 닫고, 아니면 하나만 */
     function pickDemo(view, i) {
         const wasOpen = open.has(i);
@@ -153,11 +160,13 @@ function renderView(box, api) {
 
     function onClick(event) {
         const t = event.target, view = viewNow(api.layers);
-        const main = t.closest('[data-main]'), when = t.closest('[data-when]'), size = t.closest('[data-size]'), para = t.closest('.vd .para');
+        const main = t.closest('[data-main]'), when = t.closest('[data-when]'), size = t.closest('[data-size]'), look = t.closest('[data-look]'), para = t.closest('.vd [data-p]');
         if (main) change(() => saveView(api, { ...valueOf(view), main: main.dataset.main }));
         else if (when) { open = new Set(); change(() => saveView(api, { ...valueOf(view), when: when.dataset.when })); }
+        else if (t.closest('[data-html]')) change(() => saveView(api, { ...valueOf(view), html: t.closest('[data-html]').dataset.html }));
         else if (t.closest('[data-keep]')) { open = new Set(demoTaps(view.when).slice(0, view.keep ? 1 : undefined)); change(() => saveView(api, { ...valueOf(view), keep: !view.keep })); }
         else if (size) change(() => setOrigSize(size.dataset.size));
+        else if (look) change(() => setOrigLook(look.dataset.look));
         else if (para && demoTaps(view.when).includes(+para.dataset.p)) { pickDemo(view, +para.dataset.p); paintDemo(view); }
     }
 

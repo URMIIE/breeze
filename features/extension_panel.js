@@ -766,7 +766,8 @@ export function start(a) {
     document.fonts?.ready.then(() => { if (side) { alignKey = ''; alignIcons(); } });   // 테마 글꼴이 늦게 읽히면 다시 잼
     side.querySelector('.etk-wip-find').addEventListener('input', (e) => { ui.query = e.target.value; render(); });
     // 좁은 배치는 화면 폭이 아니라 확장 창 폭으로(테마에 따라 PC 에서도 창이 좁음)
-    resizer = new ResizeObserver(() => { const w = p.clientWidth; if (!w) return; const was = narrow(), now = was ? w < 660 : w < 620; if (now !== was) p.classList.toggle('etk-xp-narrow', now); });
+    // 풀리는 기준을 660 으로 멀리 두면 폭 620~659 인 창은 한 번 좁아진 뒤 브라우저를 다시 넓혀도 안 풀려서, 깜빡임만 막을 만큼(12px)만 띄움
+    resizer = new ResizeObserver(() => { const w = p.clientWidth; if (!w) return; const was = narrow(), now = was ? w < 632 : w < 620; if (now !== was) p.classList.toggle('etk-xp-narrow', now); });
     resizer.observe(p);
     // 찾기 칸 안내 글이 칸보다 길면(휴대폰 · 글자 크기 키운 테마) 잘려 보여서, 칸 폭이 바뀔 때만 재서 짧은 글로
     const find = side.querySelector('.etk-wip-find');

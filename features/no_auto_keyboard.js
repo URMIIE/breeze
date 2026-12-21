@@ -13,10 +13,12 @@
 //   실리태번 자체, 실리태번 안 확장, breeze 가 뺀 것은 실리 기본으로 봄
 import { fromScripted, fromSource, isOther } from '../lib/who.js';
 import { restOnce } from '../lib/rest-once.js';
+import { twice } from '../lib/stopped.js';
 const NARROW = '(max-width: 768px)';
 
 let api = null, listeners = [], lastPressed = null, byKey = false, chatOpening = false, blurring = false;
 const resting = restOnce(() => api);
+const blurs = twice();   // 커서를 한 번 뺀 것은 창을 닫으며 뺀 것일 수 있음: 같은 확장이 두 번 이어 뺄 때만 쉼
 const narrow = () => window.matchMedia(NARROW).matches;
 
 function onPress(e) {
@@ -39,7 +41,7 @@ function onFocusOut(e) {
     if (resting.on || blurring || !narrow()) return;
     const el = e.target;
     if (!(el instanceof HTMLElement) || !autoTarget(el) || byKey || (lastPressed && el.contains(lastPressed))) return;
-    fromScripted(e).then(who => resting.restIfOther('same', { saw: '휴대폰에서 입력칸에 생긴 커서가 바로 사라져요.', who })).catch(() => {});
+    fromScripted(e).then(who => isOther(who) && blurs.hit(who) && resting.rest('same', { saw: '휴대폰에서 입력칸에 생긴 커서가 바로 사라져요.', who })).catch(() => {});
 }
 
 function checkBlocked() {

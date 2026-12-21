@@ -399,7 +399,12 @@ export function options(box, a) {
             row.querySelector('small').textContent = (what.length ? `적용 스크립트: ${what.join(', ')}` : '적용 스크립트 없음') + (running.has(r.id) ? ' (지금 실행 중)' : '');
             row.querySelector('input').addEventListener('change', e => { r.on = e.target.checked; a.save(); sync(); render(); });
             row.querySelector('.fa-pen').addEventListener('click', async () => { const had = (r.th || []).map(x => x.id); if (await editRule(r)) { turnOff(r.id); await turnOffUnlinked(had); a.save(); sync(); render(); } });
-            row.querySelector('.fa-trash').addEventListener('click', async () => { turnOff(r.id); await removeOwnScript(r); const had = (r.th || []).map(x => x.id); a.options().rules = rules().filter(x => x !== r); await turnOffUnlinked(had); a.save(); render(); });   // 이 규칙이 태번 헬퍼에 만든 스크립트도 같이 지움
+            // 휴지통이 작아 잘못 누르면 넣어 둔 JS(태번 헬퍼에 만든 스크립트)까지 사라짐: 한 번 묻고 지움(로딩 화면 세트 지우기와 같은 글)
+            row.querySelector('.fa-trash').addEventListener('click', async () => {
+                const c = a.ctx();
+                const ok = await withDialogHidden(() => c.callGenericPopup(`<h3>‘${esc(r.name)}’ 스크립트를 지울까요?</h3>지우면 되돌릴 수 없어요.`, c.POPUP_TYPE.CONFIRM, '', { okButton: '지우기', cancelButton: '그대로 두기' }));
+                if (ok !== c.POPUP_RESULT.AFFIRMATIVE || !rules().includes(r)) return;
+                turnOff(r.id); await removeOwnScript(r); const had = (r.th || []).map(x => x.id); a.options().rules = rules().filter(x => x !== r); await turnOffUnlinked(had); a.save(); render(); });   // 이 규칙이 태번 헬퍼에 만든 스크립트도 같이 지움
             list.append(row);
         }
         box.querySelector('.etk-ts-add').addEventListener('click', async () => {

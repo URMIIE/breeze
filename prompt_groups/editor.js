@@ -1,7 +1,7 @@
 // 그룹 편집 창(openGroupEditor): 그룹 나무 · 토글 목록 · 자동 그룹 · AI 다시 묶기를 한 창에서 고치고 저장
 // 칸마다 그리기와 처리기는 editor-draft.js(초안 도우미), editor-translate.js(이름 번역), editor-tree.js(그룹 칸), editor-toggles.js(토글 칸)
 import { promptManager } from '../../../../openai.js';
-import { POPUP_TYPE, callGenericPopup } from '../../../../popup.js';
+import { POPUP_TYPE, POPUP_RESULT, callGenericPopup } from '../../../../popup.js';
 import { popupDrag } from '../lib/sheet_drag.js';
 import { escapeHtml } from '../../../../utils.js';
 import { tr, newId, presetData, currentOrder, remapGroups, settings, makeTree, isCustomLayout, renderRemapStats, takeSnap, writeOrder, save, appHooks } from './core.js';
@@ -523,7 +523,19 @@ export async function openGroupEditor({ focusId = null, addNew = false, newParen
     const fit = () => { sizeIt(); fitEditorHeight(root); };
     setTimeout(fit, 0); setTimeout(fit, 250);
     window.addEventListener('resize', fit);
-    const shown = callGenericPopup(root, POPUP_TYPE.CONFIRM, '', { okButton: imp ? tr`Bring groups` : auto ? tr`Create` : tr`Save`, cancelButton: tr`Cancel`, wide: true, large: !scoped, allowVerticalScrolling: true });
+    // 저장하지 않고 닫을 때(취소, Esc, 휴대폰에서 제목을 내려 닫기): 창을 연 뒤 고친 것이 있으면 닫기 전에 한 번 물음
+    const opened = JSON.stringify(ed.draft);
+    let asking = false;
+    const onClosing = async popup => {
+        if (popup.result === POPUP_RESULT.AFFIRMATIVE) return true;
+        if (!ed.custom.size && JSON.stringify(ed.draft) === opened) return true;
+        if (asking) return false;
+        asking = true;
+        try {
+            return !!(await callGenericPopup(`<h3>${e(tr`Close without saving the groups?`)}</h3>${e(tr`What you changed in this window is not saved yet. If you close now, the changes are lost.`)}`, POPUP_TYPE.CONFIRM, '', { okButton: tr`Close`, cancelButton: tr`Keep editing` }));
+        } finally { asking = false; }
+    };
+    const shown = callGenericPopup(root, POPUP_TYPE.CONFIRM, '', { okButton: imp ? tr`Bring groups` : auto ? tr`Create` : tr`Save`, cancelButton: tr`Cancel`, wide: true, large: !scoped, allowVerticalScrolling: true, onClosing });
     const untop = keepDialogOnTop(root);
     const unshield = shieldDialogInput(root);   // 창 끌어 닫기(popupDrag)보다 먼저 걸어야 창 요소에서 덮은 것을 먼저 지움
     popupDrag(root);   // 휴대폰에서 제목을 아래로 확 내리면 닫힘(Esc 와 같은 '취소')

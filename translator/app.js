@@ -163,6 +163,7 @@ async function erase(id) {
     if (!message) return;
     if (queue.find(message)) { notice('번역하는 중에는 지울 수 없어요.'); return; }
     if (viewOf(message) === 'none') { notice('지울 번역이 없어요.'); return; }
+    if (show && !(await show.mayLeave())) return;
     show?.closeEdit();
     await forgetMemory(message);
     detach(message);
@@ -200,6 +201,16 @@ function mountMessages() {
 
 /** 쓰는 곳 셋을 다 읽은 뒤: 보기 설정을 읽고 메시지들을 다시 그린다 */
 const showAgain = () => { readView(); paintAll(); };
+/**
+ * 코드 블록 안의 글을 번역이나 원문으로 바꿨을 때: 스크립트가 제 자료를 읽어 그린 화면(iframe)은 조각을 바꿔도 화면 글이 그대로다.
+ * iframe 이 든 메시지만 다시 그린다(그려질 때 고른 쪽으로 나온다)
+ */
+function redrawFrames(was, now) {
+    const side = view => (view?.main === 'src' && view?.html === 'src' ? 'src' : 'tr');
+    if (side(was) === side(now)) return;
+    const ids = new Set([...document.querySelectorAll('#chat > .mes[mesid] .mes_text iframe')].map(frame => Number(frame.closest('.mes').getAttribute('mesid'))));
+    for (const id of ids) redrawMessage(id);
+}
 
 /**
  * 채팅이 바뀌면 다른 확장들보다 먼저 한 번 그린다: 실리태번은 채팅이 바뀐 알림의 처리기를 하나씩 끝날 때까지 기다리며 돌려서,
@@ -277,7 +288,7 @@ async function start() {
     store.startFromOrigin();   // 원작 확장의 설정만 있는 설치본이면 그 설정으로 시작한다(store/migrate.js)
     installWordReplacements(context());   // 번역문에서 바꿀 낱말 목록을 번역문 붙이는 길에 잇는다(store/word-replacements.js). 목록은 쓸 때마다 설정에서 읽는다
     installUnderscore(context);   // 번역문의 낱말 사이 밑줄을 글자로 보이기(ui/message/underscore.js)
-    panels.usePanels({ layers, memory, status: store.status, books: store.books, batch, redo: redo.redoFor, clearAll, onView: () => { readView(); show?.refresh(); screen?.showSide?.(); } });
+    panels.usePanels({ layers, memory, status: store.status, books: store.books, batch, redo: redo.redoFor, clearAll, onView: () => { const was = redraw.view(); readView(); show?.refresh(); screen?.showSide?.(); redrawFrames(was, redraw.view()); } });
     mountMessages();
     queue.listen(progress.onQueue);
     import('./api.js').then(module => { api = module; api.start({ queue, context, layers, inBatch: () => Boolean(batch.running()), holdFor: skipRulesFor }); import('./ui/message/jump-top.js').then(m => m.startJumpTop({ context, wait: module.waitScreen }), error => console.warn('[번역] 번역 끝나면 첫 줄로를 켜지 못했어요', error)); }, error => console.warn('[번역] 번역 끝 신호를 켜지 못했어요', error));   // 다른 기능이 듣는 번역 끝 이벤트(api.js). 못 켜도 번역은 돈다

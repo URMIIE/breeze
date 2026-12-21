@@ -3,7 +3,8 @@
 // 패널의 '번역 프롬프트' 화면과 breeze 설정 창의 번역 칸(inline.js)이 같은 것을 그린다.
 // 자료는 store/prompts.js 와 store/redo-prompts.js 만 부른다(둘 다 쓰는 곳 층 layers 로 적는다).
 //
-// drawPrompts(box, api, { label, list }) → { refresh(), close() }
+// drawPrompts(box, api, { label, list }) → { refresh(), close(), dirty() }
+//   dirty(): 저장하지 않은 글이 있는지(패널이 닫기 전에 묻는 데 쓴다)
 //   label: 줄 앞에 '번역 프롬프트' 이름을 둘지(번역 칸). list: 프롬프트 목록을 펴 둘지(PC 오른쪽 칸)
 //   api.layers, api.refresh(), api.lang?(): 지금 채팅 답의 언어('' = 채팅 없음)
 
@@ -177,8 +178,18 @@ export function drawPrompts(box, api, options = {}) {
     root.addEventListener('keydown', onKey);
     // 포커스는 패널이 그려진 root(shadow root 또는 문서)에서 읽는다: 문서의 activeElement 는 shadow 의 겉 칸이라 적는 칸을 못 알아본다
     const typing = () => { const now = root.getRootNode().activeElement; return Boolean(now && root.contains(now) && now.matches('input, textarea')); };
+    /** 저장하지 않은 글이 있는지: 적던 이름이나 글이 저장된 것과 다를 때 */
+    function dirty() {
+        const list = P.promptList(es(), layers);
+        const changed = ([id, draft]) => {
+            const now = list.find(p => p.id === id);
+            return Boolean(now) && (draft.title !== now.title || draft.text !== now.text);
+        };
+        return Object.entries(drafts).some(changed) || (redoDraft !== null && redoDraft !== readRedoPrompt(layers.view()).text);
+    }
     paint();
     return {
+        dirty,
         refresh() { if (!typing()) paint(); },
         close() { off(); root.removeEventListener('change', onChange); root.removeEventListener('click', onClick); root.removeEventListener('input', onInput); root.removeEventListener('keydown', onKey); root.remove(); },
     };

@@ -5,6 +5,7 @@
 // 그림: 저절로 잡히는 사람(카드의 캐릭터 · 그룹 멤버 · 페르소나와 같은 이름)은 그 그림. 머리의 동그라미를 누르면 그 아래로 펼쳐져
 //       내 캐릭터 카드 그림에서 고르기 · 파일 올리기 · 그림 빼기. 사람의 다른 값과 같은 쓰는 곳에 그림의 주소(face)만 적는다.
 // 고친 내용은 이 화면 안에만 들고 있다가 저장 버튼을 누를 때 한 번에 적는다.
+// 저장하지 않은 고침이 있으면 dirty() 가 true 다: 프레임이 화면을 치우기 전에 묻는다(frame.js leaveGuard).
 // 말투 채우기(job/speech-find.js): 누를 때 요청 한 번으로 이 사람의 누구에게나 말투와 상대별 말투(user 포함)를 찾아,
 //   빈 칸에만 넣고 없는 상대 줄은 새로 만든다. 적혀 있는 칸은 그대로. 채운 칸은 바로 저장한다
 //   (저장 버튼을 기다리면 채운 줄 모르고 다른 화면으로 갔을 때 사라졌다). 화면에 적다 만 다른 고침은 저장 버튼을 누를 때 저장된다.
@@ -281,6 +282,8 @@ function render(box, api, args = api.args) {
     const notice = (text, kind = 'info') => (api.notice ?? toast)(text, kind);
     const state = { person: null, draft: null, query: '', picOpen: false, adding: false, picking: false, speechHelp: false, filling: null };
 
+    /** 지금 적어 둔 값 전부를 글 하나로: 열 때와 저장한 때의 것(state.base)과 견줘 저장하지 않은 고침이 있는지 본다 */
+    const snap = () => JSON.stringify(state.draft);
     const rowsNow = () => peopleOf(context(), layers.view());
     const storedNow = () => layers.view().people.find(p => p.id === id);
 
@@ -295,6 +298,7 @@ function render(box, api, args = api.args) {
         state.draft = draftOf(state.person, storedNow());
         state.nameWasEmpty = !String(state.draft.name ?? '').trim();
         state.draft.multi = isCardName() ? isMultiCast(context()) : null;
+        state.base = snap();
         Object.assign(state, { adding: false, picking: false });
     }
 
@@ -324,6 +328,9 @@ function render(box, api, args = api.args) {
             if (state.filling !== mine) return;      // 멈춘 뒤에 온 답은 버린다
             const filled = saveFilled(found);
             mergeTones(state.draft.tones, found);    // 화면의 적던 값도 같은 규칙으로(적어 둔 칸은 그대로)
+            const base = JSON.parse(state.base);     // 채운 말투는 이미 저장됐다: 저장하지 않은 고침으로 세지 않는다
+            mergeTones(base.tones, found);
+            state.base = JSON.stringify(base);
             notice(filled ? `말투 ${filled}줄을 채워서 저장했어요.` : '새로 채울 말투가 없어요. 이미 적혀 있는 말투는 그대로 뒀어요.');
         } catch (error) {
             if (state.filling === mine && !mine.signal.aborted) notice(error?.message || '말투를 찾지 못했어요.', 'warning');
@@ -385,7 +392,7 @@ function render(box, api, args = api.args) {
         const { draft } = state;
         try {
             if (draft.multi !== null) setMultiCast(context(), draft.multi);
-            if (draft.multi) { api.refresh?.(); return true; }
+            if (draft.multi) { state.base = snap(); api.refresh?.(); return true; }
             if (draft.kind === 'thing') {
                 if (!draft.src.trim()) { notice('원문 이름을 적어 주세요.'); return false; }
                 layers.addName(draft.place, draft.src, draft.name);
@@ -398,6 +405,7 @@ function render(box, api, args = api.args) {
                 state.savedAs = person.id;
             }
         } catch (error) { notice(error.message || '저장하지 못했어요.', 'warning'); return false; }
+        state.base = snap();
         api.refresh?.();
         return true;
     }
@@ -411,6 +419,7 @@ function render(box, api, args = api.args) {
                 layers.removePerson(stored);
             }
         } catch (error) { notice(error.message || '지우지 못했어요.', 'warning'); return; }
+        state.base = snap();   // 지운 사람의 적던 값은 묻지 않고 버린다
         api.refresh?.();
         // 지운 사람의 화면에 머물지 않는다: 프레임이 뒤로 가기를 주면 그것으로, 아니면 지웠다는 글만 남긴다
         if (api.back) api.back();
@@ -513,7 +522,7 @@ function render(box, api, args = api.args) {
     load();
     paint();
     // 프레임의 refresh 로는 다시 읽지 않는다: 적던 내용(저장 전)이 다른 화면의 고침에 지워지지 않게
-    return { refresh() {}, close() { state.filling?.abort(); state.filling = null; root.remove(); picker.remove(); } };
+    return { refresh() {}, dirty: () => snap() !== state.base, close() { state.filling?.abort(); state.filling = null; root.remove(); picker.remove(); } };
 }
 
 registerScreen('person', {

@@ -68,6 +68,8 @@ const pairOf = node => sideOf(node) ?? pieceSides.get(node);
 // whole: 한 글자씩 쪼개 꾸민 줄은 원문을 한 조각에 몰아 넣는다. 그 조각의 번역문은 한 글자가 아니라 줄 전체
 const otherOf = (node, pair) => (node.nodeValue === pair.src ? pair.whole ?? pair.tr : pair.src);
 const squashed = text => text.replace(/\s+/g, ' ').trim();
+/** 원문 먼저 보기에서 코드 블록 안의 글(HTML 로 그린 화면)도 원문으로 두기로 골랐나(보기 설정의 html: 'src'). 고르지 않으면 번역으로 둔다 */
+export const sourceHtml = view => view?.main === 'src' && view?.html === 'src';
 const isFixedWhen = (view, text) => view.when === 'every' || (view.when === 'said' && isDialogue(text));
 
 /** 문단에 늘 붙어 있는 칸. 목록 항목의 칸은 항목 안에, 그 밖에는 문단 바로 아래에 붙는다 */
@@ -95,7 +97,8 @@ export const isSwapNode = node => swapNodes.has(node);
 
 /** 문단 자리의 글을 원문으로 바꾼다. 원래 마디는 그대로 들고 있다가 되돌린다(다른 기능이 단 버튼과 듣기가 남게) */
 function swap(v, state, el, orig) {
-    state.kept.set(el, [...el.childNodes]);
+    // 목록 항목은 늘 붙는 칸이 항목 안에 든다: 앞 보기 방식의 칸까지 들고 있으면 새 칸에 그대로 베껴져 두 겹이 됐다
+    state.kept.set(el, [...el.childNodes].filter(node => !node.classList?.contains(BOX)));
     keepSwapNodes(el.childNodes);
     el.innerHTML = v.api.clean && /<[a-z]/i.test(orig) ? v.api.clean(richHtml(orig)) : lightHtml(orig);
     keepSwapNodes(el.childNodes);
@@ -141,6 +144,23 @@ function put(v, el, box, align = getComputedStyle(el).textAlign) {
     if (align && align !== 'start' && align !== 'left') box.style.textAlign = align;
     if (box.classList.contains(BUBBLE) || el.tagName === 'LI') el.append(box); else el.after(box);
     v.dirty = true;
+}
+
+/**
+ * 받는 동안(원문 먼저 보기, 늘 붙는 방식): 다 받은 문단 아래에 그 번역을 붙여 둔다.
+ * 번역이 붙어 paintDrawn 이 제 것을 붙일 때 옛것으로 걷힌다(dropOld). 붙지 못하고 끝나면 live.js 가 걷는다
+ * @returns {Element | null} 붙였으면 그 요소
+ */
+function preview(v, el, text) {
+    const view = v.api.view();
+    if (view.main !== 'src' || !isFixedWhen(view, text) || !el.isConnected || fixedOf(el)) return null;
+    const box = document.createElement('aside');
+    box.className = `${BOX} ${FIXED} btr-view-tr voice-bubble`;
+    box.innerHTML = v.api.clean && /<[a-z]/i.test(text) ? v.api.clean(richHtml(text)) : lightHtml(text);
+    holdColors(box);
+    keepSwapNodes([box]);
+    put(v, el, box);
+    return box;
 }
 
 /** 늘 붙는 칸. 붙어 있던 칸의 내용이 그대로면 떼지 않는다(다른 기능이 칸 안에 단 꾸밈이 남게) */
@@ -514,7 +534,7 @@ function fromCode(doc, nodes) {
     return values ? fromValues(joinLine(nodes, nodes.map(node => node.nodeValue)), values) : null;
 }
 
-/** iframe 문서의 글 조각을 맞추고, 원문 먼저 보기면 원문으로 바꿔 둔다 */
+/** iframe 문서의 글 조각을 맞추고, 원문 먼저 보기에서 코드 블록 안의 글을 원문으로 고른 때는 원문으로 바꿔 둔다 */
 function alignFrame(v, doc, body, state) {
     // 본문이 새 글로 바뀌기 전에 iframe 이 먼저 읽혔으면 앞 글로 맞춰져 있다: 글이 바뀌면 다시 맞춘다
     const from = `${state.drawn}|${state.key}`;
@@ -533,7 +553,7 @@ function alignFrame(v, doc, body, state) {
             }
         }
     }
-    if (v.api.view().main === 'src' && !state.drawn) swapPieces(v, state, doc.body);
+    if (sourceHtml(v.api.view()) && !state.drawn) swapPieces(v, state, doc.body);
 }
 
 /** 본문 안 iframe 문서에도 누름을 듣는다(상태창 번역이 써 넣은 줄, HTML 문서 칸의 글). 그린 뒤에 생기거나 새 문서를 읽은 iframe 은 frameLoaded 가 맡는다 */
@@ -675,8 +695,8 @@ function dress(v, job, view, mode) {
     if (!data) { dropOld(v, job); v.painted.delete(body); return; }
     const drawnSource = Boolean(job.slots);
     const state = { key: data.key, mode, data, kept: new Map(), slots: job.slots ?? slotsOf(data, job.els, job.texts, job.lines), lines: new Map(), marks: 0, pieces: [], drawn: drawnSource };
-    // 원문 먼저 보기: HTML 칸의 조각도 원문으로(문단을 바꿔 끼우기 전에 맞춘다: 번역문으로 그려진 그대로와 견준다)
-    if (view.main === 'src' && !drawnSource && v.api.render && hasPieces(body, proseSet(state))) {
+    // 원문 먼저 보기에서 코드 블록 안의 글을 원문으로 고른 때: HTML 칸의 조각도 원문으로(문단을 바꿔 끼우기 전에 맞춘다: 번역문으로 그려진 그대로와 견준다)
+    if (sourceHtml(view) && !drawnSource && v.api.render && hasPieces(body, proseSet(state))) {
         alignBody(v, body, state);
         swapPieces(v, state, body);
     }
@@ -864,6 +884,7 @@ export function mount(host, api) {
     return {
         paint: (body, data, options) => queue(v, body, data, options),
         paintDrawn: (body, data) => paintDrawn(v, body, data),
+        preview: (el, text) => preview(v, el, text),
         flush: () => flush(v),
         refresh() {
             for (const [body, state] of v.painted) v.waiting.set(body, { body, data: state.data, still: false });

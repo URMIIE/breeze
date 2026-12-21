@@ -160,8 +160,20 @@ function drawCopy(box, closed, repaint, open) {
             const mem = memory(); if (!mem) return;
             const copy = structuredClone(mem); delete copy.at; delete copy.off;
             const picked = boxes().filter(x => x.checked).map(x => x.dataset.k);
-            picked.forEach(id => putMemory(id, { ...structuredClone(copy), at: Date.now() }, true, charKey()));   // 이 캐릭터 기억 파일만 씀: 고른 채팅 파일은 열지도 쓰지도 않음
-            toast.success(tr`Applied to ${picked.length} chats. They switch to these settings when opened.`, tr`Chat Preset Memory`);
+            // 되돌리기용: 덮기 전 기억(없던 채팅은 undefined)
+            const owner = charKey(), at = Date.now();
+            const old = new Map(picked.map(id => [id, STORE.chats[id] ? structuredClone(STORE.chats[id]) : undefined]));
+            picked.forEach(id => putMemory(id, { ...structuredClone(copy), at }, true, owner));   // 이 캐릭터 기억 파일만 씀: 고른 채팅 파일은 열지도 쓰지도 않음
+            toast.success(`${esc(tr`Applied to ${picked.length} chats. They switch to these settings when opened.`)} <u>${esc(tr`Undo`)}</u>`, tr`Chat Preset Memory`, {
+                escapeHtml: false, timeOut: 8000, extendedTimeOut: 4000,
+                onclick: () => {
+                    // 그 뒤에 다시 바뀐 채팅(열어서 쓴 채팅)은 건드리지 않음
+                    const back = picked.filter(id => STORE.chats[id]?.at === at);
+                    back.forEach(id => putMemory(id, old.get(id), true, owner));
+                    toast.info(tr`Put ${back.length} chats back to how they were.`, tr`Chat Preset Memory`);
+                    if (box.isConnected && charKey() === owner) repaint(true);
+                },
+            });
             repaint(true);
         });
     };

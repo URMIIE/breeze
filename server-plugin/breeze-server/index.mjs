@@ -26,11 +26,11 @@ const route = (handler) => (req, res, next) => {
 };
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 따로 매김. 서버 플러그인이 바뀐 배포에서만 올림.
 // 화면과 자동 업데이트가 이 값으로 새 버전을 견주고, versionOf 가 이 줄을 글자 형식으로 읽으므로 형식(const PLUGIN_VERSION = '…';)을 바꾸지 않음
-const PLUGIN_VERSION = '1.2.19';
+const PLUGIN_VERSION = '1.2.20';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
 // 이 줄은 새 버전의 applyUpdate 가 글자 형식으로 읽어 복사할 파일을 정함(filesOf). 형식(한 줄, 작은따옴표 파일 이름)을 바꾸지 않음
-const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'list-memo.mjs', 'package.json'];
+const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'worldinfo-scan.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'list-memo.mjs', 'package.json'];
 let updatedTo = 0;
 // 디스크에 있는 플러그인 파일 내용의 지문. /status 가 보내고, 화면은 새 버전으로 저절로 다시 켤 때 같은 까닭으로 두 번 켜지 않게 이 값을 키로 쓴다.
 // /status 는 자주 불려서 파일마다 수정 시각 · 크기가 그대로면 지난번 지문을 다시 씀
@@ -562,32 +562,14 @@ export async function init(router) {
         checkRoutes();
         res.send({ version: 2, ...updateInfo(cfg), features: status, patchUrls: expressHooks?.patchUrls?.() || {}, wanted: wantedAll(cfg), paused, boot: BOOT, codeChanged: !STOP_ONLY && newVersionOnDisk(), codeStamp: disk, busy: busyCount(), busyList: busyList(), canShutdown: true, restartedByBreeze: RESTARTED_BY_BREEZE, stopOnly: STOP_ONLY });
     });
-    // 월드인포 폴더 화면: 월드인포마다 항목 수 · 켜진 수 · 상시 수 · 수정 시각(화면 쪽이 토큰 수를 다시 셀지 정함).
-    // 화면 쪽에서 월드인포를 하나씩 다 받아 세면 월드인포가 많을 때 열 때마다 수십 번 요청 → 서버가 파일을 읽어 한 번에(파일이 그대로면 지난번 값)
-    const wiMemo = new Map();
-    router.get('/worldinfo-summary', route((request, response) => {
-        const dir = request.user.directories.worlds;
-        const out = {};
-        for (const f of fs.readdirSync(dir)) {
-            if (path.extname(f).toLowerCase() !== '.json') continue;
-            const file = path.join(dir, f);
-            const st = fs.statSync(file, { throwIfNoEntry: false });
-            if (!st) continue;
-            const key = `${file}|${st.mtimeMs}|${st.size}`;
-            let row = wiMemo.get(file);
-            if (!row || row.key !== key) {
-                let entries = 0, enabled = 0, constant = 0;
-                try {
-                    const list = Object.values(JSON.parse(fs.readFileSync(file, 'utf8'))?.entries || {});
-                    entries = list.length;
-                    for (const e of list) { if (!e?.disable) enabled++; if (e?.constant) constant++; }
-                } catch { /* 깨진 파일 */ }
-                row = { key, data: { entries, enabled, constant, mtime: st.mtimeMs } };
-                wiMemo.set(file, row);
-            }
-            out[path.basename(f, path.extname(f))] = row.data;
-        }
-        response.send(out);
+    // 월드인포 폴더 화면: 월드인포마다 항목 수, 켜진 수, 상시 수, 수정 시각과 항목으로 찾기에 쓸 제목, 키워드(worldinfo-scan.mjs)
+    router.get('/worldinfo-summary', route(async (request, response) => {
+        const { worldSummary } = await import('./worldinfo-scan.mjs');
+        response.send(worldSummary(request.user.directories.worlds));
+    }));
+    router.get('/worldinfo-find', route(async (request, response) => {
+        const { worldFind } = await import('./worldinfo-scan.mjs');
+        response.send(worldFind(request.user.directories.worlds));
     }));
 
     // 설정 창: 지금 업데이트 · 자동 업데이트 켜고 끄기

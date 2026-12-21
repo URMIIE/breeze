@@ -323,12 +323,36 @@ function paintSoon(els) {
 }
 const paintAll = () => { queue = []; paintSoon([...document.querySelectorAll('#chat > .mes')]); };
 
-/** 정규식 창의 그 정규식 편집 칸을 연다. 지금 목록에 없는 정규식(예전 프리셋 것)은 열 수 없다 */
+/** 정규식 창의 그 정규식 편집 칸을 연다 → 열었으면 true. 지금 목록에 없는 정규식(예전 프리셋 것)은 열 수 없다 */
 function openInEditor(scriptId) {
     const row = scriptId ? document.getElementById(scriptId) : null;
     const button = row?.querySelector?.('.edit_existing_regex');
-    if (button) { button.click(); return; }
-    toastr.info('지금 프리셋의 정규식이 아니라서 여기서 열 수 없어요. 그 프리셋으로 바꾸면 정규식 창에 보여요.');
+    if (!button) return false;
+    button.click();
+    return true;
+}
+
+// 정규식 창에서 열 수 없는 정규식(그 답을 만든 프리셋의 것)은 같은 자리에 내용을 읽기 전용으로 보여 준다.
+// 칸 이름은 실리태번 정규식 편집 칸의 이름 그대로. 맨 위 줄을 누르면 목록으로 돌아간다
+function showScript(id, chip, script) {
+    const code = (text) => `<pre class="etk-rxu-code">${esc(text)}</pre>`;
+    const replace = String(script.replaceString ?? '');
+    pop.toggle(chip, {
+        className: 'etk-wif-pop etk-rxu-pop',
+        html: `<div class="etk-wif-item interactable" tabindex="0" title="목록으로"><i class="fa-solid fa-chevron-left etk-rxu-back" aria-hidden="true"></i><span class="etk-rxu-name">${esc(nfc(script.scriptName || '(이름 없음)'))}</span></div>`
+            + `<div class="etk-wif-book">정규식 찾기</div>${code(String(script.findRegex ?? ''))}`
+            + `<div class="etk-wif-book">다음으로 바꾸기</div>${replace ? code(replace) : '<small class="etk-wif-note">비어 있어요. 찾은 글을 지우는 정규식이에요.</small>'}`
+            + '<small class="etk-wif-note">지금 프리셋의 정규식이 아니라서 여기서는 볼 수만 있어요. 그 프리셋으로 바꾸면 정규식 창에서 고칠 수 있어요.</small>',
+        pick: () => showList(id, chip),
+        keys: true,
+    });
+}
+/** 목록에서 고른 정규식: 정규식 창에서 열 수 있으면 열고, 없으면 그 답에 대 본 목록에서 찾아 내용을 보여 준다 */
+function pickScript(id, chip, scriptId) {
+    if (openInEditor(scriptId)) return;
+    const script = scriptId ? scriptsOf(id).find(s => s?.id === scriptId) : null;
+    if (script) showScript(id, chip, script);
+    else toastr.info('지금 프리셋의 정규식이 아니라서 여기서 열 수 없어요. 그 프리셋으로 바꾸면 정규식 창에 보여요.');
 }
 
 // 목록: '들어간 월드인포'와 같은 작은 목록(lib/chip-pop.js, 같은 모양 규칙을 쓴다)
@@ -343,7 +367,7 @@ function showList(id, chip) {
             + items.map(it => `<div class="etk-wif-item interactable" tabindex="0" title="정규식 창에서 열기" data-i="${esc(it.i)}"><span class="etk-rxu-dot${it.p ? ' etk-send' : ''}"></span><span class="etk-rxu-name">${esc(it.n)}</span></div>`).join('')).join('')
             // 점 색은 월드인포 목록(초록 · 파랑)과 다른 색을 쓴다: 같은 색인데 뜻이 달라 헷갈렸다
             + (list.some(x => x.p) ? '<small class="etk-wif-note">회색 점은 AI에게 보낼 때만 쓰는 정규식이에요.</small>' : ''),
-        pick: (it) => openInEditor(it.dataset.i),
+        pick: (it) => pickScript(id, chip, it.dataset.i),
         keys: true,
     });
 }

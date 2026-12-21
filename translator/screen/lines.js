@@ -17,25 +17,92 @@ const SKIP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'TEXTAREA', 'CO
 /** 빈칸 여럿(줄바꿈 포함)을 하나로, 앞뒤 빈칸은 뗀다 */
 export const squash = text => String(text ?? '').replace(/\s+/g, ' ').trim();
 // 줄의 키와 답 나누기는 기록(store/status.js)도 써서 core 에 둔다
-import { keyOf, answer } from '../core/line-text.js';
-export { keyOf, answer };
+import { keyOf, answer as markedAnswer, wordGroups, isCutRun, spreadLine } from '../core/line-text.js';
+export { keyOf };
+
+/** 답을 기록 형식으로(core/line-text.js). 문장을 조각내 그린 줄은 통째로 받은 번역을 조각에 나눠 담는다 */
+export const answer = (line, reply) => (line.spread ? spreadLine(line.nodes.map(n => n.nodeValue), line.spread, reply) : markedAnswer(line, reply));
+
+/**
+ * 그 메시지 원문의 줄들(키 → 글). 화면 스크립트가 원문의 한 줄을 낱말마다, 글자마다 쪼개 그린 줄을 알아보는 데 쓴다.
+ * 줄머리의 이름표('이름：')는 뗀 글과 안 뗀 글을 둘 다 둔다(스크립트가 이름표를 떼고 값만 그린다)
+ */
+export function sentencesIn(texts) {
+    const out = new Map();
+    const add = text => { const key = keyOf(text); if (key.length > 1 && !out.has(key)) out.set(key, squash(text)); };
+    for (const text of texts) {
+        for (const row of String(text ?? '').split('\n')) {
+            const value = /^[^:：\n]{1,12}[:：]\s*(\S[\s\S]*)$/.exec(row.trim());
+            if (value) add(value[1]);
+            add(row);
+        }
+    }
+    return out;
+}
+
+const runMemo = new WeakMap();   // 원문 줄들 → Map(줄의 키와 조각 경계 → 찾은 구간 | null): 같은 화면을 다시 훑을 때 다시 견주지 않는다
+/**
+ * 줄의 조각들 가운데 원문의 한 문장을 낱말 가운데에서 잘라 그린 구간. 없으면 null.
+ * 조각들을 이은 글이 원문 한 줄과 글자까지 같고, 낱말이 조각 사이에서 잘려 있어야 한다(낱말마다 조각 하나인 줄은 번호표로 묻는다)
+ * @returns {{ from: number, to: number, text: string } | null}
+ */
+function cutRunIn(nodes, sentences) {
+    const keys = nodes.map(n => keyOf(n.nodeValue)), whole = keys.join(''), id = keys.join('\u0000');
+    let memo = runMemo.get(sentences);
+    if (!memo) runMemo.set(sentences, memo = new Map());
+    if (!memo.has(id)) memo.set(id, findRun(nodes, keys, whole, sentences));
+    return memo.get(id);
+}
+
+function findRun(nodes, keys, whole, sentences) {
+    const starts = new Map(), ends = new Map();   // 글자 자리 → 그 자리에서 시작하는(끝나는) 글자 든 조각
+    let at = 0;
+    keys.forEach((key, i) => { if (key) { starts.set(at, i); at += key.length; ends.set(at, i + 1); } });
+    let best = null;
+    for (const [key, text] of sentences) {
+        if (key.length > whole.length || best && key.length <= best.size) continue;
+        for (let hit = whole.indexOf(key); hit >= 0; hit = whole.indexOf(key, hit + 1)) {
+            const from = starts.get(hit);
+            let to = ends.get(hit + key.length);
+            if (from === undefined || to === undefined || to - from < 2) continue;
+            // 문장 끝의 문장부호를 따로 그린 조각도 이 문장의 것이다(두면 번역의 마침표 뒤에 원문 마침표가 하나 더 남는다)
+            let tail = /[^\p{L}\p{N}]*$/u.exec(text)[0].replace(/\s+/g, '');
+            for (let mark = nodes[to]?.nodeValue.trim(); mark && !keys[to] && tail.startsWith(mark); mark = nodes[to]?.nodeValue.trim()) { tail = tail.slice(mark.length); to++; }
+            const pieces = nodes.slice(from, to).map(n => n.nodeValue), groups = wordGroups(pieces, text);
+            if (groups && isCutRun(pieces, groups)) { best = { from, to, text, size: key.length }; break; }
+        }
+    }
+    return best && { from: best.from, to: best.to, text: best.text };
+}
 
 /**
  * @param {object} root 요소(또는 문서 몸통)
- * @param {{ skip?: (el: object) => boolean }} [options] skip: 이 요소 안은 보지 않는다(편집 칸 · 숨긴 자료 칸 등, 부르는 쪽의 표)
- * @returns {{ nodes: object[], text: string, key: string, kind: 'one' | 'many' | 'chars' }[]}
+ * @param {{ skip?: (el: object) => boolean, sentences?: Map<string, string> }} [options] skip: 이 요소 안은 보지 않는다(편집 칸 · 숨긴 자료 칸 등, 부르는 쪽의 표).
+ *   sentences: 그 메시지 원문의 줄들(sentencesIn). 주면 원문 한 줄을 조각내 그린 줄을 알아본다
+ * @returns {{ nodes: object[], text: string, key: string, kind: 'one' | 'many' | 'chars' | 'spread', spread?: { from: number, to: number, text: string } }[]}
  *   kind chars: 한 글자짜리 조각이 잇달아 있는 줄(글자마다 따로 꾸민 문장, 또는 요일 줄 같은 한 글자 이름표)
+ *   kind spread: 원문의 한 문장을 낱말 가운데에서 잘라 그린 줄(그 조각들만 한 줄로 뗀 것). spread 가 그 구간(조각 번호)과 원문 문장이다
  */
-export function scan(root, { skip = () => false } = {}) {
+export function scan(root, { skip = () => false, sentences = null } = {}) {
     const lines = [];
     let nodes = [];
+    const add = (nodes, spread = null) => {
+        if (!nodes.length) return;
+        const text = squash(nodes.map(n => n.nodeValue).join(''));
+        if (spread) { lines.push({ nodes, text, key: keyOf(text), kind: 'spread', spread }); return; }
+        // 한 글자짜리 조각이 둘 이상 잇달아 있으면 글자마다 따로 그린 줄이다(앞뒤에 보통 조각이 섞여 있어도).
+        // 글자나 숫자일 때만 센다: 그림 글자나 기호 하나짜리 조각(표시 아이콘)이 늘어선 줄은 글자마다 그린 줄이 아니다
+        const one = nodes.map(n => /^[\p{L}\p{N}]$/u.test(n.nodeValue.trim())), single = one.some((v, i) => v && one[i + 1]);
+        lines.push({ nodes, text, key: keyOf(text), kind: nodes.length === 1 ? 'one' : single ? 'chars' : 'many' });
+    };
     const flush = () => {
-        if (nodes.length) {
-            const text = squash(nodes.map(n => n.nodeValue).join(''));
-            // 한 글자짜리 조각이 둘 이상 잇달아 있으면 글자마다 따로 그린 줄이다(앞뒤에 보통 조각이 섞여 있어도)
-            const one = nodes.map(n => Array.from(n.nodeValue.trim()).length === 1), single = one.some((v, i) => v && one[i + 1]);
-            lines.push({ nodes, text, key: keyOf(text), kind: nodes.length === 1 ? 'one' : single ? 'chars' : 'many' });
-        }
+        const run = sentences?.size && nodes.length > 1 ? cutRunIn(nodes, sentences) : null;
+        if (run) {
+            // 문장 구간만 한 줄로 뗀다: 앞뒤 조각(꾸밈 이름표)은 그릴 때마다 달라질 수 있어, 같은 줄에 두면 줄의 키가 바뀌어 기록을 못 찾는다
+            add(nodes.slice(0, run.from));
+            add(nodes.slice(run.from, run.to), { from: 0, to: run.to - run.from, text: run.text });
+            add(nodes.slice(run.to));
+        } else add(nodes);
         nodes = [];
     };
     const walk = node => {
@@ -54,14 +121,39 @@ export function scan(root, { skip = () => false } = {}) {
 }
 
 /**
+ * 바뀐 조각들이 든 블록만 고른다: 줄은 블록 요소 안에서 끝나므로, 그 블록만 scan 해도 root 를 통째로 scan 한 것과 같은 줄이 나온다.
+ * 글이 많은 창은 조각 하나가 바뀔 때마다 통째로 훑으면 느렸음(3000줄 창에서 한 번에 15ms)
+ * @param {object} root 지켜보는 요소
+ * @param {object[]} nodes 바뀐 조각이나 요소(MutationRecord 의 target)
+ * @param {(el: object) => boolean} [skip] scan 에 주는 것과 같은 표
+ * @returns {object[]} scan 할 요소들. 블록 안이 아닌 조각이 있으면 [root]
+ */
+export function changedBlocks(root, nodes, skip = () => false) {
+    const found = new Set();
+    for (const node of nodes) {
+        let block = null, hidden = false;
+        for (let el = node.nodeType === ELEMENT ? node : node.parentElement; el && el !== root; el = el.parentElement) {
+            const tag = String(el.tagName || '').toUpperCase();
+            if (SKIP.has(tag) || skip(el)) { hidden = true; break; }
+            if (!block && BLOCK.has(tag)) block = el;
+        }
+        if (hidden || !root.contains(node)) continue;
+        if (!block) return [root];
+        found.add(block);
+    }
+    return [...found].filter(el => ![...found].some(other => other !== el && other.contains(el)));
+}
+
+/**
  * 한 글자짜리 조각이 잇달아 있는 줄인가. 이런 줄은 번역하지 않고 그대로 둔다.
  * 글자마다 상자를 따로 둬 꾸민 제목인지, 요일 줄 같은 한 글자 이름표 줄인지는 구조로 가릴 수 없다:
  * 제목을 글자마다 번역하면 엉뚱한 글이 되므로, 이름표 줄이 원문으로 남는 쪽을 택한다. 조각 수로 가르던 옛 기준(8개 이상이면 문장)은 7글자 제목을 깨뜨렸다
  */
 export const isLetterRun = line => line.kind === 'chars';
 
-/** 번역 요청에 넣을 글. 조각이 여럿이면 조각마다 번호표를 앞에 붙인다 */
+/** 번역 요청에 넣을 글. 조각이 여럿이면 조각마다 번호표를 앞에 붙인다. 문장을 조각내 그린 줄은 원문 문장 그대로 */
 export function ask(line) {
+    if (line.spread) return line.spread.text;
     if (line.nodes.length === 1) return line.text;
     return line.nodes.map((n, i) => `⟪${i + 1}⟫${squash(n.nodeValue)}`).join('');
 }

@@ -35,6 +35,7 @@ const S = {
 };
 let style = null, backButton = null, opening = 0;
 const pressStops = twice();
+const extraWins = twice();   // 누른 순간 마침 뜬 남의 창 하나로는 쉬지 않음: 같은 확장의 창이 두 번 이어 열릴 때만
 let press = null, backClicking = false, blockedAt = 0;
 const resting = restOnce(() => S.api);
 function rest(state, saw, who) {
@@ -57,7 +58,8 @@ function checkOtherWindow(me) {
     setTimeout(() => {
         if (resting.on || !me) return;
         const fresh = [...document.body.children].find(el => !me.kids.has(el) && el !== S.win && !/^(bcs|etk)-/.test(el.id || '') && !/(^|\s)(bcs|etk)-/.test(String(el.className)) && el.id !== 'toast-container' && el.getClientRects().length > 0 && el.offsetWidth > 120 && el.offsetHeight > 120);
-        if (fresh) fromMarks(fresh).then(who => rest('same', '캐릭터 관리 버튼을 누르면 창이 하나 더 열려요.', who));
+        if (!fresh) { extraWins.clear(); return; }
+        fromMarks(fresh).then(who => extraWins.hit(who) && rest('same', '캐릭터 관리 버튼을 누르면 창이 하나 더 열려요.', who));
     }, 400);
 }
 const save = () => S.api.save();
@@ -268,14 +270,6 @@ function goTo(key) {
     data.openLikeList(entry);
 }
 
-/** 배너의 '이어서 대화': 정보 화면의 이어서 대화와 같이 바로 마지막 채팅으로 */
-function resume(key) {
-    const entry = S.data.byKey.get(key);
-    if (!entry) return;
-    closeWin();
-    data.continueChat(entry).catch(err => console.error('[Breeze] 캐릭터 목록 창 이어서 대화', err));
-}
-
 function openFolder(id) {
     if (S.view === 'library') library.keepScroll(S);
     S.folderFrom = S.view === 'folder' ? S.folderFrom : S.view;
@@ -410,7 +404,6 @@ function onWinClick(e) {
     if (act === 'tag-edit') { S.editing = !S.editing; return render(); }
     if (act in ADD) return onAdd(act);
     if (act === 'go') return goTo(el.dataset.key);
-    if (act === 'resume') return resume(el.dataset.key);
     if (act === 'info') return info.open(S, H, el.dataset.key);
     if (act === 'folder') return openFolder(el.dataset.id);
     if (act === 'tag-color' || act === 'tag-kind') return onTagEdit(act, el);

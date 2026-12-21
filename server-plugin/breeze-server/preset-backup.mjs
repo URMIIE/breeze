@@ -100,12 +100,24 @@ async function snapshot(user, api, name, nextText = null) {
 // 프리셋 하나를 하루 손보면 저장이 10~20번쯤 생김(프롬프트 저장마다 파일 저장) → 며칠 전으로 돌아갈 만큼
 const DEFAULT_KEEP = 30;
 
+// 최근 keep 개보다 오래된 것은 날마다 그날의 첫 사본(그날 손대기 전 모습) 하나씩, 최근 DAILY_KEEP 일치까지 남김.
+// 개수로만 자르면 프롬프트를 자주 저장하는 날 며칠 전 사본이 하루 만에 다 밀려나, 뒤늦게 알아챈 실수로 돌아갈 사본이 없었음
+const DAILY_KEEP = 30;
+/** plain = 오래된 것부터 줄 세운 사본 파일 이름 → 지울 것 */
+function toDelete(plain, keep) {
+    const older = plain.slice(0, Math.max(0, plain.length - keep));
+    const dayOf = (f) => f.slice(0, 8);
+    const firstOfDay = older.filter((f, i) => i === 0 || dayOf(older[i - 1]) !== dayOf(f));
+    const kept = new Set(firstOfDay.slice(-DAILY_KEEP));
+    return older.filter(f => !kept.has(f));
+}
+
 function prune(user, api, name, keep, spare = '') {
     if (!keep) return;
     const dir = snapshotDir(user, api, name);
     const notes = notesOf(user);
     const plain = snapshotsIn(dir).filter(f => f !== spare && !notes[idOf(api, name, f)]);
-    while (plain.length > keep) fs.rmSync(path.join(dir, plain.shift()), { force: true });
+    for (const f of toDelete(plain, keep)) fs.rmSync(path.join(dir, f), { force: true });
 }
 
 // 저장 요청이 겹치면 사본 이름이 겹치지 않게 차례로
@@ -123,6 +135,30 @@ async function onSave(request, isInstalled) {
     if (file) prune(user, api, name, settingsOf(user).keep);
 }
 
+// 지우기 요청: 실리태번의 /delete 는 파일을 바로 지워서(presets.js), 지우기 전에 지금 파일을 사본으로 남김(같은 내용의 사본이 이미 있으면 안 남김).
+// 전에는 저장할 때만 남겨서, 지우기 버튼으로 지운 프리셋은 지우기 직전 모습이 어디에도 없었음. 개수 정리는 하지 않음(다음 저장이 없으니 그대로 둠)
+async function onDelete(request, isInstalled) {
+    const user = request.user;
+    if (!user?.directories?.backups || !settingsOf(user).enabled || !isInstalled(user)) return null;
+    const api = canonical(String(request.body?.apiId || ''));
+    const name = sanitize(String(request.body?.name || ''));
+    if (!checkName(api, name)) return null;
+    return snapshot(user, api, name);
+}
+
+// 그 프리셋의 사본을 모두 지움(메모 붙은 것도, 메모도 같이). 사본을 직접 지우는 길이 없어 지워서 없는 프리셋의 사본도 계속 남았음 → 지운 개수
+function deleteAll(user, api, name) {
+    const dir = snapshotDir(user, api, name);
+    const files = snapshotsIn(dir);
+    for (const f of files) fs.rmSync(path.join(dir, f), { force: true });
+    try { fs.rmdirSync(dir); } catch { /* 다른 파일이 남아 있거나 폴더가 없음 */ }
+    const notesFile = path.join(rootOf(user), 'notes.json');
+    const notes = readJson(notesFile, {});
+    const mine = Object.keys(notes).filter(id => files.some(f => id === idOf(api, name, f)));
+    if (mine.length) { for (const id of mine) delete notes[id]; writeJson(notesFile, notes); }
+    return files.length;
+}
+
 // 프리셋 저장 처리기 앞에 한 겹을 끼움. 끼울 자리를 못 찾으면 사본만 쉬고 이유를 settings 응답에 실음
 export async function setupPresetBackup({ load, root, putFirst, makeLayer, isPaused, isInstalled, tag }) {
     try {
@@ -136,6 +172,15 @@ export async function setupPresetBackup({ load, root, putFirst, makeLayer, isPau
             saveChain = run;
             run.then(() => next());
         }));
+        // 지우기 처리기 앞에도 한 겹(없는 버전이면 저장 쪽만)
+        if (router.stack.some(l => l.route?.path === '/delete' && l.route.methods?.post)) {
+            putFirst(router, makeLayer('post', '/delete', (request, response, next) => {
+                if (isPaused()) return next();
+                const run = saveChain.then(() => onDelete(request, isInstalled)).catch((e) => console.warn(`${tag} 지우기 전 프리셋 사본을 남기지 못함: ${e.message}`));
+                saveChain = run;
+                run.then(() => next());
+            }));
+        }
         hooked = true;
     } catch (e) {
         whyNot = e.message;
@@ -195,7 +240,8 @@ function settingsRoute(request, response) {
         changed = true;
     }
     if (changed) writeJson(file, s);
-    response.send({ ...settingsOf(user), hooked, why: hooked ? '' : whyNot });
+    // canDelete: 화면이 '사본 모두 지우기' 버튼을 보일지(이 주소가 없는 옛 서버에서는 안 보이게)
+    response.send({ ...settingsOf(user), hooked, why: hooked ? '' : whyNot, canDelete: true });
 }
 
 // 미리 보기: 사본 글과 지금 파일 글(화면이 둘을 견줌)
@@ -230,6 +276,13 @@ function noteRoute(request, response) {
     response.send({ ok: true, note });
 }
 
+function deleteRoute(request, response) {
+    const api = canonical(String(request.body?.api || ''));
+    const name = request.body?.name;
+    if (!checkName(api, name)) return response.sendStatus(400);
+    response.send({ ok: true, removed: deleteAll(request.user, api, name) });
+}
+
 export function presetBackupRoutes(router, route) {
     const guard = (handler) => route(ready(handler));
     router.post('/preset-backups/settings', guard(settingsRoute));
@@ -237,7 +290,8 @@ export function presetBackupRoutes(router, route) {
     router.post('/preset-backups/read', guard(readRoute));
     router.post('/preset-backups/restore', guard(restoreRoute));
     router.post('/preset-backups/note', guard(noteRoute));
+    router.post('/preset-backups/delete', guard(deleteRoute));
 }
 
 // 자동 시험(patches/tests)만 쓰는 손잡이. 동작에는 안 쓰임
-export const forTest = { snapshot, prune, settingsOf, byAge, setSanitize: (f) => { sanitize = f; } };
+export const forTest = { onDelete, deleteAll, snapshot, prune, toDelete, settingsOf, byAge, setSanitize: (f) => { sanitize = f; } };

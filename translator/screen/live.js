@@ -6,7 +6,7 @@ import { scan, ask, answer, holes, isLetterRun, keyOf, linePairs } from './lines
 import { stringsOf, valuesOf, talkOf, readable } from './strings.js';
 import { open } from '../store/status.js';
 import { dress } from './dress.js';
-import { showSide as flipSides } from './sides.js';
+import { showSide as flipSides, sideOf } from './sides.js';
 import { drawnBy, leaver } from './kept.js';
 import { ask as askModel, TOGETHER_NOTE } from './ask.js';
 import * as people from '../core/people.js';
@@ -30,6 +30,52 @@ function uncovered(record) {
         return part(was) !== part(el.getAttribute('style'));
     }
     return was !== (el.getAttribute('class') ?? '') && Boolean(el.textContent?.trim());
+}
+
+// ── 화면 스크립트가 되돌리는 글 ──
+// 한 칸의 글을 다른 칸에 베껴 두고, 베낀 칸이 달라지면 곧바로 다시 써 넣는 스크립트가 있다. 그 칸에 번역을 쓰면 스크립트가 원문으로 되돌리고
+// 번역기가 또 쓰기를 끝없이 주고받아 원문과 번역이 번갈아 보였다. 되돌려진 것을 보면 화면이 잠잠해질 때까지 기다렸다가 다시 입힌다:
+// 스크립트는 제가 되돌린 것을 듣고 한 번 더 돌아보는데, 그때 원문 그대로면 멈춘다. 그 뒤에 쓴 번역은 스크립트가 다음에 다시 그릴 때까지 남는다.
+// 그래도 써 넣은 직후에 같은 원문으로 되돌려진 일이 거듭되면(글자 바뀜까지 듣는 스크립트) 그 글은 스크립트의 것으로 보고 둔다.
+const QUIET_AFTER_TAKEN_BACK = 250;   // ms. 되돌린 뒤 스크립트가 한 번 더 돌아보는 것(수십 ms 뒤)보다 길게, 바뀜이 올 때마다 다시 센다
+const TAKEN_BACK_WITHIN = 100;   // ms. 주고받기는 써 넣은 바로 그 차례에 되돌린다(스크립트의 감시가 우리 쓰기를 듣고 돈다). 사람이 눌러 다시 그린 것과 가르려고 둔다
+const TAKEN_BACK_TIMES = 3;      // 화면이 처음 그려질 때 스크립트가 한두 번 다시 그리는 것은 주고받기가 아니다
+const takenBack = new WeakMap(); // iframe 문서 → { wrote: Map(원문 → 써 넣은 때), times: Map(원문 → 되돌려진 횟수), texts: Set(건드리지 않을 원문) }
+function takenOf(doc) {
+    if (!takenBack.has(doc)) takenBack.set(doc, { wrote: new Map(), times: new Map(), texts: new Set() });
+    return takenBack.get(doc);
+}
+/** iframe 문서에 입힐 때의 옵션: 되돌려진 글은 건드리지 않고, 써 넣은 원문과 때를 적는다 */
+function inFrame(how, doc) {
+    const state = takenOf(doc), now = () => doc.defaultView?.performance.now() ?? 0;
+    return { ...how, leaveTexts: state.texts, onWrite: src => state.wrote.set(src.trim(), now()) };
+}
+function* textNodesUnder(list) {
+    for (const node of list) {
+        if (node.nodeType === 3) yield node;
+        else if (node.childNodes?.length) yield* textNodesUnder(node.childNodes);
+    }
+}
+/** 바뀜 기록에서, 우리가 번역을 써 넣은 조각이 빠지고 그 자리에 같은 원문이 다시 들어온 것을 센다 → 그런 것이 있었나 */
+function noteTakenBack(doc, records) {
+    const state = takenBack.get(doc);
+    if (!state?.wrote.size) return false;
+    const now = doc.defaultView?.performance.now() ?? 0;
+    let any = false;
+    for (const record of records) {
+        if (record.type !== 'childList' || !record.removedNodes.length || !record.addedNodes.length) continue;
+        const added = new Set([...textNodesUnder(record.addedNodes)].map(n => n.nodeValue.trim()));
+        for (const node of textNodesUnder(record.removedNodes)) {
+            const src = sideOf(node)?.src.trim();
+            if (src === undefined || seen.get(node) !== node.nodeValue || !added.has(src)) continue;
+            any = true;
+            if (now - (state.wrote.get(src) ?? -Infinity) > TAKEN_BACK_WITHIN) continue;
+            const times = (state.times.get(src) ?? 0) + 1;
+            state.times.set(src, times);
+            if (times >= TAKEN_BACK_TIMES) state.texts.add(src);
+        }
+    }
+    return any;
 }
 
 /** 우리가 번역을 써 넣어 생긴 바뀜인가(그 글 조각의 글이 우리가 써 넣은 글 그대로) */
@@ -56,7 +102,7 @@ const saveSoon = entry => entry.handle?.save();
 /** 원문이 있던 곳(host.placeOf: 그 캐릭터 기록에서 요청을 보낸 메시지로 찾는다. 모르면 undefined) */
 const placeOf = (host, entry, text) => host.placeOf?.(entry.name, text);
 
-/** 이 메시지의 화면들: 본문 칸과 그 안 iframe 의 문서 몸통. 원문으로 볼 정규식이 그린 iframe 은 뺀다 */
+/** 이 메시지의 화면들: 본문 칸과 그 안 iframe 의 문서 몸통, 화면 스크립트가 본문 칸 옆에 붙인 칸(drawn). 원문으로 볼 정규식이 그린 iframe 은 뺀다 */
 function roots(host, id, kept) {
     const text = host.textOf(id);
     if (!text) return [];
@@ -66,6 +112,8 @@ function roots(host, id, kept) {
         try { doc = frame.contentDocument; } catch { /* 다른 출처 */ }
         if (doc?.body && !(kept && isKeptPage(doc, kept))) out.push({ root: doc.body, frame: true, doc, el: frame });
     }
+    // 본문 칸 밖에 그린 칸의 글은 메시지 글에서 스크립트가 따로 읽어 그린 것이라 본문 번역이 닿지 않는다: iframe 처럼 줄을 전부 여기서 맡는다
+    for (const box of host.besideOf?.(id) ?? []) out.push({ root: box, frame: false, drawn: true });
     return out;
 }
 
@@ -83,54 +131,127 @@ function isKeptPage(doc, kept) {
 const parseHtml = html => new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
 
 /** 입힐 때 넘길 것: 원문 그대로 둘 줄을 고르는 함수와, 저장에 원문이 빈 줄을 채우는 함수 */
-function dressing(host, entry, tpl, kept) {
+function dressing(host, id, entry, tpl, kept) {
     if (kept) kept.leave ??= leaver(kept.blocks, parseHtml, host.skip);
-    return { skip: host.skip, frames: tpl.frames, seen, leave: kept?.leave, onLine: line => host.fillSource?.(entry.name, line), side: host.side?.() ?? 'tr' };
+    const skip = tpl.holders.length ? el => host.skip(el) || isRawHolder(el, tpl.holders) : host.skip;
+    return { skip, frames: tpl.frames, sentences: host.sentencesOf?.(id) ?? null, seen, leave: kept?.leave, onLine: line => host.fillSource?.(entry.name, line), side: host.side?.() ?? 'tr' };
 }
 
-/** 정규식 템플릿들을 읽어 줄 키와 구멍 든 줄을 뽑는다(템플릿 글이 같으면 한 번만 읽는다) */
+const CAPTURE_ONLY = /^(?:\$\d{1,2}|\$<[^>]+>)$/;
+/** 템플릿에서 정규식이 잡은 글만 든 요소들의 id 와 클래스(이름이 없는 요소는 화면에서 다시 찾을 수 없어 뺀다) */
+function captureHolders(body) {
+    const out = [];
+    for (const el of body.querySelectorAll('[id], [class]')) {
+        if (el.firstElementChild || !CAPTURE_ONLY.test(el.textContent.trim())) continue;
+        out.push({ id: el.id, classes: [...el.classList] });
+    }
+    return out;
+}
+
+/**
+ * 템플릿 맨 바깥의 칸 가운데 정규식이 잡은 글을 하나도 넣지 않는 것들의 클래스. 화면 스크립트가 메시지 글을 따로 읽어 이 칸을 채운다.
+ * 잡은 글($1)을 넣는 칸은 뺀다: 그 안의 글은 본문 번역이 맡는다
+ */
+function emptyBoxes(body) {
+    const out = [];
+    for (const el of body.children) {
+        if (!el.classList.length || /\$(?:\d|<)/.test(el.outerHTML)) continue;
+        out.push([...el.classList]);
+    }
+    return out;
+}
+
+/** 본문 칸의 이 줄이 그런 칸 안에 있는가. 실리태번은 메시지 안 클래스 이름 앞에 custom- 을 붙인다 */
+function inEmptyBox(line, root, boxes) {
+    const has = (el, name) => el.classList.contains(name) || el.classList.contains(`custom-${name}`);
+    for (let el = line.nodes[0]?.parentElement; el && el !== root; el = el.parentElement) {
+        if (boxes.some(classes => classes.every(name => has(el, name)))) return true;
+    }
+    return false;
+}
+
+/**
+ * 정규식이 잡은 원문을 그대로 넣어 숨겨 둔 자료 칸인가: 화면 스크립트가 이 글을 줄마다 읽어 화면을 그린다.
+ * 여기에 번역을 입히면 줄바꿈이 없어진 글을 스크립트가 다시 읽어 화면이 한 덩어리로 그려졌다. 스크립트가 그린 글은 따로 입힌다.
+ * 숨겼는지는 그려진 모양으로 본다: 스타일 규칙의 클래스로 숨긴 칸에는 hidden 속성도 style 속성도 없다. 보이는 칸은 화면 글이라 입힌다.
+ */
+function isRawHolder(el, holders) {
+    if (el.firstElementChild) return false;
+    const named = holders.some(h => (h.id ? el.id === h.id : h.classes.length > 0 && h.classes.every(c => el.classList?.contains(c))));
+    return named && el.ownerDocument?.defaultView?.getComputedStyle?.(el).display === 'none';
+}
+
+/** 정규식 템플릿들을 읽어 줄 키와 구멍 든 줄, 잡은 글만 든 요소를 뽑는다(템플릿 글이 같으면 한 번만 읽는다) */
 const frameMemo = new Map();
 const FRAME_MEMO_MAX = 200;   // 정규식을 고치는 동안 옛 템플릿 글이 쌓이지 않게: 넘으면 가장 먼저 읽은 것부터 버린다
 function readTemplates(templates) {
-    const keys = new Set(), frames = [];
+    const keys = new Set(), frames = [], holders = [], boxes = [];
     for (const html of templates) {
         if (!frameMemo.has(html)) {
-            const doc = new DOMParser().parseFromString(`<body>${html.replace(/```[a-z]*\n?|```/g, '')}</body>`, 'text/html'), own = { keys: [], frames: [] };
+            const doc = new DOMParser().parseFromString(`<body>${html.replace(/```[a-z]*\n?|```/g, '')}</body>`, 'text/html'), own = { keys: [], frames: [], holders: captureHolders(doc.body), boxes: emptyBoxes(doc.body) };
             for (const line of scan(doc.body)) { const h = holes(line.text); if (h) own.frames.push(h); else if (line.key) own.keys.push(line.key); }
             frameMemo.set(html, own);
             if (frameMemo.size > FRAME_MEMO_MAX) frameMemo.delete(frameMemo.keys().next().value);
         }
         const own = frameMemo.get(html);
-        own.keys.forEach(k => keys.add(k)); frames.push(...own.frames);
+        own.keys.forEach(k => keys.add(k)); frames.push(...own.frames); holders.push(...own.holders); boxes.push(...own.boxes);
     }
-    return { keys, frames };
+    return { keys, frames, holders, boxes };
+}
+
+/**
+ * 본문 칸에 입힐 때 더할 것: 이야기 문단은 본문 번역의 몫이라 건드리지 않는다.
+ * 원문 먼저 보기에서 원문으로 바꿔 둔 문단은 통째로 건너뛴다. 아직 번역이 안 붙은 원문 문단에는 낱말 조각 기록을 입히지 않는다
+ * (강조한 낱말 하나 'that' 에, 다른 문장에서 조각으로 받은 번역이 들어갔다)
+ */
+function inBody(how, root) {
+    const skip = how.side === 'src' ? how.skip : el => how.skip(el) || el.dataset?.btrSwapped !== undefined;
+    return { ...how, skip, sentences: null, plain: node => isPlain(node, root) };
+}
+
+/** 꾸민 곳(정규식이 붙인 클래스 custom-, style 속성) 밖의 글 조각인가 */
+function isPlain(node, root) {
+    for (let el = node.parentElement; el && el !== root; el = el.parentElement) {
+        if (el.hasAttribute('style') || /(?:^|\s)custom-/.test(el.getAttribute('class') ?? '')) return false;
+    }
+    return true;
 }
 
 /** 기록만 입힌다(요청 없음). 본문 칸에서는 정규식 템플릿에서 나온 줄만 건드린다(본문 문단은 본문 번역의 몫) */
 function paint(host, id, entry, tpl, kept, again = false) {
-    const missing = [], base = dressing(host, entry, tpl, kept), how = again ? { ...base, again } : base;
+    const missing = [], base = dressing(host, id, entry, tpl, kept), how = again ? { ...base, again } : base;
     for (const r of roots(host, id, kept)) {
         if (base.side !== 'src') dressCss(stylesIn(r), entry.rec);
-        const result = dress(r.root, entry.rec, how);
-        for (const line of result.missing) if (r.frame || tpl.keys.has(line.key)) missing.push(line);
+        // 본문 칸의 문단은 본문 번역의 몫이다: 낱말 가운데에 강조가 든 문단을 조각낸 문장으로 보지 않게, 원문 줄은 스크립트가 그린 화면에만 넘긴다
+        const result = dress(r.root, entry.rec, r.frame && r.doc ? inFrame(how, r.doc) : r.drawn ? how : inBody(how, r.root));
+        for (const line of result.missing) {
+            // 화면 스크립트가 채운 줄(본문 옆 칸, 틀만 있는 칸 안)도 번역할 줄이다
+            const filled = r.drawn || (!r.frame && tpl.boxes.length > 0 && inEmptyBox(line, r.root, tpl.boxes));
+            if (r.frame || filled || tpl.keys.has(line.key)) missing.push(line);
+        }
         if (r.frame && r.doc && !watched.has(r.doc)) {
             watched.add(r.doc);
             // 눌러야 뜨는 화면 · 스크립트가 나중에 채우는 글: 새로 생기거나 바뀐 곳만 다시 입힌다.
             // 글 조각의 글자가 바뀐 것(characterData)도 본다: 글 조각을 그대로 두고 글자만 고쳐 쓰는 상태창이 있다.
             // 다만 우리가 번역을 써 넣은 것(seen 과 같은 글)뿐이면 넘긴다: 다시 입혀도 바꿀 것이 없다
-            let queued = false;
+            let queued = false, timer = 0, calm = false;
             watchIn(r.el, r.doc.body, records => {
-                if (queued || host.busy() || records.every(record => ownWrite(record) || (record.type === 'attributes' && !uncovered(record)))) return;
+                if (noteTakenBack(r.doc, records)) calm = true;
+                if (host.busy() || records.every(record => ownWrite(record) || (record.type === 'attributes' && !uncovered(record)))) return;
+                // 되돌려진 뒤에는 바뀜이 올 때마다 기다림을 처음부터 다시 센다(잠잠해진 뒤에 한 번만 입힌다)
+                if (queued && !calm) return;
+                if (queued) r.doc.defaultView.clearTimeout(timer);
                 queued = true;
                 // 속성만 바뀐 것(칸 보이기)은 잇달아 오기 쉽다: 조금 더 묶어 화면 전체를 자주 다시 훑지 않게
-                const wait = records.every(record => record.type === 'attributes') ? 150 : 50;
+                const wait = calm ? QUIET_AFTER_TAKEN_BACK : records.every(record => record.type === 'attributes') ? 150 : 50;
                 // 그림 그리기 차례(requestAnimationFrame)에 맡기면 화면 밖이나 뒤에 있는 iframe 에서는 돌지 않는다: 짧은 시계로
-                r.doc.defaultView.setTimeout(() => {
+                timer = r.doc.defaultView.setTimeout(() => {
                     queued = false;
+                    calm = false;
                     if (!r.doc.body) return;
-                    const now = dressing(host, entry, tpl, kept);   // 보기를 바꾼 뒤에 생긴 글도 지금 보기대로
+                    const now = dressing(host, id, entry, tpl, kept);   // 보기를 바꾼 뒤에 생긴 글도 지금 보기대로
                     if (now.side !== 'src') dressCss(stylesIn(r), entry.rec);
-                    dress(r.doc.body, entry.rec, now);
+                    dress(r.doc.body, entry.rec, inFrame(now, r.doc));
                 }, wait);
             }, { characterData: true, shown: true });
         }
@@ -217,9 +338,40 @@ function learnLine(rec, { line, text, src = line }, value, from) {
     const unchanged = sameText(value, text), record = unchanged ? null : answer(line, value);
     if (line.piece) {
         if (typeof record === 'string') rec.learnString(line.text, record, from); else rec.gaveUpString(line.text, from);
-    } else if (record) rec.learn(src, record, from);
+    } else if (record) learnWithPieces(rec, src, record, from);
     else rec.gaveUp(src, from);
     return record ? 'learned' : unchanged ? 'unchanged' : 'rejected';
+}
+
+const pieceText = node => String(node.nodeValue ?? '').replace(/\s+/g, ' ').trim();
+
+/**
+ * 줄의 번역을 적으면서, 조각이 여럿인 줄은 조각마다의 번역도 글 기록에 적는다.
+ * 줄 기록은 줄 전체가 원문 그대로일 때만 맞는다: 다른 스크립트가 그 줄의 낱말 몇 개를 먼저 바꿔 놓으면 줄이 달라져 번역을 못 입혔다.
+ * 조각 번역이 있으면 남은 조각을 하나씩 채운다(screen/dress.js 의 문자열 길). 이미 번역이 적힌 조각은 그대로 둔다.
+ * 문장을 조각내 그린 줄은 조각이 낱말 토막이라 적지 않는다
+ */
+export function learnWithPieces(rec, line, record, from, pieces = record) {
+    rec.learn(line, record, from);
+    if (!Array.isArray(pieces) || line.spread) return;
+    line.nodes.forEach((node, i) => {
+        const text = pieceText(node), value = pieces[i];
+        if (text && value && value !== text && readable(text) && rec.wantsString(text)) rec.learnString(text, value, from);
+    });
+}
+
+/**
+ * 줄 하나의 답을 적기 전의 기록들. learnWithPieces 가 같이 적는 조각의 기록까지 담는다:
+ * 줄 기록만 담으면 버린 답을 되돌려도 틀린 조각 번역이 남아, 그 글에 계속 입혀졌다
+ */
+export function savedBefore(rec, { line, src = line }) {
+    const before = [rec.saved(line)];
+    if (line.piece || line.spread) return before;
+    for (const node of src.nodes) {
+        const text = pieceText(node);
+        if (text) before.push(rec.saved({ piece: true, text }));
+    }
+    return before;
 }
 
 /** 글 하나("{0}" 템플릿 포함)의 답을 기록에 적는다. 값 자리가 그대로 돌아와야 쓴다 */
@@ -255,7 +407,7 @@ export async function rendered({ id, fresh, pressed, templates, kept = null, hos
     await entry.ready;
     const tpl = readTemplates(templates);
     const missing = paint(host, id, entry, tpl, kept);
-    if (!fresh) return NOTHING;
+    if (!fresh || !missing.length) return NOTHING;
 
     const { lines, strings } = gather(host, id, entry, tpl, missing, kept);
     const units = [...lines.map(x => x.text), ...strings], engine = host.engine();
@@ -267,6 +419,22 @@ export async function rendered({ id, fresh, pressed, templates, kept = null, hos
     try { tally = await requestAll({ host, id, entry, tpl, kept, engine, lines, strings, units }); }
     finally { paint(host, id, entry, tpl, kept); saveSoon(entry); }
     return { put: 0, asked: units.length, learned: tally.lines[0] + tally.strings[0], tally };
+}
+
+/**
+ * 그 메시지의 숨은 자료 블록에서 뽑은 글(host.fieldsOf) 가운데 번역 없는 것을 요청 한 번으로 받아 글 기록에 적는다.
+ * 화면에는 아직 없는 글이라 입히는 것은 없다: 화면 스크립트가 나중에 그 글을 띄우면 그때 기록으로 입힌다
+ * @returns {Promise<{ put: number, asked: number, learned: number, tally?: object }>}
+ */
+export async function askHidden({ id, host }) {
+    const entry = book(host);
+    await entry.ready;
+    const strings = [...new Set(host.fieldsOf?.(id) ?? [])].filter(text => entry.rec.wantsString(text)), engine = host.engine();
+    if (!strings.length || !engine) return NOTHING;
+    let tally;
+    try { tally = await requestAll({ host, id, entry, tpl: readTemplates([]), kept: null, engine, lines: [], strings, units: strings, repaint: false }); }
+    finally { saveSoon(entry); }
+    return { put: 0, asked: strings.length, learned: tally.strings[0], tally };
 }
 
 /**
@@ -334,12 +502,13 @@ function repainter(host, id, entry, tpl, kept) {
  * 글 하나의 답을 기록에 적고 곧 다시 입히는 함수(요청을 따로 보낼 때도, 본문 요청에 실어 보낼 때도 같이 쓴다).
  * journal 을 주면 적기 전의 기록을 거기 쌓는다(받는 중에 입힌 답을 되돌릴 수 있게)
  */
-function learner({ host, id, entry, tpl, kept, lines, strings, tally, journal = null, fix = keepValue }) {
-    const repaintSoon = repainter(host, id, entry, tpl, kept);
+function learner({ host, id, entry, tpl, kept, lines, strings, tally, journal = null, fix = keepValue, repaint = true }) {
+    const repaintSoon = repaint ? repainter(host, id, entry, tpl, kept) : () => {};
     return (i, raw) => {
         const isLine = i < lines.length;
         const value = fix(isLine ? lines[i].text : strings[i - lines.length], raw);
-        journal?.push(entry.rec.saved(isLine ? lines[i].line : { piece: true, text: strings[i - lines.length] }));
+        if (isLine) journal?.push(...savedBefore(entry.rec, lines[i]));
+        else journal?.push(entry.rec.saved({ piece: true, text: strings[i - lines.length] }));
         const text = isLine ? lines[i].line.text : strings[i - lines.length];
         const result = isLine ? learnLine(entry.rec, lines[i], value, placeOf(host, entry, text)) : learnString(entry.rec, text, value, placeOf(host, entry, text));
         if (result === 'unchanged') tally.unchanged++;
@@ -424,10 +593,11 @@ function bodyLearner({ host, id, entry, tpl, kept, lines, journal, fix = keepVal
             if (!x || keyOf(raw) === key) continue;
             // 본문 조각의 답은 엔진이 사람 표기를 맞추기 전의 글로 온다(run/translate.js accept): 여기서 같이 맞춘다
             const value = fix(x.line.text, raw);
-            if (answer(x.line, value) === null) continue;
-            journal.push(entry.rec.saved(x.line));
+            const pieces = answer(x.line, value);
+            if (pieces === null) continue;
+            journal.push(...savedBefore(entry.rec, x));
             const from = placeOf(host, entry, x.line.text);
-            if (x.line.piece) entry.rec.learnString(x.line.text, value, from); else entry.rec.learn(x.src, value, from);
+            if (x.line.piece) entry.rec.learnString(x.line.text, value, from); else learnWithPieces(entry.rec, x.src, value, from, pieces);
             any = true;
         }
         if (any) repaintSoon();
@@ -435,13 +605,13 @@ function bodyLearner({ host, id, entry, tpl, kept, lines, journal, fix = keepVal
 }
 
 /** 모은 글을 번역해 달라고 보내고, 글 하나의 답이 닫힐 때마다 적고 입힌다(끊겨도 받은 것은 남는다) */
-async function requestAll({ host, id, entry, tpl, kept, engine, lines, strings, units }) {
+async function requestAll({ host, id, entry, tpl, kept, engine, lines, strings, units, repaint = true }) {
     // 이름 · 말투 · 용어는 본문 번역과 같은 재료를 같은 식으로(템플릿에 박힌 이름이 본문과 다른 표기로 번역되지 않게: job/engine.js partsOf)
     const sources = engine.sources(), all = sources.people ?? [], joined = units.join('\n');
     const cast = people.pick(all, { always: sources.always ?? [], texts: [joined] });
     const tally = tallyOf(lines, strings);
 
-    const onUnit = learner({ host, id, entry, tpl, kept, lines, strings, tally, fix: fixerOf(sources, units) });
+    const onUnit = learner({ host, id, entry, tpl, kept, lines, strings, tally, fix: fixerOf(sources, units), repaint });
 
     const end = host.progress(id);
     try {
@@ -463,3 +633,54 @@ export function showSide(side) {
 
 /** 시험 · 고치기 화면용: 지금 캐릭터의 기록 */
 export const recordsFor = host => book(host).rec;
+
+/**
+ * 채팅 밖에 그려진 칸(화면 스크립트가 띄운 창)에 저장된 번역을 입힌다. 요청은 보내지 않는다
+ * @param {object} root 그 칸
+ * @param {WeakMap<object, string>} seen 조각 → 우리가 써 넣은 글(같은 칸을 다시 입힐 때 넘긴다)
+ * @returns {Promise<{ put: number, missing: object[] }>} put: 번역을 써 넣은 조각 수, missing: 번역이 없어 그대로 둔 줄
+ */
+export async function paintOutside(host, root, seen, ours = false) {
+    const entry = book(host);
+    await entry.ready;
+    if (host.busy() || !root.isConnected) return { put: 0, missing: [] };
+    return dressOutside(host, entry, root, seen, ours);
+}
+
+/**
+ * 채팅 밖 칸에 입힌다. 캐릭터와 사용자 이름만 맞은 칸은 건드리지 않는다: 테마가 이름을 보여 주는 창(상태창이 아니다)에서 이름만 한국어로 바뀌었다.
+ * 이름 말고 다른 글이 하나라도 맞으면 이 채팅의 상태창 글을 보여 주는 칸이니(ours) 이름까지 입힌다
+ * 상태창 글을 원문으로 보기로 했으면 입히지 않고, 물을 줄도 없는 것으로 돌려준다
+ */
+function dressOutside(host, entry, root, seen, ours) {
+    if (host.side?.() === 'src') return { put: 0, missing: [] };
+    const how = { skip: host.skip, seen, sentences: null };
+    if (ours) return dress(root, entry.rec, how);
+    const first = dress(root, entry.rec, { ...how, leaveTexts: host.names?.() ?? null });
+    if (!first.put) return { put: 0, missing: [] };
+    const rest = dress(root, entry.rec, how);
+    return { put: first.put + rest.put, missing: rest.missing };
+}
+
+/** paintOutside 와 같되 기다리지 않는다: 창이 그려진 그 순간(화면에 나오기 전)에 저장된 번역을 입힌다. 기록을 아직 못 읽었으면 null */
+export function paintOutsideNow(host, root, seen, ours = false) {
+    const entry = book(host);
+    if (!entry.handle || host.busy() || !root.isConnected) return null;
+    return dressOutside(host, entry, root, seen, ours);
+}
+
+/**
+ * 채팅 밖 칸에서 번역이 없어 남은 줄을 물어 적고 다시 입힌다. 그 칸이 이 채팅의 상태창 글을 보여 주는 것이 확인된 뒤에만 부른다(start.js watchOutside)
+ * @param {object[]} missing paintOutside 가 돌려준 줄
+ * @returns {Promise<number>} 물은 줄 수
+ */
+export async function askOutside(host, root, seen, missing) {
+    const entry = book(host), engine = host.engine(), none = readTemplates([]);
+    const { lines } = gather(host, -1, entry, none, missing, null);
+    const units = lines.map(x => x.text);
+    if (!units.length || !engine) return 0;
+    try { await requestAll({ host, id: -1, entry, tpl: none, kept: null, engine, lines, strings: [], units }); }
+    finally { saveSoon(entry); }
+    if (root.isConnected) dress(root, entry.rec, { skip: host.skip, seen, sentences: null });
+    return units.length;
+}

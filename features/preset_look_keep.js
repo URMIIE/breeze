@@ -103,7 +103,7 @@ export function start(api) {
             record(Number(id));
         });
         // 토글을 누른 뒤(실리태번이 목록을 다시 그린 다음) · 보내기 직전에 짝 꾸밈 확인
-        document.addEventListener('click', (e) => { if (e.target?.closest?.('.prompt-manager-toggle-action')) pairAfterClick(); }, true);
+        document.addEventListener('click', (e) => { if (e.target?.closest?.('.prompt-manager-toggle-action')) pairAfterClick(e.target.closest('[data-pm-identifier]')?.dataset.pmIdentifier ?? null); }, true);
         notePreset();
         eventSource.on(event_types.OAI_PRESET_CHANGED_AFTER, () => { notePreset(); resetPairSig(); clearPresetCaches(); });
     }
