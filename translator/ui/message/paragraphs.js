@@ -90,14 +90,22 @@ function shownLines(source, translation, own) {
     return kept.some(lettersOf) && kept.length < src.length ? kept.join('\n') : null;
 }
 
+/** 그 번역 문단의 앞(step -1)이나 뒤(1)로, 짝이 있는 다음 문단이 나오기 전에 짝 없는 번역 문단이 있나. 글자가 없는 것(가로줄)은 세지 않는다 */
+function strayBeside(data, at, step) {
+    for (let i = at + step; i >= 0 && i < data.map.length && data.map[i] < 0; i += step) if (lettersOf(data.translation[i])) return true;
+    return false;
+}
+
 /**
  * 번역 한 문단에 원문 여러 문단이 합쳐졌으면 짝 없이 남은 이웃 원문 문단까지. @returns {[number, number]} 원문 문단의 처음과 끝 번호
  */
 function spanOf(data, at, pair) {
     const used = new Set(data.map.filter(i => i >= 0));
     let from = pair, to = pair;
-    while (from - 1 >= 0 && !used.has(from - 1)) from--;
-    while (to + 1 < data.source.length && !used.has(to + 1)) to++;
+    // 바로 옆에 짝 없는 번역 문단(글자가 있는 것)이 있으면 남은 원문은 그쪽 것이다: 말풍선 정규식이 번역문의 메시지 줄들만 한 덩어리로 묶으면
+    // 그 줄들의 원문이 짝 없이 남아, 위 문단의 원문 뒤에 전부 붙어 나왔다
+    if (!strayBeside(data, at, -1)) while (from - 1 >= 0 && !used.has(from - 1)) from--;
+    if (!strayBeside(data, at, 1)) while (to + 1 < data.source.length && !used.has(to + 1)) to++;
     // 앞쪽에 남은 문단은 바로 앞 번역 문단에 짝이 있을 때만 이 문단 몫으로 본다
     const before = at > 0 ? data.map[at - 1] : -1;
     return [before >= 0 && before < from ? from : pair, to];

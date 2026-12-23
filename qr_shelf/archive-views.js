@@ -168,10 +168,10 @@ function panelAnswerBody(P) {
         detail.dataset.pairWay = way.kind;
         detail.dataset.pairs = String(way.pairs.length);
         detail.dataset.pairMiss = String(way.miss);
-        return way.pairs.map(([t, o]) => {
+        return way.pairs.map(([t, o, tail]) => {
             // a paragraph left untranslated would show twice: once is enough
             if (t && o && sameText(t, o)) o = '';
-            return `<div class="qln-pair">${t ? `<div class="mes_text">${drawTranslation(() => drawChunks(t, fmt, way.rules.t))}</div>` : ''}${o ? `<div class="mes_text qln-pair-o">${drawChunks(o, fmt, way.rules.o)}</div>` : ''}</div>`;
+            return `<div class="qln-pair">${t ? `<div class="mes_text">${drawTranslation(() => drawChunks(t, fmt, way.rules.t, tail))}</div>` : ''}${o ? `<div class="mes_text qln-pair-o">${drawChunks(o, fmt, way.rules.o)}</div>` : ''}</div>`;
         }).join('');
     };
     const finishBody = (pg, mode, fmt) => {

@@ -10,6 +10,7 @@ import { getRegexedString, regex_placement } from '../../../../regex/engine.js';
 export const IN_USE = 'in_use';
 const MARK = '¶';
 const PICK = '★';
+const HEAD = '[Paragraph regeneration]';   // 지시의 첫 줄. 보낸 요청이 문단 재생성의 것인지도 이것으로 알아본다
 
 const ctx = () => SillyTavern.getContext();
 export const helper = () => {
@@ -60,7 +61,7 @@ export function historyBefore(chat, id) {
  */
 export function buildInput(rows, guidance) {
     const lines = [
-        '[Paragraph regeneration]',
+        HEAD,
         `The reply below comes right after the chat above. It is split into numbered passages. Write a new version of each passage marked ${PICK}.`,
         'Keep the events, characters, point of view, tense, language and writing style of the rest of the reply, and make each new passage connect naturally with the passages before and after it.',
         'Do not repeat or change the other passages, and do not continue the story past the reply.',
@@ -131,6 +132,22 @@ export function promptsFor(th, presetName, input) {
     return { ordered, injects, custom };
 }
 
+const isOwn = data => Array.isArray(data?.messages) && data.messages.some(m => JSON.stringify(m?.content ?? '').includes(HEAD));
+
+/**
+ * 답을 뒤에서 이어 받는 확장이 문단 재생성 요청을 붙잡지 않게 한다 → 그만두는 함수.
+ * 태번 헬퍼는 본문 생성과 같은 이벤트를 내서, 그런 확장이 요청에 꼬리표(__bgr)를 붙이고 본문의 답으로 다룬다.
+ * 그런데 실리태번은 답을 받는 중이 아니므로 몇 초 뒤 끝난 것으로 보고 요청을 끊는다(6초쯤 넘는 재생성이 모두 실패).
+ * 꼬리표가 붙은 뒤에 떼야 해서 맨 뒤에서 듣는다
+ */
+export function keepFromCapture() {
+    const { eventSource, eventTypes } = ctx();
+    const name = eventTypes.CHAT_COMPLETION_SETTINGS_READY;
+    const untag = data => { if (isOwn(data)) delete data.__bgr; };
+    eventSource.makeLast(name, untag);
+    return () => eventSource.removeListener(name, untag);
+}
+
 /**
  * 태번 헬퍼로 보낸다. 고른 연결 프로필은 보내는 동안만 쓰고 되돌린다.
  * @param {{ profile: string, preset: string, history: object[], input: string, generationId: string, isStopped: () => boolean, warn: (text: string) => void }} o
@@ -157,15 +174,19 @@ export async function send(o) {
         // 프로필을 바꾼 뒤에 읽는다: 프로필이 프리셋을 같이 바꾸면 '지금 프리셋'은 바뀐 것이다
         const preset = o.preset !== IN_USE && presetList().includes(o.preset) ? o.preset : IN_USE;
         const { ordered, injects, custom } = promptsFor(th, preset, o.input);
-        const out = await th.generateRaw({
-            generation_id: o.generationId,
-            should_stream: false,
-            should_silence: true,
-            ordered_prompts: ordered,
-            injects,
-            ...(preset !== IN_USE ? { custom_api: custom } : {}),
-            overrides: { chat_history: { prompts: o.history } },
-        });
+        const release = keepFromCapture();
+        let out;
+        try {
+            out = await th.generateRaw({
+                generation_id: o.generationId,
+                should_stream: false,
+                should_silence: true,
+                ordered_prompts: ordered,
+                injects,
+                ...(preset !== IN_USE ? { custom_api: custom } : {}),
+                overrides: { chat_history: { prompts: o.history } },
+            });
+        } finally { release(); }
         const text = typeof out === 'string' ? out : String(out?.content ?? out?.text ?? '');
         return { text, meta: sentWith(want, preset) };
     } finally {

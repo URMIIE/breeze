@@ -291,7 +291,10 @@ function saveList(next) {
 function press(key) {
     const btn = buttonIn(view?.target, key);
     close();
-    btn?.click();
+    if (!btn) return;
+    // 실리태번의 복사, 프롬프트 보기는 click 이 아니라 pointerup 을 받아 움직임: 손으로 누를 때처럼 pointerup 다음에 click
+    btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0 }));
+    btn.click();
 }
 
 // ── 고르는 칸에서 줄 끌어 순서 바꾸기: 마우스는 누른 채 6px 움직이면, 손가락은 0.35초 눌렀다가(버튼 숨기고 꺼내기 목록과 같은 방식) ──

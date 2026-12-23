@@ -4,7 +4,7 @@ import { fromSheet, theme } from '../lib/who.js';
 // (user/files/breeze-splash.css)로 저장해 두고, 실리태번이 가장 먼저 읽는 사용자 CSS(css/user.css)가 그 파일을 읽게 한다.
 // css/user.css 에 읽기 줄을 넣는 건 짝 서버 플러그인이 하고, 플러그인이 없으면 넣을 줄을 안내한다.
 // 테마에 자기 로딩 화면이 있으면(테마 CSS 에 #preloader · .splash-* 규칙) 그 테마가 뜬 뒤엔 쉰다(html.etk-theme-splash).
-// 다른 확장이 로딩 화면을 바꾸고 있어도 쉰다: 켤 때 한 번, 화면이 한가할 때 실리태번 기본 · 우리 파일이 아닌 스타일시트에 #preloader 규칙이 있는지 찾아본다.
+// 다른 확장이 로딩 화면을 바꾸고 있어도 쉰다: 켤 때와 테마가 바뀔 때, 화면이 한가할 때 실리태번 기본 · 우리 파일이 아닌 스타일시트에 #preloader 규칙이 있는지 찾아본다.
 import { onThemeCss, appliedTheme, dropGoneThemes } from '../lib/theme-css.js';
 import { saveUserFile, pickFile, extOf, embedFiles, restoreFiles, downloadText } from '../lib/files.js';
 import { addMaximize } from '../lib/textarea-max.js';
@@ -260,9 +260,10 @@ function applies(selector) {
     try { return selector.split(',').some(one => one.includes('#preloader') && (() => { try { return probe.matches(one.replace(/#preloader\b/g, '#etk-splash-probe').replace(/::?(before|after|backdrop)\b.*$/, '')); } catch { return true; } })()); }
     finally { probe.remove(); }
 }
-function findOtherSplash(staticOnly = false) {
+// skip: 보지 않을 스타일시트(파일에서 로딩 화면이 이미 빠진 것)
+function findOtherSplash(staticOnly = false, skip = null) {
     const scan = (sheet, depth = 0) => {
-        if (depth > 4) return false;
+        if (depth > 4 || skip?.has(sheet)) return false;
         const href = sheet.href || '';
         if (href.includes(FILE) || /\/(style|css\/[\w-]+)\.css(\?|$)/.test(href) && !href.includes('user.css')) return false;
         let rules;
@@ -335,6 +336,46 @@ function pickThemeSplash(css) {
     return `${[...new Set(imports)].join('\n')}\n/* breeze 로딩 화면: 지금 테마의 로딩 화면 사본(테마를 바꾸면 다시 씀) */\n${missing.length ? `:root { ${missing.map(([k, x]) => `${k}: ${x}`).join('; ')}; }\n` : ''}${picked}`;
 }
 let staticSplash = false;
+// 화면에 읽힌 뒤 파일에서 로딩 화면이 빠졌는지: 다른 확장이 테마를 끄며 파일을 비워도 이미 읽힌 규칙은 새로고침 전까지 남음
+async function splashGone(sheet) {
+    if (!sheet?.href) return false;
+    try {
+        const res = await fetch(sheet.href, { cache: 'no-store' });
+        if (!res.ok) return res.status === 404;
+        return !(await res.text()).replace(/\/\*[\s\S]*?\*\//g, '').includes('#preloader');
+    } catch {
+        return false;
+    }
+}
+// 다른 로딩 화면이 있는지 봄. 전에는 켤 때 한 번만 봐서, 다른 확장의 테마를 끄거나 바꿔도 새로고침 전까지 쉬는 중으로 남았음
+const RECHECK_MS = 1500, RECHECK_LATE_MS = 6000;   // LATE: 다른 확장이 파일을 늦게 비우는 경우
+let run = 0, checkTimer = 0, bodyObs = null, seenClasses = [];
+async function checkOther() {
+    const mine = run;
+    const skip = new Set();
+    let inFile = findOtherSplash(true, skip);
+    while (inFile && await splashGone(otherSheet)) {
+        skip.add(otherSheet);
+        inFile = findOtherSplash(true, skip);
+    }
+    if (mine !== run) return;   // 기다리는 사이 껐음
+    otherSheet = null;
+    staticSplash = inFile;
+    otherSplash = findOtherSplash(false, skip);
+    seenClasses = [...document.body.classList];
+    applyThemeClass();
+    syncFile();
+}
+function checkSoon() {
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(() => idle(async () => {
+        if (!off) return;
+        await checkOther();
+        if (!off || !otherSplash) return;
+        clearTimeout(checkTimer);
+        checkTimer = setTimeout(() => idle(() => off && checkOther(), { fallbackMs: 0 }), RECHECK_LATE_MS);
+    }, { fallbackMs: 0 }), RECHECK_MS);
+}
 // 내 로딩 화면을 쓰기로 한 테마에서만: 남의 CSS 가 로딩 팝업을 #loader 이름 없이(팝업에 단 속성 + :is(#아이디, *)) 꾸미면
 // 서버가 못 알아보고, 무게가 같거나 커서 창 프레임과 뒷막이 그쪽 것으로 남았음. 아이디 둘만큼 무게를 더해 이김
 const HEAVY_ON = `${ON}:not(#etk-none):not(#etk-none)`;
@@ -386,8 +427,10 @@ export function start(api) {
     apiRef = api;
     ignoreTheme = ownHere(api.options());
     // 테마가 바뀌면(로딩 화면이 있는지 · 그 모양이 달라지면) 파일도 다시 씀: 한가할 때 한 번
-    let syncT = 0;
+    let syncT = 0, first = true;
     off = onThemeCss(({ css }) => {
+        if (!first) checkSoon();
+        first = false;
         const own = ownHere(api.options());
         if (own !== ignoreTheme) { ignoreTheme = own; clearTimeout(syncT); syncT = setTimeout(() => syncFile(), 300); }
         const was = themeSplash ? lastThemeCss : null;
@@ -395,17 +438,21 @@ export function start(api) {
         if (was !== (themeSplash ? css : null)) { clearTimeout(syncT); syncT = setTimeout(() => idle(() => syncFile(), { fallbackMs: 0 }), 1500); }
     });
     // 화면이 한가할 때: 다른 확장 로딩 화면이 있는지 본 뒤, 저장된 파일이 지금 설정 · 상황과 다르면 다시 씀
-    idle(() => {
-        otherSplash = findOtherSplash();
-        staticSplash = findOtherSplash(true);
-        applyThemeClass();
-        syncFile();
-    }, { fallbackMs: 0 });
+    idle(() => off && checkOther(), { fallbackMs: 0 });
+    // 다른 확장이 자기 테마를 끄면 body 의 class 만 빠지고 테마 CSS 는 그대로임: 쉬는 동안, 판정할 때 있던 class 가 빠지면 다시 봄
+    bodyObs = new MutationObserver(() => {
+        if (otherSplash && seenClasses.some(c => !document.body.classList.contains(c))) checkSoon();
+    });
+    bodyObs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 }
 
 // 끄면 파일을 빈 것으로: 다음에 켤 때 로딩 화면이 원래대로
 export async function stop() {
     off?.(); off = null;
+    run++;
+    clearTimeout(checkTimer);
+    bodyObs?.disconnect(); bodyObs = null;
+    otherSplash = staticSplash = false;
     document.documentElement.classList.remove('etk-theme-splash');
     claimPlace('splash', false);
     try { await saveUserFile(FILE, '/* breeze ‘로딩 화면’ 꺼짐 */'); } catch (e) { console.warn('[Breeze] 로딩 화면 끄기', e); }

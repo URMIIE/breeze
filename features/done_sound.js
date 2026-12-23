@@ -91,7 +91,7 @@ function notify(why = '', key = 'main', every = false) {
 }
 const log = (why) => { if (why) console.debug(`[Breeze] 완료 소리: ${why}`); };
 function notifyError(why) {
-    if (!live || !api || (api.options().otherOff || []).includes('error')) return;
+    if (!live || !api || regenStopping || (api.options().otherOff || []).includes('error')) return;
     if (api.options().onlyHidden && !quietIOS() && document.visibilityState === 'visible' && document.hasFocus()) return;
     const at = Date.now();
     if (at - lastError < 4000) return;   // 요청 실패 · 그 오류 알림 · 다시 시도가 잇따라 와도 한 번
@@ -168,6 +168,22 @@ function keepAlive(on) {
     if (on) { try { a.currentTime = 0; } catch { /* 준비 전 */ } playSilently(a)?.catch(() => { /* 브라우저가 소리를 막음 */ }); } else a.pause();
 }
 let busy = () => false;
+
+// 문단 재생성(paragraph_regen.js)의 시작과 끝. 요청을 다른 확장(태번 헬퍼)이 보내 위 감시로는 그 확장의 AI 요청으로만 보이고,
+// 받은 문단의 번역은 '번역 끝' 이벤트를 내지 않아서, 재생성 쪽이 번역까지 끝난 뒤 직접 알려 주는 것을 듣는다
+const REGEN = 'etk-para-regen', REGEN_KEY = 'para_regen';
+let regens = 0;   // 진행 중인 재생성 수
+let regenStopping = false;   // 사용자가 재생성을 멈추는 중: 끊긴 요청을 다른 확장이 빨간 알림으로 띄워도 오류가 아님
+function onRegen(e) {
+    const state = e.detail?.state;
+    if (state === 'start') { regens++; keepAlive(true); return; }
+    if (state === 'stopping') { regenStopping = true; return; }
+    regenStopping = false;
+    regens = Math.max(0, regens - 1);
+    if (state === 'error') notifyError('문단 재생성 실패');
+    if (state === 'done' && !(api.options().otherOff || []).includes(REGEN_KEY)) notify('문단 재생성 끝', REGEN_KEY);
+    if (!busy()) keepAlive(false);
+}
 
 // 예전 형식(쉼표로 적은 이벤트 이름)을 이름 붙은 목록으로 한 번 옮김
 function signals() {
@@ -330,7 +346,8 @@ const OWN_PART = ':translator';
 const OWN_SIGNALS = ['EXTENSION_LLM_TRANSLATE_DONE'];   // 그 번역 기능의 '번역 끝' 이벤트(다른 확장이 같은 이름을 안 써도 듣게)
 const OWN_PART_DIRS = ['translator'];   // 그 번역 기능의 파일이 든 폴더들
 const fromOwnPart = (stack) => [OWN, encodeURIComponent(OWN)].some(own => OWN_PART_DIRS.some(dir => stack.includes(`/${own}/${dir}/`)));
-const ownPartOn = () => { try { return !!globalThis[Symbol.for('breeze.api')]?.isOn?.('translator'); } catch { return false; } };
+const featureOn = (id) => { try { return !!globalThis[Symbol.for('breeze.api')]?.isOn?.(id); } catch { return false; } };
+const ownPartOn = () => featureOn('translator');
 const partName = async (folder) => (folder === OWN_PART ? 'breeze 번역' : extensionName(folder));
 // 이벤트를 낸 확장 폴더(스택에서 breeze · 이벤트 보내기를 감싼 칸은 건너뜀)
 const emitterOf = () => { const stack = new Error().stack || ''; return stack.split('\n').filter(l => !/at (?:\S+\.)?(?:emit|dispatchEvent) \(/.test(l)).map(l => l.match(/\/third-party\/([^/]+)\//)?.[1]).filter(Boolean).map(decodeURIComponent).find(f => f !== OWN) || (fromOwnPart(stack) ? OWN_PART : ''); };
@@ -429,6 +446,7 @@ export function start(a) {
     watchErrorToasts();
     watchGeneration(a.ctx());
     listenForUnlock();
+    document.addEventListener(REGEN, onRegen);
     listenSignals();
     watchOtherPlays();
 }
@@ -453,7 +471,7 @@ function watchGeneration(c) {
     // byOther: 따로 깐 확장이 사용자 터치 없이 뒤에서 시작한 조용한 생성(그 확장 안의 일이라 끝 소리를 안 냄). 빠른 답장 · 슬래시 명령 · 사용자가 누른 것은 그대로 울림
     const quiet = { active: false, stopped: false, waiting: false, token: 0, byOther: null };
     const resetMain = () => { main.active = false; main.type = ''; main.stopped = false; };
-    busy = () => main.active || quiet.active || quiet.waiting;
+    busy = () => main.active || quiet.active || quiet.waiting || regens > 0;
     genBusy = () => main.active || quiet.active;
     const settle = () => { if (!busy()) keepAlive(false); };
     const on = (name, fn) => { if (name) { eventSource.on(name, fn); listeners.push([name, fn]); } };
@@ -550,6 +568,7 @@ export function stop() {
     const playBack = playHook ? playHook.unwrap() : true;
     playHook = null;
     for (const t of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) document.removeEventListener(t, unlock, { capture: true });
+    document.removeEventListener(REGEN, onRegen); regens = 0; regenStopping = false;
     keepAudio?.pause(); busy = () => false;
     const fetchBack = unwrapFetch();
     toastWatch?.(); toastWatch = null;
@@ -654,7 +673,10 @@ function alertRow(view, row) {
     return fold.item;
 }
 function drawMain(view) {
-    view.part('main').replaceChildren(alertRow(view, { key: 'main', name: '메시지 생성이 끝날 때', kind: 'fixed' }), alertRow(view, { key: 'error', name: '오류가 날 때', kind: 'signal' }));
+    const rows = [{ key: 'main', name: '메시지 생성이 끝날 때', kind: 'fixed' }];
+    if (featureOn('paragraph_regen')) rows.push({ key: REGEN_KEY, name: '문단 재생성이 끝날 때', kind: 'signal' });
+    rows.push({ key: 'error', name: '오류가 날 때', kind: 'signal' });
+    view.part('main').replaceChildren(...rows.map(row => alertRow(view, row)));
 }
 
 // 다른 확장의 줄: 끝 이벤트를 내는 확장(확장 + 하는 일)과, AI 요청을 직접 보내는 확장

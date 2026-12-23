@@ -140,7 +140,7 @@ function revealPicked() {
 
 function close() {
     if (!open) return;
-    if (open.busy) { open.busy.stopped = true; req.stop(open.busy.gen); }
+    stopBusy();
     for (const cand of open.cands) cand.tr?.abort?.abort();
     open.host.remove();
     open = null;
@@ -320,7 +320,7 @@ function onPanelClick(e) {
         return;
     }
     if (act === 'go') { regenerate(); return; }
-    if (act === 'stop') { if (open.busy) { open.busy.stopped = true; req.stop(open.busy.gen); } return; }
+    if (act === 'stop') { stopBusy(); return; }
     if (act === 'prev' && open.at > 0) { open.at--; paint(); return; }
     if (act === 'next' && open.at < open.cands.length - 1) { open.at++; paint(); return; }
     if (act === 'apply') applyPicked();
@@ -438,12 +438,36 @@ function stale(state) {
     return message !== state.message || (message.swipe_id ?? 0) !== state.swipe || (message.mes ?? '') !== state.text;
 }
 
+/**
+ * 재생성의 시작과 끝을 알린다(done_sound.js 가 듣고 알림음을 냄). state: 'start' 뒤에 'done', 'error', 'stopped' 가운데 하나가 꼭 한 번 온다.
+ * 사용자가 멈추면 요청을 끊기 전에 'stopping' 을 먼저 보낸다
+ */
+const tellRegen = state => document.dispatchEvent(new CustomEvent('etk-para-regen', { detail: { state } }));
+
+/** 받는 중이면 멈춘다(멈추기 버튼, 창 닫기) */
+function stopBusy() {
+    if (!open?.busy || open.busy.stopped) return;
+    open.busy.stopped = true;
+    tellRegen('stopping');
+    req.stop(open.busy.gen);
+}
+
 async function regenerate() {
     const state = open;
     if (!state || state.busy || !state.picked.size) return;
     // 본 답을 받는 중이면 보내지 않는다: 다른 연결 프로필을 고르면 보내는 동안 실리태번 연결 자체가 바뀌어 받는 중인 답과 엉킨다
     if (generatingNow()) { say('info', '답을 받는 중에는 문단 재생성을 할 수 없어요. 다 받은 뒤에 눌러 주세요.'); return; }
     if (stale(state)) { say('info', '답이 바뀌어서 창을 닫았어요. 다시 열어 주세요.'); close(); return; }
+    let end = 'error';
+    tellRegen('start');
+    try {
+        const cand = await receive(state);
+        end = cand.end ?? await translateCandidate(state, cand);
+    } finally { tellRegen(end); }
+}
+
+/** 고른 문단의 새 글을 받아 후보에 넣는다 → 후보, 못 넣었으면 { end: 'stopped' | 'error' } */
+async function receive(state) {
     const o = opts();
     const picked = new Set(state.picked);
     const input = req.buildInput(state.rows.map(r => ({ ...r, picked: picked.has(r.n) })), state.guidance);
@@ -454,49 +478,52 @@ async function regenerate() {
     state.askClose = false;
     paint();
     tickWait(state);
-    let cand = null;
     try {
         const answer = await req.send({
             profile: chosenProfile(o), preset: chosenPreset(o), history, input,
             generationId: state.busy.gen, isStopped: () => state.busy?.stopped, warn: text => say('warning', text),
         });
-        if (state.busy?.stopped || open !== state) return;
+        if (state.busy?.stopped || open !== state) return { end: 'stopped' };
         const texts = req.parseAnswer(answer.text, picked);
-        if (!texts.size) { state.error = '받은 답에서 고른 문단을 찾지 못했어요. 다시 받아 주세요.'; return; }
-        cand = { texts, asked: picked, meta: answer.meta, tr: null };
+        if (!texts.size) { state.error = '받은 답에서 고른 문단을 찾지 못했어요. 다시 받아 주세요.'; return { end: 'error' }; }
+        const cand = { texts, asked: picked, meta: answer.meta, tr: null };
         state.cands.push(cand);
         state.at = state.cands.length - 1;
+        return cand;
     } catch (error) {
-        if (state.busy?.stopped) return;
+        if (state.busy?.stopped) return { end: 'stopped' };
         console.warn('[Breeze] 문단 재생성', error);
         state.error = `받지 못했어요: ${error?.message || error}`;
+        return { end: 'error' };
     } finally {
         state.busy = null;
         if (open === state) paint();
     }
-    if (cand) translateCandidate(state, cand);
 }
 
 /**
  * 받은 새 문단이 한국어가 아니고 번역기가 켜져 있으면 바로 번역해 둔다(넣을 때 그대로 붙임).
  * 그 답을 새 글로 바꾼 모습 전체를 번역기에 넘기면, 글이 그대로인 문단은 지금 번역을 쓰고 바뀐 문단만 보낸다.
+ * @returns {Promise<'done' | 'error' | 'stopped'>} done = 번역까지 받았거나 번역할 것이 없음
  */
 async function translateCandidate(state, cand) {
     const fresh = [...cand.texts.values()].join('\n');
-    if (!translatorOn() || !fresh.trim() || mostlyHangul(fresh)) return;
+    if (!translatorOn() || !fresh.trim() || mostlyHangul(fresh)) return 'done';
     const { text } = merged(state.pieces, state.rows, cand.asked, cand.texts);
     const abort = new AbortController();
     cand.tr = { state: 'busy', abort };
     if (open === state) paint();
     try {
         const out = await translateDraft(state.message, text, { profileId: opts().translateProfile || '', signal: abort.signal });
-        if (abort.signal.aborted) return;
-        if (!out || out.failed) { cand.tr = { state: 'failed' }; return; }
+        if (abort.signal.aborted) return 'stopped';
+        if (!out || out.failed) { cand.tr = { state: 'failed' }; return 'error'; }
         cand.tr = { state: 'done', text, out, ko: newKo(state, cand, text, out) };
+        return 'done';
     } catch (error) {
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted) return 'stopped';
         console.warn('[Breeze] 문단 재생성: 번역', error);
         cand.tr = { state: 'failed' };
+        return 'error';
     } finally {
         if (open === state) paint();
     }

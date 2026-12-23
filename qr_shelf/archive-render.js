@@ -315,10 +315,10 @@ function splitKeepingBlocks(text, rules) {
     out.push(...splitParagraphs(t.slice(at)));
     return out.filter(x => x.trim());
 }
-/** 글을 상태창 덩어리를 떼어 둔 문단들로 그린다(상태창은 iframe 형식으로) */
-function drawChunks(text, fmt, rules) {
+/** 글을 상태창 덩어리를 떼어 둔 문단들로 그린다(상태창은 iframe 형식으로). tail: 답에서 이 글 뒤에 이어지는 글(holdFrontends) */
+function drawChunks(text, fmt, rules, tail) {
     const held = [];
-    return splitParagraphs(holdFrontends(text, held, rules))
+    return splitParagraphs(holdFrontends(text, held, rules, tail))
         .map(x => { const k = heldIndex(x); return k == null ? fmt(x) : heldHtml(held[k], fmt); })
         .join('');
 }
@@ -335,12 +335,30 @@ function pairsRecordOf(pg) {
     const m = pg.m, cur = Math.min(Math.max(m.swipe_id ?? 0, 0), (m.swipes?.length || 1) - 1);
     return (pg.k === cur ? m.extra?.llmt_pairs : undefined) ?? m.swipe_info?.[pg.k]?.extra?.llmt_pairs ?? null;
 }
+const hasLetters = t => /[\p{L}\p{N}]/u.test(String(t ?? ''));
+/**
+ * 짝 없이 남은 원문 문단들을 그 자리의 짝 없는 번역 문단에 준다(여럿이면 마지막 것에).
+ * 화면에 안 보이는 문단(주석)에는 주지 않는다: 주면 보이는 문단의 원문이 떨어져 나간다.
+ * 말풍선 정규식이 번역문의 메시지 줄들만 한 덩어리로 묶으면 짝을 못 찾는데, 그 줄들의 원문이 다음 제목의 원문 칸에 전부 붙어 나왔다
+ */
+function giveLeftovers(found) {
+    const map = [...found.map];
+    let before = -1, stray = -1;
+    for (let p = 0; p <= map.length; p++) {
+        const s = p < map.length ? map[p] : found.source.length;
+        if (s < 0) { if (hasLetters(withoutHidden(found.translation[p].body))) stray = p; continue; }
+        if (stray >= 0 && s - before > 1) map[stray] = s - 1;
+        before = Math.max(before, s);
+        stray = -1;
+    }
+    return { ...found, map, given: new Set(map.flatMap((s, p) => (s !== found.map[p] ? [p] : []))) };
+}
 /**
  * '같이' 보기의 짝. 번역은 문단을 합치거나 나누기도 해서 차례 번호로 짝지으면 어긋난다.
  * 1) 번역기가 적어 둔 짝 기록이 이 원문 · 번역문과 맞으면 그 짝(짝 없는 원문 문단은 다음 짝의 원문 쪽에 붙임)
  * 2) 기록이 없거나 안 맞으면(다른 번역 확장 · 손 번역) 빈 줄로 나눈 문단 수가 같을 때만 차례대로
  * 3) 수가 다르면 번역 전체 다음에 원문 전체(어긋난 짝을 보이지 않으려고)
- * @returns {{ kind: 'record'|'order'|'blocks', pairs: [string, string][], miss: number }} miss: 짝 없이 홀로 보인 문단 수
+ * @returns {{ kind: 'record'|'order'|'blocks', pairs: [string, string, string?][], miss: number }} pairs: [번역, 원문, 번역 쪽이 화면 정규식 덩어리면 그 뒤에 이어지는 글], miss: 짝 없이 홀로 보인 문단 수
  */
 function pairWay(pg, c) {
     const source = c.substituteParams ? c.substituteParams(pg.text, c.name1, pg.m.name) : pg.text;
@@ -348,10 +366,14 @@ function pairWay(pg, c) {
     // 한쪽 보기와 같은 글(안 보이는 덩어리를 뺀 글)로 받아야 같은 덩어리가 걸린다(앞에 추론 글이 있으면 다르게 정해졌다)
     const rules = { t: frontendResFor(withoutHidden(pg.trans)), o: frontendResFor(withoutHidden(pg.text)) };
     const found = matchPairs(pairsRecordOf(pg), source, pg.trans, holdRulesOf(pg));
-    if (found) return { ...pairsFromRecord(joinBlocks(found, pg.trans, source, rules)), rules, raw: found };
+    // 남은 원문은 덩어리를 합친 뒤에 나눠 준다: 먼저 주면 한 덩어리로 합쳐질 원문의 앞 토막이 엉뚱한 문단에 갔다
+    if (found) return { ...pairsFromRecord(giveLeftovers(joinBlocks(found, pg.trans, source, rules))), rules, raw: giveLeftovers(found) };
     const trans = withoutHidden(pg.trans), orig = withoutHidden(pg.text);
     const a = splitKeepingBlocks(trans, rules.t), b = splitKeepingBlocks(orig, rules.o);
-    if (a.length === b.length) return { kind: 'order', pairs: a.map((t, i) => [t, b[i]]), miss: 0, rules };
+    if (a.length === b.length) {
+        const tails = new Map(blockSpans(trans, rules.t).map(([from, to]) => [trans.slice(from, to), trans.slice(to)]));
+        return { kind: 'order', pairs: a.map((t, i) => [t, b[i], tails.get(t)]), miss: 0, rules };
+    }
     return { kind: 'blocks', pairs: [[trans, ''], ['', orig]], miss: 0, rules };
 }
 /**
@@ -387,7 +409,9 @@ function joinBlocks(found, translation, source, rules) {
     };
     const t = merge(found.translation, translation, rules.t), o = merge(found.source, source, rules.o);
     const map = t.parts.map(() => -1);
-    found.map.forEach((s, p) => { if (s >= 0 && map[t.from[p]] < 0) map[t.from[p]] = o.from[s]; });
+    // 합친 덩어리는 거기 든 문단들의 원문을 끝까지 받는다: 첫 문단 것만 받으면 나머지 원문이 다음 문단의 원문 칸에 붙어 나왔다
+    found.map.forEach((s, p) => { if (s >= 0) map[t.from[p]] = Math.max(map[t.from[p]], o.from[s]); });
+    for (const part of t.parts) if (part.span) part.tail = translation.slice(part.end);
     return { translation: t.parts, source: o.parts, map };
 }
 /**
@@ -409,7 +433,7 @@ function tuckOriginals(detail, way, fmt) {
             const key = letters(withoutHidden(part.body));
             if (key.length < 2) return;
             const hit = els.find(e => !used.has(e.x) && (e.key === key || (key.length > 24 && (e.key.includes(key) || key.includes(e.key)) && Math.min(e.key.length, key.length) / Math.max(e.key.length, key.length) > 0.6)));
-            if (!hit) return;
+            if (!hit) { if (found.given?.has(p)) next = s + 1; return; }   // 말풍선으로 그려진 덩어리: 그 원문이 다음 문단에 붙지 않게 넘긴다
             const o = Array.from({ length: s - next + 1 }, (_, k) => withoutHidden(found.source[next + k].body)).filter(x => x.trim()).join('\n\n');
             next = s + 1;
             used.add(hit.x);
@@ -432,13 +456,13 @@ function pairsFromRecord(found) {
         const s = found.map[p];
         if (s < next) {   // 짝 없는 번역 문단, 또는 앞 문단과 같은 원문(나눠 번역한 문단): 번역만
             if (s < 0) miss++;
-            if (t.trim()) pairs.push([t, '']);
+            if (t.trim()) pairs.push([t, '', part.tail]);
             return;
         }
         const o = Array.from({ length: s - next + 1 }, (_, k) => src(next + k)).filter(x => x.trim()).join('\n\n');
         miss += s - next;
         next = s + 1;
-        if (t.trim() || o.trim()) pairs.push([t, o]);
+        if (t.trim() || o.trim()) pairs.push([t, o, part.tail]);
     });
     const rest = Array.from({ length: found.source.length - next }, (_, k) => src(next + k)).filter(x => x.trim());
     miss += rest.length;
@@ -586,21 +610,29 @@ function withoutBlocks(text) {
 /**
  * 잡은 덩어리는 그 자리에서 그 정규식으로 바꿔 둔다: 덩어리만 따로 다시 그리면, 글 대부분을 차지하는 덩어리는 본문으로 보고
  * 그리지 않는 정규식(메시지별 정규식 유지의 다른 프리셋 블록)이 있어 코드로 안 바뀌었다.
+ * tail: 답에서 이 글 뒤에 이어지는 글. 답 끝의 표시까지 보고 걸리는 정규식(휴대폰 메시지 말풍선)은 덩어리만 주면 안 걸려 글자로 나왔다
+ * → 뒤에 이어 붙여 찾고, 그린 뒤 뗀다.
  */
-function holdFrontends(text, held, rules) {
-    let t = String(text ?? '');
+const TAIL_CUT = '\n\u2060QSPTAIL\n';
+function holdFrontends(text, held, rules, tail = '') {
+    const rest = tail ? TAIL_CUT + tail : '', own = t => (rest ? t.slice(0, t.length - rest.length) : t);
+    const draw = (sc, m) => {
+        const [out, cut] = rest ? regexKit.run(sc, m + rest).split(TAIL_CUT) : [];
+        return cut === undefined ? regexKit.run(sc, m) : out;
+    };
+    let t = String(text ?? '') + rest;
     // HTML 문서를 내놓는 정규식, 그리고 줄로 나누면 안 걸리는 덩어리(isBlockMatch)는 미리 그 자리에서 바꿔 둠
     for (const { sc, re, doc } of rules ?? frontendResFor(t)) {
         const src = t;
         t = src.replace(globalRe(re), (...a) => {
             const m = a[0], named = typeof a[a.length - 1] === 'object' && a[a.length - 1] !== null;
             const at = a[a.length - (named ? 3 : 2)];
-            if (!isBlockMatch(src, at, m, doc)) return m;
-            held.push(regexKit.run(sc, m));
+            if (at + m.length > own(src).length || !isBlockMatch(src, at, m, doc)) return m;
+            held.push(draw(sc, m));
             return `\n\n${FRONT_MARK}${held.length - 1}\n\n`;
         });
     }
-    return t;
+    return own(t);
 }
 function heldIndex(chunk) {
     const k = String(chunk).trim().match(new RegExp(`^${FRONT_MARK}(\\d+)$`))?.[1];
