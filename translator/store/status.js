@@ -19,6 +19,7 @@
 
 import { keyOf, answer, spreadLine } from '../core/line-text.js';
 import { hashOf } from './layers.js';
+import { same } from '../../lib/settings-merge.js';
 
 /** 캐릭터 키(아바타 파일 이름, 그룹은 'group:id') → 새 파일 이름 / 옛 번역기의 파일 이름(읽기만) */
 export const statusFile = key => `translation-status-${hashOf(key || 'none')}.json`;
@@ -83,6 +84,8 @@ class SeenMap extends Map {
 export function open(data, { limit = LIMIT, today = () => Math.floor(Date.now() / DAY) } = {}) {
     const state = {
         rows: readRows(data), taken: new Set(Array.isArray(data?.taken) ? data.taken : []), shown: new Set(), dirty: false, today, strings: null,
+        before: new Map(),    // 마지막으로 읽거나 쓴 뒤 바뀐 줄 id → 바뀌기 전 줄(없던 줄은 undefined): 다른 화면이 쓴 것과 합칠 때의 기준
+        sending: new Map(),   // 지금 쓰는 중인 것의 before: 쓰지 못하면 되돌린다
     };
     const write = writers(state);
     state.strings = new SeenMap(text => write.touch(stringId(text)));
@@ -96,11 +99,21 @@ export function open(data, { limit = LIMIT, today = () => Math.floor(Date.now() 
         markTaken(chatId) { if (!state.taken.has(chatId)) { state.taken.add(chatId); state.dirty = true; } },
         get dirty() { return state.dirty; },
         /** 저장에 실패했을 때: 다음에 다시 저장하게 */
-        keepDirty() { state.dirty = true; },
+        keepDirty() {
+            state.dirty = true;
+            for (const [id, row] of state.sending) state.before.set(id, row);
+            state.sending = new Map();
+        },
+        /** 저장에 성공했을 때: 되돌릴 것이 없다(안 비우면 다음 저장이 실패할 때 옛 기준이 되살아나 남의 고침을 덮는다) */
+        written() { state.sending = new Map(); },
+        /** 파일에 지금 있는 것을 받아 이 화면이 바꾼 것과 합친다(저장하기 바로 앞에) */
+        absorb: latest => absorb(state, latest),
         /** 저장할 형식. 상한을 넘었으면 오래 안 나온 줄부터 지운다 */
         data() {
             trim(state.rows, limit, write.drop);
             state.dirty = false;
+            state.sending = state.before;
+            state.before = new Map();
             return { v: 2, rows: Object.fromEntries(state.rows), ...(state.taken.size ? { taken: [...state.taken] } : {}) };
         },
         size: () => state.rows.size,
@@ -112,26 +125,62 @@ export function open(data, { limit = LIMIT, today = () => Math.floor(Date.now() 
     return self;
 }
 
+/** 줄 하나를 넣거나(row) 뺀다(undefined). 글 조각이면 글 조각 기록도 같이 맞춘다. 바뀐 것으로 적지는 않는다 */
+function setRow({ rows, strings }, id, row) {
+    if (row) rows.set(id, row); else rows.delete(id);
+    if (!id.startsWith('s:')) return;
+    if (row?.t == null) strings.delete(id.slice(2)); else Map.prototype.set.call(strings, id.slice(2), row.t);
+}
+
+/** 두 줄이 나온 날만 다른가 */
+const sameButSeen = (a, b) => Boolean(a && b) && same({ ...a, seen: 0 }, { ...b, seen: 0 });
+
+/**
+ * 이 화면과 다른 화면이 저마다 바꾼 줄 하나를 합친다(없는 줄은 undefined). base = 바뀌기 전 줄.
+ * 나온 날만 바뀐 쪽은 바꾼 것으로 치지 않는다. 둘 다 바꿨으면 손으로 고친 쪽, 그것도 같으면 이 화면의 것
+ */
+function mergeRow(base, mine, theirs) {
+    if (same(base, mine)) return theirs;   // 바꿨다가 되돌린 줄
+    if (same(base, theirs) || sameButSeen(base, theirs)) return mine;
+    if (sameButSeen(base, mine)) return theirs && { ...theirs, seen: Math.max(mine.seen || 0, theirs.seen || 0) };
+    return theirs?.hand && mine && !mine.hand && !base?.hand ? theirs : mine;
+}
+
+/** 다른 화면이 그사이 저장한 것(latest: 파일에 있는 것)을 받아들인다. 이 화면이 안 바꾼 줄은 파일의 것, 바꾼 줄은 mergeRow */
+function absorb(state, latest) {
+    if (latest?.v !== 2) return;   // 파일이 아직 없거나 깨졌다: 이 화면의 것을 그대로 쓴다
+    const { rows, before } = state, theirs = readRows(latest);
+    for (const id of new Set([...rows.keys(), ...theirs.keys(), ...before.keys()])) {
+        const mine = rows.get(id), now = before.has(id) ? mergeRow(before.get(id), mine, theirs.get(id)) : theirs.get(id);
+        if (now !== mine && !same(now, mine)) setRow(state, id, now);
+    }
+    for (const id of before.keys()) before.set(id, theirs.has(id) ? { ...theirs.get(id) } : undefined);
+    for (const chatId of Array.isArray(latest.taken) ? latest.taken : []) state.taken.add(chatId);
+}
+
 /** 기록을 고치는 손들: 나온 날 적기, 넣기, 빼기, 모델 번역 적기, 원문 그대로 온 것 적기 */
 function writers(state) {
     const { rows, today } = state;
+    /** 고치기 바로 앞에: 바뀌기 전 줄을 적어 둔다(먼저 적은 것이 기준이다) */
+    const note = id => { if (!state.before.has(id)) state.before.set(id, rows.has(id) ? { ...rows.get(id) } : undefined); };
     /** 줄이 화면에 나왔다: 날이 바뀌었을 때만 적는다(같은 날 여러 번 나와도 저장은 한 번) */
     function touch(id, line) {
         const row = rows.get(id);
         if (!row) return;
         state.shown.add(id);
         const day = today();
-        if (row.seen !== day) { row.seen = day; state.dirty = true; }
-        if (!row.src && line) { row.src = srcOf(line); state.dirty = true; }
+        if (row.seen !== day) { note(id); row.seen = day; state.dirty = true; }
+        if (!row.src && line) { note(id); row.src = srcOf(line); state.dirty = true; }
     }
     function put(id, row) {
-        rows.set(id, row);
-        if (id.startsWith('s:')) { if (row.t == null) state.strings.delete(id.slice(2)); else Map.prototype.set.call(state.strings, id.slice(2), row.t); }
+        note(id);
+        setRow(state, id, row);
         state.dirty = true;
     }
     function drop(id) {
-        if (!rows.delete(id)) return false;
-        if (id.startsWith('s:')) state.strings.delete(id.slice(2));
+        if (!rows.has(id)) return false;
+        note(id);
+        setRow(state, id, undefined);
         state.dirty = true;
         return true;
     }
@@ -143,15 +192,15 @@ function writers(state) {
     }
     function giveUp(id, src, from, run) {
         const old = rows.get(id);
-        if (old?.t != null) { if (old.redo) { delete old.redo; state.dirty = true; } return; }
+        if (old?.t != null) { if (old.redo) { note(id); delete old.redo; state.dirty = true; } return; }
         put(id, clean({ t: null, src, run, seen: today(), at: from ?? old?.at }));
     }
     const wanted = id => { const row = rows.get(id); return !row || !!row.redo; };
-    return { touch, put, drop, learnRow, giveUp, wanted };
+    return { note, touch, put, drop, learnRow, giveUp, wanted };
 }
 
 /** 화면 줄 · 글 조각 단위로 읽고 적는 것(screen 이 부른다) */
-function lineTools(state, { touch, put, drop, learnRow, giveUp, wanted }) {
+function lineTools(state, { note, touch, put, drop, learnRow, giveUp, wanted }) {
     const { rows, today } = state;
     return {
         /** 이 줄의 번역(없으면 undefined). 나온 날도 적는다 */
@@ -171,6 +220,7 @@ function lineTools(state, { touch, put, drop, learnRow, giveUp, wanted }) {
         fillSource(line) {
             const row = rows.get(lineId(line));
             if (!row || hasSrc(row)) return false;
+            note(lineId(line));
             row.src = srcOf(line);
             state.dirty = true;
             return true;
@@ -419,14 +469,21 @@ export function placer({ chat, mes, message = '', regexes = [], worldinfo = [], 
  * 바뀐 것을 모아 한 번에 저장한다.
  * @param {ReturnType<typeof open>} rec
  * @param {(data: object) => Promise<unknown>} save 파일에 쓰는 손
- * @param {{ wait?: number }} [options] wait: 마지막 바뀜 뒤 기다릴 ms
+ * @param {{ wait?: number, latest?: () => Promise<object | null> }} [options] wait: 마지막 바뀜 뒤 기다릴 ms.
+ *   latest: 지금 파일에 있는 것을 읽는 손. 주면 쓰기 바로 앞에 읽어 합친다(다른 화면이 그사이 저장한 줄을 덮지 않게)
  * @returns {{ soon: () => void, flush: () => Promise<void> }}
  */
-export function saver(rec, save, { wait = 1500 } = {}) {
+export function saver(rec, save, { wait = 1500, latest } = {}) {
     let timer = 0, chain = Promise.resolve();
+    const write = async () => {
+        if (!rec.dirty) return;
+        if (latest) rec.absorb(await latest());
+        await save(rec.data());
+        rec.written();
+    };
     const flush = () => {
         clearTimeout(timer);
-        chain = chain.then(() => (rec.dirty ? save(rec.data()) : undefined)).catch(() => rec.keepDirty());   // 못 쓰면 다음 저장 때 다시
+        chain = chain.then(write).catch(() => rec.keepDirty());   // 못 쓰면 다음 저장 때 다시
         return chain;
     };
     return { soon() { clearTimeout(timer); timer = setTimeout(flush, wait); }, flush };

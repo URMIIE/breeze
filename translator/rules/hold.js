@@ -69,8 +69,7 @@ function notStoryRules() {
     ];
 }
 
-const BASE = [
-    ...notStoryRules(),
+const MEDIA = [
     // 그림 · 영상 · 소리
     pairedBlock(MEDIA_BLOCKS),
     new RegExp(String.raw`<(${either(MEDIA_TAGS)})\b${TAG_REST}>(?:\s*<\/\1\s*>)?`, 'gi'),
@@ -81,6 +80,7 @@ const BASE = [
     // 기호만 든 태그(<@> · <#>). 대괄호로 싼 짧은 표시([重要] 등)는 모양으로 가리지 않는다(아래 머리 주석)
     /<[^\w\s<>]{1,3}>/g,
 ];
+const BASE = [...notStoryRules(), ...MEDIA];
 
 const literal = text => new RegExp(escape(text), 'gi');
 // 정규식으로 읽을 줄: 이스케이프(\) · 반복(* + ? 중괄호) · 갈래(|)가 있거나 ^ 로 시작하거나 $ 로 끝난다
@@ -142,6 +142,13 @@ function userRules(settings, context) {
 export function holdRules(settings, context, kept = []) {
     const base = [...reasoningRules(context), ...BASE].map(rule => new RegExp(rule.source, rule.flags));
     return [...userRules(settings, context), ...kept, ...base];
+}
+
+/**
+ * 추론 칸 글을 번역할 때의 규칙: 사용자 규칙과 그림 규칙만. 추론과 계획 블록 규칙은 넣지 않는다(추론 칸에서는 그 안의 글이 번역할 글이다)
+ */
+export function reasoningHoldRules(settings, context) {
+    return [...userRules(settings, context), ...MEDIA.map(rule => new RegExp(rule.source, rule.flags))];
 }
 
 /** 규칙에 맞은 글을 뺀 글(원문 언어를 가릴 때: 보내지 않는 덩어리의 영어 낱말이 중국어 답을 영어로 보이게 했다) */

@@ -26,11 +26,11 @@ const route = (handler) => (req, res, next) => {
 };
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 따로 매김. 서버 플러그인이 바뀐 배포에서만 올림.
 // 화면과 자동 업데이트가 이 값으로 새 버전을 견주고, versionOf 가 이 줄을 글자 형식으로 읽으므로 형식(const PLUGIN_VERSION = '…';)을 바꾸지 않음
-const PLUGIN_VERSION = '1.2.20';
+const PLUGIN_VERSION = '1.2.21';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
 // 이 줄은 새 버전의 applyUpdate 가 글자 형식으로 읽어 복사할 파일을 정함(filesOf). 형식(한 줄, 작은따옴표 파일 이름)을 바꾸지 않음
-const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'worldinfo-scan.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'list-memo.mjs', 'package.json'];
+const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'worldinfo-scan.mjs', 'ext-update-why.mjs', 'ext-versions.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'list-memo.mjs', 'package.json'];
 let updatedTo = 0;
 // 디스크에 있는 플러그인 파일 내용의 지문. /status 가 보내고, 화면은 새 버전으로 저절로 다시 켤 때 같은 까닭으로 두 번 켜지 않게 이 값을 키로 쓴다.
 // /status 는 자주 불려서 파일마다 수정 시각 · 크기가 그대로면 지난번 지문을 다시 씀
@@ -506,6 +506,7 @@ export async function init(router) {
         backup.presetBackupRoutes(router, route);
     } catch (e) { console.warn(`${TAG} 프리셋 사본 준비 실패: ${e.message}`); }
     try { (await import('./ext-update-why.mjs')).extUpdateWhyRoutes(router, ROOT, route); } catch (e) { console.warn(`${TAG} 업데이트 실패 까닭 찾기 준비 실패: ${e.message}`); }
+    try { (await import('./ext-versions.mjs')).extVersionsRoutes(router, ROOT, route); } catch (e) { console.warn(`${TAG} 확장 새 버전 한꺼번에 확인 준비 실패: ${e.message}`); }
     try { await (await import('./preset-prompt.mjs')).presetPromptRoutes(router, { load, root: ROOT, route }); } catch (e) { console.warn(`${TAG} 프리셋 프롬프트 하나만 저장 준비 실패: ${e.message}`); }
     // 프리셋 이름 바꾸기와 휴지통: 서버 플러그인 화면에서 끄면 그 주소들이 거절한다(요청마다 config 를 보므로 서버를 다시 켜지 않아도 바로)
     try { (await import('./preset-files.mjs')).presetFilesRoutes(router, { root: ROOT, route, holdWhile, isPaused: () => paused, isOff: () => !wanted('preset_files') }); status.preset_files = 'on'; } catch (e) { rest('preset_files', e.message); }

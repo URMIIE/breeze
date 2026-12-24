@@ -28,7 +28,7 @@
 //   engine?                             엔진 입구(기본 job/engine.js run, 시험에서 바꿔 끼운다)
 
 import { translateOnce, retryRequests, stillThere, watched, SHIFTED_NOTE } from './run.js';
-import { setWho, reusable, mark, pairUnsent } from '../store/pairs.js';
+import { setWho, reusable, mark, pairUnsent, withNewPictures } from '../store/pairs.js';
 import { attach, translationOf } from '../store/message.js';
 import { keepBefore, readBefore, writePairs } from '../store/before.js';
 import { swapPictures } from '../core/picture.js';
@@ -201,14 +201,14 @@ async function redoWhole(work) {
     const target = await stillThere(guard);
     const before = translationOf(target), beforePairs = clone(target.extra?.llmt_pairs ?? null);
     let text = out.text, source = plan.original, pairs = out.pairs;
+    if (pairs) carryFixes(pairs, state.rows, owners, state.people);   // 바로잡은 주인의 자리는 번역할 때의 원문 자리다: 그림을 바꾸기 전에 적는다
     if (target.mes !== guard.source()) {
-        // 번역하는 동안 그림 표시만 바뀌었으면 그 자리만 새 것으로(짝 기록은 원문 자리가 어긋나 버린다)
+        // 번역하는 동안 그림 표시만 바뀌었으면 그 자리만 새 것으로
         source = deps.prepare(target)?.original ?? source;
         text = swapPictures(text, plan.original, source);
         if (text === null) throw cancelled('text');
-        pairs = null;
+        pairs = withNewPictures(pairs, { source: plan.original, text: out.text }, { source, text }, plan.hold);
     }
-    if (pairs) carryFixes(pairs, state.rows, owners, state.people);
     text = replaceBanned(text);
     attach(target, { text, pairs, hash: String(deps.hash(source)) });
     if (before) keepBefore(target, text, { text: before, pairs: beforePairs });
@@ -240,6 +240,17 @@ function pickRows(state, ats) {
     return { rows, source };
 }
 
+/** 고른 문단이 답 전체에서 같은 원문 가운데 몇 번째였나(0부터): 원문 → 고른 차례대로. 따로 보내면 차례를 알 수 없어 번역 기억이 엉뚱한 문단의 것으로 적힌다 */
+function turnsOf(all, picked) {
+    const seen = new Map(), turns = new Map(), chosen = new Set(picked);
+    for (const row of all) {
+        const src = row.src.body.trim(), nth = seen.get(src) ?? 0;
+        seen.set(src, nth + 1);
+        if (chosen.has(row)) turns.set(src, [...(turns.get(src) ?? []), nth]);
+    }
+    return turns;
+}
+
 async function redoPicked(work) {
     const { deps, guard, choice, read, owners } = work;
     const state = read(guard.target());
@@ -251,7 +262,7 @@ async function redoPicked(work) {
     // 앞 번역문: 고른 문단마다 그 문단의 지금 번역문(문단 원문으로 찾는다)
     const before = new Map(rows.map(row => [row.src.body.trim(), withoutHeld(row.text, state.plan.hold).trim()]));
     const previous = previousOf(choice, src => before.get(String(src).trim()) ?? '');
-    const out = await freshOnce(work, sent.plan, { text: source, redo: true, guidance: guidanceOf(deps, choice), fixed: fixedOf(rows, owners), previous, always: sent.always });
+    const out = await freshOnce(work, sent.plan, { text: source, turns: turnsOf(state.rows, rows), redo: true, guidance: guidanceOf(deps, choice), fixed: fixedOf(rows, owners), previous, always: sent.always });
     if (out.failed.length) throw failure(out.shifted ? SHIFTED_NOTE : '번역을 다 받지 못해서 바꾸지 않았어요.');
     const got = paragraphs(out.text, state.plan.hold);
     if (got.length !== rows.length) throw failure(`문단 ${rows.length}개를 보냈는데 번역이 ${got.length}개로 와서 바꾸지 않았어요. 다시 해 주세요.`);

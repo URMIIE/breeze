@@ -5,8 +5,7 @@
 //   뺄 글 규칙(그림 · 추론 덩어리는 보내지 않고 제자리에 둔다).
 
 import { translate } from '../run/translate.js';
-import { PLAIN_SHAPE } from '../core/request.js';
-import { sentBodies } from '../core/request.js';
+import { PLAIN_SHAPE, sentBodies } from '../core/request.js';
 import { readSettings, connectionMark } from '../store/settings.js';
 import { holdRules } from '../rules/hold.js';
 import { prefillSender } from '../send/prefill.js';

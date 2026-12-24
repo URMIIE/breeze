@@ -1,7 +1,7 @@
 // 아이콘 격자 그리기와 차례 · 폴더 · 숨김 계산.
 import { colorPair, FOLDER_PREFIX } from './settings.js';
 
-import { esc } from '../lib/util.js';
+import { esc, onlyOneFolder } from '../lib/util.js';
 const FA_NAME = /^[a-z0-9-]+$/;
 
 export const folderToken = (id) => `${FOLDER_PREFIX}${id}`;
@@ -83,6 +83,7 @@ export function fillPictures(box, byKey) {
 
 /** 격자 안을 지금 설정 · 줄로 다시 채움 */
 export function paintGrid(grid, o, items) {
+    onlyOneFolder(o.folders, 'items');
     const byKey = new Map(items.map(i => [i.key, i]));
     const html = topLevel(o, items).map(k => {
         if (k.startsWith(FOLDER_PREFIX)) {

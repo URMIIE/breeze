@@ -62,7 +62,14 @@ function doesOf(pop) {
 }
 const info = () => (api.options().info ??= {});   // 요소 이름 → { does, from }
 
-const known = () => (api.options().known ??= []);
+/** 모은 버튼 줄('선택자 = 이름'). 두 기기가 같은 버튼에 다른 이름을 붙이면 합친 설정에 두 줄이 되므로 앞줄만 남긴다 */
+function known() {
+    const o = api.options(), seen = new Set();
+    o.known ??= [];
+    const once = o.known.filter(line => !seen.has(selectorOf(line)) && seen.add(selectorOf(line)));
+    if (once.length < o.known.length) o.known = once;
+    return o.known;
+}
 // ✕ 로 뺀 버튼: 다시 모으지 않고 원래 자리에 둠(목록에서 지우기만 하면 다음에 글을 고를 때 저절로 다시 모임)
 const skipped = () => {
     const o = api.options();

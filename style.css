@@ -512,6 +512,59 @@ html.etk-toast-close #toast-container > div:has(> .toast-close-button):has(> .et
 .etk-changelog .etk-cl-old { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--SmartThemeBorderColor, rgba(127,127,127,.3)); }
 .etk-changelog .etk-cl-old > .etk-cl-body > ul { padding-top: 4px; }
 .etk-changelog .etk-cl-all { flex: none; display: inline-block; margin-top: 10px; font-size: .9em; opacity: .8; }
+/* 눈 장면(panel/changelog_snow.js): 눈은 글 뒤에 내리고, 맨 아래 그림은 한 번 만들고 나면 곰과 눈사람이 번갈아 폴짝거림. 끝없이 도는 것은 눈송이와 svg 통째뿐(다시 그리지 않음) */
+.etk-changelog.etk-snow { position: relative; isolation: isolate; max-height: min(76dvh, 620px); --snow: color-mix(in srgb, #8fbfe8 72%, var(--SmartThemeBodyColor, #888)); }
+.etk-snow-sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.etk-snow-sky i { position: absolute; left: var(--x); top: -18px; height: calc(100% + 18px); animation: etk-snow-fall var(--time) linear var(--start) infinite; }
+.etk-snow-sky i:not(.etk-snow-crystal)::before { content: ''; display: block; width: var(--size); height: var(--size); border-radius: 50%; background: var(--snow); opacity: .45; }
+.etk-snow-crystal svg { display: block; width: var(--size); height: var(--size); fill: none; stroke: var(--snow); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; opacity: .6; animation: etk-snow-turning calc(var(--time) * 1.6) linear infinite; }
+@media (min-width: 769px) { .etk-snow-crystal svg { width: calc(var(--size) * .78); height: calc(var(--size) * .78); stroke-width: 1.5; } }
+@keyframes etk-snow-turning { to { transform: rotate(var(--turn)); } }
+@keyframes etk-snow-fall { to { transform: translate3d(var(--drift), 100%, 0); } }
+.etk-snow-ground { position: relative; flex: none; width: 100%; aspect-ratio: 340 / 92; margin-top: 4px; pointer-events: none; }
+.etk-snow-ground svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.etk-snow-ground :is(.etk-snow-hill, .etk-snow-front) { -webkit-mask: linear-gradient(90deg, transparent, #000 9% 91%, transparent); mask: linear-gradient(90deg, transparent, #000 9% 91%, transparent); }
+.etk-snow-man { transform-origin: 69.4% 89%; animation: etk-snow-sway 2.6s ease-in-out 10.6s infinite; }
+.etk-snow-friend { transform-origin: 57.6% 91%; animation: etk-snow-joy 2.6s ease-in-out 10.6s infinite; }
+.etk-snow-hill { fill: #dbe9f6; }
+.etk-snow-front { fill: #eef5fc; }
+.etk-snow-ball { fill: #f7fbff; stroke: #a9c4dd; stroke-width: 1.2; }
+.etk-snow-mark { fill: none; stroke: #c3d7ea; stroke-width: 1.6; stroke-linecap: round; }
+.etk-snow-bear { transform: translate(196px, 84px); animation: etk-snow-walk 8.4s linear both; }
+.etk-snow-turn { animation: etk-snow-turn 8.4s step-end both; }
+.etk-snow-step { animation: etk-snow-step .42s ease-in-out 20 alternate; }
+.etk-snow-roll1 { animation: etk-snow-roll1 3.2s linear both; }
+.etk-snow-spin1 { transform-origin: 0 -17px; animation: etk-snow-spin 3.2s linear both; }
+.etk-snow-roll2 { animation: etk-snow-roll2 3.4s linear 4.8s both; }
+.etk-snow-spin2 { transform-origin: 0 -12px; animation: etk-snow-spin 2.6s linear 4.8s both; }
+.etk-snow-pop { transform-origin: 0 -8px; animation: etk-snow-pop .35s cubic-bezier(.3, 1.6, .6, 1) var(--at) both; }
+.etk-snow-hat { animation: etk-snow-hat .5s cubic-bezier(.4, 0, .7, 1) 9.9s both; }
+@keyframes etk-snow-walk {
+    0% { transform: translate(34px, 84px); }
+    38.1% { transform: translate(208px, 84px); }
+    57.1% { transform: translate(34px, 84px); }
+    88.1% { transform: translate(196px, 84px); }
+    100% { transform: translate(196px, 84px); }
+}
+@keyframes etk-snow-turn { 0% { transform: none; } 38.1% { transform: scaleX(-1); } 57.1% { transform: none; } }
+@keyframes etk-snow-step { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes etk-snow-joy { 0%, 36%, 50%, 86%, 100% { transform: none; } 14%, 64% { transform: translateY(-9px) rotate(-5deg); } 28%, 78% { transform: scale(1.05, .95); } }
+@keyframes etk-snow-sway { 0%, 25%, 50%, 100% { transform: none; } 12% { transform: rotate(-5deg); } 37% { transform: rotate(5deg); } 64% { transform: scale(1.06, .93); } 78% { transform: translateY(-7px) rotate(3deg); } 90% { transform: scale(1.04, .95); } }
+@keyframes etk-snow-roll1 { from { transform: translateX(-186px) scale(.3); } }
+@keyframes etk-snow-spin { from { transform: rotate(-900deg); } }
+@keyframes etk-snow-roll2 {
+    0% { opacity: 0; transform: translate(-186px, 31px) scale(.3); }
+    3% { opacity: 1; }
+    76% { transform: translate(-22px, 31px); animation-timing-function: ease-out; }
+    88% { transform: translate(-12px, -10px); animation-timing-function: ease-in; }
+    100% { opacity: 1; transform: none; }
+}
+@keyframes etk-snow-pop { from { opacity: 0; transform: scale(0); } }
+@keyframes etk-snow-hat { from { opacity: 0; transform: translateY(-34px) rotate(-18deg); } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .etk-snow-sky { display: none; }
+    .etk-snow-ground * { animation: none !important; }
+}
 .etk-launch-count.etk-new::after { content: "N"; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 15px; height: 15px; margin-left: 2px; border-radius: 999px; font-size: 9.5px; font-weight: 700; line-height: 1; background: rgba(229, 72, 77, .16); color: #d9363e; vertical-align: top; }
 
 /* 테마 맞추기 */
@@ -1294,7 +1347,7 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 보기 줄 오른쪽 끝에 새 폴더(작은 동그라미 버튼) */
 .etk-wip-viewrow { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 6px; margin: 0 0 6px; }
 .etk-wip-viewrow .etk-wip-newfolder { margin: 0 !important; padding: 0 !important; width: auto !important; min-width: 0 !important; aspect-ratio: 1 / 1; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 999px; font-size: .9em; }
-.etk-wip-sidefoot[hidden] { display: none; }
+.etk-wip-sidefoot:is([hidden], :empty) { display: none; }   /* 안내 글도 버튼도 없으면 윗선만 남아 목록 상자 테두리와 두 줄로 보였음 */
 .etk-wip-views { flex: 1; display: flex; gap: 2px; padding: 2px; margin: 0; border-radius: 999px; background: color-mix(in srgb, currentColor 8%, transparent); }
 .etk-wip-view { flex: 1; text-align: center; padding: 3px 8px; border-radius: 999px; cursor: pointer; opacity: .65; font-size: .92em; }
 .etk-wip-view.etk-on { opacity: 1; background: var(--SmartThemeBlurTintColor); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
@@ -1536,7 +1589,9 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
    확장 창 칸 나눔만 바꿈: 왼쪽 목록 · 오른쪽 두 칸(고른 확장 하나만 보임) */
 #rm_extensions_block.etk-xp .extensions_block { display: grid !important; grid-template-columns: var(--etk-xp-left, clamp(240px, 34%, 360px)) minmax(0, 1fr); column-gap: 14px; align-items: start; }
 #rm_extensions_block.etk-xp .extensions_block > * { grid-column: 1 / -1; min-width: 0; }
-#rm_extensions_block.etk-xp .extensions_block > .etk-xp-side { grid-column: 1; grid-row: 2 / span 2; width: auto; max-height: min(72dvh, 680px); align-self: start; }
+#rm_extensions_block.etk-xp .extensions_block > .etk-xp-side { grid-column: 1; grid-row: 2 / span 2; width: auto; align-self: stretch; }
+#rm_extensions_block.etk-xp:not(.etk-xp-narrow) .etk-xp-side { position: relative; max-height: none; }   /* 목록 칸은 두 단이 끝나는 곳까지 늘려 폭 막대가 중간에서 끊기지 않게, 화면에 붙어 있는 것은 안쪽 목록 */
+#rm_extensions_block.etk-xp:not(.etk-xp-narrow) .etk-xp-side > .etk-wip-sidebody { position: sticky; top: 0; flex: none; max-height: min(72dvh, 680px); }
 #rm_extensions_block.etk-xp .extensions_block > :is(#extensions_settings, #extensions_settings2) { grid-column: 2; width: auto !important; max-width: none !important; flex: none !important; min-width: 0; }
 #rm_extensions_block.etk-xp .extensions_block > :is(#extensions_settings, #extensions_settings2) { grid-row: 3; }
 #rm_extensions_block.etk-xp .extensions_block > :is(#extensions_settings, #extensions_settings2).etk-xp-curcol { grid-row: 2; }
@@ -1545,9 +1600,10 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 확장 머리줄: 고른 확장 하나만 보여서 머리줄은 이름표 구실만 함. 머리줄 위아래에 큰 여백을 거는 테마에서 칸이 부담스럽게 커서 위아래만 실리태번 기본(5px)으로, 좌우는 테마 그대로 */
 #rm_extensions_block.etk-xp .etk-xp-unit .inline-drawer:not(.inline-drawer .inline-drawer) > .inline-drawer-header { margin-block: 0 !important; padding-block: 5px !important; font-size: inherit !important; }   /* 테마가 머리줄 글자를 키워도 실리태번 기본(본문 글자 크기)으로 */
 .etk-xp-side .etk-wip-top { display: none; }
-.etk-xp-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.etk-xp-head { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
 .etk-xp-head .etk-wip-find { flex: 1; min-width: 0; margin: 0 !important; }
 .etk-xp-head .menu_button { flex: none; }
+#rm_extensions_block.etk-xp:not(.etk-xp-narrow) .etk-xp-side .etk-xp-head .menu_button { padding-inline: 6px; }
 .etk-xp-head .etk-xp-pickbtn.etk-on { background: var(--SmartThemeQuoteColor, #7a9cc6); color: var(--SmartThemeBlurTintColor, #fff); }
 .etk-xp-side .etk-wip-book { padding-left: 22px; }
 .etk-xp-note { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; background: color-mix(in srgb, var(--SmartThemeQuoteColor, currentColor) 12%, transparent); font-size: .92em; }
@@ -1603,12 +1659,16 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 .etk-xp-up + .etk-xp-star { margin-left: 0; }
 /* 묶음 이름 오른쪽 위에 붙는 새 버전 표시(UP) */
 .etk-xp-updot { margin-left: 3px; font-size: .58em; font-weight: 700; letter-spacing: .04em; line-height: 1; vertical-align: super; color: var(--SmartThemeQuoteColor, #7a9cc6); }
-.etk-xp-upline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 4px; padding: 0 2px; font-size: .85em; }   /* 가로로 덜 차지하게 간격을 줄임: 6→4 */
+.etk-xp-upline { container-type: inline-size; display: grid; grid-template-columns: minmax(0, max-content) 1fr auto auto; align-items: center; column-gap: 3px; margin: 0 0 4px; padding: 0 2px; font-size: .85em; }   /* 목록을 좁혀도 새로고침 버튼이 다음 줄로 밀리지 않게 자리를 정해 둠 */
+.etk-xp-upline > :is(.etk-xp-upcount, .etk-xp-upall) { white-space: nowrap; }
+.etk-xp-upline > .etk-xp-upcount { overflow: hidden; text-overflow: ellipsis; }
+.etk-xp-upline > .etk-xp-check { grid-column: 4; }
+@container (max-width: 17em) { .etk-xp-upline > .etk-xp-upall > i { display: none; } }   /* 좁으면 버튼 안의 화살표부터 뺌 */
 .etk-xp-upline .etk-xp-upall { padding: 2px 8px; }   /* 손가락 화면의 큰 태그 여백(6px 12px)이 이 줄을 넓혀 새로고침 버튼이 다음 줄로 밀렸음 */
 .etk-xp-upline .etk-xp-upcount { opacity: .55; }
 .etk-xp-upline.etk-has .etk-xp-upcount { opacity: 1; font-weight: 600; }
 .etk-xp-upline .etk-xp-check { padding: 4px; opacity: .5; cursor: pointer; }
-.etk-xp-upline .etk-xp-uprest { flex-basis: 100%; opacity: .6; word-break: keep-all; }
+.etk-xp-upline .etk-xp-uprest { grid-column: 1 / -1; opacity: .6; word-break: keep-all; }
 .etk-xp-star { flex: none; margin-left: auto; padding: 4px 6px; font-size: .85em; opacity: .25; cursor: pointer; }
 .etk-xp-side .etk-wip-book:hover .etk-xp-star { opacity: .55; }
 .etk-xp-star.etk-on { opacity: .9 !important; color: var(--SmartThemeQuoteColor, #e0b84a); }
@@ -1675,7 +1735,7 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #rm_extensions_block.etk-xp-narrow .etk-xp-pick { min-width: 36px; height: 36px; }
 #rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-fhead .etk-xp-ficon { padding: 8px; }
 /* 휴대폰: 찾기 줄이 테마 입력칸 높이(44px)와 큰 버튼(36px)을 따라 한 줄이 너무 커서 32px 로 맞춤 */
-#rm_extensions_block.etk-xp-narrow .etk-xp-head { margin-bottom: 6px; gap: 4px; }
+#rm_extensions_block.etk-xp-narrow .etk-xp-head { margin-bottom: 6px; gap: 0; }
 #rm_extensions_block.etk-xp-narrow .etk-xp-head .etk-wip-find { height: 32px !important; min-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; line-height: 32px; box-sizing: border-box; }
 #rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-xp-head .menu_button { min-height: 0; height: 32px; min-width: 30px; padding: 0 6px; margin: 0; box-sizing: border-box; }
 #rm_extensions_block.etk-xp-narrow .etk-xp-side .etk-wip-sidehead { padding: 0; }
@@ -1701,11 +1761,34 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 /* 칸 크기 손잡이: PC 는 목록 오른쪽 세로 줄(왼쪽 · 오른쪽 사이), 휴대폰은 펼친 목록 아래 가로 막대 */
 .etk-xp-side { position: sticky; }
 .etk-xp-split { position: absolute; top: 0; bottom: 0; right: -11px; width: 8px; cursor: col-resize; touch-action: none; border-radius: 4px; }
-.etk-xp-split:hover, .etk-xp-split.etk-on { background: color-mix(in srgb, var(--SmartThemeQuoteColor, currentColor) 35%, transparent); }
+.etk-xp-split::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; }   /* 잡는 폭은 8px 그대로, 보이는 것은 얇은 줄 */
+.etk-xp-split:hover::after, .etk-xp-split.etk-on::after { background: linear-gradient(transparent, var(--etk-grab-line) 28px calc(100% - 28px), transparent); }   /* 위아래 끝은 흐리게: 선이 뚝 잘려 보이지 않게 */
 #rm_extensions_block.etk-xp-narrow .etk-xp-split { display: none; }
 #rm_extensions_block.etk-xp-narrow .etk-xp-side.etk-open .etk-xp-split { display: block; position: static; width: auto; height: 22px; margin-top: 2px; cursor: row-resize; background: none; }
-#rm_extensions_block.etk-xp-narrow .etk-xp-side.etk-open .etk-xp-split::after { content: ''; display: block; width: 44px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: color-mix(in srgb, currentColor 30%, transparent); }
+#rm_extensions_block.etk-xp-narrow .etk-xp-side.etk-open .etk-xp-split::after { content: ''; display: block; position: static; width: 44px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: color-mix(in srgb, currentColor 30%, transparent); }
 #rm_extensions_block.etk-xp-narrow .etk-xp-side.etk-open .etk-xp-split.etk-on::after { background: var(--SmartThemeQuoteColor, currentColor); }
+/* 크기를 바꾸는 창: 잡는 가장자리(모서리면 두 변)의 테두리만 진하게. 창마다 있는 1px 테두리를 그대로 써서 둥근 모서리까지 이어진다.
+   손가락 화면은 마우스를 올리는 일이 없고, 누른 뒤 표시가 남는 일이 있어 뺀다. 번역 패널은 섀도 DOM 이라 frame.css 에 따로 있다 */
+@media (hover: hover) {
+    :is(#etk_dialog .etk-window:has(> :is(.etk-rz-e, .etk-rz-se):is(:hover, :active)),
+        .popup:has(> :is(.etk-pg-rz-e, .etk-pg-rz-se):is(:hover, :active)),
+        #qrs_drawer:has(> :is(.qrs-rz-right, .qrs-rz-top-right, .qrs-rz-bottom-right):is(:hover, :active)),
+        #bcs_win:has(> .bcs-rs:not(.bcs-rs-y):is(:hover, :active)),
+        #bw_win:has(> .bw-rs:not(.bw-rs-y):is(:hover, :active)),
+        :is(.etk-prg, .etk-ch, .etk-tl, .etk-pf-win, .etk-pst-win):has(> :is(.etk-prg-rz, .etk-ch-rz, .etk-tl-rz, .etk-pf-rz, .etk-pst-rz):is(:hover, :active))) { border-right-color: var(--etk-grab-line) !important; }
+    :is(#etk_dialog .etk-window:has(> :is(.etk-rz-w, .etk-rz-sw):is(:hover, :active)),
+        .popup:has(> :is(.etk-pg-rz-w, .etk-pg-rz-sw):is(:hover, :active)),
+        #qrs_drawer:has(> :is(.qrs-rz-left, .qrs-rz-top-left, .qrs-rz-bottom-left):is(:hover, :active))) { border-left-color: var(--etk-grab-line) !important; }
+    :is(#etk_dialog .etk-window:has(> :is(.etk-rz-s, .etk-rz-sw, .etk-rz-se):is(:hover, :active)),
+        .popup:has(> :is(.etk-pg-rz-s, .etk-pg-rz-sw, .etk-pg-rz-se):is(:hover, :active)),
+        #qrs_drawer:has(> :is(.qrs-rz-bottom, .qrs-rz-bottom-left, .qrs-rz-bottom-right):is(:hover, :active)),
+        #bcs_win:has(> .bcs-rs:not(.bcs-rs-x):is(:hover, :active)),
+        #bw_win:has(> .bw-rs:not(.bw-rs-x):is(:hover, :active)),
+        .qrs-at-bottom,
+        :is(.etk-prg, .etk-ch, .etk-tl, .etk-pf-win, .etk-pst-win):has(> :is(.etk-prg-rz, .etk-ch-rz, .etk-tl-rz, .etk-pf-rz, .etk-pst-rz):is(:hover, :active))) { border-bottom-color: var(--etk-grab-line) !important; }
+    :is(#qrs_drawer:has(> :is(.qrs-rz-top, .qrs-rz-top-left, .qrs-rz-top-right):is(:hover, :active)), .qrs-at-top) { border-top-color: var(--etk-grab-line) !important; }
+}
+:root { --etk-grab-line: color-mix(in srgb, var(--SmartThemeQuoteColor, currentColor) 60%, transparent); }
 /* 설정 창: 보일 것 고르기는 한 줄에 하나씩 */
 .etk-xp-optlist { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 4px 0 8px; }
 .etk-xp-optlist > small { opacity: .8; }
@@ -2028,6 +2111,21 @@ html.btr-line-icons .etk_para_regen::before { content: ""; display: inline-block
 #etk_dialog .etk-exl-note { font-size: 13px; line-height: 1.5; color: var(--etk-dim); word-break: keep-all; }
 #etk_dialog .etk-exl-note p { margin: 0; }
 #etk_dialog .etk-exl-note p + p { margin-top: 8px; }
+#etk_dialog .etk-exl-notice { margin: 10px 0 0; }
+/* 미룬 확장이 켜지는 동안의 작은 알림. 테마마다 알림 폭과 여백을 !important 로 정해 두어서 여기서도 !important 로 이김.
+   바탕을 큰 액자 그림으로 그리는 테마는 작은 알림에서 그림이 잘리고, 그림만 빼면 글이 허공에 떠서 바탕, 글자, 테두리를 테마의 창 색으로 정함. 모서리는 테마 것 그대로 */
+body #toast-container#toast-container > .toast.etk-exl-toast { box-sizing: border-box !important; width: max-content !important; min-width: 0 !important; max-width: min(320px, calc(100vw - 32px)) !important; height: auto !important; min-height: 0 !important; padding: 5px 12px !important;
+    --etk-exl-bg: var(--SmartThemeBlurTintColor); background: linear-gradient(var(--etk-exl-bg), var(--etk-exl-bg)), linear-gradient(var(--etk-exl-bg), var(--etk-exl-bg)), linear-gradient(var(--etk-exl-bg), var(--etk-exl-bg)), var(--etk-exl-bg) !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important; border-image: none !important; -webkit-mask: none !important; mask: none !important; clip-path: none !important; color: var(--SmartThemeBodyColor) !important; }
+@supports (color: rgb(from red r g b)) {
+    body #toast-container#toast-container > .toast.etk-exl-toast { --etk-exl-bg: rgb(from var(--SmartThemeBlurTintColor) r g b / 1);
+        color: oklch(from var(--etk-exl-bg) clamp(.24, (.64 - l) * 999, .94) .015 h) !important; }   /* 글자색은 바탕 밝기로 정함: 창 색과 글자색이 비슷한 테마에서 글이 묻히지 않게 */
+}
+body #toast-container#toast-container > .toast.etk-exl-toast > .toast-message { margin: 0 !important; padding: 0 !important; color: inherit !important; text-shadow: none !important; background: none !important; font-size: calc(var(--mainFontSize) * .85) !important; line-height: 1.4 !important; font-variant-numeric: tabular-nums; }
+body #toast-container#toast-container > .toast.etk-exl-toast > :not(.toast-message) { display: none !important; }
+body #toast-container#toast-container > .toast.etk-exl-toast::before, body #toast-container#toast-container > .toast.etk-exl-toast::after { content: none !important; }
+body #toast-container#toast-container:is(.toast-top-center, .toast-bottom-center, .toast-top-full-width, .toast-bottom-full-width) > .toast.etk-exl-toast { margin-inline: auto !important; }
+body #toast-container#toast-container:is(.toast-top-right, .toast-bottom-right) > .toast.etk-exl-toast { margin-inline: auto 0 !important; }
 .etk-exl-list { height: min(320px, 50vh); overflow-y: auto; overscroll-behavior: contain; }
 .etk-exl-row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; margin: 0; border-radius: 6px; cursor: pointer;
     background: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0) left / var(--exl, 0%) 100% no-repeat; }

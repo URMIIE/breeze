@@ -19,10 +19,10 @@ import { sentBodies } from '../core/request.js';
 import { splitSpeech } from '../core/reply.js';
 import { swapPictures } from '../core/picture.js';
 import { replaceBanned } from '../core/banned.js';
-import { record } from '../store/pairs.js';
+import { record, withNewPictures } from '../store/pairs.js';
 import { readSettings, connectionMark } from '../store/settings.js';
 import { attach, attachToSwipe, viewOf } from '../store/message.js';
-import { createMemory, ramStore, setupMark } from '../store/memory.js';
+import { createMemory, fingerprint, ramStore, setupMark } from '../store/memory.js';
 import { holdRules, withoutHeld } from '../rules/hold.js';
 import { prefillSender, prefillMark } from '../send/prefill.js';
 import { spacedSender } from '../rules/spacer.js';
@@ -32,7 +32,7 @@ import { isStop } from './queue.js';
 import { tellClosed, tell } from './closed.js';
 import { isMultiCast } from '../store/multi-cast.js';
 import { createHold } from '../send/held.js';
-import { fingerprint } from '../store/memory.js';
+import { reasoningFor } from './reasoning.js';
 import { pause } from '../../lib/util.js';
 
 // 목표어가 한국어인 프롬프트일 때만 이미 한국어인 문단을 보내지 않는다(한국어를 다른 말로 옮기는 프롬프트에서는 그 문단이 옮길 글이다)
@@ -187,8 +187,10 @@ export function prepare({ context, settings, message, picked, memory, holdFor, m
  * @param {string} [o.text] 번역할 글(없으면 원문 전체)  @param {string[]} [o.notes] 이번에만 붙일 조건 줄
  * @param {string[]} [o.always] 사람 줄에 더 넣을 사람 id  @param {boolean} [o.fresh] 기억을 쓰지 않고 새로
  * @param {object} [o.extras] 본문 요청에 같이 실어 보낼 글(상태창 글)
+ * @param {object} [o.reasoning] 본문 요청에 같이 실어 보낼 추론(job/reasoning.js)
  * @param {boolean} [o.redo] 다시 번역  @param {string} [o.guidance] 이번에 지킬 말투나 부탁  @param {(src: string) => string} [o.previous] 문단 원문 → 같이 보낼 앞 번역문
  * @param {{ src: string, lead: string, who: string }[]} [o.fixed] 사용자가 바로잡은 대사 주인(그 원문 문단과 이름)
+ * @param {Map<string, number[]>} [o.turns] 답의 일부만 보낼 때: 그 문단이 답 전체에서 같은 원문 가운데 몇 번째인가(job/redo.js turnsOf)
  * @param {Function} [o.engine] 엔진 입구(시험에서 바꿔 끼운다)
  * @returns {Promise<{ text: string, pairs: object | null, failed: number[], got: number, requests: number, names: object[], speech: object | null, shifted: boolean }>} requests = 실제로 나간 요청 수, shifted = 문단 번호가 어긋난 답이 있어 그 묶음을 붙이지 않았다,
  *   speech = 말투 이어 가기를 켰을 때만, job/engine.js run 의 report.speech(lines: 사람마다 마지막 대사, fresh: 사람 목록에 없던 화자)
@@ -201,8 +203,8 @@ export async function translateOnce(plan, o) {
     const args = {
         text, hold: plan.hold, keepKorean: plan.keepKorean, method: plan.method,
         people: plan.people, always: [...plan.always, ...(o.always ?? [])], names: plan.names, rules: plan.rules,
-        notes, memory: plan.memory, send: o.send, signal: o.signal, onProgress, extras: o.extras ?? undefined,
-        redo: o.redo, guidance: o.guidance, previous: o.previous, fixed: o.fixed,
+        notes, memory: plan.memory, send: o.send, signal: o.signal, onProgress, extras: o.extras ?? undefined, reasoning: o.reasoning ?? undefined,
+        redo: o.redo, turns: o.turns, guidance: o.guidance, previous: o.previous, fixed: o.fixed,
         ...(plan.speech ? { speech: plan.speech } : {}),
     };
     let sent = 0;
@@ -213,7 +215,7 @@ export async function translateOnce(plan, o) {
             const text = await (o.engine ?? engine)({ ...args, report, fresh: Boolean(o.fresh) && tries === 0 });
             const got = (report.translatedParagraphs || 0) + (report.reusedParagraphs || 0);
             sent += report.requests ?? 0;
-            return { text, pairs: report.pairs ?? null, failed: report.failed ?? [], got, requests: sent, names: report.names ?? [], speech: report.speech ?? null, shifted: Boolean(report.shifted) };
+            return { text, pairs: report.pairs ?? null, failed: report.failed ?? [], got, requests: sent, names: report.names ?? [], speech: report.speech ?? null, shifted: Boolean(report.shifted), reasoning: placedReasoning(report.reasoning) };
         } catch (error) {
             const again = error?.stall === 'idle' && tries < (o.stallRetries ?? 0) && !o.signal?.aborted;
             if (!again) throw error;
@@ -221,6 +223,9 @@ export async function translateOnce(plan, o) {
         }
     }
 }
+
+/** 받은 추론 번역을 메시지에 적을 형식으로(store/message.js attach) */
+const placedReasoning = got => (got ? { text: replaceBanned(got.text), hash: fingerprint(got.source) } : null);
 
 /** 못 받은 조각을 이어 받는 데 드는 요청 수 */
 export function retryRequests(plan, failed) {
@@ -251,9 +256,9 @@ async function place(context, guard, plan, out, hash, redraw) {
         source = context.substituteParams(target.mes, context.name1, target.name);
         text = swapPictures(text, plan.original, source);
         if (text === null) throw cancelled('text');
-        pairs = null;   // 짝 기록은 번역할 때의 원문 자리로 적혀 있어 그림 글자 수가 바뀌면 맞지 않는다
+        pairs = withNewPictures(pairs, { source: plan.original, text: out.text }, { source, text }, plan.hold);
     }
-    attach(target, { text: replaceBanned(text), pairs, hash: String(hash(source)) });
+    attach(target, { text: replaceBanned(text), pairs, hash: String(hash(source)), reasoning: out.reasoning });
     guard.acceptShown();
     if (redraw) redraw(guard.index(), target, { fromSource });
     else {
@@ -271,7 +276,7 @@ async function placePartial(context, guard, plan, error, hash, redraw) {
     if (error?.cancelled || isStop(error) || !partial) return error;
     if (!partial.pieces.some(piece => piece.from)) return error;
     try {
-        const out = { text: partial.text, pairs: record(plan.original, partial.pieces, undefined, null, plan.hold), failed: partial.failed };
+        const out = { text: partial.text, pairs: record(plan.original, partial.pieces, undefined, null, plan.hold), failed: partial.failed, reasoning: placedReasoning(partial.reasoning) };
         error.kept = await place(context, guard, plan, out, hash, redraw);
     } catch (failure) { console.debug('[번역] 받은 데까지 붙이지 못해 오류만 알려요', failure); }
     return error;
@@ -381,6 +386,8 @@ export async function translateMessage(o) {
     const plan = prepare({ context, settings, message: guard.target(), picked, memory, holdFor, mes });
     if (!plan) return null;
     const extras = away || mes !== undefined ? null : await o.extrasFor?.(guard.index()).catch(() => null) ?? null;
+    const swiped = mes === undefined ? null : guard.target()?.swipe_info?.[guard.note().swipe ?? 0];
+    const reasoning = reasoningFor({ settings, context, extra: (swiped ?? guard.target())?.extra });
     // 받는 동안 다 받은 문단을 화면에 알린다(job/closed.js). 메시지 자리가 바뀌었으면 알리지 않는다
     const id = guard.index(), idNow = () => (guard.index() === id ? id : -1);
     // 보내기 한 줄에 감기는 차례(안쪽부터): 프리필을 싣고 답 머리의 되풀이를 뗀다 → 거절을 가린다(되풀이를 뗀 글로) →
@@ -394,7 +401,7 @@ export async function translateMessage(o) {
     let names = [], speech = null;
     const result = await watched({ guard, signal, connection, stay: true }, async inner => {
         try {
-            const out = await translateOnce(plan, { send, signal: inner, notify, stallRetries: settings.stallRetries, extras });
+            const out = await translateOnce(plan, { send, signal: inner, notify, stallRetries: settings.stallRetries, extras, reasoning });
             names = out.names ?? [];
             speech = out.speech;
             if (out.failed.length && !out.got) throw refusedError(out.shifted ? SHIFTED_NOTE : '번역을 하나도 받지 못했어요.');
@@ -440,7 +447,7 @@ export function rowOf(guard, plan) {
  */
 async function placeOnSwipe(o, context, plan, out) {
     const { guard, hash } = o, target = guard.target(), swipe = guard.note().swipe ?? 0;
-    const done = attachToSwipe(target, swipe, { text: replaceBanned(out.text), pairs: out.pairs, hash: String(hash(plan.original)) });
+    const done = attachToSwipe(target, swipe, { text: replaceBanned(out.text), pairs: out.pairs, hash: String(hash(plan.original)), reasoning: out.reasoning });
     if (!done) throw cancelled('swipe');
     if (!o.writing?.(target)) await context.saveChat();
     return { swiped: true, failed: out.failed.length, retryRequests: retryRequests(plan, out.failed), requests: out.requests ?? 0, prompt: plan.promptTitle };

@@ -79,7 +79,7 @@ const writing = (id, message) => booking.writing(id, message);
 const others = createOtherTranslatorGuards({ context, hash: getStringHash, sourceOf: message => sourceOf(message), redraw: id => redrawMessage(id) });
 
 /** 메시지가 바뀌었다는 이벤트와 실리태번 메시지 수정(job/message-updates.js) */
-const updates = createMessageUpdates({ context, queue, hash: getStringHash, sourceOf, skipRulesFor, paintMessage, redrawMessage });
+const updates = createMessageUpdates({ context, queue, hash: getStringHash, sourceOf, skipRulesFor, paintMessage, redrawMessage, redrawReasoning: redraw.redrawReasoning });
 
 // ── 번역(job/translate-flow.js) ──
 
@@ -249,18 +249,20 @@ function listen() {
     // 스와이프로 넘긴 것은 번역을 끊지 않는다: 번역하던 스와이프의 글이 그대로인지는 붙잡은 쪽이 스스로 본다(job/guard.js otherSwipe)
     eventSource.on(eventTypes.MESSAGE_SWIPED, id => { if (show?.editingId() === Number(id)) show.closeEdit({ back: false }); repaint(id); });
     eventSource.on(eventTypes.MESSAGE_UPDATED, id => { updates.onMessageUpdated(id); repaint(id); });
+    for (const type of [eventTypes.MESSAGE_REASONING_EDITED, eventTypes.MESSAGE_REASONING_DELETED]) if (type) eventSource.on(type, updates.onReasoningChanged);
     eventSource.on(eventTypes.STREAM_TOKEN_RECEIVED, booking.onStreamToken);
     eventSource.on(eventTypes.MESSAGE_RECEIVED, booking.onReplyReceived);
     others.guard();
     // 이어 쓰기는 글이 늘어도 MESSAGE_UPDATED 를 내지 않는다: 여기서 원문이 바뀐 것으로 다뤄야 옛 번역이 다 된 번역처럼 남지 않는다
     const CONTINUED = new Set(['continue', 'append', 'appendFinal']);
-    for (const type of [eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.USER_MESSAGE_RENDERED]) eventSource.on(type, (id, how) => { if (CONTINUED.has(how)) updates.onMessageUpdated(id); repaint(id); });
+    for (const type of [eventTypes.CHARACTER_MESSAGE_RENDERED, eventTypes.USER_MESSAGE_RENDERED]) eventSource.on(type, (id, how) => { updates.dropStaleReasoning(id); if (CONTINUED.has(how)) updates.onMessageUpdated(id); repaint(id); });
     // 메시지를 지우면 번호가 밀린다: 열어 둔 번역 수정 창이 다른 메시지 칸에 그려지지 않게 닫는다
     eventSource.on(eventTypes.MESSAGE_DELETED, () => { show?.closeEdit({ back: false }); paintAll(); });
     eventSource.on(eventTypes.MORE_MESSAGES_LOADED, paintAll);
     // 답을 멈추면 예약한 번역도 푼다. 다른 확장이 자기 생성을 멈춘 것은 걸러낸다(job/reply-booking.js)
     eventSource.on(eventTypes.GENERATION_STOPPED, booking.onGenerationStopped);
     eventSource.on(eventTypes.GENERATION_STARTED, booking.onGenerationStarted);
+    eventSource.on(eventTypes.GENERATION_ENDED, updates.dropAllStaleReasoning);
     // 실리태번 메시지 수정(연필)에 들어가는 것: 잡는 단계에서 번호만 적는다(job/message-updates.js onMessageUpdated 가 읽는다)
     document.getElementById('chat')?.addEventListener('click', event => {
         const mes = event.target.closest?.('.mes_edit') && event.target.closest('.mes');

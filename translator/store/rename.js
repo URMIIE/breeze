@@ -12,6 +12,7 @@
 //
 // 글만 다룬다. 실리태번을 모른다: 해시, 매크로 풀기, 번역에 보내지 않는 글의 규칙은 넘겨받는다(브라우저 없이 시험하려고).
 
+import { fingerprint } from './memory.js';
 import { mark } from './pairs.js';
 import { split } from '../core/split.js';
 
@@ -131,7 +132,7 @@ function fixPairs(saved, source, shownWas, names, hold) {
         if (unit[0] >= 0) { unit[0] = movedTo(source.cuts, unit[0]); unit[1] = movedTo(source.cuts, unit[1]); }
         if (unit[3]) renameWho(unit[3], names);
     }
-    for (const piece of saved.pieces) piece[0] = sentKeys.get(piece[0]) ?? piece[0];
+    for (const piece of saved.pieces) for (const at of [0, 4]) if (piece[at]) piece[at] = sentKeys.get(piece[at]) ?? piece[at];   // 0 원문 지문, 4 고친 글의 지문(pairs.js carry)
     saved.s = mark(source.now);
 }
 
@@ -139,6 +140,17 @@ function fixPairs(saved, source, shownWas, names, hold) {
 
 /** 붙어 있는 번역문이 든 칸 이름(원문을 보는 중이면 치워 둔 칸). 번역이 없으면 '' */
 const shownKey = extra => (typeof extra.original_translation_backup === 'string' ? 'original_translation_backup' : typeof extra.display_text === 'string' ? 'display_text' : '');
+
+/** 추론 번역의 이름을 바꾼다(보이는 것과 원문을 보는 동안 치워 둔 것). @returns {number} 바꾼 곳 수 */
+function renameReasoningShown(extra, names) {
+    let count = 0;
+    for (const [box, key] of [[extra, 'reasoning_display_text'], [extra.llmt_reasoning, 'text']]) {
+        if (typeof box[key] !== 'string') continue;
+        const shown = swapName(box[key], names.shown[0], names.shown[1]);
+        if (shown.count) { box[key] = shown.text; count += shown.count; }
+    }
+    return count;
+}
 
 /** 번역문과 그 글에 묶인 기록을 바꾼다. @returns {number} 바꾼 곳 수 */
 function renameExtra(extra, source, names, tools, message) {
@@ -161,7 +173,11 @@ function renameExtra(extra, source, names, tools, message) {
     let count = shown.count;
     if (typeof extra.reasoning === 'string') {
         const thought = swapName(extra.reasoning, names.source[0], names.source[1]);
+        const saved = extra.llmt_reasoning, matched = saved && saved.hash === fingerprint(extra.reasoning);
         if (thought.count) { extra.reasoning = thought.text; count += thought.count; }
+        // 추론 번역의 지문도 새 추론에 맞춘다: 안 맞추면 추론을 고친 것으로 보고 번역을 뗀다
+        if (matched) saved.hash = fingerprint(extra.reasoning);
+        if (saved) count += renameReasoningShown(extra, names);
     }
     return count;
 }

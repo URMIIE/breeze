@@ -1,6 +1,8 @@
 // QR 실행: 보내는 형식 바꾸기, 실행용 연결 프로필, 실행 · 늦은 답 기다리기 · 끊긴 실행 정리, 명령 · 스와이프 감시, 답 표시
 // 자리 안 적음: executeWithOptions(겹침을 알아채려고 거는 감시라 실리태번 동작을 바꾸지 않음)
 import { replyShare } from '../lib/reply-share.js';
+import { frameTail } from '../lib/frame-tail.js';
+import { eventGroup } from '../lib/events.js';
 import { esc } from '../lib/util.js';
 import { ctx, LOG, S, save, lateRuns, isGenerating, shelfState, shelfHooks } from './state.js';
 import { prepareMessage, speakerName, cardName } from './data.js';
@@ -196,7 +198,8 @@ export async function runQr(item, opts = {}) {
     // 다시 돌릴 답이 마지막 메시지가 아니면 그 번호(아니면 -1)
     const cutAt = rerunCutAt(c, swipeOf);
     // 중간 메시지를 다시 돌리는 동안 화면이 보던 자리에 있게(QR 의 /send 와 답 받기가 채팅을 맨 아래로 내림)
-    const stopPin = cutAt >= 0 ? pinMidRerun(swipeOf) : () => {};
+    const pin = cutAt >= 0 ? pinMidRerun(swipeOf) : null;
+    const stopPin = () => pin?.end();
     shelfState.runAside = runsAside(swipeOf, intoBox, item);
     shelfState.curRun = { run: newRunId(), item, aside: shelfState.runAside, chatId, start, ctrl: null, inputs: [], sent: [], replay: replayCopy(opts) };
     // 다시 쓰는 동안 옛 답은 프롬프트에서 빼 둠(새 답이 옛 답을 보고 쓰지 않게)
@@ -257,7 +260,8 @@ export async function runQr(item, opts = {}) {
             endRerunView(swipeHide, swipeView);
             if (ctx().getCurrentChatId() !== chatId) return;
             // 옮기지 못했으면(답이 안 옴, 백그라운드로 넘어감, 지우기 실패) 숨긴 메시지를 보이고 옛 답 칸을 되돌림
-            if (!await absorbAsSwipe(swipeOf, start, thisRun)) await swipeView?.restore();
+            if (await absorbAsSwipe(swipeOf, start, thisRun)) pin?.toFirstLine();
+            else await swipeView?.restore();
             await dropSentMessages(thisRun);
             return;
         }
@@ -285,15 +289,19 @@ export async function runQr(item, opts = {}) {
 
 /**
  * 중간 메시지의 QR 답을 다시 돌리는 동안: 그 메시지의 아래 끝(넘기기 버튼 줄)을 누르기 전 화면 위치에 둠.
- * 사람이 직접 스크롤하면(휠, 터치, 방향 키, 스크롤 막대) 바로 그만둠. 끝내기(돌려준 함수)는 답을 붙여 칸이 다시 그려진 뒤 한 번 더 맞추고 1.5초 뒤 풂.
+ * 사람이 직접 스크롤하면(휠, 터치, 방향 키, 스크롤 막대) 바로 그만둠.
+ * end(): 답을 붙여 칸이 다시 그려진 뒤 한 번 더 맞추고 1.5초 뒤 풂.
+ * toFirstLine(): 새 답이 붙은 뒤 그 첫머리로 옮기는 일을 첫 줄로에 넘기고 풂. 사람이 스크롤했거나 멈춤을 눌렀거나 첫 줄로가 쉬면 그대로 둠.
  */
 function pinMidRerun(target) {
     const chatEl = document.getElementById('chat');
     const el0 = mesElement(ctx().chat.indexOf(target));
-    if (!chatEl || !el0) return () => {};
+    if (!chatEl || !el0) return null;
     const keep = el0.getBoundingClientRect().bottom;
-    let on = true;
+    let on = true, stopped = false;
     replyShare.midRerun = true;
+    const events = eventGroup(ctx());
+    events.on('GENERATION_STOPPED', () => { stopped = true; });
     const fix = () => {
         if (!on) return;
         const el = mesElement(ctx().chat.indexOf(target));
@@ -302,8 +310,10 @@ function pinMidRerun(target) {
         if (Math.abs(d) >= 1) chatEl.scrollTop += d;
     };
     // 매 화면마다 맞춤: 답 칸이 다시 그려지면(옮겨 그리기, 새 노드) 크기 감시가 옛 칸을 붙잡고 있어 놓침. 다시 돌리는 동안만 돎
+    // 맞추는 때는 그려지기 직전(frameTail): 본체의 맨 아래로 내리기가 같은 화면에서 더 늦게 돌아, 먼저 맞추면 맨 아래가 한 번 그려졌음
     let raf = 0;
-    const loop = () => { fix(); if (on) raf = requestAnimationFrame(loop); };
+    const tail = frameTail(fix);
+    const loop = () => { tail.poke(); if (on) raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
     const keys = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/;
     const release = () => {
@@ -311,6 +321,8 @@ function pinMidRerun(target) {
         on = false;
         replyShare.midRerun = false;
         cancelAnimationFrame(raf);
+        tail.off();
+        events.off();
         chatEl.removeEventListener('scroll', fix);
         for (const t of ['wheel', 'touchmove']) chatEl.removeEventListener(t, release);
         chatEl.removeEventListener('pointerdown', onBar);
@@ -323,11 +335,14 @@ function pinMidRerun(target) {
     chatEl.addEventListener('pointerdown', onBar);
     document.addEventListener('keydown', onKey, true);
     let ending = false;
-    return () => {
-        if (ending || !on) return;
-        ending = true;
-        fix();
-        setTimeout(() => { fix(); release(); }, 1500);
+    return {
+        end() {
+            if (ending || !on) return;
+            ending = true;
+            fix();
+            setTimeout(() => { fix(); release(); }, 1500);
+        },
+        toFirstLine() { if (on && !stopped && replyShare.toFirstLine?.(target)) release(); },
     };
 }
 

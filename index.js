@@ -3,9 +3,9 @@ import { saveUserFile } from './lib/files.js';
 import { FEATURES, PLACES, SERVER_FEATURES } from './features.js';
 import { knowFeatureIds } from './lib/who.js';
 import { onThemeCss } from './lib/theme-css.js';
-// readStore · writeStore 는 이 파일의 설정 파일 읽기 · 쓰기와 이름이 같아 브라우저 저장 쪽을 readLocal · writeLocal 로 부름
+// 브라우저 저장(localStorage). 설정 파일 저장(settings-store.js)과 헷갈리지 않게 이름을 달리함
 import { esc, readStore as readLocal, writeStore as writeLocal } from './lib/util.js';
-import { isObj, same, clone, merge3, applyInPlace } from './lib/settings-merge.js';
+import { createSettingsStore } from './lib/settings-store.js';
 import { pluginPost } from './lib/plugin-api.js';
 // 설정 창(목록 · 세부 설정)과 그 바깥 분류(서버 플러그인 화면, 문제 보고 창, 창 프레임, 업데이트 내역, 런처)는 panel/ 에. 그쪽이 쓰는 이 파일의 것은 아래 connect 로 넘김
 // 시작할 때 쓰는 것(서버 상태 · 다시 켜기 알림, 런처 버튼, 업데이트 내역)만 바로 불러오고, 설정 창 목록 · 창 프레임 · 문제 보고 창은 아래 loadDialog 가 창을 처음 열 때 불러옴
@@ -48,42 +48,20 @@ function settings() {
     return ext[KEY];
 }
 
-// 실리태번은 설정을 통째로 저장해서, 옛 설정을 들고 열려 있던 다른 탭(다른 기기 포함)이 저장하면 여기서 바꾼 값이 사라졌음.
-//   그래서 이 확장 설정을 작은 파일에도 남기고, 켤 때 파일 쪽이 더 최근이면 그걸 씀. 파일에 쓸 땐 그사이 다른 탭이 쓴 것과 합침.
+// 설정 파일: 다른 탭이나 기기가 저장해도 여기서 바꾼 값이 남게(까닭과 합치는 법은 lib/settings-store.js)
 const STORE = 'breeze-settings.json';
-let storeBase = null, storeT = 0, storing = Promise.resolve();
-async function readStore() {
-    const res = await fetch(`/user/files/${STORE}`, { cache: 'no-store' });
-    if (!res.ok) return null;
-    const body = await res.json().catch(() => null);
-    return isObj(body?.data) ? body.data : null;
-}
-async function writeStore() {
-    const s = settings();
-    const remote = await readStore();
-    if (remote && storeBase && !same(remote, storeBase)) {
-        const merged = merge3(storeBase, clone(s), remote);
-        if (!same(merged, s)) applyInPlace(s, merged);
-    }
-    s.savedAt = Date.now();
-    const data = clone(s);
-    await saveUserFile(STORE, JSON.stringify({ data }));
-    storeBase = data;
-    ctx().saveSettingsDebounced();
-}
-async function loadStore() {
-    const s = settings();
-    const file = await readStore().catch(() => null);
-    if (file && (file.savedAt || 0) > (s.savedAt || 0)) { applyInPlace(s, file); ctx().saveSettingsDebounced(); }
-    storeBase = file ? clone(file) : null;
-    if (!file || (s.savedAt || 0) > (file.savedAt || 0)) save();
-}
-
-function save() {
-    ctx().saveSettingsDebounced();
-    clearTimeout(storeT);
-    storeT = setTimeout(() => { storing = storing.then(writeStore).catch(error => console.warn('[Breeze] 설정 파일 저장', error)); }, 800);
-}
+const { load: loadStore, save } = createSettingsStore({
+    async read() {
+        const res = await fetch(`/user/files/${STORE}`, { cache: 'no-store' });
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error(`설정 파일을 읽지 못했어요 (${res.status})`);
+        const text = await res.text();   // 받다가 끊기면 여기서 던진다(깨진 파일과 가른다)
+        try { return JSON.parse(text); } catch { return null; }
+    },
+    write: (body) => saveUserFile(STORE, JSON.stringify(body)),
+    settings,
+    saveSettings: () => ctx().saveSettingsDebounced(),
+});
 
 // 기능 파일에 넘기는 도구. 기능마다 자기 옵션 칸을 하나씩 가진다.
 // 기능 상태 표시: 쉬는 중(다른 쪽이 같은 일을 함) · 일부 쉼 · 물러남(부딪침) · 오류.

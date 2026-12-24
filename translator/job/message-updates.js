@@ -1,6 +1,6 @@
 // 메시지가 바뀌었다는 이벤트 처리: 원문이 바뀐 답의 옛 번역 떼기, 실리태번 메시지 수정(연필) 들어감과 취소, 번역이 붙었을 때의 원문 적기.
 
-import { viewOf } from '../store/message.js';
+import { viewOf, dropOldReasoning } from '../store/message.js';
 import { noteAttached, sourceEdited } from '../store/edited.js';
 
 /**
@@ -12,6 +12,7 @@ import { noteAttached, sourceEdited } from '../store/edited.js';
  * @param {(message: object) => object} deps.skipRulesFor 그 메시지의 뺄 글 규칙
  * @param {(id: number) => void} deps.paintMessage 그 메시지의 버튼과 보기 방식을 다시 그린다
  * @param {(id: number, message?: object) => boolean} deps.redrawMessage 그 메시지를 다시 그린다
+ * @param {(id: number) => void} deps.redrawReasoning 그 메시지의 추론 칸만 다시 그린다
  */
 export function createMessageUpdates(deps) {
     const { context, queue, hash } = deps;
@@ -33,6 +34,7 @@ export function createMessageUpdates(deps) {
         const c = context(), message = c.chat?.[Number(id)];
         const fromEdit = sourceEditing.delete(Number(id));
         if (!message || queue.find(message)) return;
+        dropStaleReasoning(id);
         const source = deps.sourceOf(message);
         const done = sourceEdited(message, source, String(hash(source)), deps.skipRulesFor(message), hash);
         if (done === 'same') {
@@ -45,6 +47,27 @@ export function createMessageUpdates(deps) {
         if (done === 'pictures' || (done === 'kept' && !fromEdit)) c.saveChat();
     }
 
+    /**
+     * 지금 추론과 맞지 않는 추론 번역을 떼고 추론 자리를 다시 그린다. 저장은 하지 않는다.
+     * 새 스와이프를 받은 뒤에도 부른다: 실리태번이 새 스와이프로 넘어갈 때 본문 번역만 지우고 추론 번역은 남긴다(public/script.js clearMessageData)
+     * @returns {boolean} 뗐나
+     */
+    function dropStaleReasoning(id) {
+        if (!dropOldReasoning(context().chat?.[Number(id)])) return false;
+        deps.redrawReasoning(Number(id));
+        return true;
+    }
+
+    /** 답 받기가 끝났다. 받다가 서버 오류로 끊긴 스와이프는 그렸다는 이벤트가 없어 여기서 뗀다. 중간 메시지의 스와이프일 수도 있어 채팅 전체를 본다(추론 번역이 있는 답만 견준다) */
+    function dropAllStaleReasoning() {
+        (context().chat ?? []).forEach((message, id) => dropStaleReasoning(id));
+    }
+
+    /** 추론을 고치거나 지웠다. 실리태번은 이 이벤트보다 먼저 저장하므로 뗀 것을 여기서 저장한다 */
+    function onReasoningChanged(id) {
+        if (dropStaleReasoning(id)) context().saveChat();
+    }
+
     /** 실리태번 메시지 수정(연필)에 들어갔다: 번호만 적는다(onMessageUpdated 가 읽는다) */
     const editStarted = id => { sourceEditing.add(id); };
 
@@ -55,5 +78,5 @@ export function createMessageUpdates(deps) {
         if (message && viewOf(message) === 'shown') deps.redrawMessage(id, message);
     }
 
-    return { noteShown, onMessageUpdated, editStarted, editCancelled };
+    return { noteShown, onMessageUpdated, onReasoningChanged, dropStaleReasoning, dropAllStaleReasoning, editStarted, editCancelled };
 }

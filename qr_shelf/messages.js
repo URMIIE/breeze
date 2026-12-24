@@ -1,5 +1,6 @@
 // QR 답 메시지 표시: 출처 표시, 숨기기, 답을 QR 기록으로 옮기기 · 되살리기, 다음 요청에서 빼기
 import { replyShare } from '../lib/reply-share.js';
+import { frameTail } from '../lib/frame-tail.js';
 import { removeOnPurpose } from '../lib/planned_removal.js';
 import { ctx, SRC_FALLBACK_KEY, LOG, isGenerating, keyOf, S, shelfHooks, shelfState } from './state.js';
 import { shelfItemOf } from './data.js';
@@ -516,7 +517,7 @@ export async function restoreEntry(entry, pos, pick = null) {
 }
 
 /** 넣은 답을 첫머리부터 보이게(실리태번은 끝에 붙이면 맨 아래로 내림).
- *  그 내림보다 늦게 옮기는 법은 아래 frameTail */
+ *  그 내림보다 늦게 옮기는 법은 lib/frame-tail.js */
 function showFromTop(msg) {
     // 넣은 뒤 잠깐 첫머리를 지킨다: HTML 칸이나 그림이 늦게 그려지며 실리태번 또는 다른 확장이 맨 아래로 다시 내리거나
     // 위 칸 높이가 바뀌어 자리가 밀려도 되돌림
@@ -527,35 +528,11 @@ const TOP_HOLD_MS = 4000;
 const TOP_HOLD_STOP = ['wheel', 'touchstart', 'touchmove', 'pointerdown'];
 const MOVE_FREE_MS = 600, PRESS_FREE_MS = 1000, COAST_MS = 200;   // 빼는 중에 사람이 스크롤한 뒤, 버튼(맨 위로 같은 것)을 누른 뒤 자리를 새로 보는 시간
 const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/;
-/**
- * poke() 를 부른 화면에서 다른 코드의 requestAnimationFrame 이 다 돈 뒤, 그려지기 직전에 fn 을 부름.
- * 까닭: 본체의 맨 아래로 내리기(scrollChatToBottom)가 우리보다 늦게 예약되면 내려간 화면이 한 번 그려짐.
- *   메시지 1435개 채팅에서는 저장하느라 다음 화면이 늦어 0.6초 동안 맨 아래가 보였음.
- * 크기 감시(ResizeObserver)가 그 차례에 불리므로 안 보이는 칸의 크기를 바꿔 부름. 칸은 그림자 DOM 안이라 다른 확장의 화면 감시에 안 걸림
- */
-function frameTail(fn) {
-    const host = document.createElement('div'), dot = document.createElement('i');
-    host.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;overflow:hidden;visibility:hidden;contain:strict;pointer-events:none';
-    dot.style.cssText = 'display:block;width:1px;height:1px';
-    host.attachShadow({ mode: 'closed' }).append(dot);
-    document.body.append(host);
-    const size = new ResizeObserver(fn);
-    size.observe(dot);
-    let wide = false;
-    return {
-        poke() { wide = !wide; dot.style.width = wide ? '2px' : '1px'; },
-        off() { size.disconnect(); host.remove(); },
-    };
-}
 /** 메시지를 빼는 동안과 그 뒤 잠깐 보던 자리를 지킴. 답을 받기 시작하거나 다른 QR 이 돌기 시작하면 그만둠 */
 function holdDuringCut(doomed) {
     if (replyShare.midRerun) return null;   // 자리는 run.js pinMidRerun 이 지키는 중
     const wasBusy = shelfState.busy;        // QR 실행 끝의 정리(dropSentMessages)는 실행 중에 부름
-    // 첫 줄로가 답 첫머리를 지키는 중이면 그 순간 맨 아래여도 그 첫머리를 지킴: 답 끝 무렵 칸이 다시 그려져 잠깐 맨 아래로 간 것을
-    // 맨 아래를 보던 중으로 보고 비켜났음
-    const held = replyShare.replyHold;
-    const spot = viewSpot(doomed) ?? (held && !doomed.has(held) ? { msg: held, top: 0 } : null);
-    return holdView(spot, { doomed, quit: () => isGenerating() || (!wasBusy && shelfState.busy) });
+    return holdView(viewSpot(doomed), { doomed, quit: () => isGenerating() || (!wasBusy && shelfState.busy) });
 }
 /**
  * spot({ msg, top })의 메시지 위 끝을 채팅 칸 위에서 top px 자리에 잠깐(TOP_HOLD_MS) 붙잡음. quit 이 참이면 그만둠.
@@ -580,6 +557,10 @@ function holdView(spot, { doomed = null, quit = () => false } = {}) {
             lastGap = gap;
             return;
         }
+        // 첫 줄로가 답을 붙잡고 있으면 그 자리를 따름. 붙잡기는 여기보다 늦게 시작되기도 해서 그릴 때마다 봄:
+        // 처음 잡은 자리를 고집하면 첫 줄로와 서로 당겨 화면이 계속 오르내림
+        const held = replyShare.replyHold;
+        if (follow && held && !doomed.has(held)) spot = replySpot(held, chat) ?? viewSpot(doomed);
         const el = spot && mesElement(ctx().chat.indexOf(spot.msg));
         if (!el) return;   // 맨 아래를 보고 있었거나 다시 그리는 사이
         const off = el.getBoundingClientRect().top - chat.getBoundingClientRect().top - spot.top;
@@ -627,6 +608,15 @@ function holdView(spot, { doomed = null, quit = () => false } = {}) {
     put();
     if (stopTopHold === stop) loop();   // put 이 quit 을 보고 이미 그만뒀으면 돌지 않음
     return { done };
+}
+/** 첫 줄로가 붙잡은 답의 자리. 답이 통째로 보이면 첫 줄로도 옮기지 않으므로 null */
+function replySpot(msg, chat) {
+    const el = mesElement(ctx().chat.indexOf(msg));
+    if (!el) return null;
+    const r = el.getBoundingClientRect(), offset = replyShare.replyHoldOffset;
+    const top = r.top - chat.getBoundingClientRect().top;
+    const allSeen = top + offset >= 0 && top + r.bottom - r.top <= chat.clientHeight;
+    return allSeen ? null : { msg, top: -offset };
 }
 /** 뺄 메시지(doomed)가 빠진 뒤에도 붙잡을 메시지와 자리. 맨 아래를 보고 있었거나 붙잡을 것이 없으면 null(맨 아래에 남음) */
 function viewSpot(doomed) {

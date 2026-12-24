@@ -35,10 +35,10 @@ const num = (key, value, unit, max) => `<span class="num"><input type="number" c
 // 출처와 라이선스: 누르면 그 자리에 펼친다
 const CREDIT_LINK = (name, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`;
 const CREDITS = `<div class="btr-more-credits">
-<p>아래 확장을 바탕으로 개조했어요.</p>
+<p>아래 확장을 바탕으로 개조했습니다.</p>
 <p>${CREDIT_LINK('llm-translator', 'https://github.com/1234anon/llm-translator')} (1234anon)<br>${CREDIT_LINK('llm-translator-custom', 'https://github.com/NamelessKkang/llm-translator-custom')} (NamelessKkang)</p>
-<p>용어집, 인물별 말투, 답을 스트리밍으로 받는 아이디어는 Blue Lemonade의 LLM Translator 애드온을 참고했어요.</p>
-<p>라이선스는 ${CREDIT_LINK('AGPL-3.0', 'https://www.gnu.org/licenses/agpl-3.0.html')}이에요.</p>
+<p>용어집, 인물별 말투, 답을 스트리밍으로 받는 아이디어는 Blue Lemonade의 LLM Translator 애드온을 참고했습니다.</p>
+<p>라이선스는 ${CREDIT_LINK('AGPL-3.0', 'https://www.gnu.org/licenses/agpl-3.0.html')}입니다.</p>
 </div>`;
 
 function lineHtml(id, icon, name, value, body, open) {
@@ -158,10 +158,10 @@ ${promptRow('prompt', '입력 번역 프롬프트', s.prompt, sub === 'prompt')}
 /** 고급의 지금 값 */
 function advancedNow(es) {
     const s = readSettings(es), prefill = prefillNow(es);
-    return { auto: s.bookNewReplies, top: s.topWhenDone, hold: s.holdOnServer, korean: s.keepKorean, paren: bilingualOn(es), prefill, stall: { stall_idle: s.stallIdle, stall_retries: s.stallRetries, stall_first: s.stallFirst } };
+    return { auto: s.bookNewReplies, reasoning: s.translateReasoning, top: s.topWhenDone, hold: s.holdOnServer, korean: s.keepKorean, paren: bilingualOn(es), prefill, stall: { stall_idle: s.stallIdle, stall_retries: s.stallRetries, stall_first: s.stallFirst } };
 }
 // 고급 줄 오른쪽: 켜 둔 것의 이름(하나도 안 켰으면 비운다)
-const advancedValue = a => [a.auto && '새 답 자동 번역', a.top && '끝나면 첫 줄로', a.korean && '한국어 건너뛰기', a.paren && '괄호 빼기', a.prefill.on && '프리필', a.hold && holdKnown() === true && '번역 이어 받기'].filter(Boolean).join(', ');
+const advancedValue = a => [a.auto && '새 답 자동 번역', a.reasoning && '추론도 같이', a.top && '끝나면 첫 줄로', a.korean && '한국어 건너뛰기', a.paren && '괄호 빼기', a.prefill.on && '프리필', a.hold && holdKnown() === true && '번역 이어 받기'].filter(Boolean).join(', ');
 // 켜고 끄는 줄: 줄 오른쪽의 체크칸을 누르면 바로 켜고 끈다. 줄의 나머지를 누르면 본보기가 펴진다
 function flipLine(id, icon, name, key, on, body, open) {
     const flip = `<span class="v btr-more-flip" data-ck="${key}" role="switch" tabindex="0" aria-checked="${on}" aria-label="${name}">${chk(on)}</span>`;
@@ -187,6 +187,7 @@ function prefillBody(a) {
 <div class="lab">프리필</div><textarea class="input btr-more-area btr-more-code" data-text="prefill" rows="${prefillRows(a.prefill.text)}" placeholder="&lt;translation&gt;" spellcheck="false" aria-label="프리필">${esc(a.prefill.text)}</textarea>${a.prefillNote ? `<div class="note">${a.prefillNote}</div>` : ''}${a.prefillList}`;
 }
 const AUTO_BODY = `<div class="note">AI 답이 나오기 시작하면 번역을 예약하고, 답이 끝나면 바로 번역해요. 답을 멈추거나 다른 스와이프로 넘기면 번역하지 않아요. 예약된 답의 번역 버튼을 누르면 그 답의 예약만 취소돼요.</div>`;
+const REASONING_BODY = '<div class="note btr-more-top">답을 번역할 때 추론글도 한 요청에 같이 보내요. 번역 버튼으로 원문과 번역을 바꾸면 추론도 같이 바뀌어요. 추론이 긴 만큼 토큰이 더 들어요.</div>';
 const TOP_BODY = '<div class="note btr-more-top">번역이 끝나면 그 답의 첫 줄부터 보이게 스크롤해요. 답이 화면에 다 보이거나, 채팅 전부 번역 중이거나, 다른 곳을 읽고 있을 때는 스크롤하지 않아요.</div>';
 const stallCell = (name, input) => `<div><div class="lab">${name}</div>${input}</div>`;
 const stallBody = a => `<div class="btr-more-stall">${stallCell('중간에 멈추면', num('stall_idle', a.stall.stall_idle, '초'))}${stallCell('다시 요청할 횟수', num('stall_retries', a.stall.stall_retries, '번', 5))}${stallCell('첫 글자가 늦으면', num('stall_first', a.stall.stall_first, '초'))}</div>
@@ -198,6 +199,7 @@ const holdLine = (a, sub) => (holdKnown() === true ? flipLine('adv:hold', 'cloud
 function advancedBody(a, open) {
     const sub = open.startsWith('adv:') ? open : '';
     return flipLine('adv:auto', 'bolt', '새 답 자동 번역', 'auto', a.auto, AUTO_BODY, sub)
+        + flipLine('adv:reasoning', 'lightbulb', '추론도 같이 번역', 'reasoning', a.reasoning, REASONING_BODY, sub)
         + flipLine('adv:top', 'arrow-up', '번역 끝나면 첫 줄로', 'top', a.top, TOP_BODY, sub)
         + flipLine('adv:korean', 'spell-check', '이미 한국어인 부분은 보내지 않기', 'korean', a.korean, koreanBody(a), sub)
         + flipLine('adv:paren', 'quote-right', '이중언어 대사 괄호 빼기', 'paren', a.paren, parenBody(a), sub)
@@ -282,6 +284,7 @@ function renderMore(box, api) {
         korean: () => write('keep_korean_source', !readSettings(c().extensionSettings).keepKorean),
         paren: () => setBilingual(c(), !bilingualOn(c().extensionSettings)),
         hold: () => write('hold_on_server', !readSettings(c().extensionSettings).holdOnServer),
+        reasoning: () => write('translate_reasoning', !readSettings(c().extensionSettings).translateReasoning),
         top: () => write('top_when_done', !readSettings(c().extensionSettings).topWhenDone),
         prefill: () => setPrefillOn(c(), !prefillNow(c().extensionSettings).on),
     };

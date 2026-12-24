@@ -109,7 +109,7 @@ const yaml = configArg ? path.resolve(proc.cwd || dir, configArg) : path.join(di
 let text = '';
 try { text = fs.readFileSync(yaml, 'utf8'); } catch { fail(`설정 파일을 못 열었어요: ${yaml}`); }
 // breeze-server/index.mjs 의 PLUGIN_FILES 와 같은 목록(순서까지). 플러그인 파일을 새로 만들면 두 곳에 같이 넣는다
-const FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'worldinfo-scan.mjs', 'ext-update-why.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'list-memo.mjs', 'package.json'];
+const FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'worldinfo-scan.mjs', 'ext-update-why.mjs', 'ext-versions.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'list-memo.mjs', 'package.json'];
 const got = {};
 for (const f of FILES) {
     let res;

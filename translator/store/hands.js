@@ -19,7 +19,7 @@ import { pause } from '../../lib/util.js';
 import { SETTINGS_KEY, LLMT_KEY } from './settings.js';
 import { otherBooks } from './terms-from.js';
 
-const RETRY_MS = 600;   // 상태창 번역 기록을 못 읽었을 때 한 번 더 읽기 전에 기다리는 시간
+const RETRY_MS = 600;   // 파일을 못 읽었을 때 한 번 더 읽기 전에 기다리는 시간
 
 /** 글을 base64 로(파일 올리기 API 가 받는 형식) */
 function base64(text) {
@@ -29,7 +29,7 @@ function base64(text) {
     return btoa(out);
 }
 
-/** user/files 의 파일을 읽는다. 없으면 null */
+/** user/files 의 파일을 읽기만 할 때(그 파일에 쓰지 않는 곳): 없거나 못 읽으면 null */
 async function loadFile(name) {
     const res = await fetch(`/user/files/${encodeURIComponent(name)}`, { cache: 'no-store' });
     return res.ok ? res.json() : null;
@@ -40,7 +40,13 @@ async function loadStrict(name) {
     const res = await fetch(`/user/files/${encodeURIComponent(name)}`, { cache: 'no-store' });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`파일을 읽지 못했어요 (${res.status})`);
-    return res.json().catch(() => null);
+    const text = await res.text();   // 받다가 끊기면 여기서 던진다(깨진 파일과 가른다)
+    try { return JSON.parse(text); } catch { return null; }
+}
+
+/** 고쳐서 다시 쓸 파일을 읽는다: 못 읽으면 한 번 더 읽고, 그래도 못 읽으면 던진다. 못 읽은 것을 빈 것으로 보면 다음 저장이 있던 파일을 덮는다 */
+async function loadToEdit(name) {
+    try { return await loadStrict(name); } catch { await pause(RETRY_MS); return loadStrict(name); }
 }
 
 /**
@@ -58,7 +64,7 @@ export function createHands(context) {
         meta: () => (context().getCurrentChatId?.() ? context().chatMetadata : null),
         owner: () => ownerOf(context()),
         cast: () => castOf(context()),
-        loadFile, saveFile,
+        loadFile: loadToEdit, saveFile,
         saveSettings: () => context().saveSettingsDebounced(),
         saveMeta: () => context().saveMetadata(),
     });
@@ -84,16 +90,14 @@ export function createHands(context) {
 
     async function openFor(key) {
         const name = statusFile(key);
-        // 파일이 없는 것(404)과 못 읽은 것(서버 오류, 끊긴 연결)을 가른다: 못 읽은 것을 빈 기록으로 열면 다음 저장이 있던 파일을 덮는다
-        const read = async () => await loadStrict(name) ?? await loadFile(oldStatusFile(key)).catch(() => null);
         let data = null, broken = false;
-        try { data = await read(); } catch {
-            await pause(RETRY_MS);
-            try { data = await read(); } catch (error) { broken = true; console.warn('[번역] 상태창 번역 기록을 읽지 못했어요. 이번에는 저장하지 않아요', error); }
+        try { data = await loadToEdit(name) ?? await loadToEdit(oldStatusFile(key)); } catch (error) {
+            broken = true;
+            console.warn('[번역] 상태창 번역 기록을 읽지 못했어요. 이번에는 저장하지 않아요', error);
         }
         if (broken) opened.delete(key);   // 다음에 열 때 다시 읽는다
         const rec = openStatus(data);
-        const keep = saver(rec, saved => (broken ? Promise.resolve() : saveFile(name, saved)));
+        const keep = broken ? saver(rec, async () => {}) : saver(rec, saved => saveFile(name, saved), { latest: () => loadToEdit(name) });
         takeInto(key, rec);
         return { rec, save: keep.soon, flush: keep.flush };
     }
@@ -127,7 +131,7 @@ export function createHands(context) {
         const es = context().extensionSettings ?? {}, name = cardFile({ key: to });
         const first = oldLayer('card', { old: es[SETTINGS_KEY] ?? {}, styles: es[LLMT_KEY] ?? {}, owner: { key: from }, cast: castOf(context()) });
         const has = first.people.length || first.names.length || Object.keys(first.settings).length;
-        if (!has || await loadFile(name)) return false;
+        if (!has || await loadToEdit(name)) return false;
         await saveFile(name, first);
         return true;
     }
@@ -143,7 +147,7 @@ export function createHands(context) {
             await layers.saving();
             await (await opened.get(from))?.flush();   // 아직 파일에 안 적힌 줄까지 새 이름으로 가게
             const card = [cardFile({ key: from }), cardFile({ key: to })];
-            const written = await followRename([card, [statusFile(from), statusFile(to)], [oldStatusFile(from), statusFile(to)]], { load: loadFile, save: saveFile });
+            const written = await followRename([card, [statusFile(from), statusFile(to)], [oldStatusFile(from), statusFile(to)]], { load: loadToEdit, save: saveFile });
             if (!written.includes(card[1]) && await carryFirst(from, to)) written.push(card[1]);
             return written;
         } catch (error) { console.warn('[번역] 이름을 바꾼 캐릭터의 번역 자료를 새 이름으로 적지 못했어요', error); return []; }

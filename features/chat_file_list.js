@@ -529,8 +529,11 @@ async function removeChats(files) {
     else if (items.length) toastr.info(`채팅 ${items.length}개를 지웠어요`);
 }
 
+/** 그 캐릭터(그룹)에 지금 있는 채팅 이름들. 못 받으면 던진다: 없는 것으로 보면 되돌리기가 같은 이름의 지금 채팅을 덮는다 */
 async function existingNames(s) {
-    try { const res = await post('/api/chats/search', { query: '', avatar_url: s.group ? null : s.avatar, group_id: s.group || null }); return new Set((await res.json()).map(x => x.file_name)); } catch { return new Set(); }
+    const res = await post('/api/chats/search', { query: '', avatar_url: s.group ? null : s.avatar, group_id: s.group || null });
+    if (!res.ok) throw new Error(`채팅 목록을 받지 못했어요 (${res.status})`);
+    return new Set((await res.json()).map(x => x.file_name));
 }
 async function restore(id) {
     const batch = opts().trash.find(b => b.id === id);
@@ -539,7 +542,9 @@ async function restore(id) {
     const groupMod = s.group ? await import('/scripts/group-chats.js') : null;
     const group = groupMod?.groups.find(g => g.id == s.group);
     if (s.group ? !group : !c.characters.some(x => x.avatar === s.avatar)) { toastr.error(`${s.name || '그 캐릭터'}의 채팅은 되돌릴 수 없어요. 그 캐릭터나 그룹이 지금 없어요.`); return; }
-    const taken = await existingNames(s), left = [];
+    const taken = await existingNames(s).catch(e => { console.warn('[Breeze] 채팅 되돌리기', e); return null; });
+    if (!taken) { toastr.error('채팅 목록을 받지 못해서 되돌리지 않았어요. 잠시 뒤에 다시 해 주세요.'); return; }
+    const left = [];
     let done = 0;
     for (const it of batch.items) {
         try {
@@ -556,7 +561,8 @@ async function restore(id) {
         } catch (e) { console.warn('[Breeze] 채팅 되돌리기', it.file, e); left.push(it); }
     }
     const o = opts();
-    if (left.length) batch.items = left; else o.trash = o.trash.filter(b => b.id !== id);
+    const kept = o.trash.find(b => b.id === id);   // 기다리는 동안 다른 기기의 것과 합쳐지면 묶음이 새 객체로 바뀐다
+    if (left.length) { if (kept) kept.items = left; } else o.trash = o.trash.filter(b => b.id !== id);
     api.save();
     if (done) toastr.success(`채팅 ${done}개를 되돌렸어요.`);
     if (left.length) toastr.error(`${left.length}개는 되돌리지 못했어요.`);

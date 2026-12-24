@@ -127,6 +127,10 @@ export function createTranslateFlow(deps) {
      * 안 적으면 이 답의 번역 기억은 그 표기로 적혔는데 다음에는 표기가 비어 있어, 그 사람이 걸린 문단이 전부 다시 나간다.
      */
     function saveNames(names) {
+        try { fillNames(names); } catch (error) { console.warn('[번역] 이름 표기를 적어 두지 못했어요', error); }
+    }
+
+    function fillNames(names) {
         // 사람 목록은 한 번만 읽는다: 줄마다 다른 사람(id 가 겹치지 않는다: job/engine.js report.names)이라 앞 줄에서 적은 것이 뒤 줄의 판단을 바꾸지 않는다
         const people = layers.view().people;
         for (const { id, ko, names: sourceNames } of names) {

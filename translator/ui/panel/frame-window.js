@@ -97,6 +97,7 @@ export function frameWindow({ root, panel, head, api, size, fitSplit }) {
         if (!startEdge(event)) startDrag(event);
     }
     function moveDrag(event) {
+        if (!drag) panel.classList.toggle('btr-at-corner', !phone && atCorner(event));   // 모서리는 브라우저가 크기를 바꾸는 곳이라 요소가 없다: 자리로 가린다
         if (!drag || event.pointerId !== drag.id) return;
         rect = drag.edge ? widened(event.clientX) : clampRect({ ...rect, x: event.clientX - drag.dx, y: event.clientY - drag.dy });
         placePanel();

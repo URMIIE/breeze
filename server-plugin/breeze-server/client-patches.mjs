@@ -85,15 +85,25 @@ export function extensionLater(host) {
             try { await listener.call(eventSource, chat); } catch (error) { console.error('[Breeze] 나중에 켠 확장에 열린 채팅 알리기', error); }
         }
     }
-    // 화면을 그릴 틈을 주고 다음 확장으로. 길게 잡으면 움직이는 테마처럼 늘 바쁜 화면에서 확장마다 그만큼 늦게 켜짐(1초일 때 10개에 5~7초)
-    const rest = () => new Promise(done => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => done(), { timeout: 200 }) : setTimeout(done, 50)));
+    // 파일은 한꺼번에 받고(host.loadFiles), 켜는 것은 실리태번이 켜는 차례 그대로 이어서 함.
+    // 하나를 다 켠 뒤 다음 것을 받으면 확장마다 받는 시간이 쌓이고, 버튼이 하나씩 띄엄띄엄 나타남
     async function run() {
         known = new Set(listeners());
-        for (const { name, manifest, style } of waiting.splice(0)) {
-            await rest();
-            const row = begin(name, true);
+        const jobs = waiting.splice(0).map(job => ({ ...job, row: begin(job.name, true) }));
+        const tell = (done) => {
+            try { report.onProgress?.({ done, total: jobs.length, failed: jobs.filter(job => job.row.failed).map(job => titleOf(job.name)) }); } catch (error) { console.error('[Breeze] 미룬 확장 켜는 중 알리기', error); }
+        };
+        tell(0);
+        // 옮긴 글(언어 파일)은 확장 코드가 돌자마자 쓰므로 먼저 다 받음
+        await Promise.all(jobs.map(({ name, manifest }) => host.locale(name, manifest).catch(() => {})));
+        for (const job of jobs) {
+            job.loaded = host.loadFiles(job.name, job.manifest, job.style);
+            job.loaded.catch(() => {});   // 실패는 제 차례에 아래에서 다룸
+        }
+        for (const [i, { name, manifest, row, loaded }] of jobs.entries()) {
             try {
-                await host.load(name, manifest, style);
+                await loaded;
+                await host.activate(name);
             } catch (error) {
                 row.failed = true;
                 host.failed(name, manifest, error);
@@ -101,8 +111,9 @@ export function extensionLater(host) {
             end(row);
             await new Promise(done => setTimeout(done));
             await tellChat();
+            if (i === jobs.length - 1) marks.laterDone = now();
+            tell(i + 1);
         }
-        marks.laterDone = now();
         for (const ms of [1000, 3000]) setTimeout(tellChat, ms);   // 파일을 더 읽은 뒤 처리기를 거는 확장
     }
     // 준비 알림(APP_READY)이 다 돈 뒤에 켜기 시작함. 실리태번은 처리기를 하나씩 기다리며 부르고, 뒤늦게 건 처리기에 바로 알리는 값은 다 부른 뒤에야 적음.
@@ -151,12 +162,14 @@ export function extensionLater(host) {
     };
     eventSource.on(event_types.APP_READY, onReady);
 
+    const titleOf = (name) => host.manifests()[name]?.display_name || name.replace('third-party/', '');
+    // report.onProgress: 미룬 확장을 켜는 동안 몇 개째인지 받는 쪽(features/extension_later.js)이 넣어 둠
     const report = () => {
         let before = 0;
         const list = rows.map((row) => {
             const until = row.end ?? now(), ms = Math.max(0, until - Math.max(row.start, before));
             before = Math.max(before, until);
-            return { name: row.name, title: host.manifests()[row.name]?.display_name || row.name.replace('third-party/', ''), ms, later: row.later, failed: !!row.failed, fixed: fixed(row.name) };
+            return { name: row.name, title: titleOf(row.name), ms, later: row.later, failed: !!row.failed, fixed: fixed(row.name) };
         });
         return { list, marks: { ...marks }, waiting: waiting.length };
     };
@@ -177,9 +190,18 @@ const getBreezeLater = () => (breezeLater ??= extensionLater({
     manifests: () => manifests,
     chatId: () => getContext().chatId,
     style: addExtensionStyle,
-    async load(name, manifest, style) {
-        await addExtensionLocale(name, manifest).catch(() => {});
-        await Promise.all([addExtensionScript(name, manifest), style]);
+    // addExtensionScript 는 async 라 받는 대로 돎. async 를 끄면 한꺼번에 받으면서도 넣은 차례대로 돎
+    async loadFiles(name, manifest, style) {
+        const script = new Promise((resolve, reject) => {
+            if (!manifest.js) return resolve();
+            const el = document.createElement('script');
+            Object.assign(el, { id: sanitizeSelector(\`\${name}-js\`), type: 'module', async: false, src: \`/scripts/extensions/\${name}/\${manifest.js}\`, onload: resolve, onerror: reject });
+            document.body.appendChild(el);
+        });
+        await Promise.all([script, style]);
+    },
+    locale: addExtensionLocale,
+    async activate(name) {
         activeExtensions.add(name);
         await callExtensionHook(name, 'activate');
     },

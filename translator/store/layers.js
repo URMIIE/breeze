@@ -21,6 +21,9 @@ import { fold } from '../core/find.js';
 import { ID_MARK } from '../core/people.js';
 import { SETTINGS_KEY, LLMT_KEY } from './settings.js';
 import { newId } from '../../lib/util.js';
+import { clone, same } from '../../lib/settings-merge.js';
+import { keysOf, mergeLayer, samePerson } from './layer-merge.js';
+export { samePerson };
 
 export const SLOT = 'story_translation';
 export const PLACES = ['chat', 'card', 'all'];
@@ -40,14 +43,6 @@ function fill(data) {
 }
 
 // ── 사람 합치기 ──
-
-const keysOf = person => new Set((person.names || []).map(fold).filter(Boolean));
-/** 같은 사람인가: id 가 같거나 원문 표기가 하나라도 같으면(한글 표기만 같은 것은 다른 사람일 수 있어 보지 않는다) */
-export function samePerson(a, b) {
-    if (a.id && a.id === b.id) return true;
-    const mine = keysOf(a);
-    return [...keysOf(b)].some(key => mine.has(key));
-}
 
 /**
  * 사람을 뺐다고 적을 것('@id')들. 이름으로 적으면 이름이 같은 다른 사람까지 빠진다.
@@ -115,16 +110,17 @@ function mergeSettings(byPlace) {
  * @param {() => object | null} hands.meta 지금 채팅의 chat_metadata(채팅이 없으면 null)
  * @param {() => { key: string, name: string, group?: boolean, members?: string[] } | null} hands.owner 지금 캐릭터(그룹)
  * @param {() => { name: string }[]} [hands.cast] 캐릭터 · 페르소나(옛 자료를 읽을 때만)
- * @param {(name: string) => Promise<object | null>} hands.loadFile
+ * @param {(name: string) => Promise<object | null>} hands.loadFile 파일이 없으면 null, 있는데 못 읽었으면 던진다(둘을 가르지 않으면 못 읽은 파일을 빈 것으로 덮는다)
  * @param {(name: string, data: object) => Promise<any>} hands.saveFile
  * @param {() => any} hands.saveSettings
  * @param {() => Promise<any>} hands.saveMeta
  * @param {(fn: () => void) => void} [hands.later] 모아 저장할 때(기본 queueMicrotask)
  */
 export function createLayers(hands) {
-    const files = new Map();      // 파일 이름 → { data, loaded: Promise, done: 다 읽었나 }
+    const files = new Map();      // 파일 이름 → { data, base: 마지막으로 읽거나 쓴 것, loaded: Promise, done: 다 읽었나, failed: 못 읽었나 }
     const firsts = new WeakMap(); // 옛 자료로 만든 처음 값: 그 자료 객체 → { place → 값 }
     const dirty = new Map();      // 저장할 쓰는 곳 → 저장 때 견줄 것
+    const unsaved = new Set();    // 저장하지 못한 캐릭터 파일 이름: 다음 저장 때 같이 다시 쓴다
     let queued = false, saving = Promise.resolve();
     let generation = 0;           // edit 로 고칠 때마다 올린다(mark 를 다시 셀지 가리려고)
     let lastMark = null;          // { sign, value }: 마지막으로 센 mark 와 그때의 자료들
@@ -169,8 +165,10 @@ export function createLayers(hands) {
         } else {
             // 파일을 다 읽기 전에 쓰면 파일에 있던 것을 덮는다
             const entry = fileNow();
+            if (entry?.failed) { ready(); throw new Error('캐릭터 자료를 읽지 못해 저장하지 않았어요. 잠깐 뒤에 다시 해 주세요.'); }
             if (!entry?.done) throw new Error('캐릭터 자료를 아직 읽는 중이에요. 잠깐 뒤에 다시 해 주세요.');
             entry.data = data;
+            entry.base = clone(data);
         }
         return data;
     }
@@ -183,16 +181,36 @@ export function createLayers(hands) {
         later(() => { queued = false; flush(); });
     }
 
+    /**
+     * 캐릭터 파일 하나를 저장한다. 바로 앞에 파일을 다시 읽어, 그사이 다른 화면이 저장한 것이 있으면 합친 것을 쓴다.
+     * 다시 읽지 못하면 쓰지 않는다(무엇을 덮는지 모른다). 못 쓴 파일은 적어 두고 다음 저장 때 다시 쓴다
+     */
+    async function saveCard(name) {
+        const entry = files.get(name);
+        if (!entry?.data) return;
+        unsaved.add(name);
+        const theirs = await hands.loadFile(name);
+        if (isLayerData(theirs)) {
+            if (!same(theirs, entry.base)) entry.data = mergeLayer(entry.base, entry.data, theirs);
+            entry.base = theirs;
+        }
+        const saved = clone(entry.data);   // 쓰는 동안 고친 것은 다음 저장의 몫이다
+        await hands.saveFile(name, saved);
+        entry.base = saved;
+        unsaved.delete(name);
+    }
+
     /** 바뀐 쓰는 곳을 하나씩 저장한다 */
     function flush() {
-        const jobs = [...dirty.entries()];
+        const jobs = [...dirty.entries()], again = [...unsaved].filter(name => name !== dirty.get('card'));
+        jobs.push(...again.map(name => ['card', name]));
         dirty.clear();
         saving = saving.then(async () => {
             for (const [place, target] of jobs) {
                 try {
                     if (place === 'all') await hands.saveSettings();
                     else if (place === 'chat') { if (hands.meta() === target) await hands.saveMeta(); else console.warn('[번역] 채팅이 바뀌어 이 채팅 설정을 저장하지 못했어요'); }
-                    else await hands.saveFile(target, files.get(target)?.data);
+                    else await saveCard(target);
                 } catch (error) { console.warn('[번역] 저장하지 못했어요', place, error); }
             }
         });
@@ -208,19 +226,22 @@ export function createLayers(hands) {
         return out;
     }
 
-    /** 지금 캐릭터(그룹)의 파일을 읽어 둔다. 없거나 못 읽으면 빈 것으로(그때는 옛 자료의 처음 값) */
+    /** 지금 캐릭터(그룹)의 파일을 읽어 둔다. 없으면 빈 것으로(그때는 옛 자료의 처음 값). 못 읽었으면 그 파일에는 쓰지 않고, 다음에 부를 때 다시 읽는다 */
     function ready() {
         const owner = ownerNow();
         if (!owner?.key) return Promise.resolve();
         const name = cardFile(owner);
-        if (!files.has(name)) {
-            const entry = { data: null, loaded: null, done: false };
-            entry.loaded = Promise.resolve().then(() => hands.loadFile(name))
-                .then(data => { entry.data = isLayerData(data) ? data : null; }, () => { /* 없거나 못 읽음: 빈 것으로 */ })
-                .then(() => { entry.done = true; });
-            files.set(name, entry);
+        if (!files.has(name)) files.set(name, { data: null, base: null, loaded: null, done: false, failed: false });
+        const entry = files.get(name);
+        if (!entry.loaded || entry.failed) {
+            entry.failed = false;
+            entry.loaded = Promise.resolve().then(() => hands.loadFile(name)).then(data => {
+                entry.data = isLayerData(data) ? data : null;
+                entry.base = clone(entry.data);
+                entry.done = true;
+            }, error => { entry.failed = true; console.warn('[번역] 캐릭터 자료를 읽지 못했어요. 다시 읽을 때까지 저장하지 않아요', error); });
         }
-        return files.get(name).loaded;
+        return entry.loaded;
     }
 
     /** 세 쓰는 곳을 합친 지금 값 */

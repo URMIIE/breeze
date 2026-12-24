@@ -1,6 +1,6 @@
 // 확장 창 정리의 새 버전 표시 · 업데이트.
 // 겹침: 없음(따로 켜는 기능이 아니라 확장 창 정리 extension_panel.js 의 일부. 겹침 판정은 그쪽에서 함)
-// 새 버전 확인은 서버가 확장마다 저장소에 한 번씩 물어서 느림 → 확인 결과를 브라우저에 적어 두고 창을 열 땐 적어 둔 것으로 바로 표시.
+// 새 버전 확인은 저장소마다 물어야 해서 시간이 걸림 → 확인 결과를 브라우저에 적어 두고 창을 열 땐 적어 둔 것으로 바로 표시.
 //   · 실리태번이 스스로 물은 답(하루 한 번 알림 · '확장 프로그램 관리' 창)은 지나갈 때 받아 적음(따로 묻지 않음)
 //   · 실리태번이 안 물은 확장만 하루 한 번, 확장 창을 연 뒤에 뒤에서 물음
 // 자리 안 적음: fetch(여러 확장이 늘 감싸는 공용 길이라 겹쳐도 같은 일이 아님. 이 기능이 맡는 것은 주소 몇 개)
@@ -109,27 +109,49 @@ export const isChecking = () => checking;
 export function pending() { return (exts || []).filter(e => items[e.name]?.up === false).map(e => ({ name: e.name, display: e.display || e.name, listed: [...pairs.values()].includes(e.name) })); }
 
 const headers = () => SillyTavern.getContext().getRequestHeaders();
-// 새 버전 확인: force 가 아니면 최근에 확인한 확장은 건너뜀. 한 번에 셋씩
+// 서버 플러그인에 한 번에 묻기. 플러그인이 없거나 옛 버전이면 false
+async function checkTogether(list) {
+    try {
+        const res = await pluginPost('ext-versions', { extensions: list.map(e => ({ name: e.name, global: e.global })) });
+        if (!res.ok) return false;
+        const { versions } = await res.json();
+        if (active) for (const v of versions) note(v.name, v.isUpToDate);
+        return true;
+    } catch { return false; }
+}
+// 실리태번에 확장마다 묻기. 한 번에 셋씩
+async function checkOneByOne(list) {
+    let i = 0;
+    const worker = async () => {
+        while (active && i < list.length) {
+            const e = list[i++];
+            try {
+                const res = await baseFetch('/api/extensions/version', { method: 'POST', headers: headers(), body: JSON.stringify({ extensionName: e.name, global: e.global }) });
+                if (res.ok) { const d = await res.json(); if (typeof d.isUpToDate === 'boolean') note(e.name, d.isUpToDate); }
+            } catch { /* 이 확장은 다음에 */ }
+        }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+}
+// 새 버전 확인: force 가 아니면 최근에 확인한 확장은 건너뜀
 export async function check(force = false) {
     if (checking || !active) return;
     checking = true; notify?.();
     try {
         const now = Date.now(), list = (await loadExts()).filter(e => force || !items[e.name] || now - items[e.name].at > FRESH);
-        let i = 0;
-        const worker = async () => {
-            while (active && i < list.length) {
-                const e = list[i++];
-                try {
-                    const res = await baseFetch('/api/extensions/version', { method: 'POST', headers: headers(), body: JSON.stringify({ extensionName: e.name, global: e.global }) });
-                    if (res.ok) { const d = await res.json(); if (typeof d.isUpToDate === 'boolean') note(e.name, d.isUpToDate); }
-                } catch { /* 이 확장은 다음에 */ }
-            }
-        };
-        await Promise.all([worker(), worker(), worker()]);
+        if (list.length && !await checkTogether(list)) await checkOneByOne(list);
     } finally { checking = false; notify?.(); }
 }
 // 확장 창을 연 뒤 조금 있다가(창 여는 일과 겹치지 않게) 하루 치 확인
 export function checkSoon() { clearTimeout(checkTimer); checkTimer = setTimeout(() => check(false), 2500); }
+
+// 까닭마다 할 일이 붙어 오는데, 할 일이 같은 까닭이 여럿이면 마지막 까닭 뒤에 한 번만 씀
+function reasonLines(causes) {
+    return causes.map(({ text, fix }, i) => {
+        const saidLater = causes.slice(i + 1).some(next => next.fix === fix);
+        return saidLater ? text : `${text} ${fix}`;
+    });
+}
 
 // 업데이트가 실패하면 실리태번은 'Internal Server Error' 한 줄만 줌 → 서버 플러그인이 그 확장 폴더의 git 상태를 읽어 찾은 까닭과 할 일.
 // 플러그인이 없거나 옛 버전이면 null(실리태번 글을 그대로 보임)
@@ -137,7 +159,7 @@ async function failReason(e) {
     try {
         const res = await pluginPost('ext-update-why', { extensionName: e.name, global: e.global });
         const causes = res.ok ? (await res.json())?.causes : null;
-        return Array.isArray(causes) && causes.length ? causes.map(c => esc(`${c.text} ${c.fix}`)).join('<br>') : null;
+        return Array.isArray(causes) && causes.length ? reasonLines(causes).map(esc).join('<br>') : null;
     } catch { return null; }
 }
 

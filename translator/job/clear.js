@@ -13,7 +13,7 @@ import { viewOf, detach } from '../store/message.js';
 /** 번역이 붙은 칸들: 메시지의 extra 와 스와이프 사본마다의 extra(지금 보는 것이 아닌 스와이프도) */
 function translatedExtras(message) {
     const copies = Array.isArray(message?.swipe_info) ? message.swipe_info.map(info => info?.extra) : [];
-    return [message?.extra, ...copies].filter(extra => extra && typeof extra === 'object' && viewOf({ extra }) !== 'none');
+    return [message?.extra, ...copies].filter(extra => extra && typeof extra === 'object' && (viewOf({ extra }) !== 'none' || extra.llmt_reasoning));
 }
 
 /** 번역이 붙은 메시지들: [{ id, extras }] */

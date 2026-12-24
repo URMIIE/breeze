@@ -58,8 +58,12 @@ export async function showChangelog() {
         document.addEventListener('click', foldChangelog, true);
     }
     document.querySelectorAll('.etk-launch-count.etk-new').forEach(x => x.classList.remove('etk-new'));
+    // 눈 장면은 그 버전의 내역을 열 때만 받음. 못 받으면 장면 없이 엶
+    const snow = shown[0].scene === 'snow' ? await import('./changelog_snow.js').catch(() => null) : null;
     ctx().callGenericPopup(html, ctx().POPUP_TYPE.TEXT, '', { wide: false, allowVerticalScrolling: true });
-    popupDrag([...document.querySelectorAll('dialog.popup .etk-changelog')].at(-1));
+    const box = [...document.querySelectorAll('dialog.popup .etk-changelog')].at(-1);
+    snow?.addSnow(box);
+    popupDrag(box);
 }
 
 // 내역 창의 접는 묶음: 그냥 details 는 한 번에 툭 열리고 닫혀서, 높이를 부드럽게 늘이고 줄이며 열고 닫음

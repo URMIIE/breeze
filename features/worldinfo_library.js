@@ -13,7 +13,7 @@ import { accountStorage } from '../../../../util/AccountStorage.js';
 import { start as lightStart, stop as lightStop } from './light_worldinfo.js';   // 한 쪽에 항목을 전부 넣으므로 화면 밖 항목을 안 그리는 받침이 꼭 필요(그 기능을 따로 꺼 두어도 여기서 켬)
 import { chat_metadata } from '../../../../../script.js';
 import { power_user } from '../../../../power-user.js';
-import { esc, idle, nfc } from '../lib/util.js';
+import { esc, idle, nfc, onlyOneFolder } from '../lib/util.js';
 import { overlapFor } from '../lib/overlap.js';
 import { eventGroup } from '../lib/events.js';
 import { WI_FIRED_KEY } from '../lib/shared-keys.js';
@@ -314,6 +314,7 @@ function renderSide() {
     if (side.querySelector('.etk-wip-fname') === document.activeElement) return;   // 폴더 이름을 치는 중엔 다시 그리지 않음(다른 이벤트로 다시 그리면 친 글이 사라졌음)
     const o = opts(), names = [...world_names], cur = currentBook();
     for (const f of o.folders) f.books = f.books.filter(n => names.includes(n));
+    onlyOneFolder(o.folders, 'books');
     const inFolder = new Set(o.folders.flatMap(f => f.books));
     if (!side.querySelector('.etk-wip-sidehead')) {
         // 휴대폰 맨 위 한 줄: 월드인포 고르기 · 더 보기(새 항목 + 는 ⋯ 안 실리태번 줄에)(실리태번 버튼 줄은 ⋯ 안으로)

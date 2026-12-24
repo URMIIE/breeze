@@ -30,11 +30,18 @@
 /* PC: 옮기고 크기를 바꾸는 창(자리와 크기는 frame.js 가 정한다) */
 .btr-frame-pc .btr-frame-panel { resize: both; min-width: 340px; min-height: 360px; }
 
-/* 옆 가장자리: 끌면 폭만 바뀐다. 보이는 것 없이 커서만 바뀐다. 오른쪽 아래 모서리의 크기 바꾸는 곳을 덮지 않게 그 위에서 끝난다 */
+/* 옆 가장자리: 끌면 폭만 바뀐다. 마우스를 올리면 그 변에 얇은 선이 보인다. 오른쪽 아래 모서리의 크기 바꾸는 곳을 덮지 않게 그 위에서 끝난다 */
 .btr-frame .btr-frame-edge { position: absolute; top: 14px; bottom: 18px; width: 6px; z-index: 2; cursor: ew-resize; touch-action: none; }
 .btr-frame .btr-frame-edge[data-edge="left"] { left: 0; }
 .btr-frame .btr-frame-edge[data-edge="right"] { right: 0; }
 .btr-frame-phone .btr-frame-edge { display: none; }
+/* 패널에는 테두리가 없어서 선은 위에 겹쳐 그린다(둥근 모서리까지 이어지게 패널과 같은 모양) */
+@media (hover: hover) {
+    .btr-frame-pc .btr-frame-panel::after { content: ''; position: absolute; inset: 0; z-index: 3; border: 1px solid transparent; border-radius: inherit; pointer-events: none; }
+    .btr-frame-pc .btr-frame-panel:is(:has(> [data-edge="right"]:is(:hover, :active)), .btr-at-corner:hover)::after { border-right-color: var(--etk-grab-line); }
+    .btr-frame-pc .btr-frame-panel:has(> [data-edge="left"]:is(:hover, :active))::after { border-left-color: var(--etk-grab-line); }
+    .btr-frame-pc .btr-frame-panel.btr-at-corner:hover::after { border-bottom-color: var(--etk-grab-line); }
+}
 
 /* 머리: PC 는 가장자리 여백 24(시안 '머리 20 24 16', 닫기 24 x 24) */
 .btr-frame .btr-frame-head { min-height: 44px; }

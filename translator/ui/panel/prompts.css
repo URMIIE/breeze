@@ -61,6 +61,8 @@
 
 /* 세 칸 아래 온도 안내: 한 문장, 온 폭 */
 .btr-plan .btr-connection .btr-temp-note { margin-top: 8px; }
+/* 바탕 면 안에서는 위 세 줄의 아래 여백(8px)이 이미 있어 위만 넓고 아래는 좁았다: 아래로 옮긴다 */
+.btr-plan.fix .btr-connection .kids .btr-temp-note { margin: 0 0 8px; }
 /* 세 칸의 글자 크기를 같게: 고르는 칸만 작게 보였다 */
 .btr-plan.fix .btr-connection .three .sel, .btr-plan.fix .btr-connection .three .sel > *, .btr-plan.fix .btr-connection .three .input { font-size: 14px; }
 /* 추론 강도: 그 자리에 긴 목록을 펴지 않고 브라우저의 고르는 칸으로 띄운다(화면을 밀어내지 않게) */

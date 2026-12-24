@@ -76,7 +76,7 @@ const awayAnswerKey = row => fingerprint(`away\u0000${row.index}\u0000${row.sent
 /** 다른 채팅에 있는 동안 받은 번역 그대로(text · 문단 짝)를 기억 저장소에 둔다. memory: store/memory.js createMemory 의 것 */
 export async function keepAnswer(memory, row, out) {
     if (!memory || typeof out?.text !== 'string') return;
-    memory.put(awayAnswerKey(row), JSON.stringify({ text: out.text, pairs: out.pairs ?? null }));
+    memory.put(awayAnswerKey(row), JSON.stringify({ text: out.text, pairs: out.pairs ?? null, reasoning: out.reasoning ?? null }));
     await memory.flush();
 }
 
@@ -133,7 +133,7 @@ export function createReturn(deps) {
         const id = chatName(deps.context()) === chat ? (deps.context().chat || []).indexOf(message) : -1;
         if (out && (id < 0 || viewOf(message) !== 'none' || deps.busy(message))) return wait(row, '읽는 사이 채팅이나 답이 바뀜');
         if (!out) return drop(row, plan ? '받은 번역이 저장소에 없고 문단 기억도 모자람' : '번역 재료를 못 만듦');
-        attach(message, { text: replaceBanned(out.text), pairs: out.pairs, hash: String(deps.hash(plan.original)) });
+        attach(message, { text: replaceBanned(out.text), pairs: out.pairs, hash: String(deps.hash(plan.original)), reasoning: out.reasoning });
         deps.onAttached?.(id, message);
         awayLog(`붙임 #${id}`);
         return 'attached';

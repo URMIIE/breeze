@@ -59,7 +59,7 @@ function promptFor(s, lang) {
 
 /**
  * @param {object} extensionSettings 실리태번 extension_settings
- * @returns {{ profileId: string, model: string, temperature: number | null, keepKorean: boolean, bookNewReplies: boolean, holdOnServer: boolean,
+ * @returns {{ profileId: string, model: string, temperature: number | null, keepKorean: boolean, bookNewReplies: boolean, holdOnServer: boolean, translateReasoning: boolean,
  *   stallFirst: number, stallIdle: number, stallRetries: number, reasoning: string, userRules: string[], charRules: Record<string, string[]>, prompt: (lang: string) => { title: string, text: string } }}
  *   최대 토큰 칸은 읽지 않는다(요청마다 보내는 글에 맞춰 정한다: send/room.js). stallFirst · stallIdle 초, 0 이면 그 시계를 걸지 않음. reasoning '' = 프로필의 값 그대로
  */
@@ -77,6 +77,8 @@ export function readSettings(extensionSettings) {
         bookNewReplies: s.book_new_replies === true,
         // 번역 이어 받기(기본 꺼짐): 번역 요청을 breeze 서버 플러그인이 끝까지 받게 한다(send/held.js). 플러그인이 없으면 켜 있어도 쓰지 않는다
         holdOnServer: s.hold_on_server === true,
+        // 추론도 같이 번역(기본 꺼짐): 답을 번역하는 요청에 추론 칸 글도 싣는다(job/reasoning.js)
+        translateReasoning: s.translate_reasoning === true,
         // 번역 끝나면 첫 줄로(기본 켜짐, ui/message/jump-top.js). 옵션은 번역 설정에
         topWhenDone: s.top_when_done !== false,
         // 첫 글을 기다리는 한도(초). 기본은 걸지 않는다(0): 추론을 흘려 주지 않는 모델은 긴 답 앞에서 오래 조용한데,

@@ -33,6 +33,8 @@ import { sourceLanguage } from '../core/lang.js';
  *   본문과 같은 요청에 실어 보낼 글(화면 글자). 실어 보냈으면 sent 를 true 로 적는다. optional: 앞에서부터 이 수만큼은 답이 안 와도 되는 글.
  *   above: 화면에서 본문 위에 있는 글이라 본문 앞에 싣는다. onBody: 본문 조각의 번역을 받을 때마다 알린다(화면 프레임에 옮겨 그린 본문 줄을 바로 입히게).
  *   mark · undo: 받는 중에 넘긴 답을 번호가 어긋난 답이면 되돌린다(mark 가 준 자리 뒤로 적은 것)
+ * @param {{ text: string, hold: RegExp[], got: Map<string, string>, note: (from: number, to: number) => string }} [job.reasoning]
+ *   요청 맨 뒤에 같이 실을 추론(job/reasoning.js). 본문처럼 문단으로 나누고 가린다. 안 온 문단은 원문으로 두고 failed 에 세지 않는다
  * @param {boolean} [job.whole] 글을 나누지 않고 한 조각으로 보낸다(원문과 기존 번역을 묶어 보내 고친 번역 하나를 받을 때). hold 는 그 조각 안에서 가린다
  * @param {(event: object) => void} [job.onEvent] 진행 이벤트: start · group · piece(text() = 지금까지의 글) · end
  * @param {(piece: { index: number, src: string, text: string }) => void} [job.onPiece] 조각이 닫힐 때마다
@@ -60,8 +62,7 @@ export async function translate(job) {
 }
 
 /** 원문을 조각으로 나누고, 이미 번역이 있는 조각을 채우고, 보낼 조각을 가려 둔다 */
-function plan(job) {
-    const { text, hold = [], cover = [], skip, have = () => undefined, whole = false } = job;
+function layout({ text, hold = [], cover = [], skip, have = () => undefined, whole = false }) {
     const pieces = whole ? [{ kind: 'text', src: text, holds: [], wrap: '' }] : split(text, { hold, skip }).map(piece => ({ ...piece }));
     const todo = [];
     pieces.forEach((piece, index) => {
@@ -71,8 +72,16 @@ function plan(job) {
         const masked = whole ? mask(piece, hold, { shared: true }) : mask(piece, cover);
         if (hasBody(masked)) todo.push({ index, masked });
     });
+    return { pieces, todo };
+}
+
+/** 번역 한 번의 상태 */
+function plan(job) {
+    const { reasoning } = job;
     return {
-        pieces, todo, lang: job.lang ?? sourceLanguage(text), shape: job.shape, extras: job.extras, requests: 0, repaired: 0,
+        ...layout(job), lang: job.lang ?? sourceLanguage(job.text),
+        reasoning: reasoning ? { ...reasoning, ...layout({ text: reasoning.text, hold: reasoning.hold, skip: job.skip, have: src => reasoning.got.get(src) }) } : null,
+        shape: job.shape, extras: job.extras, requests: 0, repaired: 0,
         parts: job.parts, send: job.send, signal: job.signal, outputTokens: job.outputTokens ?? 0,
         onEvent: job.onEvent ?? (() => {}), onPiece: job.onPiece ?? (() => {}),
     };
@@ -86,7 +95,14 @@ function snapshot(run) {
         text: join(run.pieces, done), lang: run.lang, pieces: run.pieces,
         failed: run.todo.filter(item => !done.has(item.index)).map(item => item.index),
         requests: run.requests, repaired: run.repaired, shifted: Boolean(run.shifted),
+        reasoning: reasoningSnapshot(run.reasoning),
     };
+}
+
+/** 지금까지 받은 추론 번역(못 받은 문단은 원문). 하나도 못 받았으면 null */
+function reasoningSnapshot(reasoning) {
+    const done = new Map((reasoning?.pieces ?? []).map((piece, i) => [i, piece.out]).filter(([, text]) => typeof text === 'string'));
+    return done.size ? { source: reasoning.text, text: join(reasoning.pieces, done), pieces: reasoning.pieces } : null;
 }
 
 const shownOf = person => person?.ko || person?.names?.[0] || '';
@@ -137,6 +153,15 @@ function accept(run, item, got, table) {
     run.onEvent({ type: 'piece', index: item.index, done, text: () => snapshot(run).text });
 }
 
+/** 추론 문단 하나의 답을 붙인다 */
+function acceptReasoning(reasoning, item, got) {
+    const piece = reasoning.pieces[item.index];
+    if (typeof piece.out === 'string') return;
+    piece.out = item.masked.head + unmask(restoreData(item.masked.body, got.text), item.masked).text + item.masked.tail;
+    piece.from = 'model';
+    reasoning.got.set(piece.src, piece.out);
+}
+
 // 문단마다 짝인 목록을 덧붙인 글 수(first)만큼 앞에 빈칸으로 밀기
 function padFilling(filling, first) {
     for (const key of ['known', 'previous']) if (first && Array.isArray(filling[key])) filling[key] = [...Array(first).fill(''), ...filling[key]];
@@ -151,24 +176,28 @@ function settleSuspect(done, items, first, doubtful) {
 }
 /**
  * 조각 묶음 하나를 보내고 답을 붙인다. 끊긴 답 · 빠진 조각은 다시 받지 않는다(받은 데까지만).
- * @param {{ extras?: object }} [o] extras: 본문 조각과 같은 요청으로 실어 보내는 글(화면 글자). 보통 본문 조각 뒤에,
+ * @param {{ extras?: object, reasoning?: object }} [o] extras: 본문 조각과 같은 요청으로 실어 보내는 글(화면 글자). 보통 본문 조각 뒤에,
  *   화면에서 본문 위에 있으면(extras.above) 본문 조각 앞에 싣는다: 답은 요청 차례로 오므로 화면 위쪽 글부터 받는다. 답은 extras.onExtra 로 넘긴다
+ *   reasoning: 맨 뒤에 싣는 추론(run.reasoning)
  */
-async function sendRound(run, items, { extras = null } = {}) {
+async function sendRound(run, items, { extras = null, reasoning = null } = {}) {
     const own = items.map(item => item.masked.body), more = extras?.bodies ?? [];
     const above = more.length > 0 && Boolean(extras.above);
-    const bodies = above ? [...more, ...own] : [...own, ...more];
+    const thoughts = reasoning?.todo ?? [], thoughtBodies = thoughts.map(item => item.masked.body);
+    const bodies = [...(above ? [...more, ...own] : [...own, ...more]), ...thoughtBodies];
     // 요청 안 자리: 본문 조각은 first 부터, 덧붙인 글은 extraAt 부터
-    const first = above ? more.length : 0, extraAt = above ? 0 : own.length;
+    const first = above ? more.length : 0, extraAt = above ? 0 : own.length, thoughtAt = own.length + more.length;
     const isOwn = k => k >= first && k < first + items.length;
     const cells = items.map((item, i) => (run.pieces[item.index].kind === 'cell' ? first + i : -1)).filter(i => i >= 0);
+    thoughts.forEach((item, i) => { if (reasoning.pieces[item.index].kind === 'cell') cells.push(thoughtAt + i); });
     // 말한 사람을 적게 할지: 이름표 없는 대사 줄이 있을 때만(본문 형식일 때). 사람 묶음의 글자도 이때만 싣는다
     const marks = (!run.shape || run.shape === SHAPE) && needsMarks(own);
-    const filling = run.parts({ lang: run.lang, bodies: own, source: own.join('\n\n'), sources: items.map(item => run.pieces[item.index].src), marks });
+    const filling = run.parts({ lang: run.lang, bodies: own, source: [...own, ...thoughtBodies].join('\n\n'), sources: items.map(item => run.pieces[item.index].src), marks });
     // 문단마다 짝인 목록(말한 사람, 앞 번역)은 본문 조각 차례다: 덧붙인 글이 앞에 실리면 그 수만큼 빈칸을 앞에 둔다.
     //   안 밀었더니 대사마다 몇 문단 뒤 대사의 사람이 적혀 나가, 말한 사람이 둘로 저장됐다
     padFilling(filling, first);
     if (more.length) filling.notes = [...(filling.notes ?? []), extras.note(extraAt + 1, extraAt + more.length)];
+    if (thoughts.length) filling.notes = [...(filling.notes ?? []), reasoning.note(thoughtAt + 1, thoughtAt + thoughts.length)];
     // 답의 글자를 풀 표: 넘겨받은 것, 없으면 사람 묶음 글에서 글자 → 이름(이름은 부르는 쪽이 사람으로 다시 찾는다)
     const table = filling.letters ?? lettersOfBlock(filling.people);
     const built = build({ ...filling, bodies, marks, cells, ...(run.shape ? { shape: run.shape } : {}) });
@@ -186,7 +215,8 @@ async function sendRound(run, items, { extras = null } = {}) {
     // 조각 번호가 본문 것이면 본문에 붙이고, 덧붙인 글이면 그쪽으로 넘긴다(받는 중에 넘긴 것은 끝에서 다시 넘기지 않는다)
     const given = new Set();
     const take = (k, got) => {
-        if (isOwn(k)) accept(run, items[k - first], got, table);
+        if (k >= thoughtAt) { if (got?.text) acceptReasoning(reasoning, thoughts[k - thoughtAt], got); }
+        else if (isOwn(k)) accept(run, items[k - first], got, table);
         else if (got?.text && !given.has(k)) { given.add(k); extras.onExtra(k - extraAt, got.text); }
     };
     const done = finish(await run.send(built.text, { fixed: built.fixed, signal: run.signal, onText }), bodies.length);
@@ -201,11 +231,15 @@ async function sendRound(run, items, { extras = null } = {}) {
     //   본문의 끝은 번호가 다 온 답과 같이 끝 모양으로만 본다(안 그러면 그 문단을 빠뜨린 답마다 본문 마지막 문단이 원문으로 남는다)
     // 아래 번호(last · suspect · missing · doubtful)는 모두 요청 안 자리다
     const last = first + items.length - 1, doubtful = new Set();
-    const spared = done.cut && more.length === (extras?.optional ?? 0) && done.missing.every(k => !isOwn(k));
+    //   맨 뒤에 실은 추론만 빠진 답도 같다: 본문과 화면 글자는 번호가 다 왔다
+    const onlyThoughtsMissing = thoughts.length > 0 && done.missing.every(k => k >= thoughtAt);
+    const spared = done.cut && (onlyThoughtsMissing || (more.length === (extras?.optional ?? 0) && done.missing.every(k => !isOwn(k))));
     if (done.cut && !spared && done.suspect >= shown && isOwn(done.suspect)) {
         settleSuspect(done, items, first, doubtful);
     }
-    if ((spared || (!done.cut && (!more.length || above))) && done.pieces[last] && cutShort(items[items.length - 1].masked.body, done.pieces[last].text)) doubtful.add(last);
+    // 추론에서 끊겼으면 쓰다 만 마지막 문단은 붙이지 않는다(원문으로 남는다)
+    if (done.cut && done.suspect >= Math.max(shown, thoughtAt)) doubtful.add(done.suspect);
+    if ((spared || (!done.cut && !thoughts.length && (!more.length || above))) && done.pieces[last] && cutShort(items[items.length - 1].masked.body, done.pieces[last].text)) doubtful.add(last);
     done.pieces.forEach((got, i) => { if (got && !doubtful.has(i)) take(i, got); });
     return { cut: (done.cut && !spared) || doubtful.size > 0 };
 }
@@ -217,6 +251,12 @@ async function sendRound(run, items, { extras = null } = {}) {
  */
 function dropRound(run, items, mark = 0) {
     run.extras?.undo?.(mark);
+    for (const piece of run.reasoning?.pieces ?? []) {
+        if (piece.from !== 'model') continue;
+        run.reasoning.got.delete(piece.src);
+        delete piece.out;
+        delete piece.from;
+    }
     for (const item of items) {
         const piece = run.pieces[item.index];
         if (piece.from !== 'model') continue;
@@ -235,13 +275,16 @@ const withoutHalfMark = text => String(text ?? '').replace(HALF_HEAD, '').replac
 
 /** 출력 한도에 맞춰 묶어 차례로 보낸다. 못 받은 조각은 저절로 다시 보내지 않는다 */
 async function sendGroups(run) {
-    const order = groups(run.todo.map(item => item.masked.body), run.outputTokens, run.lang);
+    const order = run.todo.length ? groups(run.todo.map(item => item.masked.body), run.outputTokens, run.lang) : [];
+    // 본문은 기억에 다 있고 추론만 남았으면 추론만 보낸다
+    if (!order.length && run.reasoning?.todo.length) order.push([]);
     if (order.length > 1) run.onEvent({ type: 'group', count: order.length });
     for (const [n, group] of order.entries()) {
         if (run.signal?.aborted) throw Object.assign(new Error('멈췄어요.'), { name: 'AbortError' });
         // 덧붙이는 글은 마지막 묶음에 한 번만 싣는다(보낼 본문 조각이 하나도 없으면 싣지 않는다: 부르는 쪽이 따로 보낸다)
-        const extras = n === order.length - 1 && run.extras?.bodies.length ? run.extras : null;
+        const last = n === order.length - 1;
+        const extras = last && group.length && run.extras?.bodies.length ? run.extras : null;
         // 끊긴 답은 저절로 이어 받지 않는다: 받은 데까지만 쓰고, 남은 조각은 못 받은 것으로 남는다(다시 누르면 남은 것만 나간다)
-        await sendRound(run, group.map(i => run.todo[i]), { extras });
+        await sendRound(run, group.map(i => run.todo[i]), { extras, reasoning: last ? run.reasoning : null });
     }
 }

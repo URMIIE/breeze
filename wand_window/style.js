@@ -138,6 +138,7 @@ html.bw-probe #extensionsMenu {
 .bw-sheet[hidden] { display: none; }
 .bw-split { flex: none; height: 12px; margin: -6px 0; display: grid; place-items: center; cursor: ns-resize; touch-action: none; position: relative; z-index: 1; }
 .bw-split::before { content: ''; width: 30px; height: 3px; border-radius: 2px; background: currentColor; opacity: .3; }
+@media (hover: hover) { .bw-split::before { width: 100%; height: 1px; border-radius: 0; opacity: .16; } .bw-split:is(:hover, :active)::before { background: var(--etk-grab-line); opacity: 1; } }
 #bw_win:not(.bw-editing) .bw-split { display: none; }   /* 꾸미는 동안만(폴더를 열면 줄과 설정 칸 사이에 폴더 칸이 끼어, 옆 칸을 보는 규칙으로는 안 숨었다) */
 /* 휴대폰 꾸미기 칸 위 막대: 끌어 칸 높이를 바꾸고 아래로 확 내리면 꾸미기를 마침(wand_window.js). 머리 줄 손잡이와 같은 모양 */
 .bw-tip { opacity: .8; line-height: 1.45; }

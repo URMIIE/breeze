@@ -24,7 +24,7 @@ import { split, join, isSent } from '../core/split.js';
 import * as people from '../core/people.js';
 import * as terms from '../core/terms.js';
 import { isKorean } from '../core/lang.js';
-import { record, mark, reusable, dependsOf as recordedDepends } from '../store/pairs.js';
+import { record, mark, reusableInOrder } from '../store/pairs.js';
 import { paragraphKey, fingerprint } from '../store/memory.js';
 import { sentBodies, speechNote } from '../core/request.js';
 import { readNames, lastSaid } from '../core/reply.js';
@@ -32,6 +32,15 @@ import { fold } from '../core/find.js';
 
 /** 이름 → 짝 기록에 적을 것(사람 목록에 있으면 그 사람의 id, core/people.js recordOf) */
 const recordName = cast => name => people.recordOf(cast, name);
+
+/**
+ * 문단 원문만 받는 함수로 바꾸되, 같은 원문이 몇 번째로 나왔는지(0부터)를 세어 fn 에 같이 넘긴다.
+ * 한 답에 원문이 같은 문단이 여럿이면 번역이 저마다 다를 수 있다. 글의 문단을 차례대로 한 번씩 물을 때만 맞는다
+ */
+function inOrder(fn) {
+    const seen = new Map();
+    return src => { const nth = seen.get(src) ?? 0; seen.set(src, nth + 1); return fn(src, nth); };
+}
 
 // 번역 일(job/run.js)을 거치지 않고 넘겨받는 '그대로 쓸 번역': 그 답의 뺄 글 규칙 목록(엔진까지 같은 배열로 온다)에 달아 둔다
 const offered = new WeakMap();
@@ -52,8 +61,8 @@ export function offerPrior(hold, prior) {
  */
 function fromPrior(p) {
     const prior = p.fresh ? null : p.prior ?? offered.get(p.hold) ?? null;
-    return src => {
-        const got = prior?.get(mark(src));
+    return (src, nth = 0) => {
+        const rows = [prior?.get(mark(src)) ?? []].flat(), got = rows[Math.min(nth, rows.length - 1)];
         if (typeof got?.text !== 'string' || (got.depends && !stillHolds(p, src, got.depends))) return undefined;
         return { text: /^\s*/.exec(src)[0] + got.text.trim() + /\s*$/.exec(src)[0], who: got.depends?.[0] ?? null };
     };
@@ -98,10 +107,10 @@ function speakerIds(cast, piece) {
 
 /**
  * 이 문단의 '걸린 것' 기록: [말한 사람 id 또는 null, 그때의 지문]. 기억 줄과 짝 기록에 같이 적어 두고, 쓸 때 지금 설정으로 다시 만든 지문과 견준다.
- * 기억 · 그대로 쓸 번역에서 채운 조각은 모델 답이 없어 그 줄에 적혀 있던 말한 사람을 쓴다(reused: 문단 원문 → 말한 사람)
+ * 기억 · 그대로 쓸 번역에서 채운 조각은 모델 답이 없어 그 줄에 적혀 있던 말한 사람을 쓴다(reused: 문단 원문 → 채운 차례대로 말한 사람. 하나씩 꺼내 쓴다)
  */
 const dependsOf = (p, piece, reused = new Map()) => {
-    const who = piece.from === 'model' ? speakerIds(p.people ?? [], piece) : reused.get(piece.src) ?? null;
+    const who = piece.from === 'model' ? speakerIds(p.people ?? [], piece) : reused.get(piece.src)?.shift() ?? null;
     return [who, paragraphMark(p, piece.src, who)];
 };
 /** 적어 둔 '걸린 것'이 지금도 같은가 */
@@ -109,7 +118,9 @@ const dependsOf = (p, piece, reused = new Map()) => {
 const stillHolds = (p, src, [who, mark]) => paragraphMark(p, src, who) === mark || paragraphMark(p, src, who, { listOrder: true }) === mark;
 
 /** 걸린 것을 적어 넣는 키: 문단 원문 + 설정 지문(사람 · 용어는 값에 적은 지문으로 견준다) */
-const dependKey = (p, src) => paragraphKey(src, `${p.memory.mark}|who`);
+// 한 답에서 같은 원문이 또 나온 문단(nth 가 1부터)은 키를 따로 쓴다. 답의 일부만 보낼 때는 답 전체에서의 차례(p.turns)로 바꾼다
+const turnOf = (p, src, nth) => p.turns?.get(src.trim())?.[nth] ?? nth;
+const dependKey = (p, src, nth = 0) => { const turn = turnOf(p, src, nth); return paragraphKey(src, `${p.memory.mark}|who${turn ? `|${turn}` : ''}`); };
 
 /**
  * 걸린 것을 따로 적지 않은 옛 기억 줄의 키들(앞의 것부터). 읽기만 하고 새로 넣지 않는다.
@@ -122,7 +133,15 @@ function oldKeysOf(p, src) {
     return [paragraphKey(src, `${mark}|${paragraphMark(p, src, null, { listOrder: true })}`), paragraphKey(src, mark), ...(oldMark ? [paragraphKey(src, oldMark)] : [])];
 }
 
-const keysOf = (p, src) => [dependKey(p, src), ...oldKeysOf(p, src)];
+/**
+ * 이 문단의 기억을 찾을 키들: 걸린 것을 적은 줄(제 차례의 것, 없으면 첫 번째 것)과 옛 줄.
+ * 다시 번역에서는 제 차례의 것만 본다: 새로 받으려는 문단에 다른 문단의 번역이 들어가지 않고, 지울 때도 다른 문단의 것은 남는다
+ */
+const keysOf = (p, src, nth) => {
+    const own = [dependKey(p, src, nth)];
+    if (nth && !p.redo) own.push(dependKey(p, src));
+    return { own, old: oldKeysOf(p, src) };
+};
 
 /** 걸린 것을 적은 기억 줄의 값 → { 번역, 말한 사람 }(지금 설정과 맞지 않거나 형식이 다르면 undefined) */
 function fromDependRow(p, src, value) {
@@ -132,21 +151,21 @@ function fromDependRow(p, src, value) {
     return stillHolds(p, src, row.d) ? { text: row.t, who: row.d[0] } : undefined;
 }
 
-/** 기억에서 이 글의 문단들을 미리 찾아 둔다(엔진은 문단마다 바로 답을 받아야 해서) → 문단 원문 → { 번역, 말한 사람(옛 줄은 null) } */
+/** 기억에서 이 글의 문단들을 미리 찾아 둔다(엔진은 문단마다 바로 답을 받아야 해서) → 문단 원문 → 나온 차례대로 { 번역, 말한 사람(옛 줄은 null) }(없으면 undefined) */
 async function recall(p, skip) {
     const found = new Map();
     if (!p.memory) return found;
     const sources = split(p.text, { hold: p.hold, skip }).filter(isSent).map(piece => piece.src);
-    const keys = sources.map(src => keysOf(p, src));
+    const keys = sources.map(inOrder((src, nth) => keysOf(p, src, nth))), all = keys.flatMap(({ own, old }) => [...own, ...old]);
     // 새로 받을 때는 이 문단들의 옛 기억을 먼저 지운다: 도중에 끊겨 이어 받을 때 이번에 받은 것만 남아 있게
-    if (p.fresh) { await p.memory.store.forget(keys.flat()); return found; }
-    const got = await p.memory.store.getMany(keys.flat(), { chat: p.memory.chat });
+    if (p.fresh) { await p.memory.store.forget(all); return found; }
+    const got = await p.memory.store.getMany(all, { chat: p.memory.chat });
     sources.forEach((src, i) => {
-        const [first, ...old] = keys[i];
-        const row = got.has(first) ? fromDependRow(p, src, got.get(first)) : undefined;
+        const { own, old } = keys[i];
+        const row = own.filter(k => got.has(k)).map(k => fromDependRow(p, src, got.get(k))).find(Boolean);
         const hit = row ? null : old.find(k => got.has(k));
-        if (row) found.set(src, row);
-        else if (hit) found.set(src, { text: got.get(hit), who: null });
+        if (!found.has(src)) found.set(src, []);
+        found.get(src).push(row ?? (hit ? { text: got.get(hit), who: null } : undefined));
     });
     return found;
 }
@@ -157,7 +176,7 @@ async function recall(p, skip) {
  */
 export async function remembered(plan) {
     const found = await recall({ ...plan, text: plan.original }, plan.keepKorean ? isKorean : undefined);
-    return new Set(found.keys());
+    return new Set([...found].filter(([, rows]) => rows.every(Boolean)).map(([src]) => src));
 }
 
 /**
@@ -171,10 +190,12 @@ export async function forget(plan) {
 /** 이번에 모델에게 받은 문단을 기억에 적는다(끝까지 받았든 도중에 끊겼든) */
 async function remember(p, pieces) {
     if (!p.memory) return;
-    for (const piece of pieces ?? []) {
+    const keyOf = inOrder((src, nth) => dependKey(p, src, nth));
+    for (const piece of (pieces ?? []).filter(isSent)) {
+        const key = keyOf(piece.src);   // 적지 않을 조각도 차례는 센다
         if (piece.from !== 'model' || typeof piece.out !== 'string' || piece.patched || piece.doubt?.length) continue;
         if (piece.out.trim() === piece.src.trim()) continue;
-        p.memory.store.put(dependKey(p, piece.src), JSON.stringify({ t: piece.out, d: dependsOf(p, piece) }), { chat: p.memory.chat });
+        p.memory.store.put(key, JSON.stringify({ t: piece.out, d: dependsOf(p, piece) }), { chat: p.memory.chat });
     }
     await p.memory.store.flush();
 }
@@ -241,15 +262,16 @@ function learnedNames(answers, pieces) {
 export async function rememberEdited(plan, saved, before, after) {
     if (!plan?.memory || !saved) return 0;
     const p = { ...plan, text: plan.original };
-    const was = reusable(saved, before, p.hold), now = reusable(saved, after, p.hold), depends = recordedDepends(saved);
+    const was = reusableInOrder(saved, before, p.hold, p.text), now = reusableInOrder(saved, after, p.hold, p.text);
+    const rowAt = inOrder((src, nth) => ({ key: dependKey(p, src, nth), old: was.get(mark(src))?.[nth], row: now.get(mark(src))?.[nth] }));
     const sources = split(p.text, { hold: p.hold, skip: plan.keepKorean ? isKorean : undefined }).filter(isSent).map(piece => piece.src);
     let count = 0;
     for (const src of sources) {
-        const key = mark(src), text = now.get(key);
-        if (typeof text !== 'string' || !text.trim() || text === was.get(key)) continue;
-        const who = depends.get(key)?.[0] ?? null;
+        const { key, old, row } = rowAt(src), text = row?.text;
+        if (typeof text !== 'string' || !text.trim() || text === old?.text) continue;
+        const who = row.depends?.[0] ?? null;
         const out = /^\s*/.exec(src)[0] + text.trim() + /\s*$/.exec(src)[0];
-        p.memory.store.put(dependKey(p, src), JSON.stringify({ t: out, d: [who, paragraphMark(p, src, who)] }), { chat: p.memory.chat });
+        p.memory.store.put(key, JSON.stringify({ t: out, d: [who, paragraphMark(p, src, who)] }), { chat: p.memory.chat });
         count += 1;
     }
     if (count) await p.memory.store.flush();
@@ -267,10 +289,11 @@ export async function rememberEdited(plan, saved, before, after) {
  * @param {((src: string) => string) | string} [p.previous] 같이 보낼 앞 번역문: 문단 원문 → 그 문단의 것(없으면 ''), 또는 문단으로 못 나눈 글 하나
  * @param {{ src: string, lead: string, who: string }[]} [p.fixed] 사용자가 바로잡은 대사 주인: 그 원문 문단 · 문단 첫머리 · 이름
  * @param {boolean} [p.fresh] 이 글의 기억을 지우고 새로 받는다
- * @param {Map<string, { text: string, depends?: array }>} [p.prior] 이 답에 붙어 있던 번역에서 그대로 쓸 문단(문단 원문 지문 → 번역과 그때 걸린 것). 안 주면 offerPrior 로 맡겨 둔 것
+ * @param {Map<string, { text?: string, depends?: array }[]>} [p.prior] 이 답에 붙어 있던 번역에서 그대로 쓸 문단(문단 원문 지문 → 번역과 그때 걸린 것). 안 주면 offerPrior 로 맡겨 둔 것
  * @param {{ store: object, mark: string, chat?: string }} [p.memory] 문단 번역 기억(store/memory.js createMemory 의 것), 설정 지문, 채팅 id
  * @param {(text: string, o: object) => Promise<string>} p.send  @param {AbortSignal} [p.signal]
  * @param {object} [p.extras] 본문과 같은 요청에 실어 보낼 글(상태창 글): run/translate.js 의 job.extras 형식. 실어 보냈으면 extras.sent 가 true 가 된다
+ * @param {object} [p.reasoning] 같은 요청 맨 뒤에 실을 추론(job/reasoning.js). 받은 번역은 report.reasoning = { source, text }
  * @param {(stage: object) => void} [p.onProgress] { stage: 'segments', done, total }
  * @param {{ heard: object }} [p.speech] '말투 이어 가기'를 켠 사람이 하나라도 있을 때만: heard = 이 채팅에 적어 둔 지난 번역의 대사(사람 id → { line }, store/speech.js)
  * @param {object} [p.report] 결과 칸: translatedParagraphs, reusedParagraphs, pairs, failed, requests, requestChars, names(이번에 정해진 한글 표기 [{ id, ko, names }]),
@@ -281,9 +304,14 @@ export async function run(p) {
     const cast = p.people ?? [], names = p.names ?? [], sizes = [];
     const skip = p.keepKorean ? isKorean : undefined;
     const have = await recall(p, skip), earlier = fromPrior(p), reused = new Map();
-    const fill = src => { const got = earlier(src) ?? have.get(src); if (got) reused.set(src, got.who); return got?.text; };
+    const ready = (src, nth) => earlier(src, nth) ?? have.get(src)?.[nth];
+    const fill = inOrder((src, nth) => {
+        const got = ready(src, nth);
+        if (got) reused.set(src, [...(reused.get(src) ?? []), got.who]);
+        return got?.text;
+    });
     const speech = p.speech ? { asking: null, fresh: new Map() } : null;
-    const parts = partsOf(p, speech), asks = unnamed(p, skip, src => earlier(src) ?? have.get(src)), answers = new Map();
+    const parts = partsOf(p, speech), asks = unnamed(p, skip, inOrder(ready)), answers = new Map();
     // 전체 문단 수는 시작 알림에만 실려 온다(문단 하나를 받았다는 알림에는 받은 수만 있다): 시작 때 적어 두고 받을 때마다 같이 넘긴다.
     //   안 그러면 받은 알림부터는 전체 수가 비어 진행 표시에서 수가 사라졌다
     let total = 0;
@@ -294,7 +322,7 @@ export async function run(p) {
     let result;
     try {
         result = await translate({
-            text: p.text, parts, signal: p.signal, onEvent, hold: p.hold, skip, extras: withNamePassages(p.extras ?? undefined, asks, answers),
+            text: p.text, parts, signal: p.signal, onEvent, hold: p.hold, skip, extras: withNamePassages(p.extras ?? undefined, asks, answers), reasoning: p.reasoning,
             repair: false,   // 답 하나는 요청 한 번: 원문이 남은 문단을 다시 보내지 않는다(남은 문단은 다시 번역 버튼으로)
             keepHan: names.map(n => n.dst).filter(dst => /\p{Script=Han}/u.test(dst)),
             have: fill,
@@ -302,6 +330,7 @@ export async function run(p) {
         });
     } catch (error) {
         if (error?.partial && respellPieces(p, error.partial.pieces)) error.partial.text = joined(error.partial.pieces);
+        respellReasoning(p, error?.partial?.reasoning);
         await remember(p, error?.partial?.pieces);
         throw error;
     }
@@ -310,8 +339,10 @@ export async function run(p) {
     const q = spelled.size ? { ...p, people: cast.map(x => (spelled.has(x.id) ? { ...x, ko: spelled.get(x.id) } : x)) } : p;
     // 적어 둔 한글 표기와 다르게 온 이름을 기억 · 짝 기록에 적기 전에 고친다(기억과 짝 기록이 고친 글과 맞게)
     if (respellPieces(q, result.pieces)) result.text = joined(result.pieces);
+    respellReasoning(q, result.reasoning);
     await remember(q, result.pieces);
     if (p.report) {
+        p.report.reasoning = result.reasoning;
         fillReport(p.report, result, sizes, record(p.text, result.pieces, recordName(q.people ?? []), piece => dependsOf(q, piece, reused), p.hold));
         p.report.names = [...spelled].map(([id, ko]) => ({ id, ko, names: cast.find(x => x.id === id)?.names ?? [] }));
         if (speech) p.report.speech = { lines: lastLines(p, cast, result.pieces), fresh: [...speech.fresh.values()] };
@@ -322,6 +353,11 @@ export async function run(p) {
 
 /** 조각들을 다시 잇는다(번역이 있는 조각은 번역, 없는 조각은 원문: run/translate.js snapshot 과 같게) */
 const joined = pieces => join(pieces, new Map(pieces.map((piece, i) => [i, piece.out]).filter(([, out]) => typeof out === 'string')));
+
+/** 추론 번역도 이름을 같은 표기로 맞춘다 */
+function respellReasoning(p, reasoning) {
+    if (reasoning && respellPieces(p, reasoning.pieces)) reasoning.text = joined(reasoning.pieces);
+}
 
 /**
  * 모델에게 받은 조각에서 한글 표기를 적어 둔 사람의 이름을 그 표기로 맞춘다(core/people.js respell). 하나라도 고쳤으면 true.

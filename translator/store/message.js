@@ -5,8 +5,12 @@
 //   extra.original_translation_backup 원문을 보는 동안 치워 둔 번역문(있으면 '원문 보는 중')
 //   extra.llmt_pairs                 문단 짝 기록(store/pairs.js)
 //   extra.original_text_hash         번역한 원문의 해시(원문이 바뀌었는지 알려고)
+//   extra.reasoning_display_text      추론 칸에 보이는 글. 실리태번이 reasoning 대신 이것을 그린다(추론도 같이 번역을 켰을 때만)
+//   extra.llmt_reasoning             그 추론 번역의 기록 { hash: 번역한 추론의 지문, text?: 원문을 보는 동안 치워 둔 번역 }
 // 지금 스와이프의 사본(swipe_info[swipe_id].extra)에도 똑같이 둔다: 스와이프를 넘겼다 돌아오면 실리태번이 사본에서 되살린다.
 // 저장(saveChat)은 부르는 쪽이 번역 한 번에 한 번 한다.
+
+import { fingerprint } from './memory.js';
 
 const FIELDS = ['display_text', 'original_translation_backup', 'llmt_pairs', 'original_text_hash'];
 // 번역을 지울 때 같이 지우는 우리 칸: 다시 번역 전의 번역(store/before.js). 번역이 없어지면 되돌릴 것도 없다
@@ -20,6 +24,46 @@ const WITH_TRANSLATION = ['llmt_before'];
 // 새로 적어 주지는 않는다(옛 번역기는 곧 없앨 것이라 그 형식으로 쓰는 코드를 늘리지 않는다). 그래서 옛 번역기로 돌아가면
 // 태그가 든 번역의 '번역 고치기'는 제 기록을 못 찾고(옛 번역기의 번역 기억에도 없다), 그 답은 옛 번역기로 다시 번역해야 고칠 수 있다.
 const STALE = ['translation_source', 'translation_edited', 'llmt_spans', 'original_text_for_translation'];
+
+// ── 추론 번역 ──
+
+/** 지금 추론의 번역이 있나 */
+export const hasReasoningTranslation = extra => Boolean(extra?.llmt_reasoning) && extra.llmt_reasoning.hash === fingerprint(extra.reasoning);
+
+/** 추론 번역을 적는다. 번역하는 사이 추론이 바뀌었으면 적지 않는다 @param {{ text: string, hash: string } | null} reasoning */
+function putReasoning(extra, reasoning) {
+    if (!reasoning || !extra.reasoning || fingerprint(extra.reasoning) !== reasoning.hash) return;
+    extra.llmt_reasoning = { hash: reasoning.hash };
+    extra.reasoning_display_text = reasoning.text;
+}
+
+/** 추론 칸을 원문으로: 번역은 기록에 치워 둔다 */
+function hideReasoning(extra) {
+    if (!extra.llmt_reasoning || typeof extra.reasoning_display_text !== 'string') return;
+    extra.llmt_reasoning = { ...extra.llmt_reasoning, text: extra.reasoning_display_text };
+    delete extra.reasoning_display_text;
+}
+
+/** 추론 칸을 번역으로: 치워 둔 번역을 되돌린다 */
+function revealReasoning(extra) {
+    if (typeof extra.llmt_reasoning?.text !== 'string') return;
+    extra.reasoning_display_text = extra.llmt_reasoning.text;
+    extra.llmt_reasoning = { hash: extra.llmt_reasoning.hash };
+}
+
+/** 우리가 붙인 추론 번역을 지운다(다른 번역 확장이 붙인 것은 기록이 없어 건드리지 않는다) */
+function dropReasoning(extra) {
+    if (!extra.llmt_reasoning) return false;
+    delete extra.llmt_reasoning;
+    delete extra.reasoning_display_text;
+    return true;
+}
+
+/** 추론을 고치거나 지웠으면 옛 추론의 번역을 뗀다. @returns {boolean} 뗐나 */
+export function dropOldReasoning(message) {
+    if (!message?.extra?.llmt_reasoning || hasReasoningTranslation(message.extra)) return false;
+    return extras(message).map(dropReasoning).some(Boolean);
+}
 
 /** 메시지와 지금 스와이프 사본의 extra 들 */
 export function extras(message) {
@@ -86,15 +130,18 @@ export function translationOf(message) {
 /**
  * 번역을 붙인다.
  * @param {object} message
- * @param {{ text: string, pairs?: object | null, hash: string }} t hash: 번역한 원문의 해시(getStringHash)
+ * @param {{ text: string, pairs?: object | null, hash: string, reasoning?: { text: string, hash: string } | null }} t hash: 번역한 원문의 해시(getStringHash).
+ *   reasoning: 같이 받은 추론 번역과 번역한 추론의 지문(없으면 있던 추론 번역을 그대로 둔다)
  */
-export function attach(message, { text, pairs = null, hash }) {
+export function attach(message, { text, pairs = null, hash, reasoning = null }) {
     for (const extra of extras(message)) {
         for (const key of STALE) delete extra[key];
         delete extra.original_translation_backup;
         extra.display_text = text;
         extra.original_text_hash = hash;
         if (pairs) extra.llmt_pairs = pairs; else delete extra.llmt_pairs;
+        revealReasoning(extra);
+        putReasoning(extra, reasoning);
     }
 }
 
@@ -103,7 +150,7 @@ export function attach(message, { text, pairs = null, hash }) {
  * (지금 보이는 것은 다른 스와이프다). 그 스와이프로 돌아오면 실리태번이 사본에서 되살려 번역이 보인다.
  * @returns {boolean} 적었나(그 스와이프의 사본이 없으면 적지 않는다)
  */
-export function attachToSwipe(message, swipe, { text, pairs = null, hash }) {
+export function attachToSwipe(message, swipe, { text, pairs = null, hash, reasoning = null }) {
     const copy = message.swipe_info?.[swipe];
     if (!copy || typeof copy !== 'object') return false;
     const extra = copy.extra && typeof copy.extra === 'object' ? copy.extra : (copy.extra = {});
@@ -112,6 +159,8 @@ export function attachToSwipe(message, swipe, { text, pairs = null, hash }) {
     extra.display_text = text;
     extra.original_text_hash = hash;
     if (pairs) extra.llmt_pairs = pairs; else delete extra.llmt_pairs;
+    revealReasoning(extra);
+    putReasoning(extra, reasoning);
     return true;
 }
 
@@ -122,6 +171,7 @@ export function showOriginal(message, original) {
     for (const extra of extras(message)) {
         extra.original_translation_backup = text;
         extra.display_text = original;
+        hideReasoning(extra);
     }
     return true;
 }
@@ -133,11 +183,18 @@ export function showTranslation(message) {
     for (const extra of extras(message)) {
         extra.display_text = text;
         delete extra.original_translation_backup;
+        revealReasoning(extra);
     }
     return true;
 }
 
-/** 번역을 지운다 */
-export function detach(message) {
-    for (const extra of extras(message)) for (const key of [...FIELDS, ...WITH_TRANSLATION, ...STALE]) delete extra[key];
+/**
+ * 번역을 지운다.
+ * @param {{ keepReasoning?: boolean }} [o] keepReasoning: 본문만 고쳐 옛 번역을 뗄 때. 추론은 그대로라 그 번역을 두고, 다시 번역할 때 추론을 또 보내지 않는다
+ */
+export function detach(message, { keepReasoning = false } = {}) {
+    for (const extra of extras(message)) {
+        for (const key of [...FIELDS, ...WITH_TRANSLATION, ...STALE]) delete extra[key];
+        if (keepReasoning) revealReasoning(extra); else dropReasoning(extra);
+    }
 }

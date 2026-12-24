@@ -242,7 +242,7 @@ function unhide(S, H, key) {
 function takeOut(S, H, key, before) {
     const o = S.o, f = folderOf(o, key);
     if (!f) return;
-    f.items = f.items.filter(k => k !== key);
+    for (const x of o.folders) x.items = x.items.filter(k => k !== key);
     settleOrder(o, S.items);
     moveBefore(o, key, before ?? o.order[o.order.indexOf(folderToken(f.id)) + 1]);
     S.folder = null;

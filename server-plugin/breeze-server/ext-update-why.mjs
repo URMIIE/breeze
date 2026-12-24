@@ -9,13 +9,13 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 
-const GLOBAL_DIR = path.join('public', 'scripts', 'extensions', 'third-party');
+export const GLOBAL_DIR = path.join('public', 'scripts', 'extensions', 'third-party');
 const LOCAL_TIMEOUT = 15 * 1000;
 const NETWORK_TIMEOUT = 30 * 1000;   // 안 잰 값: 느린 연결에서도 ls-remote 한 번은 끝날 만큼
 const SHOW_FILES = 3;
 
 // 나온 글은 끝 줄바꿈만 뗌(status 의 첫 줄 앞 빈칸은 상태 글자라 남겨야 함)
-function git(cwd, args, timeout = LOCAL_TIMEOUT) {
+export function git(cwd, args, timeout = LOCAL_TIMEOUT) {
     const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' };
     return new Promise((resolve) => {
         execFile('git', ['-c', 'core.quotepath=off', ...args], { cwd, timeout, env, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {

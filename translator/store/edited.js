@@ -10,7 +10,7 @@
 //     문단의 번역으로 쓴다(그 문단은 다시 보내지 않는다). 맡아 두는 것은 화면이 떠 있는 동안뿐이다.
 
 import { viewOf, translationOf, attach, detach, showOriginal } from './message.js';
-import { reusable, dependsOf, mark, carry } from './pairs.js';
+import { reusableInOrder, withNewPictures, mark, carry } from './pairs.js';
 import { picturesOnly, swapPictures } from '../core/picture.js';
 
 const attachedTo = new WeakMap();   // 메시지 → 번역을 붙였을 때의 원문
@@ -23,13 +23,14 @@ export function noteAttached(message, source) {
 }
 
 /** 그림 표시만 바뀐 글이면 번역문의 그림 표시를 바꿔 다시 붙인다. @returns {boolean} 그렇게 했으면 true */
-function keepWithNewPictures(message, source, hash) {
+function keepWithNewPictures(message, source, hash, hold) {
     const before = attachedTo.get(message);
     if (typeof before !== 'string' || viewOf(message) !== 'shown' || !picturesOnly(before, source)) return false;
-    const text = swapPictures(message.extra.display_text, before, source);
+    const was = message.extra.display_text, text = swapPictures(was, before, source);
     if (text === null) return false;
-    // 문단 짝 기록은 원문 자리로 적혀 있어 그림 글자 수가 바뀌면 맞지 않는다
-    attach(message, { text, pairs: null, hash });
+    // 문단 짝 기록도 새 그림에 맞춰 남긴다: 없으면 다음에 원문을 고칠 때 짝을 못 찾아 번역이 통째로 떨어진다
+    const pairs = withNewPictures(message.extra.llmt_pairs, { source: before, text: was }, { source, text }, hold);
+    attach(message, { text, pairs, hash });
     attachedTo.set(message, source);
     return true;
 }
@@ -87,25 +88,29 @@ function keepWithoutLead(message, source, hash, hashOf) {
 export function sourceEdited(message, source, hash, hold = [], hashOf = null) {
     const was = message?.extra?.original_text_hash;
     if (!message || viewOf(message) === 'none' || was === undefined || String(was) === String(hash)) return 'same';
-    if (keepWithNewPictures(message, source, hash)) return 'pictures';
+    if (keepWithNewPictures(message, source, hash, hold)) return 'pictures';
     if (keepThrough(message, source, hash, hold)) return 'kept';
     if (keepWithoutLead(message, source, hash, hashOf)) return 'kept';
     taken.set(message, { text: translationOf(message), pairs: message.extra.llmt_pairs ?? null });
-    detach(message);
+    detach(message, { keepReasoning: true });
     return 'detached';
 }
 
 /**
- * 이 답을 번역할 때 그대로 쓸 번역: 문단 원문 지문 → { 번역 글, 그 조각에 걸린 것(짝 기록에 적혀 있으면) }.
+ * 이 답을 번역할 때 그대로 쓸 번역: 문단 원문 지문 → 나온 차례대로 { 번역 글(못 찾았으면 undefined), 그 조각에 걸린 것(짝 기록에 적혀 있으면) }.
  * 번역한 뒤 원문을 고치지 않았으면 null(그때 누른 번역은 새 번역을 받으려는 것이다). 번역을 남긴 채 원문만 고친 기록에는 edited 가 적혀 있다(store/pairs.js markEdited). 번역문은 원문이 바뀌어 떼어 둔 것, 없으면 지금 붙어 있는 것.
  * 걸린 것은 엔진이 지금 설정과 견준다(job/engine.js fromPrior: 사람 · 말투 · 용어가 바뀐 문단은 그대로 쓰지 않는다).
  * @param {RegExp[]} hold 그 답의 뺄 글 규칙(번역문을 번역할 때와 같은 덩어리로 자르려고)
- * @returns {Map<string, { text: string, depends?: any }> | null}
+ * @returns {Map<string, { text?: string, depends?: any }[]> | null}
  */
 export function priorFor(message, source, hold) {
     const kept = taken.get(message);
     const saved = kept?.pairs ?? message?.extra?.llmt_pairs, before = kept?.text ?? translationOf(message);
     if (!saved || !before || (saved.s === mark(source) && !saved.edited)) return null;
-    const prior = reusable(saved, before, hold), depends = dependsOf(saved);
-    return prior.size ? new Map([...prior].map(([key, text]) => [key, { text, depends: depends.get(key) }])) : null;
+    // 기록이 다른 원문의 것이면 먼저 지금 원문에 맞춘다: 빠진 문단이 차례에 남으면 원문이 같은 뒤 문단이 그 번역을 받는다.
+    // 맞춘 기록에 없는 문단(자리를 옮긴 문단)은 옛 기록에서 찾는다
+    const moved = saved.s === mark(source) ? null : carry(saved, before, source, hold);
+    const rows = [...reusableInOrder(saved, before, hold, source), ...(moved ? reusableInOrder(moved.pairs, moved.text, hold, source) : [])];
+    const prior = new Map([...new Map(rows)].filter(([, list]) => list.some(row => row.text !== undefined)));
+    return prior.size ? prior : null;
 }

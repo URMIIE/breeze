@@ -625,8 +625,13 @@ export function edgeHeight(panel, size, { centered = false } = {}) {
         if (centered && r.bottom - e.clientY < EDGE_PX) return 'bottom';
         return null;
     };
-    panel.addEventListener('pointermove', e => { if (e.buttons) return; const side = sideAt(e); panel.style.cursor = side ? 'ns-resize' : ''; });
-    panel.addEventListener('pointerleave', () => { panel.style.cursor = ''; });
+    const mark = side => {
+        panel.style.cursor = side ? 'ns-resize' : '';
+        panel.classList.toggle('qrs-at-top', side === 'top');
+        panel.classList.toggle('qrs-at-bottom', side === 'bottom');
+    };
+    panel.addEventListener('pointermove', e => { if (!e.buttons) mark(sideAt(e)); });
+    panel.addEventListener('pointerleave', e => { if (!e.buttons) mark(null); });
     panel.addEventListener('pointerdown', e => {
         const side = e.button === 0 ? sideAt(e) : null;
         if (!side) return;
@@ -636,7 +641,7 @@ export function edgeHeight(panel, size, { centered = false } = {}) {
             const dy = (side === 'top' ? y0 - ev.clientY : ev.clientY - y0) * k;
             size.set(Math.round(Math.min(Math.max(h0 + dy, size.min()), size.max())));
         };
-        const up = () => { window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); size.done(panel.offsetHeight); };
+        const up = () => { window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); size.done(panel.offsetHeight); mark(null); };
         window.addEventListener('pointermove', move, true);
         window.addEventListener('pointerup', up, true);
     });

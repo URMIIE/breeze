@@ -34,7 +34,11 @@ export function createRedraw(deps) {
      *   실리태번의 메시지 다시 그리기는 알림을 내지 않아, 코드 칸에 든 카드 화면 프레임을 iframe 으로 그리는 쪽이 다음 알림까지 HTML 글을 그대로 두었다.
      */
     function drawPlaced(id, message, { fromSource }) {
-        if (sourceEditingNow(id) || (fromSource && viewSetting.main === 'src' && deps.show()?.keepDrawn(id))) return;
+        if (sourceEditingNow(id) || (fromSource && viewSetting.main === 'src' && deps.show()?.keepDrawn(id))) {
+            // 본문은 그대로 두어도 같이 받은 추론 번역은 추론 칸에 그린다
+            if (message.extra?.llmt_reasoning) redrawReasoning(id);
+            return;
+        }
         redrawMessage(id, message);
     }
 
@@ -60,6 +64,12 @@ export function createRedraw(deps) {
      */
     const sourceEditingNow = id => Boolean(document.querySelector(`#chat .mes[mesid="${id}"] .edit_textarea`));
 
+    /** 그 메시지의 추론 칸만 다시 그린다. 화면에 올라와 있지 않은 메시지에 부르면 실리태번 함수가 오류를 낸다 */
+    function redrawReasoning(id) {
+        const el = document.querySelector(`#chat > .mes[mesid="${id}"]`);
+        if (el) context().updateReasoningUI?.(el);
+    }
+
     /** 다시 그린 메시지를 알린다: 실리태번의 메시지 다시 그리기는 알림을 내지 않아, 카드 상태창을 iframe 으로 그리는 쪽이 알림 전까지 스크립트를 글자로 둔다 */
     function announce(id) {
         const c = context();
@@ -76,5 +86,5 @@ export function createRedraw(deps) {
 
     const readView = () => { viewSetting = layers.view().settings.view ?? DEFAULT_VIEW; };
 
-    return { paintMessage, paintAll, drawPlaced, redrawMessage, sourceEditingNow, redrawCleared, readView, view: () => viewSetting };
+    return { paintMessage, paintAll, drawPlaced, redrawMessage, redrawReasoning, sourceEditingNow, redrawCleared, readView, view: () => viewSetting };
 }
