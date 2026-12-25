@@ -458,7 +458,15 @@ async function exportChats(files) {
 
 // ── 지우기(보관 → 지움) · 되돌리기
 const trashPath = (name) => `user/files/${name}`;
-async function dropTrashFile(name) { try { await post('/api/files/delete', { path: trashPath(name) }); } catch { /* 이미 없음 */ } }
+/** 보관 파일을 지움. 못 지운 이름은 적어 두고 다음에 켤 때 다시 지움(purgeOld): 보관함 기록만 없어지면 파일이 user/files 에 영영 남음 */
+async function dropTrashFile(name) {
+    let gone = false;
+    try { const res = await post('/api/files/delete', { path: trashPath(name) }); gone = res.ok || res.status === 404; } catch { /* 연결 끊김: 아래에서 적어 둠 */ }
+    if (gone) return;
+    const o = opts();
+    o.dropLater = [...new Set([...(o.dropLater || []), name])];
+    api.save();
+}
 
 async function deleteOne(s, file) {
     ownDelete++;
@@ -578,6 +586,12 @@ async function emptyBatch(id) {
 }
 async function purgeOld() {
     const now = Date.now();
+    const again = opts().dropLater || [];
+    if (again.length) {
+        delete opts().dropLater;
+        api.save();
+        for (const name of again) await dropTrashFile(name);
+    }
     for (const b of opts().trash.filter(x => untilOf(x) < now)) await emptyBatch(b.id);
 }
 

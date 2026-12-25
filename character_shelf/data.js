@@ -14,7 +14,10 @@ import { timestampToMoment, sortMoments } from '../../../../utils.js';
 import { CharacterContextMenu } from '../../../../BulkEditOverlay.js';
 import { spokenLine, noteLine } from './line.js';
 import { chatCharacterId } from './peek.js';
+import { recommend } from './recommend.js';
 import { pluginPost } from '../lib/plugin-api.js';
+import { lastSentOf, parseSent } from '../lib/last-sent.js';
+export { refreshLastSent } from '../lib/last-sent.js';
 
 const isFav = (item) => item?.fav === true || item?.fav === 'true';
 const thumb = (avatar) => getThumbnailUrl('avatar', avatar);
@@ -39,7 +42,7 @@ function characterEntry(character, index) {
     const picture = hasPicture(character.avatar);
     return {
         key: `c:${character.avatar}`, type: 'character', id: index, tagKey: character.avatar, name: character.name || '',
-        fav: isFav(character), last: Number(character.date_last_chat) || 0, size: Number(character.chat_size) || 0, luck: Math.random(),
+        fav: isFav(character), last: lastFor(`c:${character.avatar}`, character.date_last_chat), fileLast: Number(character.date_last_chat) || 0, size: Number(character.chat_size) || 0, luck: Math.random(),
         created: createdMs(character.create_date),
         faces: picture ? [thumb(character.avatar)] : [],
         // 정보 화면의 큰 사진은 원본: 썸네일(기본 96×144)을 300px 넘게 키우면 뭉개졌음
@@ -51,10 +54,34 @@ function groupEntry(group) {
     const faces = groupFaces(group);
     return {
         key: `g:${group.id}`, type: 'group', id: group.id, tagKey: String(group.id), name: group.name || '',
-        fav: isFav(group), last: Number(group.date_last_chat) || 0, size: Number(group.chat_size) || 0, luck: Math.random(),
+        fav: isFav(group), last: lastFor(`g:${group.id}`, group.date_last_chat), fileLast: Number(group.date_last_chat) || 0, size: Number(group.chat_size) || 0, luck: Math.random(),
         created: createdMs(group.create_date),
         faces, photo: faces,
     };
+}
+
+// ── 마지막 대화 시각(lib/last-sent.js) ──
+// readAll 동안: 지금 이 탭에 열린 채팅의 키와 마지막 메시지 시각(방금 대화한 것은 플러그인 값을 기다리지 않고 바로)
+let openChat = { key: null, at: 0 };
+
+function openChatNow() {
+    const character = selected_group ? null : characters[chatCharacterId()];
+    const key = selected_group ? `g:${selected_group}` : character ? `c:${character.avatar}` : null;
+    const last = key && Array.isArray(chat) ? chat.findLast(m => m && m.send_date) : null;
+    return { key, at: last ? parseSent(last.send_date) : 0 };
+}
+
+const lastFor = (key, fallback) => lastSentOf(key, fallback, openChat.key === key ? openChat.at : 0);
+
+/** 받은 값을 이미 읽어 둔 목록 자료에 다시 씀. 바뀐 것이 있으면 참 */
+export function applyLastSent(view) {
+    openChat = openChatNow();
+    let changed = false;
+    for (const e of view?.all || []) {
+        const at = lastFor(e.key, e.fileLast);
+        if (at !== e.last) { e.last = at; changed = true; }
+    }
+    return changed;
 }
 
 function toEntry(entity) {
@@ -79,6 +106,7 @@ export function readAll() {
     const tagEntities = entities.filter(e => e.type === 'tag');
     const closedTags = tagEntities.filter(e => TAG_FOLDER_TYPES[e.item.folder_type] === TAG_FOLDER_TYPES.CLOSED);
     const closedIds = closedTags.map(e => e.id);
+    openChat = openChatNow();
     const all = [], shown = [];
     for (const entity of entities) {
         if (entity.type !== 'character' && entity.type !== 'group') continue;
@@ -100,42 +128,22 @@ export function readAll() {
 
 // 선반 줄마다 놓는 칸 수(정한 값, 잰 값 아님): 옆으로 미는 줄이라 이보다 많으면 끝까지 밀 일이 거의 없음
 const RAIL_SIZE = 30;
-// 배너: 최근 대화 몇 명. 오랜만인 캐릭터와 새 캐릭터는 후보의 앞쪽 4분의 1(적어도 5명) 중에서 하나:
-//   캐릭터 수가 사람마다 달라 정한 수로 자르면 많은 사람에겐 늘 같은 몇 명만 뜸(정한 값, 잰 값 아님)
-const HERO_RECENT = 3;
-const HERO_POOL_SHARE = 4;
-const HERO_POOL_MIN = 5;
-const poolOf = (list) => list.slice(0, Math.max(HERO_POOL_MIN, Math.ceil(list.length / HERO_POOL_SHARE)));
-
-/**
- * 배너 줄: 최근 대화 셋, 오랜만인 캐릭터 하나, 최근에 추가한 캐릭터 하나. 뒤 둘은 seed 로 고름(창을 열 때 정해 두면 열려 있는 동안 같은 캐릭터).
- * 앞 배너에 나온 캐릭터는 뒤에서 빼고, 맞는 캐릭터가 없는 배너는 뺌
- */
-function heroesOf(all, recent, seed) {
-    const heroes = recent.slice(0, HERO_RECENT).map(entry => ({ entry, kind: 'recent' }));
-    const used = new Set(heroes.map(h => h.entry));
-    const old = all.filter(e => e.last > 0 && !used.has(e)).sort((a, b) => a.last - b.last);
-    const oldPool = poolOf(old);
-    if (oldPool.length) heroes.push({ entry: oldPool[Math.floor(seed * oldPool.length) % oldPool.length], kind: 'old' });
-    for (const h of heroes) used.add(h.entry);
-    const added = all.filter(e => e.created > 0 && !used.has(e)).sort((a, b) => b.created - a.created);
-    const newPool = poolOf(added);
-    // 오랜만인 캐릭터와 같은 seed 로 고르면 둘이 늘 같이 바뀌니 다른 자리 값으로
-    if (newPool.length) heroes.push({ entry: newPool[Math.floor(((seed * 7919) % 1) * newPool.length) % newPool.length], kind: 'new' });
-    return heroes;
-}
 
 /**
  * 선반: 즐겨찾기(핫스왑과 같은 자료 · 차례)와 세 줄.
+ * 첫 줄은 배너 첫 장에 나온 캐릭터를 빼고 그다음부터(그 캐릭터뿐이면 그대로 둠).
+ * heroSeen = 배너 자리마다 이미 나온 캐릭터(recommend.js), 다음에 창을 열 때 넘겨받음
  * 세 줄은 대화한 때 · 대화 수로 늘어놓는 줄이라 폴더 정리와 상관없음: 닫힌 폴더에 든 캐릭터도 넣음(all)
  */
-export function shelfOf({ all }, seed = 0) {
+export function shelfOf({ all }, seed = 0, seen = {}) {
     const chatted = all.filter(e => e.last > 0);
-    const recent = [...chatted].sort((a, b) => b.last - a.last).slice(0, RAIL_SIZE);
+    const byRecent = [...chatted].sort((a, b) => b.last - a.last);
+    const recent = byRecent.length > 1 ? byRecent.slice(1, RAIL_SIZE + 1) : byRecent;
     // 두 줄이 같은 목록을 앞뒤에서 자르므로 위 줄에 든 것을 빼야 캐릭터가 적을 때 두 줄에 겹쳐 나오지 않음
-    const shown = new Set(recent);
+    const shown = new Set([...byRecent.slice(0, 1), ...recent]);
+    const { heroes, seen: heroSeen } = recommend(all, byRecent, recent, seed, seen);
     return {
-        heroes: heroesOf(all, recent, seed),
+        heroes, heroSeen,
         favs: all.filter(e => e.fav),
         rails: [
             { title: '최근에 이야기한', items: recent },
@@ -200,7 +208,8 @@ export function sortEntries(entries, { field, order }) {
         ? { e, rank: characters.length + (groupAt.get(e.id) ?? -1), item: groups[groupAt.get(e.id)] ?? {} }
         : { e, rank: e.id, item: characters[e.id] ?? {} }));
     return rows.sort((a, b) => a.rank - b.rank)
-        .sort((a, b) => way * compareField(field, a.item, b.item))
+        // 최근 대화순은 창에 보이는 마지막 대화 시각으로(실리태번 값은 채팅 파일 수정 시각이라 날짜 글과 차례가 어긋남)
+        .sort((a, b) => way * (field === 'date_last_chat' ? a.e.last - b.e.last : compareField(field, a.item, b.item)))
         .map(r => r.e);
 }
 

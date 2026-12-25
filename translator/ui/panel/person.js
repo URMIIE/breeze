@@ -22,6 +22,7 @@ import { heardOf, dropHeard, SPEECH_LABEL, SPEECH_NOTE } from '../../store/speec
 import { isMultiCast, setMultiCast } from '../../store/multi-cast.js';
 import { connectionReady } from '../../job/terms-find.js';
 import { findSpeech } from '../../job/speech-find.js';
+import { refreshLastSent, lastSentOf } from '../../../lib/last-sent.js';
 
 const FACE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 // 고르는 그림 줄에 한 번에 보일 카드 수: 휴대폰 폭(358)에 36px 동그라미가 8 간격으로 한 줄에 들어가는 수
@@ -98,7 +99,7 @@ const MULTI_NOTE = '<div class="note">이 캐릭터를 번역할 때 카드 이�
 
 /** 고를 카드: 이 채팅의 캐릭터 먼저, 그다음 최근에 대화한 차례. 찾는 글이 있으면 이름에 그 글이 든 것만 */
 function pickCards(context, query) {
-    const here = new Set(cardsOf(context).map(c => c.avatar)), recent = c => Number(c.date_last_chat) || 0;
+    const here = new Set(cardsOf(context).map(c => c.avatar)), recent = c => lastSentOf(`c:${c.avatar}`, c.date_last_chat);
     return (context.characters ?? [])
         .filter(c => c?.avatar && c.avatar !== 'none' && (!query || fold(c.name).includes(query)))
         .sort((a, b) => (here.has(b.avatar) - here.has(a.avatar)) || recent(b) - recent(a));
@@ -377,6 +378,20 @@ function render(box, api, args = api.args) {
         if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
     }
 
+    function paintThumbs() {
+        const fresh = document.createElement('div');
+        fresh.innerHTML = thumbsHtml(state, context());
+        root.querySelector('.thumbs')?.replaceWith(fresh.firstElementChild);
+    }
+
+    /** 마지막 메시지 시각을 받은 뒤 그림 줄만 다시(차례가 그대로면 두어서 스크롤이 안 움직임) */
+    async function sortByLastTalk() {
+        const order = () => pickCards(context(), fold(state.query)).map(c => c.avatar).join('|');
+        const before = order();
+        await refreshLastSent().catch(e => console.warn('[Breeze] 인물 그림 마지막 대화 시각', e));
+        if (root.isConnected && state.picOpen && order() !== before) paintThumbs();
+    }
+
     /** 저장할 사람: 이름과 말투는 open-data.js 의 형식 바꾸기로, 그림 주소는 따로 넣은 것이 있을 때만 */
     function personToSave() {
         const draft = { ...state.draft, tones: state.draft.tones.filter(t => t.how.trim()).map(t => ({ to: t.to, how: t.how.trim() })) };
@@ -450,7 +465,7 @@ function render(box, api, args = api.args) {
     }
 
     const ACTS = {
-        pic: () => { state.picOpen = !state.picOpen; paint(); },
+        pic: () => { state.picOpen = !state.picOpen; paint(); if (state.picOpen) sortByLastTalk(); },
         multi: () => { state.draft.multi = !state.draft.multi; state.picOpen = false; paint(); },
         upload: () => picker.click(),
         unpic: () => { state.draft.face = ''; paint(); },
@@ -497,9 +512,7 @@ function render(box, api, args = api.args) {
         } else if (field === 'how') { draft.tones[Number(t.dataset.i)].how = t.value; fitTone(t); }
         else if (field === 'query') {
             state.query = t.value;
-            const fresh = document.createElement('div');
-            fresh.innerHTML = thumbsHtml(state, context());
-            root.querySelector('.thumbs').replaceWith(fresh.firstElementChild);
+            paintThumbs();
         }
     }
 

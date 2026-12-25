@@ -210,6 +210,16 @@ function lineTools(state, { note, touch, put, drop, learnRow, giveUp, wanted }) 
             touch(id, line);
             return row.t;
         },
+        /**
+         * 이 글과 똑같은 글이 한 줄로 저장돼 있으면 그 번역(없으면 null). 같은 문장이 한 화면에 줄 하나로도, 줄의 조각으로도 나오면
+         * 요청에는 한 번만 실려 번역이 줄 쪽에만 적힌다. 줄 키는 기호를 빼고 만든 것이라 원문까지 같을 때만 준다
+         */
+        sameLine(text) {
+            const src = squash(text), id = `l:${keyOf(src)}#1`, row = rows.get(id);
+            if (typeof row?.t !== 'string' || row.src !== src) return null;
+            touch(id);
+            return row.t;
+        },
         /** 모델이 준 번역. from: 원문이 있던 곳(placer 가 만든 것, 모르면 안 준다) */
         learn: (line, record, from) => learnRow(lineId(line), record, srcOf(line), from, runOf(line)),
         learnString: (text, value, from) => learnRow(stringId(text), value, text, from),

@@ -64,13 +64,25 @@ const visibleEntries = (S) => (filtered(S).sections || []).flatMap(sec => sec.it
 const rowEntry = (S) => S.data.byKey.get(S.lib.rowTagKey) || null;
 const selectedEntries = (S) => [...S.lib.selected].map(k => S.data.byKey.get(k)).filter(Boolean);
 
+// 배너에 이미 나온 캐릭터: 이 브라우저에만 적음(창을 열 때마다 바뀌는 값이라 실리태번 설정에 두면 그때마다 설정 전체를 저장함)
+const SEEN_KEY = 'breeze-shelf-hero-seen';
+function loadSeen() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {};
+        return Object.fromEntries(['old', 'new', 'any'].map(kind => [kind, Array.isArray(saved[kind]) ? saved[kind] : []]));
+    } catch { return {}; }
+}
+function saveSeen(seen) { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch { /* 저장소가 막힌 브라우저: 순서만 안 밀림 */ } }
+
 // ── 그리기 ──
 function topHtml(S) { return libTopHtml(S.lib, data.SORTS, tagWork.allTags()); }
 /** 선반: 찾기 칸에 글자가 있으면 이름이 맞는 카드 격자(닫힌 폴더에 든 것도 찾음) */
 function shelfPart(S) {
     const q = koPrepare(S.lib.query);
     const hits = q ? S.data.all.filter(e => koNameHit(e, q)) : null;
-    return `<div class="bcs-shelf-main">${shelfMainHtml(data.shelfOf(S.data, S.lib.heroSeed), S.data.folders, hits, Date.now())}</div>`;
+    const shelf = data.shelfOf(S.data, S.lib.heroSeed, S.lib.heroSeen);
+    saveSeen(shelf.heroSeen);
+    return `<div class="bcs-shelf-main">${shelfMainHtml(shelf, S.data.folders, hits, Date.now())}</div>`;
 }
 function listPart(S) {
     if (S.lib.layout === 'shelf') return shelfPart(S);
@@ -99,7 +111,7 @@ export function paint(S) {
  * 목록 칸만 다시 그림. 위아래 스크롤과 선반 줄마다 옆으로 민 자리를 그대로 둠:
  * 선반 카드의 별을 누르면 다시 그리는데, 그대로면 옆으로 밀어 둔 줄이 맨 앞으로 돌아갔음
  */
-function paintList(S) {
+export function paintList(S) {
     const box = $in(S, '.bcs-list');
     if (!box) return;
     const top = box.scrollTop;
@@ -135,8 +147,9 @@ const focus = (S, name) => { const input = S.body.querySelector(`input[name="${n
 export function enter(S) {
     S.view = 'library';
     S.lib.layout = LAYOUTS.includes(S.o.layout) ? S.o.layout : 'shelf';
-    // 배너의 오랜만인 캐릭터를 고르는 값: 창을 열 때마다 새로, 열려 있는 동안은 그대로
+    // 배너의 캐릭터를 고르는 값: 창을 열 때마다 새로, 열려 있는 동안은 그대로
     S.lib.heroSeed = Math.random();
+    S.lib.heroSeen = loadSeen();
     S.lib.sort = data.currentSort();
     S.lib.scroll = 0;
 }

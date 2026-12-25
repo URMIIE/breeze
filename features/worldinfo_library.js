@@ -23,6 +23,7 @@ import { fromMarks, fromStack, isOther } from '../lib/who.js';
 import { claimsFor } from '../lib/claims.js';
 import { namesShown, shownInside } from '../lib/other-list.js';
 import { BACK_AFTER_RELOAD } from '../lib/rest-once.js';
+import { refreshLastSent, lastSentOf } from '../lib/last-sent.js';
 // 겹침 감지(월드인포 창을 열 때 한 번 + 꾸민 뒤 한 번):
 //   ① 창을 열 때 #wi-holder 바로 아래에 이 기능을 켤 때 없던, breeze 것도 아닌 칸이 생겨 있고, 거기에 월드인포 이름이 절반 넘게(셋 이상) 늘어서 있으면 다른 쪽도 목록을 짬 → 쉼(이 기능을 걷어냄).
 //      칸이 생긴 것만으로는 쉬지 않음(버튼이나 안내 한 줄을 넣는 확장이 있음, 2026-12-17)
@@ -175,7 +176,7 @@ function autoSections(names) {
     // ② 캐릭터에 붙인 태그(실리태번 캐릭터 목록의 태그)별. 태그가 없는 캐릭터는 마지막 대화 시기별(이번 주 · 이번 달 · 그 전)
     //    (캐릭터 연결만으로 한 폴더에 모으면 거의 다 연결돼 있어 나눈 게 아니었고, 캐릭터마다 폴더를 두면 하나짜리 폴더가 줄줄이 생겼음)
     const DAY = 86400000, now = Date.now();
-    const when = (ch) => { const t = Number(ch.date_last_chat) || 0, d = now - t; return t && d <= 7 * DAY ? ['recent:week', '이번 주에 대화한 캐릭터', 1] : t && d <= 30 * DAY ? ['recent:month', '이번 달에 대화한 캐릭터', 2] : ['recent:old', '그 전에 대화한 캐릭터', 3]; };
+    const when = (ch) => { const t = lastSentOf(`c:${ch.avatar}`, ch.date_last_chat), d = now - t; return t && d <= 7 * DAY ? ['recent:week', '이번 주에 대화한 캐릭터', 1] : t && d <= 30 * DAY ? ['recent:month', '이번 달에 대화한 캐릭터', 2] : ['recent:old', '그 전에 대화한 캐릭터', 3]; };
     const tagName = new Map((c.tags || []).map(t => [t.id, t.name]));
     const groups = new Map(), who = new Map();
     for (const ch of chars) {
@@ -593,7 +594,14 @@ function listsBooks(el, within = null) {
     return world_names.length >= need && namesShown(el, world_names, need, within) >= need;
 }
 // 창을 열 때 한 번: ① 남의 칸, ② 쪽 크기, ④ 고르는 칸. early: 확장이 다 켜진 뒤 창을 열기 전에 미리(창이 닫혀 있어 '열면 보일 것'으로 봄)
+/** '이번 주에 대화한 캐릭터' 묶음에 쓸 마지막 메시지 시각을 받아 다시 그림(월드인포 창을 열 때와 연결별 보기를 누를 때) */
+function askLastTalk() {
+    if (viewOf(opts()) !== 'auto') return;
+    refreshLastSent().catch(e => console.warn('[Breeze] 월드인포 마지막 대화 시각', e)).then(() => { if (api) renderSide(); });
+}
+
 function checkOnOpen(early = false) {
+    if (!early && document.getElementById('WorldInfo')?.classList.contains('openDrawer')) askLastTalk();
     setTimeout(() => {
         if (!api || restedSame) return;
         if (!partPage && accountStorage.getItem(PER_PAGE_KEY) !== '1000' && isOther(pageWriter)) {
@@ -762,7 +770,7 @@ async function onSideClick(e) {
     const t = e.target, o = opts(), hit = (s) => t.closest(s);
     if (hit('.etk-wip-more')) { ui.moreOpen = !ui.moreOpen; return renderSide(); }
     if (hit('.etk-wip-now')) { ui.sideOpen = !ui.sideOpen; return renderSide(); }
-    if (hit('.etk-wip-view')) { o.view = hit('.etk-wip-view').dataset.view; api.save(); return renderSide(); }
+    if (hit('.etk-wip-view')) { o.view = hit('.etk-wip-view').dataset.view; api.save(); askLastTalk(); return renderSide(); }
     // 새 폴더: 창을 띄우지 않고 '새 폴더'를 만들어 바로 이름 칸을 엶(내 폴더 보기로)
     if (hit('.etk-wip-newfolder')) { const id = newId(); o.folders.push({ id, name: '새 폴더', books: [], collapsed: false }); o.view = 'mine'; ui.editFolder = id; api.save(); renderSide(); focusFolderName(); return; }
     if (hit('.etk-wip-pickbooks')) { ui.pickBooks = !ui.pickBooks; ui.pickedBooks.clear(); return renderSide(); }

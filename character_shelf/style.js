@@ -193,7 +193,7 @@ export const CSS = `
 .bcs-face .bcs-bubbles-in > .bcs-bubble { position: absolute; height: auto; aspect-ratio: 1; border-radius: 50%; object-fit: cover; object-position: center 20%; }
 .bcs-bubble-mono { display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--SmartThemeBodyColor) 9%, transparent); color: var(--bcs-mute); font-weight: 700; font-size: calc(var(--bcs-size) * .4cqw); }
 .bcs-bubble-more { position: absolute; right: 2%; bottom: 3%; padding: 0 5px; border-radius: 8px; background: var(--SmartThemeBlurTintColor); color: var(--bcs-mute); font-size: 11px; font-weight: 700; line-height: 1.5; }
-.bcs-folder .bcs-bubble-more { right: -2px; bottom: -2px; padding: 0 3px; font-size: 9px; }
+.bcs-folder .bcs-bubble-more { right: 4px; bottom: 4px; padding: 0 3px; font-size: 9px; }
 .bcs-layout { flex: none; display: flex; padding: 3px; border-radius: 12px; background: var(--bcs-soft); }
 .bcs-layout button { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: var(--bcs-mute); font-size: 13px; }
 .bcs-layout button.bcs-on { background: var(--SmartThemeBlurTintColor); color: var(--bcs-ink); }

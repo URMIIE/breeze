@@ -82,6 +82,8 @@ function onKey(e) {
 }
 
 // ───────── 그리기 ─────────
+// 찾는 중: 고른 폴더와 상관없이 모든 프리셋에서 찾고, 폴더 머리글은 숨김(휴지통과 같은 내용 화면은 찾기를 쓰지 않음)
+const finding = () => !!query && scope !== TRASH && scope !== DUP;
 function scopeItems(data) {
     if (scope === ALL) return M.names();
     if (scope === M.FAV) return data.favorites;
@@ -138,6 +140,7 @@ function render() {
     const keepL = win.querySelector('.etk-pf-plist')?.scrollTop || 0;
     if (picking && !narrow()) picking = false;
     win.classList.toggle('etk-pf-picking', picking);
+    win.classList.toggle('etk-pf-finding', finding());
     win.innerHTML = `${topHtml()}
         <div class="etk-pf-narrowbar"><span class="etk-pf-narrowsearch">${searchBox(query)}</span><div class="etk-pf-scopes">${scopeButtons(data)}</div></div>
         <div class="etk-pf-main">
@@ -354,11 +357,15 @@ function listHtml(data, cur) {
         if (!dupGroups.length) return '<div class="etk-pf-empty">내용이 똑같은 프리셋이 없어요</div>';
         return dupGroups.map((g, i) => `<div class="etk-pf-cap">같은 내용 ${i + 1}</div>${g.map(n => prow(n, { cur, folder: M.folderOf(n, data) })).join('')}`).join('');
     }
-    let items = scopeItems(data);
-    if (query) { const hit = M.matcher(query); items = items.filter(hit); }
-    if (!items.length) return `<div class="etk-pf-empty">${query ? '맞는 프리셋이 없어요' : scope === M.FAV ? '아직 즐겨찾기가 없어요. 별을 누르면 여기에 모여요' : '비어 있어요. 프리셋을 드래그해서 넣을 수 있어요'}</div>`;
     const where = (n) => data.folders.find(f => f.items.includes(n))?.label || '';
-    if (scope === ALL || scope === M.FAV || query) {
+    if (finding()) {
+        const hits = M.names().filter(M.matcher(query));
+        if (!hits.length) return '<div class="etk-pf-empty">맞는 프리셋이 없어요</div>';
+        return `<div class="etk-pf-cap">모든 폴더에서 찾은 프리셋 ${hits.length}개</div>${hits.map(n => prow(n, { cur, folder: M.folderOf(n, data), hint: where(n) })).join('')}`;
+    }
+    const items = scopeItems(data);
+    if (!items.length) return `<div class="etk-pf-empty">${scope === M.FAV ? '아직 즐겨찾기가 없어요. 별을 누르면 여기에 모여요' : '비어 있어요. 프리셋을 드래그해서 넣을 수 있어요'}</div>`;
+    if (scope === ALL || scope === M.FAV) {
         return items.map(n => prow(n, { cur, folder: scope === M.FAV ? M.FAV : M.folderOf(n, data), hint: scope !== M.FAV ? where(n) : '' })).join('');
     }
     const parts = M.state().fold && !selecting ? foldVersions(items, new Set([cur, openName].filter(Boolean))) : items.map(name => ({ name }));
@@ -498,6 +505,7 @@ function onInput(e) {
     if (el.closest('.etk-pf-search')) {
         query = el.value;
         if (picking) { picking = false; win.classList.remove('etk-pf-picking'); const pb = win.querySelector('.etk-pf-pickbtn'); pb?.classList.remove('etk-pf-on'); pb?.setAttribute('aria-expanded', 'false'); }
+        win.classList.toggle('etk-pf-finding', finding());
         const list = win.querySelector('.etk-pf-plist');
         list.innerHTML = listHtml(M.build(), M.current());
         tintNames(list);
@@ -539,7 +547,7 @@ function actAll() {
 function actNewFolder(data) {
     const id = M.addFolder('새 폴더', data.folders.some(f => f.id === scope) ? scope : '');
     M.setOpen(id, true);
-    scope = id; editFolder = true; openName = null;
+    scope = id; query = ''; editFolder = true; openName = null;
     render();
     const input = win.querySelector('[data-field="fname"]');
     input?.focus(); input?.select();

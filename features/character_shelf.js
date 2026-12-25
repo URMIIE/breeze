@@ -219,6 +219,7 @@ function openWin({ current = false } = {}) {
     if (entry) openCurrentEditor(entry);
     else render();
     fadeIn(S.win);
+    refreshDates();
     document.addEventListener('pointerdown', onOutside, true);
     addEventListener('resize', onViewport);
 }
@@ -260,6 +261,19 @@ function onCharacterButton(e) {
     const was = S.open;
     was ? closeWin() : openWin({ current: true });
     if (!was) checkOtherWindow(press);
+}
+
+/**
+ * 마지막 대화 시각을 플러그인에게 새로 받아, 바뀌었으면 보고 있는 화면만 다시 그림(창은 먼저 뜨고 기다리지 않음).
+ * 편집 화면은 실리태번 편집 줄을 옮겨 둔 것이라 다시 그리지 않음(돌아갈 때 그리는 화면이 새 값을 씀)
+ */
+function refreshDates() {
+    data.refreshLastSent().catch(err => console.warn('[Breeze] 캐릭터 목록 창 마지막 대화 시각', err)).then(() => {
+        if (!S.open || !data.applyLastSent(S.data)) return;
+        if (S.view === 'library') library.paintList(S);
+        else if (S.view === 'info') info.paint(S);
+        else if (S.view === 'folder') render();
+    });
 }
 
 // ── 누르기 ──

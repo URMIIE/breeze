@@ -836,6 +836,8 @@ body.salty #qsp_line {
 #qsp_line .qln-mes { background: var(--qln-field); border-radius: 10px; padding: 12px 14px; }
 #qsp_line .qln-mes-name { font-weight: 700; font-size: 13px; margin-bottom: 4px; width: fit-content; }
 #qsp_line .qln-mes-name[data-act] { cursor: pointer; }
+/* 기록 속 형광펜은 보기만: 그 확장의 누르기 메뉴는 채팅에 있는 형광펜만 찾음 */
+#qsp_line .qln-mes .text-highlight { pointer-events: none; }
 #qsp_line .qln-mes .mes_text { padding: 0; color: var(--qln-ink); font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
 #qsp_line .qln-orig { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--qln-rail); color: var(--qln-sub); }
 #qsp_line .qln-orig > small { display: block; font-size: 11.5px; margin-bottom: 2px; }

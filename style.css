@@ -915,6 +915,10 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
 #etk_dialog .etk-off-btns { display: flex; gap: 8px; margin-top: 8px; }
 #etk_dialog .etk-sec-label { margin: 14px 4px 4px; font-size: 13px; opacity: .6; }
 #etk_dialog .etk-row.etk-use { padding-right: 8px; }
+/* 안쪽 일부만 꺼 둔 줄: '꺼짐:' 옆에 꺼 둔 것의 이름을 한 줄에 하나씩(이름끼리 왼쪽을 맞춤).
+   글은 설명과 같은 흐린 색이라 가는 선으로 설명과 나눔 */
+#etk_dialog .etk-use-off { display: flex; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 18%, transparent); color: color-mix(in srgb, var(--SmartThemeBodyColor) 66%, transparent); font-size: 13px; line-height: 1.5; word-break: keep-all; }
+#etk_dialog .etk-use-off > span { flex: none; }
 /* 서버 기능의 상태 글: 작동 중은 초록 점, 켜짐(아직 안 돎)은 빈 초록 점, 휴식은 강조색, 꺼짐은 흐리게.
    누를 수 있는 글(.etk-st-btn)도 테두리 없이 글만, 올리면 옅은 바탕 */
 #etk_dialog .etk-st { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 24px; padding: 0 6px; box-sizing: border-box; border-radius: 6px; font-size: max(13px, .85em); white-space: nowrap; }
@@ -1857,6 +1861,7 @@ body:has(> #etk_dialog, > .etk-tf-box, > .etk-wif-pop, > .etk-sel-menu, > .bzp-s
     #etk_dialog .etk-uses .etk-row-desc { grid-column: 2 / -1; grid-row: 2; }
     #etk_dialog .etk-uses .etk-row > .etk-st { grid-column: 3; grid-row: 1; }
     #etk_dialog .etk-uses .etk-row > .etk-use-arrow { grid-column: 4; grid-row: 1; }
+    #etk_dialog .etk-uses .etk-use-off { grid-column: 2 / -1; grid-row: 3; }
 }
 
 /* 서버 플러그인 맨 위 상태 줄: 버전이 제목 옆에 따로 떠 보였고, 버튼과 다시 켜진 서버 안내 글이 다른 글보다 컸음 */

@@ -239,7 +239,7 @@ body.etk-pf-nocolor .etk-pf-tinted { color: inherit; }
 .etk-pf-fgrid .etk-pf-chip { width: 100%; height: 36px; border-radius: 8px; }
 .etk-pf-cname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .etk-pf-fgrid .etk-pf-cname { flex: 1; }
-.etk-pf-picking .etk-pf-fhead { display: none; }
+.etk-pf-picking .etk-pf-fhead, .etk-pf-finding .etk-pf-fhead { display: none; }
 .etk-pf-sheet .etk-pf-obody { padding-left: 12px; }
 .etk-pf-sheet .etk-pf-btn span { display: none; }
 .etk-pf-sheet .etk-pf-openrow .etk-pf-btn span, .etk-pf-sheet .etk-pf-ask .etk-pf-btn span, .etk-pf-sheet .etk-pf-ft .etk-pf-btn span { display: inline; }

@@ -3,7 +3,6 @@ import { holdOf, match as matchPairs, mark } from '../translator/api.js';
 import { SAVED_STAMP_EVENT, STAMP_ON_CLASS } from '../lib/preset-stamp-core.js';
 import { esc } from '../lib/util.js';
 import { ctx, LOG } from './state.js';
-import { dropSwipe } from './messages.js';
 
 // ---------- QR 기록 창 ----------
 function htmlToText(html) {
@@ -88,14 +87,6 @@ export const pageInputs = pg => {
     const own = m.swipe_info?.[pg.k]?.extra?.qrShelf?.inputs;
     return pg.k === (m.swipe_id ?? 0) ? (m.extra?.qrShelf?.inputs ?? own) : own;
 };
-/** Takes one answer (a message, or one swipe of it) out of a record entry. */
-export function dropPage(en, pg) {
-    const m = pg.m;
-    const sw = Array.isArray(m.swipes) && m.swipes.length > 1 ? m.swipes : null;
-    if (!sw) { en.msgs.splice(en.msgs.indexOf(m), 1); return; }
-    const info = dropSwipe(m, pg.k);
-    if (info?.extra) m.extra = structuredClone(info.extra);
-}
 function shortDate(d, ts) {
     const c = ctx();
     try {

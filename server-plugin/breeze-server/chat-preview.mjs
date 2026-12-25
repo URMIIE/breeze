@@ -280,9 +280,73 @@ export async function setupChats({ load, putFirst, makeLayer, wanted, status, re
     if (watchRoute) for (const [r, p] of [[chatsRouter, '/recent'], [charactersRouter, '/chats'], [chatsRouter, '/search']]) watchRoute(r, p, ['chat_cache'], TAKEN);
 }
 
+// ───────── 마지막 메시지 시각(캐릭터 목록 창의 '마지막 대화') ─────────
+// 실리태번의 date_last_chat 은 채팅 파일 수정 시각이라 백업을 풀거나 기기를 옮기면 대화 없이도 '오늘'이 됨.
+// 채팅 파일마다 끝 조각에서 마지막 메시지의 send_date 를 글 그대로 읽어 줌(형식이 여럿이라 날짜로 바꾸는 건 화면이 실리태번 함수로).
+// 파일의 수정 시각과 크기가 그대로면 다시 읽지 않음. 채팅 파일은 읽기만
+const sentMemo = new Map();
+const SENT_MEMO_MAX = 20000;
+const SENT_READ_AT_ONCE = 16;   // 한 번에 여는 파일 수(정한 값, 잰 값 아님): 수백 개를 한꺼번에 열지 않게
+
+/** 채팅 파일의 마지막 메시지 send_date. 메시지가 없거나(머리 줄만) 마지막 메시지에 send_date 가 없으면 null */
+async function lastSentDate(file, st) {
+    const key = `${st.mtimeMs}:${st.size}`;
+    const hit = memoGet(sentMemo, file);
+    if (hit && hit.key === key) return hit.sent;
+    let sent = null;
+    try {
+        sent = await readEdge(file, { tail: true, first: TAIL_CHUNK, max: CHUNK_LIMIT }, (text, whole) => {
+            const lines = text.split('\n');
+            // 조각 맨 앞 줄은 잘렸을 수 있어(파일 처음부터 읽은 게 아니면) 건너뜀. 깨진 줄(쓰다 만 끝 줄)도 건너뜀
+            for (let i = lines.length - 1; i >= (whole ? 0 : 1); i--) {
+                if (!lines[i].trim()) continue;
+                let m;
+                try { m = JSON.parse(lines[i]); } catch { continue; }
+                if (!m || typeof m !== 'object') continue;
+                if ('chat_metadata' in m || !('mes' in m)) return null;   // 머리 줄까지 왔으면 메시지가 없음
+                const at = m.send_date;
+                return (typeof at === 'string' && at.trim()) || (typeof at === 'number' && Number.isFinite(at)) ? at : null;
+            }
+            return undefined;
+        }) ?? null;
+    } catch { sent = null; }
+    memoSet(sentMemo, file, { key, sent }, SENT_MEMO_MAX);
+    return sent;
+}
+
+/** 폴더 안 .jsonl 마다 [이름(확장자 뺌), send_date]. send_date 를 못 읽은 파일은 뺌 */
+async function sentInFolder(dir) {
+    let names;
+    try { names = (await fsp.readdir(dir)).filter(name => path.extname(name).toLowerCase() === '.jsonl'); } catch { return []; }
+    const out = [];
+    for (let i = 0; i < names.length; i += SENT_READ_AT_ONCE) {
+        const part = await Promise.all(names.slice(i, i + SENT_READ_AT_ONCE).map(async (name) => {
+            const file = path.join(dir, name);
+            const st = await fsp.stat(file).catch(() => null);
+            return st?.isFile() ? [path.basename(name, path.extname(name)), await lastSentDate(file, st)] : null;
+        }));
+        for (const x of part) if (x && x[1] !== null) out.push(x);
+    }
+    return out;
+}
+
+/** { characters: { 채팅 폴더 이름: [send_date, …] }, groups: { 그룹 채팅 id: send_date } } */
+export async function lastSentDates(directories) {
+    const characters = {}, groups = {};
+    let dirs = [];
+    try { dirs = (await fsp.readdir(directories.chats, { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name); } catch { /* 채팅 폴더 없음 */ }
+    for (const name of dirs) {
+        const found = await sentInFolder(path.join(directories.chats, name));
+        if (found.length) characters[name] = found.map(x => x[1]);
+    }
+    for (const [id, sent] of await sentInFolder(directories.groupChats)) groups[id] = sent;
+    return { characters, groups };
+}
+
 // 채팅 파일 관리 창의 펼쳐 보기: 채팅을 통째로 보내지 않고 처음 두 마디 · 끝 두 마디만(큰 채팅은 수십 MB 라 통째로 받아 읽으면 화면이 멈췄음).
 // 앞은 파일 처음부터 줄 셋(머리 줄 + 두 마디)까지만, 끝은 파일 끝 조각만 읽음. 작은 파일은 통째로(all)
 export function chatPeekRoutes(router, route) {
+    router.post('/last-sent', route(async (request, response) => response.send(await lastSentDates(request.user.directories))));
     router.post('/chat-peek', route(async (request, response) => {
         const d = request.user.directories;
         const name = path.basename(String(request.body?.file || ''));

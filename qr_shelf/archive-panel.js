@@ -2,16 +2,17 @@
 // 나눠 둔 파일: archive-render.js(답 그리기), archive-views.js(목록과 자세히 보기 화면)
 import { esc } from '../lib/util.js';
 import { ctx, el, displayText } from './state.js';
-import { mesElement, restoreEntry } from './messages.js';
+import { dropPage, mesElement, restoreEntry } from './messages.js';
 import { panelHeight, PHONE, dragToClose, edgeHeight } from './drawer.js';
 import { taggedChatItems, copyText, exportItemsText } from './transfer.js';
 import {
-    htmlToText, downloadText, entryPages, askStamp, dropPage, setLineMode, loadHiddenRes, forgetHiddenRes,
+    htmlToText, downloadText, entryPages, askStamp, setLineMode, loadHiddenRes, forgetHiddenRes,
 } from './archive-render.js';
 import {
     archivePanelHtml, panelLineView, panelAnswerBody, panelLineDetail, panelChatView, panelAnswerJump,
 } from './archive-views.js';
-export { entryPages, pageInputs, dropPage, loadHiddenRes, withoutHidden, keepEntryRegex } from './archive-render.js';
+export { entryPages, pageInputs, loadHiddenRes, withoutHidden, keepEntryRegex } from './archive-render.js';
+export { dropPage } from './messages.js';
 
 /** 여러 개 지우기에서 끌어서 고르기(마우스 끌기, 손가락 길게 누른 뒤 끌기) */
 function bindPanelPickDrag(P) {
@@ -208,13 +209,9 @@ async function detailRestore(P, s, c, store) {
         else return;
     }
     if (!await restoreEntry(s.en, s.pos, pick)) return;
-    if (pick?.only) {
-        // 넣은 답은 기록에서 빼고, 남은 답이 없으면 항목도 뺌
-        dropPage(s.en, pg);
-        if (!entryPages(s.en).length) { const i = store.indexOf(s.en); if (i >= 0) store.splice(i, 1); }
-        await c.saveMetadata();
-        if (store.includes(s.en)) { P.page = Math.min(P.page, entryPages(s.en).length - 1); P.render(); return; }
-    }
+    c.chatMetadata = ctx().chatMetadata;   // 중간에 넣으면 채팅을 다시 읽어 채팅 정보가 새 객체가 됨
+    // 이 답만 넣었고 남은 답이 있으면 그 기록을 그대로 보여 줌
+    if (store.includes(s.en)) { P.page = Math.min(P.page, entryPages(s.en).length - 1); P.render(); return; }
     P.sel = null; P.render();
 }
 /** 보관함 상세 안 버튼(넘기기, 이름 바꾸기, 답 지우기, 채팅에 넣기, 복사, 지우기) */

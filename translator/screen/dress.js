@@ -62,7 +62,9 @@ export function dress(root, records, { skip, frames = [], seen = new WeakMap(), 
         //   그런 줄을 줄째로 물으면 값이 달라질 때마다 처음 보는 줄이 되어, 그 한 줄 때문에 요청이 따로 나갔다. 아직 원문인 조각만 하나씩 본다
         const filled = fillPieces(line, records, seen, settle, plain);
         if (filled || partlyDone(line, seen)) {
-            if (filled) count++;
+            // 남은 조각은 똑같은 글이 줄로 저장돼 있으면 그 번역을 쓴다. 줄째로 물을 줄에는 쓰지 않는다: 낱말마다 나뉜 문장에서 낱말 하나가 맞으면 문장이 조각으로 쪼개진다
+            const same = fillPieces(line, records, seen, settle, plain, text => records.sameLine(text));
+            if (filled || same) count++;
             missing.push(...unfilledPieces(line, records, seen, again));
             continue;
         }
@@ -77,13 +79,13 @@ function partlyDone(line, seen) {
     return line.nodes.length > 1 && line.nodes.some(n => seen.get(n) === n.nodeValue || korean(n.nodeValue));
 }
 
-/** 줄의 조각마다 글 기록("{0}" 템플릿 포함)에 맞는 것을 바꾼다 → 하나라도 바꿨나 */
-function fillPieces(line, records, seen, settle, plain) {
+/** 줄의 조각마다 글 기록("{0}" 템플릿 포함)에 맞는 것을 바꾼다 → 하나라도 바꿨나. find: 글 → 번역(없으면 null) */
+function fillPieces(line, records, seen, settle, plain, find = text => fill(text, records.strings)) {
     let any = false;
     for (const node of line.nodes) {
         if (line.nodes.length > 1 && plain?.(node)) continue;
         if (seen.get(node) === node.nodeValue || isLabel(node.nodeValue, line.text)) continue;
-        const translated = fill(node.nodeValue, records.strings);
+        const translated = find(node.nodeValue);
         if (translated === null) continue;
         const value = node.nodeValue;
         node.nodeValue = value.match(/^\s*/)[0] + translated + value.match(/\s*$/)[0];

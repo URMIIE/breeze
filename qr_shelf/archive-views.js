@@ -3,6 +3,7 @@ import { dressFonts, drawTranslation } from '../translator/api.js';
 import { esc } from '../lib/util.js';
 import { ctx, el, displayText, S } from './state.js';
 import { textHas } from './drawer.js';
+import { paintSaved } from './marks.js';
 import {
     htmlToText, makePlacer, entryPages, answerNameHtml, askStamp, inputsBlockHtml, pageInputs, shortDate, lineMode,
     setLineMode, HTML_BLOCK_RE, pairInline, withoutHidden, keepPageRegex, pageListOf, vaultKeysOf, previewMemo,
@@ -188,6 +189,7 @@ function panelAnswerBody(P) {
         showFrontends(answer, { dropOrig: mode === 'both' }).then(() => dressFonts(answer));   // 상태창 iframe 은 나중에 생긴다
         // 원문 쪽이 그려 보니 빈 칸(추론 글 · 숨기는 정규식만 든 조각, 번역 쪽과 같아 뺀 상태창)이면 왼쪽 선만 덩그러니 보였다 → 그 칸은 뺀다
         for (const box of detail.querySelectorAll('.qln-pair-o')) if (!box.textContent.trim() && !box.querySelector('img,iframe,pre,svg,video,canvas,table,hr')) box.remove();
+        if (answer) void paintSaved(answer, pg);
     };
     const segHtml = (pg, mode) => (pg?.trans ? `<div class="qln-seg">
                         <button data-mode="trans" class="${mode === 'trans' ? 'on' : ''}">번역</button>

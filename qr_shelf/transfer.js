@@ -3,6 +3,7 @@ import { esc } from '../lib/util.js';
 import { ctx, el, isGenerating, S, keyOf, hash, save, SRC_FALLBACK_KEY, shelfState, shelfHooks } from './state.js';
 import { allSets } from './data.js';
 import { anchorAbove, cutIndices, SRC_KEY } from './messages.js';
+import { carryMarks } from './marks.js';
 import { QR_PROMPT_RE } from './run.js';
 import { panelHeight, dragToClose, edgeHeight, renderDrawer, renderFavStrip } from './drawer.js';
 
@@ -65,7 +66,7 @@ export function openTraceCleaner() {
                 const msg = structuredClone(c.chat[i]);
                 msg.extra ??= {};
                 msg.extra.qrShelf = { state: 'archived', run, label: '흔적', name: '예전 QR 흔적', set: '' };
-                return msg;
+                return carryMarks(msg, i);
             });
             const ref = anchorAbove(c.chat, g[0]);
             const entry = { run, ts: Date.now(), key: null, label: '흔적', name: '예전 QR 흔적', set: '', anchor: { at: -1, date: ref?.send_date ?? '' }, msgs };
