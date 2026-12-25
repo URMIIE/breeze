@@ -50,7 +50,7 @@ function settings() {
 
 // 설정 파일: 다른 탭이나 기기가 저장해도 여기서 바꾼 값이 남게(까닭과 합치는 법은 lib/settings-store.js)
 const STORE = 'breeze-settings.json';
-const { load: loadStore, save } = createSettingsStore({
+const { load: loadStore, save, flush: flushStore } = createSettingsStore({
     async read() {
         const res = await fetch(`/user/files/${STORE}`, { cache: 'no-store' });
         if (res.status === 404) return null;
@@ -62,6 +62,8 @@ const { load: loadStore, save } = createSettingsStore({
     settings,
     saveSettings: () => ctx().saveSettingsDebounced(),
 });
+// 다른 탭이나 다른 앱으로 넘어가면 모아 둔 것을 바로 쓴다: 이어서 다른 기기에서 열어도 바꾼 것이 파일에 있게
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushStore(); });
 
 // 기능 파일에 넘기는 도구. 기능마다 자기 옵션 칸을 하나씩 가진다.
 // 기능 상태 표시: 쉬는 중(다른 쪽이 같은 일을 함) · 일부 쉼 · 물러남(부딪침) · 오류.

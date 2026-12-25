@@ -12,7 +12,7 @@ import * as updates from './extension_panel/updates.js';   // 새 버전 표시 
 import * as toggles from './extension_panel/toggle.js';   // 확장 켜고 끄기 스위치 · 쉬는 확장 보기
 import * as unlisted from './extension_panel/unlisted.js';   // 숨김 밑 '설정 칸 없는 확장' 묶음
 import { claimPlace } from '../lib/own-place.js';   // 테마 · 다른 확장 CSS 가 확장 창 배치를 바꾸는 규칙을 빼서 이 배치가 늘 이기게
-import { esc } from '../lib/util.js';
+import { esc, rememberHere } from '../lib/util.js';
 import { fromClasses, isThirdParty } from '../lib/who.js';
 import { bare } from './extension_panel/updates.js';
 let api = null, side = null, observer = null, resizer = null, timer = 0;
@@ -39,6 +39,7 @@ const rested = { search: null, other: null };
 const report = () => { if (rested.other) api?.rest('notice', rested.other); else if (rested.search) api?.rest('part', rested.search); else api?.rest(null); };
 const searchApi = (a) => ({ ...a, rest(kind, info) { rested.search = kind ? info : null; report(); } });
 // 숨김 = 우리가 숨긴 것 + 다른 도구가 숨긴 것(그쪽에서 다시 보이게 하면 여기서도 나옴)
+let last = null;   // 마지막에 고른 확장(이 브라우저에만 기억, start 에서 채움)
 const hiddenKeys = () => new Set([...opts().hidden, ...units.filter(u => u.outside).map(u => u.key)]);
 const shows = (k) => !opts().off.includes(k);
 const COLOR_NAMES = { '#e5534b': '빨강', '#e8883a': '주황', '#d9a520': '노랑', '#57ab5a': '초록', '#2fa3a3': '청록', '#4f8fe0': '파랑', '#9a6dd7': '보라', '#d76da8': '분홍', '#8b8b8b': '회색' };
@@ -141,9 +142,9 @@ function sorted() {
 const tagsOf = (k) => opts().of[k] || [];
 
 function select(key, { fromUser = false } = {}) {
-    const o = opts(), u = units.find(x => x.key === key);
+    const u = units.find(x => x.key === key);
     if (!u) return;
-    if (o.last !== key) { o.last = key; api.save(); }
+    last.set(key);
     for (const x of units) x.holder.classList.toggle('etk-xp-cur', x === u);
     // 고른 확장이 든 칸을 오른쪽 맨 위 자리로(다른 칸은 그 아래 빈 줄로, 안 그러면 빈 칸 높이만큼 아래로 밀렸음)
     for (const c of cols()) c.classList.toggle('etk-xp-curcol', c.contains(u.holder));
@@ -172,7 +173,7 @@ const OWN_PANEL = 'etk_settings';
 const searchText = (u) => (u.key === OWN_PANEL ? `${u.title} 브리즈` : u.title);
 function row(u, sec) {
     const o = opts(), picked = ui.picked.has(u.key), ext = toggles.nameOf(u), owner = toggles.ownerOf(u), on = !owner || toggles.isOn(owner);
-    return `<div class="etk-wip-book${u.key === o.last ? ' etk-on' : ''}${picked ? ' etk-picked' : ''}${on ? '' : ' etk-xp-offrow'}" data-key="${esc(u.key)}" data-sec="${esc(sec)}" tabindex="0">${ui.picking ? `<span class="etk-xp-pickbox"><input type="checkbox" tabindex="-1"${picked ? ' checked' : ''}></span>` : ui.power ? powerHtml(ext, on, u.title) : ''}<span class="etk-wip-bcol"><span class="etk-wip-bname">${esc(u.title)}${u.ver ? `<small class="etk-xp-ver">${esc(u.ver)}</small>` : ''}</span>${u.outside ? '<small class="etk-xp-outside">다른 확장에서 숨김</small>' : ''}</span>${!ui.picking && shows('update') && updates.outdated(u) ? `<i class="etk-xp-up fa-solid ${updates.isUpdating(u) ? 'fa-spinner fa-spin' : 'fa-circle-arrow-up'} interactable" tabindex="0" title="새 버전 받기 (${esc(updates.extOf(u))})"></i>` : ''}${ui.picking || !shows('fav') ? '' : `<i class="etk-xp-star fa-star ${o.favs.includes(u.key) ? 'fa-solid etk-on' : 'fa-regular'} interactable" tabindex="0" title="${o.favs.includes(u.key) ? '즐겨찾기에서 빼기' : '즐겨찾기(맨 위에 늘 보임)'}"></i>`}</div>`;
+    return `<div class="etk-wip-book${u.key === last.get() ? ' etk-on' : ''}${picked ? ' etk-picked' : ''}${on ? '' : ' etk-xp-offrow'}" data-key="${esc(u.key)}" data-sec="${esc(sec)}" tabindex="0">${ui.picking ? `<span class="etk-xp-pickbox"><input type="checkbox" tabindex="-1"${picked ? ' checked' : ''}></span>` : ui.power ? powerHtml(ext, on, u.title) : ''}<span class="etk-wip-bcol"><span class="etk-wip-bname">${esc(u.title)}${u.ver ? `<small class="etk-xp-ver">${esc(u.ver)}</small>` : ''}</span>${u.outside ? '<small class="etk-xp-outside">다른 확장에서 숨김</small>' : ''}</span>${!ui.picking && shows('update') && updates.outdated(u) ? `<i class="etk-xp-up fa-solid ${updates.isUpdating(u) ? 'fa-spinner fa-spin' : 'fa-circle-arrow-up'} interactable" tabindex="0" title="새 버전 받기 (${esc(updates.extOf(u))})"></i>` : ''}${ui.picking || !shows('fav') ? '' : `<i class="etk-xp-star fa-star ${o.favs.includes(u.key) ? 'fa-solid etk-on' : 'fa-regular'} interactable" tabindex="0" title="${o.favs.includes(u.key) ? '즐겨찾기에서 빼기' : '즐겨찾기(맨 위에 늘 보임)'}"></i>`}</div>`;
 }
 // 이름 앞 전원 표시(켜고 끄기 모드에서만): 누르면 켜고 끔(바꾼 것은 새로고침해야 적용: 목록 위 줄에 모아 보임).
 // 짝을 못 지은 줄도 같은 폭의 빈 자리를 둬 이름 시작 위치를 맞춤
@@ -361,7 +362,7 @@ function render() {
     const anyOpen = !!side.querySelector('.etk-wip-folder .etk-wip-book'), fb = side.querySelector('.etk-xp-foldall');
     fb.classList.toggle('fa-angles-up', anyOpen); fb.classList.toggle('fa-angles-down', !anyOpen); fb.title = anyOpen ? '묶음 모두 접기' : '묶음 모두 펼치기';
     side.classList.toggle('etk-open', ui.open);
-    const cur = units.find(x => x.key === o.last);
+    const cur = units.find(x => x.key === last.get());
     side.querySelector('.etk-wip-now span').textContent = cur?.title || '확장 고르기';
 }
 
@@ -688,14 +689,14 @@ function startRowDrag(e, r) {
 
 // 창을 열기 전 가벼운 준비: 훑지 않고 지난번 고른 확장만 보이게 표시(계산된 스타일 안 읽음)
 function quickHide() {
-    const last = opts().last;
+    const lastKey = last.get();
     for (const col of cols()) for (const holder of col.children) {
         const d = holder.matches('.inline-drawer') ? holder : holder.querySelector('.inline-drawer');
         if (!d || !headOf(d)) continue;
         holder.classList.add('etk-xp-unit');
         const key = holder.id || d.id || `name:${titleOf(d)}`;
-        holder.classList.toggle('etk-xp-cur', key === last);
-        if (key === last) for (const c of cols()) c.classList.toggle('etk-xp-curcol', c.contains(holder));
+        holder.classList.toggle('etk-xp-cur', key === lastKey);
+        if (key === lastKey) for (const c of cols()) c.classList.toggle('etk-xp-curcol', c.contains(holder));
     }
 }
 // 겹침 알아채기: 창을 다시 짤 때 한 번. 확장 칸 두 줄(#extensions_settings, #extensions_settings2)에 처음 있던 확장 덩어리가
@@ -723,7 +724,7 @@ function rebuild() {
     if (shows('update')) { updates.pair(units).then(() => { if (side) render(); }); updates.checkSoon(); }
     toggles.pair(units).then(() => { if (side) render(); });
     unlisted.refresh(units, () => { if (side) render(); });
-    const o = opts(), hid = hiddenKeys(), cur = units.find(x => x.key === o.last && !hid.has(x.key));
+    const hid = hiddenKeys(), cur = units.find(x => x.key === last.get() && !hid.has(x.key));
     const first = sorted().find(u => !hid.has(u.key));
     if (cur || first) select((cur || first).key);
 }
@@ -738,6 +739,7 @@ export function start(a) {
     // 따로 있던 '확장 관리 창 검색칸' 기능을 여기로 합침: 처음 한 번, 그 기능을 꺼 두었던 사람은 검색칸도 꺼 둠
     // 지울 때: 검색칸이 따로 켜는 기능이던 버전을 쓰다 넘어온 설정(searchMoved 없음)이 더는 없다고 볼 만큼 버전이 지난 뒤
     const o0 = opts();
+    last = rememberHere('breeze.extPanelLast', o0, 'last');
     if (!o0.searchMoved) { if (!globalThis[Symbol.for('breeze.api')]?.isOn?.('extension_search')) o0.off.push('search'); o0.searchMoved = true; a.save(); }
     if (shows('search')) searchStart(searchApi(a));
     if (shows('update')) updates.start(() => { if (side) render(); });

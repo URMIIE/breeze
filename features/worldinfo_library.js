@@ -13,7 +13,7 @@ import { accountStorage } from '../../../../util/AccountStorage.js';
 import { start as lightStart, stop as lightStop } from './light_worldinfo.js';   // 한 쪽에 항목을 전부 넣으므로 화면 밖 항목을 안 그리는 받침이 꼭 필요(그 기능을 따로 꺼 두어도 여기서 켬)
 import { chat_metadata } from '../../../../../script.js';
 import { power_user } from '../../../../power-user.js';
-import { esc, idle, nfc, onlyOneFolder } from '../lib/util.js';
+import { esc, idle, nfc, onlyOneFolder, rememberHere } from '../lib/util.js';
 import { overlapFor } from '../lib/overlap.js';
 import { eventGroup } from '../lib/events.js';
 import { WI_FIRED_KEY } from '../lib/shared-keys.js';
@@ -42,6 +42,7 @@ let api = null, offs = [], events = null, listObserver = null, side = null, bar 
 let holderKids = null, pageWriter = null, pageHook = null, selfPaging = false, noOrder = false, partPage = false, restedSame = false, claims = null;
 let worldTimer = 0, sideTimer = 0;   // 월드인포 · 설정 이벤트를 잠잠해진 뒤 한 번만 받는 타이머(끌 때 지움)
 // 좁은 창의 '월드인포 고르기' 칸을 펼친 채 닫아도 다시 열면(새로고침 포함) 늘 접혀 있었음 → 이 기기에 펼침 상태를 적어 둠
+let lastBook = null;   // 마지막에 고른 월드인포(이 브라우저에만 기억, setupBookSelect 에서 채움)
 const SIDE_KEY = 'breeze.wiSideOpen';
 const savedSide = () => { try { return localStorage.getItem(SIDE_KEY) === '1'; } catch { return false; } };
 let ui = { query: '', chip: 'all', selecting: false, picked: new Set(), pickBooks: false, pickedBooks: new Set(), sideOpen: savedSide() };
@@ -305,7 +306,7 @@ function followRename() {
     o.favs = swap(o.favs);
     if (o.looseOrder) o.looseOrder = swap(o.looseOrder);
     if (o.groups[r.old]) { o.groups[to] = o.groups[r.old]; delete o.groups[r.old]; }
-    if (o.lastBook === r.old) o.lastBook = to;
+    if (lastBook.get() === r.old) lastBook.set(to);
     api.save();
 }
 
@@ -989,19 +990,19 @@ function setupBookSelect() {
     // 다른 도구(월드인포 찾기 스크립트 등)가 고르기 칸을 바꿔도 걸러내기 · 고르는 중은 처음으로(전 월드인포의 걸러내기가 남아 항목이 숨어 보였음)
     // 고른 월드인포는 새로고침하면 실리태번이 비워서, 이름을 적어 두고 월드인포 창을 처음 열 때 다시 고름
     // (페이지를 열 때 바로 고르면 창을 안 열어도 그 월드인포 항목을 다 그려서 시작이 느려짐)
+    lastBook = rememberHere('breeze.wiLastBook', opts(), 'lastBook');
     let restored = false;
     $('#world_editor_select').on('change.etkwip', () => {
         // 월드인포를 고르면 실리태번이 목록을 새로 그려 목록 감시가 꾸미기를 부름 → 여기서도 부르면 처음 열 때 두 번 돌고, 실리태번이 책을 받기 전에 돌면 같은 책을 한 번 더 받았음.
         // 고르기를 풀면(빈 값) 목록을 다시 그리지 않을 수 있어 그때만 여기서 부름
         ui.chip = 'all'; ui.selecting = false; ui.picked.clear(); renderSide(); if (!currentBook()) scheduleDecorate();
         if (!restored) return;
-        const o = opts(), now = currentBook() || '';
-        if ((o.lastBook || '') !== now) { if (now) o.lastBook = now; else delete o.lastBook; api.save(); }
+        lastBook.set(currentBook() || '');
     });
     const restore = () => {
         if (restored) return;
         restored = true;
-        const name = opts().lastBook, i = name ? world_names.indexOf(name) : -1;
+        const name = lastBook.get(), i = name ? world_names.indexOf(name) : -1;
         if (!currentBook() && i >= 0) $('#world_editor_select').val(i).trigger('change');
     };
     // 새 항목(+)은 '묶음 없음'에 들어가므로 그 묶음을 접어 두었으면 펼침(안 그러면 눌러도 안 생긴 것처럼 보였음)

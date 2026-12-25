@@ -8,7 +8,7 @@ import { fromSheet, theme } from '../lib/who.js';
 import { onThemeCss, appliedTheme, dropGoneThemes } from '../lib/theme-css.js';
 import { saveUserFile, pickFile, extOf, embedFiles, restoreFiles, downloadText } from '../lib/files.js';
 import { addMaximize } from '../lib/textarea-max.js';
-import { claimPlace, placeGuarded } from '../lib/own-place.js';
+import { claimPlace, placeGuarded, withoutGuard } from '../lib/own-place.js';
 import { idle } from '../lib/util.js';
 
 const FILE = 'breeze-splash.css';
@@ -420,7 +420,10 @@ let apiRef = null;
 async function syncFile(o = apiRef?.options()) {
     if (!o) return;
     const want = fileText(o);
-    try { const have = await fetch(`/user/files/${FILE}`, { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')); if (have !== want) await saveUserFile(FILE, want); } catch { /* 다음에 */ }
+    try {
+        const have = await fetch(`/user/files/${FILE}`, { cache: 'no-store' }).then(r => (r.ok ? r.text() : ''));
+        if (withoutGuard(have) !== want) await saveUserFile(FILE, want);
+    } catch { /* 다음에 */ }
 }
 
 export function start(api) {
