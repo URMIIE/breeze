@@ -3,7 +3,7 @@
 
 import { scan, isLetterRun, put, putFixed, keyOf } from './lines.js';
 import { fill, readable, isLabel } from './strings.js';
-import { remember } from './sides.js';
+import { remember, rememberLine } from './sides.js';
 
 /**
  * @param {object} root 입힐 화면(요소)
@@ -31,7 +31,7 @@ export function dress(root, records, { skip, frames = [], seen = new WeakMap(), 
         }
         seen.set(n, n.nodeValue);
     });
-    const mark = (line, before) => settle(line.nodes, before);
+    const mark = (line, before) => { settle(line.nodes, before); rememberLine(line); };
     const lines = scan(root, { skip, sentences }), left = leave?.(lines);
     for (const line of lines) {
         if (left?.has(line)) continue;
@@ -42,7 +42,8 @@ export function dress(root, records, { skip, frames = [], seen = new WeakMap(), 
         const record = records.line(line);
         if (record !== undefined) onLine?.(line);
         if (record !== undefined && put(line, record)) {
-            line.nodes.forEach((n, i) => { if (isLabel(before[i], line.text)) n.nodeValue = before[i]; });   // 이름표 조각은 원문 그대로
+            // 이름표 조각은 원문 그대로. 조각낸 문장은 뺀다: 크게 그린 첫 글자('F')가 이름표로 보여 번역 첫 글자 자리에 영어가 남았다
+            if (!line.spread) line.nodes.forEach((n, i) => { if (isLabel(before[i], line.text)) n.nodeValue = before[i]; });
             mark(line, before); count++; continue;
         }
         // 문장을 조각내 그린 줄은 문장째로만 묻는다: 조각 하나씩 글 기록에 맞추면 낱말 토막이 따로 번역된다
@@ -64,7 +65,7 @@ export function dress(root, records, { skip, frames = [], seen = new WeakMap(), 
         if (filled || partlyDone(line, seen)) {
             // 남은 조각은 똑같은 글이 줄로 저장돼 있으면 그 번역을 쓴다. 줄째로 물을 줄에는 쓰지 않는다: 낱말마다 나뉜 문장에서 낱말 하나가 맞으면 문장이 조각으로 쪼개진다
             const same = fillPieces(line, records, seen, settle, plain, text => records.sameLine(text));
-            if (filled || same) count++;
+            if (filled || same) { count++; rememberLine(line); }
             missing.push(...unfilledPieces(line, records, seen, again));
             continue;
         }

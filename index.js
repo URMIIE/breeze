@@ -334,7 +334,12 @@ async function stopFeature(id) {
     if (!mod) { if (steppedAside.delete(id)) { featureState.delete(id); featureInfo.delete(id); } return true; }
     if (typeof mod.stop !== 'function') return false;   // 새로고침해야 꺼짐
     let left = false;   // 실리태번 공용 함수에 끼운 것을 못 뺌(우리 뒤에 다른 확장이 또 끼움) → 새로고침해야 완전히 꺼짐
-    try { left = (await mod.stop()) === false; } catch (e) { console.error(`[Breeze] ${id} 끄기 실패`, e); }
+    try {
+        left = (await mod.stop()) === false;
+    } catch (e) {
+        left = true;   // 일부 동작이 남았을 수 있으므로 새로고침을 안내한다.
+        console.error(`[Breeze] ${id} 끄기 실패`, e);
+    }
     running.delete(id);
     interceptors.delete(id);
     featureNote.delete(id);
@@ -626,6 +631,9 @@ jQuery(async () => {
     for (const id of ordered) await startFeature(id);
     await others;
     import(`${BASE}lib/chat_jump_resume.js`).then(m => m.start()).catch(e => console.warn('[Breeze] 메시지로 이동 고침', e));   // 목록에 없는 고침: /chat-jump 가 중간에 멈추지 않게
+    import(`${BASE}lib/sleeping_has_rules.js`).then(m => m.start()).catch(e => console.warn('[Breeze] 안 쓰는 CSS 규칙 재우기', e));   // 목록에 없는 고침: 채팅을 열 때 화면이 멈추던 스타일 계산을 줄임
+    import(`${BASE}lib/chat_open_curtain.js`).then(m => m.start()).catch(e => console.warn('[Breeze] 채팅 여는 가림막 고침', e));   // 목록에 없는 고침: 메시지가 그려지면 '채팅 불러오는 중' 가림막을 걷음
+    import(`${BASE}lib/copy_translation_button.js`).then(m => m.start({ ctx })).catch(e => console.warn('[Breeze] 번역문 복사 버튼', e));   // 목록에 없는 기본 동작: 메시지 메뉴의 번역문 복사
     import(`${BASE}lib/edit_bottom_buttons.js`).then(m => m.start({ ctx })).catch(e => console.warn('[Breeze] 수정 칸 아래 버튼', e));   // 목록에 없는 기본 동작: 수정 칸 아래 취소, 확인
     // 브라우저 탭 그림: 다른 확장 · 테마가 탭 아이콘을 바꿔도 고른 그림이 이기게(서버가 그 그림을 내주는 중일 때만).
     // 전부 잠시 끈 동안은 서버가 실리태번 기본 그림을 내주므로 되돌리지 않음(되돌리면 다른 확장 아이콘을 기본 그림으로 덮음)

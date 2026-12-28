@@ -75,6 +75,8 @@ export function redrawDiffering(c) {
             const i = Number(el.getAttribute('mesid'));
             if (!Number.isInteger(i) || !chat[i] || !listDiffers(i)) continue;
             c.updateMessageBlock(i, chat[i]);
+            // 실리태번의 메시지 다시 그리기는 알림을 내지 않는다: 코드 블록을 iframe 으로 그리는 쪽이 다시 그리게 알린다
+            c.eventSource.emit(c.eventTypes.MESSAGE_UPDATED, i);
             n++;
         }
     } finally { setFormattingId(null); }

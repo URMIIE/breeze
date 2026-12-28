@@ -17,7 +17,7 @@
 // 파일 이름: 새 번역기는 translation-status-<해시>.json 에 쓴다. 옛 번역기가 쓰는 llmt-screen-<해시>.json 은 읽기만 한다
 //   (새 파일이 아직 없을 때 처음 값으로). 같은 파일에 새 형식으로 쓰면 옛 번역기가 제 기록을 못 읽는다.
 
-import { keyOf, answer, spreadLine } from '../core/line-text.js';
+import { keyOf, answer, spreadLine, joinSpread, dropAddedHash } from '../core/line-text.js';
 import { hashOf } from './layers.js';
 import { same } from '../../lib/settings-merge.js';
 
@@ -44,9 +44,15 @@ const srcOf = line => (line.nodes.length > 1 ? line.nodes.map(n => squash(n.node
 /** 원문의 한 문장을 조각내 그린 줄이면 그 구간과 문장 [첫 조각, 끝 조각 다음, 문장](screen/lines.js scan 의 spread). 다시 번역받을 때 문장째로 묻는 데 쓴다 */
 const runOf = line => (line.spread ? [line.spread.from, line.spread.to, line.spread.text] : undefined);
 
+/** 전에 저장된 모델 번역에 덧붙은 # 를 빼고 읽는다(직접 고친 줄은 그대로) */
+function withoutAddedHash(row) {
+    const t = row?.hand ? row.t : dropAddedHash(row?.src, row?.t);
+    return same(t, row?.t) ? row : { ...row, t };
+}
+
 /** 받은 자료 → 줄 모음(Map). 옛 형식이면 바꿔 읽는다 */
 function readRows(data) {
-    if (data?.v === 2 && data.rows && typeof data.rows === 'object') return new Map(Object.entries(data.rows));
+    if (data?.v === 2 && data.rows && typeof data.rows === 'object') return new Map(Object.entries(data.rows).map(([id, row]) => [id, withoutAddedHash(row)]));
     if (data?.v === 1) return fromV1(data);
     return new Map();
 }
@@ -188,7 +194,7 @@ function writers(state) {
     function learnRow(id, t, src, from, run) {
         const old = rows.get(id);
         if (old?.hand && !old.redo) return;
-        put(id, clean({ t, src, run, seen: today(), at: from ?? old?.at }));
+        put(id, clean({ t: dropAddedHash(src, t), src, run, seen: today(), at: from ?? old?.at }));
     }
     function giveUp(id, src, from, run) {
         const old = rows.get(id);
@@ -220,12 +226,37 @@ function lineTools(state, { note, touch, put, drop, learnRow, giveUp, wanted }) 
             touch(id);
             return row.t;
         },
+        /** 이 글의 번역(없으면 null). 화면에 나온 것으로 적지 않는다: 안 그려진 글을 목록에 보일 때 */
+        peekString(text) {
+            const src = squash(text), row = rows.get(stringId(text)), whole = rows.get(`l:${keyOf(src)}#1`);
+            if (typeof row?.t === 'string') return row.t;
+            return typeof whole?.t === 'string' && whole.src === src ? whole.t : null;
+        },
         /** 모델이 준 번역. from: 원문이 있던 곳(placer 가 만든 것, 모르면 안 준다) */
         learn: (line, record, from) => learnRow(lineId(line), record, srcOf(line), from, runOf(line)),
         learnString: (text, value, from) => learnRow(stringId(text), value, text, from),
         /** 손으로 고친 번역. 늘 이긴다 */
-        fix: (line, record) => put(lineId(line), clean({ ...rows.get(lineId(line)), t: record, src: srcOf(line), seen: today(), hand: 1, redo: undefined })),
+        fix: (line, record) => put(lineId(line), clean({ ...rows.get(lineId(line)), t: record, src: srcOf(line), run: runOf(line), seen: today(), hand: 1, redo: undefined })),
         fixString: (text, value) => put(stringId(text), clean({ ...rows.get(stringId(text)), t: value, src: text, seen: today(), hand: 1, redo: undefined })),
+        /** 줄의 한 조각을 손으로 고쳤을 때: 똑같은 글이 줄이나 글 조각으로도 저장돼 있고 번역이 고치기 전(before)과 같으면 그것도 고친다 */
+        fixSame(text, before, value) {
+            const src = squash(text);
+            for (const id of [`l:${keyOf(src)}#1`, stringId(src)]) {
+                const row = rows.get(id);
+                if (row?.t === before) put(id, clean({ ...row, t: value, seen: today(), hand: 1, redo: undefined }));
+            }
+        },
+        /** 원문 → 번역 전부(번역문 복사가 쓴다). 조각이 여럿인 줄은 조각마다, 조각낸 문장은 문장째로. 같은 원문이면 손으로 고친 것, 그다음 줄 하나로 저장된 것이 이긴다 */
+        pairs() {
+            const out = new Map(), later = [];
+            const add = (src, t) => { const key = squash(src); if (key && t && t !== key && !out.has(key)) out.set(key, t); };
+            const whole = [...rows.values()].filter(row => typeof row.t === 'string' && typeof row.src === 'string');
+            for (const row of whole) if (row.hand) add(row.src, row.t); else later.push(row);
+            for (const { t, src, run } of rows.values()) if (run && Array.isArray(t)) add(run[2], joinSpread(src.slice(run[0], run[1]), run[2], t.slice(run[0], run[1])));
+            for (const row of later) add(row.src, row.t);
+            for (const { t, src, run } of rows.values()) if (!run && Array.isArray(t) && Array.isArray(src)) src.forEach((part, i) => add(part, t[i]));
+            return out;
+        },
         /** 화면에 나온 줄(번역을 입히기 전)로 빈 원문을 채운다. 키가 이 줄의 글에서 나온 것이라 다른 줄에는 닿지 않고, 있는 원문은 두고 번역도 그대로다 → 채웠나 */
         fillSource(line) {
             const row = rows.get(lineId(line));

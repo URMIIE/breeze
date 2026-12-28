@@ -151,7 +151,7 @@ function put(v, el, box, align = getComputedStyle(el).textAlign) {
  * 번역이 붙어 paintDrawn 이 제 것을 붙일 때 옛것으로 걷힌다(dropOld). 붙지 못하고 끝나면 live.js 가 걷는다
  * @returns {Element | null} 붙였으면 그 요소
  */
-function preview(v, el, text) {
+function preview(v, el, text, align) {
     const view = v.api.view();
     if (view.main !== 'src' || !isFixedWhen(view, text) || !el.isConnected || fixedOf(el)) return null;
     const box = document.createElement('aside');
@@ -159,7 +159,7 @@ function preview(v, el, text) {
     box.innerHTML = v.api.clean && /<[a-z]/i.test(text) ? v.api.clean(richHtml(text)) : lightHtml(text);
     holdColors(box);
     keepSwapNodes([box]);
-    put(v, el, box);
+    put(v, el, box, align);
     return box;
 }
 
@@ -477,6 +477,10 @@ function tapPiece(v, event, doc = document) {
     if (doc === document) ensurePairs(v, node);
     const found = lineAt(node, el => el.matches(OURS));
     if (!found || clickable(event.target, doc === document ? found.block.closest('.mes_text') ?? found.block : doc.body)) return false;
+    if (doc !== document) {
+        const body = bodyOfFrame(v, doc.defaultView?.frameElement);
+        if (body) alignWhenRead(v, doc, body, v.painted.get(body));
+    }
     const pairs = found.line.nodes.map(pairOf);
     const paired = pairs.some(Boolean);
     const text = paired
@@ -569,9 +573,8 @@ function hookFrames(v, body) {
 function frameLoaded(v, event) {
     const frame = event.target;
     if (frame?.tagName !== 'IFRAME') return;
-    let body = frame.parentElement;
-    while (body && body !== v.host && !v.painted.has(body)) body = body.parentElement;
-    if (v.painted.has(body)) hookFrame(v, frame, body);   // 아직 안 그린 본문은 그릴 때 hookFrames 가 찾는다
+    const body = bodyOfFrame(v, frame);
+    if (body) hookFrame(v, frame, body);   // 아직 안 그린 본문은 그릴 때 hookFrames 가 찾는다
 }
 
 function hookFrame(v, frame, body) {
@@ -584,8 +587,21 @@ function hookFrame(v, frame, body) {
         v.frameDocs.set(doc, onClick);
     }
     const state = v.painted.get(body);
-    // 다 읽지 않은 문서는 글이 일부만 있다: 지금 맞추면 나머지 글의 짝을 놓친다. 다 읽으면 frameLoaded 가 다시 온다
-    if (state && v.api.render && body.isConnected && doc.readyState === 'complete' && !v.api.busy?.(body)) alignFrame(v, doc, body, state);
+    // 맞추려면 메시지를 두 번(원문, 번역) 다시 그려야 해서 비싸다: iframe 이 읽힐 때마다 하면 채팅을 열 때 화면이 멈췄다.
+    // 지금 원문으로 바꿔 두어야 하는 보기에서만 바로 하고, 나머지는 그 iframe 의 글을 처음 누를 때 한다(tapPiece)
+    if (state && !state.drawn && sourceHtml(v.api.view())) alignWhenRead(v, doc, body, state);
+}
+
+/** 다 읽지 않은 문서는 글이 일부만 있다: 지금 맞추면 나머지 글의 짝을 놓친다. 다 읽으면 frameLoaded 가 다시 온다 */
+function alignWhenRead(v, doc, body, state) {
+    if (v.api.render && body.isConnected && doc.readyState === 'complete' && !v.api.busy?.(body)) alignFrame(v, doc, body, state);
+}
+
+/** 이 iframe 이 든, 그린 본문(아직 안 그렸으면 null) */
+function bodyOfFrame(v, frame) {
+    let body = frame?.parentElement;
+    while (body && body !== v.host && !v.painted.has(body)) body = body.parentElement;
+    return v.painted.has(body) ? body : null;
 }
 
 function frameClick(v, event, doc) {
@@ -884,7 +900,7 @@ export function mount(host, api) {
     return {
         paint: (body, data, options) => queue(v, body, data, options),
         paintDrawn: (body, data) => paintDrawn(v, body, data),
-        preview: (el, text) => preview(v, el, text),
+        preview: (el, text, align) => preview(v, el, text, align),
         flush: () => flush(v),
         refresh() {
             for (const [body, state] of v.painted) v.waiting.set(body, { body, data: state.data, still: false });

@@ -1,16 +1,17 @@
-// 메시지 버튼 넷: 맨 앞 버튼 · 수정 · 번역 지우기(지우개) · 설정(시안 mock2 1).
+// 메시지 버튼 다섯: 맨 앞 버튼, 수정, 번역문 복사(번역이 있을 때만), 번역 지우기(지우개), 설정.
 // 맨 앞 버튼은 지금 누르면 일어나는 일을 보여 준다:
 //   번역 없음 → 번역, 번역하는 동안 → 멈추기, 번역이 보임 → 원문으로 바꾸기(바꾸기 그림), 원문이 보임 → 번역으로 바꾸기(바꾸기 그림에 색)
 //   번역 그림은 번역이 없을 때만: 번역이 한 번 생기면 계속 바꾸기 그림(원문을 볼 때 번역 버튼으로 돌아가 헷갈림)
 // 버튼은 실리태번 메시지의 덧버튼 칸(.extraMesButtons) 맨 앞에 붙인다(옛 번역 버튼과 같은 자리).
 // 새 메시지는 #chat 의 바로 아래 자식으로만 들어오므로 그것만 지켜본다(subtree 를 켜면 답이 오는 동안 글자 조각마다 콜백이 돈다).
-// 버튼 그림은 같은 줄의 다른 버튼이 그려진 형식에 맞춘다(look.js): 메시지가 붙을 때와 테마를 고를 때 옆 버튼을 잰다.
-// 실리태번은 테마가 바뀌었다는 이벤트를 따로 내지 않아, 테마 고르는 칸(#themes)의 바뀜을 듣는다(다른 길로 테마가 바뀌면 다음 메시지가 붙을 때 맞춰진다).
+// 버튼 그림은 같은 줄의 다른 버튼이 그려진 형식에 맞춘다(look.js): 메시지가 붙을 때와 테마 CSS 가 바뀐 뒤(lib/theme-css.js)에 옆 버튼을 잰다.
 
 import { matchNeighbors, themeDraws } from './look.js';
 import { allSettings, saved, write } from './prefs.js';
 import * as pins from '../../../features/message_pins.js';
 import { orderOf, reorder } from './button-order.js';
+import { showCopyButton } from '../../../lib/translation-text.js';
+import { onThemeCss } from '../../../lib/theme-css.js';
 
 // 종류 클래스(kind)는 옛 번역기와 같은 이름을 그대로 단다: 메시지 버튼을 고정하거나 숨기는 기능은 버튼을 첫 종류 클래스로 가리고,
 // 테마와 다른 확장도 그 이름에 제 아이콘을 입혀 두었다. 그래서 mes_button 바로 뒤 맨 앞에 두고 우리 클래스는 그 뒤에 둔다.
@@ -24,6 +25,7 @@ const FIRST = {
 };
 const OTHERS = [
     ['mes_edit_translation', 'btr-button-edit', 'fa-pen-to-square', '번역 수정'],
+    ['mes_copy_translation', 'btr-button-copy', 'fa-copy-ko', 'breeze 번역 복사'],
     ['mes_delete_translation', 'btr-button-erase', 'fa-eraser', '번역 지우기'],
     ['mes_llmt_settings', 'btr-button-settings', 'fa-sliders', 'breeze 번역 설정'],
 ];
@@ -95,7 +97,7 @@ const orderNow = () => (pinsOn() ? orderOf(pinsLists(), UNITS) : ownOrder());
 
 let orderStyle = null;
 /**
- * 그 기능이 돌지 않는 동안: ⋯ 메뉴 안에서 번역 버튼끼리의 차례를 CSS order 로. 번역 버튼 넷은 한 덩어리로 붙어 있고 그 앞뒤에 다른 확장 버튼이 붙는다
+ * 그 기능이 돌지 않는 동안: ⋯ 메뉴 안에서 번역 버튼끼리의 차례를 CSS order 로. 번역 버튼들은 한 덩어리로 붙어 있고 그 앞뒤에 다른 확장 버튼이 붙는다
  * (번역 버튼은 맨 앞에 넣지만 다른 확장이 나중에 그 앞에 넣기도 한다). 앞의 것은 그대로(order 0), 번역 버튼은 1부터 새 차례, 그 뒤의 것은 그다음 수로 두어
  * 다른 버튼 자리는 그대로 두고 번역 버튼끼리만 바꾼다
  */
@@ -168,6 +170,7 @@ function button(kind, mine, icon, label) {
     el.title = label;
     el.setAttribute('aria-label', label);
     el.setAttribute('role', 'button');
+    if (mine === 'btr-button-copy') el.classList.add('btr-gone');   // 보이고 감추기와 누르기는 lib/copy_translation_button.js
     return el;
 }
 
@@ -230,6 +233,7 @@ export function mountButtons({ stateOf, on }) {
     const chat = document.getElementById('chat');
     const add = mes => {
         if (!mes?.classList?.contains('mes') || mes.querySelector('.btr-button-first')) return;
+        mes.querySelector('.btr-button-copy')?.remove();   // 번역 기능이 켜지기 전에 lib/copy_translation_button.js 가 따로 붙인 것
         mes.querySelector('.extraMesButtons')?.prepend(buttons());
         paintOne(mes);
     };
@@ -237,6 +241,8 @@ export function mountButtons({ stateOf, on }) {
     const paintOne = (mes, hidden) => {
         const first = mes.querySelector('.btr-button-first'), id = Number(mes.getAttribute('mesid'));
         if (first && Number.isInteger(id)) paintFirst(first, stateOf(id));
+        // 원문 먼저 보기에서는 번역이 붙어도 본문을 다시 그리지 않는다: 본문이 바뀌는 것만 보는 lib/copy_translation_button.js 가 놓치므로 여기서도 맞춘다
+        showCopyButton(mes, globalThis.SillyTavern?.getContext?.().chat?.[id]);
         if (first && hidden) setKind(first, first.dataset.state, hidden);
         for (const el of mes.querySelectorAll('.btr-button')) dress(el);
     };
@@ -273,7 +279,8 @@ export function mountButtons({ stateOf, on }) {
         matchSoon();
     }).observe(chat, { childList: true, subtree: false });
 
-    document.getElementById('themes')?.addEventListener('change', () => matchSoon(true));
+    // 테마를 고른 때가 아니라 테마 CSS 가 바뀐 뒤에 잰다: 고른 바로 뒤에 재면 앞 테마의 그림을 읽어 그 모양으로 남는 일이 있었다
+    onThemeCss(() => matchSoon(true));
 
     const kinds = { 'btr-button-first': 'first', 'btr-button-edit': 'edit', 'btr-button-erase': 'erase', 'btr-button-settings': 'settings' };
     const press = event => {

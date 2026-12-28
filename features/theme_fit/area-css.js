@@ -88,7 +88,7 @@ ${S} #chat .mes .avatar img { max-width: ${t.avatar}px !important; max-height: $
     out.push(...areaCss(S, t));
     if (t.area?.mg != null && t.area.mgX?.[dev()] == null && !gapBusy && !gapNoMes) requestAnimationFrame(() => fitGap(t.area.mg, true));
     // 사진 크기는 정해져 있는데 이 기기에서 잰 규칙이 아직 없으면(불러온 값 · 다른 기기에서 정한 값) 한 번 재서 맞춤. 메시지가 없으면 채팅을 열 때 다시, 맞출 수 없는 테마면 값을 지움
-    if (t.area?.av && t.area.avCss == null && !avBusy && !avNoMes) { avBusy = true; requestAnimationFrame(async () => { let r = { ok: false, why: 'fail' }; try { r = await fitAvatar(t.area.av); } catch (e) { console.warn('[Breeze] 사진 크기 맞추기', e); } avBusy = false; if (r.ok) api.save(); else if (r.why === 'nomes') avNoMes = true; else { t.area.av = t.area.avCss = t.area.avW0 = null; build(); } }); }
+    if (t.area?.av && t.area.avCss == null && !avBusy && !avMeasuring && !avNoMes) { avBusy = true; requestAnimationFrame(() => fitSavedAvatar(t)); }
     if (t.area?.d != null && (!t.area.rowH || Object.keys(LIST_ROWS).some(k => t.area.pad0?.[k] == null))) requestAnimationFrame(measureListRow);
     setText(style, out.join('\n'));
     if (!fixStyle?.isConnected) { fixStyle = Object.assign(document.createElement('style'), { id: 'etk-theme-fit-fixes', media: style.media }); style.after(fixStyle); }
@@ -116,7 +116,7 @@ export const TIGHT = 3;
 export const LOOSE = 6;   // 빽빽하게: 프롬프트 줄 여백 3px, 널찍하게: 원래 + 6px
 function areaCss(S, t) {
     const a = t.area || {}, out = [];
-    if (a.av && a.avCss && !isOff('av', t)) out.push(a.avCss);
+    if (a.av && a.avCss && !avMeasuring && !isOff('av', t)) out.push(a.avCss);
     const gx = a.mg != null && !isOff('mg', t) ? a.mgX?.[dev()] : null;
     if (gx != null) out.push(`${S} #chat .mes { margin-bottom: ${gx}px !important; }`);
     if (a.d == null || isOff('d', t)) return out;
@@ -243,18 +243,54 @@ function avatarProblem({ mes, av, img, txt, nameEl, hit }) {
     const a3 = rectOf(av), nm = nameEl ? rectOf(nameEl) : null;
     return !hit() ? 'size' : !shown(av) || !shown(img) ? 'hidden' : a3.top < rectOf(mes).top - 4 ? 'out' : nm && overlapArea(a3, nm) >= 40 ? 'name' : overlapArea(a3, rectOf(txt)) >= 80 ? 'text' : '';
 }
-export async function fitAvatar(T) {
+// 재는 동안 임시 규칙이 화면에 걸려 있어서, 버튼을 잇달아 누르면 뒤의 것이 앞의 임시 규칙이 걸린 크기를 테마 원래 크기로 쟀음 → 앞의 것이 끝난 뒤 마지막에 누른 것만 함.
+// 재는 데 몇 초 걸릴 수 있어서, 그 사이 되돌리거나 테마를 바꾸면 늦게 끝난 값이 되돌린 값을 덮어썼음 → dropAvatarWork 로 버림(why 'late')
+let avTurn = Promise.resolve(), avAsk = 0;
+let avWidthNow = null;     // 재는 동안의 테마 원래 폭: 화면의 사진은 임시 규칙으로 커지거나 작아져 있어, 그때 화면을 재면 원래 폭이 아님
+let avMeasuring = false;   // 재는 동안 저장된 사진 규칙을 화면에서만 뺌(저장 값을 비우면 그 사이의 되돌리기 기록에 빈 값이 남음)
+export const dropAvatarWork = () => { avAsk++; };
+export const avatarSettled = () => avTurn;
+export const avatarWidthNow = () => avWidthNow;
+export function fitAvatar(T) {
+    const ask = ++avAsk, late = () => ask !== avAsk;
+    const run = avTurn.then(() => (late() ? { ok: false, why: 'late' } : fitAvatarNow(T, late)));
+    avTurn = run.catch(() => {});
+    return run;
+}
+/** 저장된 사진 크기를 이 기기에서 재서 맞춤(build 가 부름) */
+async function fitSavedAvatar(t) {
+    let r = { ok: false, why: 'fail' };
+    try { r = await fitAvatar(t.area.av); } catch (e) { console.warn('[Breeze] 사진 크기 맞추기', e); }
+    avBusy = false;
+    if (r.ok) return api.save();
+    if (r.why === 'nomes') { avNoMes = true; return; }
+    // 재는 사이 테마가 바뀌면 새 테마의 크기는 재는 중이라 건너뛰었음 → 줄 선 것이 끝난 뒤 지금 테마로 다시 봄
+    if (r.why === 'late') { await avatarSettled(); build(); return; }
+    t.area.av = t.area.avCss = t.area.avW0 = null;
+    build();
+}
+/** 테마의 움직임 효과를 잠깐 끔: 크기나 여백이 천천히 바뀌는 테마에서 덜 바뀐 값을 원래 값으로 잼. 돌려준 것을 remove() 하면 다시 켜짐.
+ * 사진은 나타나는 움직임(@keyframes)이 끝나야 보이는 테마가 있어, 그것까지 끄면 사진이 없는 메시지로 봄 → 사진을 잴 때는 서서히 바뀌는 것만 끔 */
+function holdStill(rules) {
+    const still = Object.assign(document.createElement('style'), { textContent: `${AV_S}, ${AV_S} * { ${rules} }` });
+    document.head.append(still);
+    return still;
+}
+async function fitAvatarNow(T, late) {
+    const still = holdStill('transition: none !important;');
+    try { return await tryAvatarSize(T, late); } finally { still.remove(); }
+}
+async function tryAvatarSize(T, late) {
     const t = themeOpt(true);
     t.area ??= {};
-    const prev = t.area.avCss;
-    t.area.avCss = ''; build();
-    const undoTo = (why) => { t.area.avCss = prev; build(); return { ok: false, why }; };
+    avMeasuring = true; build();
+    const undoTo = (why) => { avMeasuring = false; avWidthNow = null; build(); return { ok: false, why }; };
     const mes = avatarMes();
     if (!mes) return undoTo('nomes');
     const av = mes.querySelector('.avatar'), img = av.querySelector('img') || av, txt = mes.querySelector('.mes_text'), blk = mes.querySelector('.mes_block');
     if (!txt) return undoTo('fail');
     const w0 = rectOf(av).width, h0 = rectOf(av).height, wrap = av.closest('.mesAvatarWrapper') || av;
-    t.area.avW0 = Math.round(w0);
+    avWidthNow = Math.round(w0);
     const floatAv = isFloating(av) || isFloating(wrap);
     const tm0 = parseFloat(getComputedStyle(txt).marginTop) || 0;
     const below = marksBelow(mes, rectOf(av).bottom, rectOf(txt).top);
@@ -270,8 +306,10 @@ export async function fitAvatar(T) {
     css = await dodgeOverlaps({ mes, av, txt, blk, nameEl, st, css, tm, tm0, below });
     const why = avatarProblem({ mes, av, img, txt, nameEl, hit });
     st.remove();
+    if (late()) return undoTo('late');
     if (why) return undoTo(why);
-    t.area.av = T; t.area.avCss = css.replace(/\s+/g, ' ').trim();
+    avMeasuring = false; avWidthNow = null;
+    t.area.avW0 = Math.round(w0); t.area.av = T; t.area.avCss = css.replace(/\s+/g, ' ').trim();
     build();
     return { ok: true };
 }
@@ -304,9 +342,7 @@ export async function fitGap(d, quiet) {
     t.area ??= {};
     const a = t.area, keep = a.mgX?.[dev()];
     gapBusy = true;
-    // 재는 동안만 테마의 움직임 효과를 끔(여백이 천천히 바뀌는 테마에서 덜 바뀐 값을 잼)
-    const still = Object.assign(document.createElement('style'), { textContent: `${AV_S}, ${AV_S} * { transition: none !important; animation: none !important; }` });
-    document.head.append(still);
+    const still = holdStill('transition: none !important; animation: none !important;');
     try {
         a.mgX ??= {};
         delete a.mgX[dev()]; build(); await frame2();

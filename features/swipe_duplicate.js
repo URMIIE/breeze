@@ -17,7 +17,7 @@ async function duplicateSwipe(messageId) {
     const m = chat[id];
     if (!m || m.is_user) { toastr.info('복사할 AI 메시지가 없어요.'); return ''; }
     if (typeof stScript.isGenerating === 'function' ? stScript.isGenerating() : stScript.is_send_press) { toastr.info('답을 받는 중에는 복사할 수 없어요. 다 받은 뒤에 눌러 주세요.'); return ''; }
-    if (document.querySelector(`#chat .mes[mesid="${id}"] .edit_textarea`)) { toastr.info('메시지 수정을 먼저 끝내 주세요.'); return ''; }
+    if (document.querySelector(`#chat .mes[mesid="${id}"] :is(.edit_textarea, .reasoning_edit_textarea)`)) { toastr.info('메시지 수정을 먼저 끝내 주세요.'); return ''; }
     readySwipes(m);
     m.swipes.push(m.mes);
     m.swipe_info.push({ send_date: m.send_date, gen_started: m.gen_started ?? null, gen_finished: m.gen_finished ?? null, extra: structuredClone(m.extra || {}) });

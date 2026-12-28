@@ -15,6 +15,8 @@
 //                   { translation 번역문 전체, source 원문 전체, count 뺀 원문 문단 수, pairs 맞춘 짝 기록 }. 못 하면 null
 //     cutSource?(text)  번역문 한 칸(문단 줄을 못 쓸 때)에서 고친 번역문 전체를 주면 통째로 지운 번역 문단의 원문을 뺀 { source, count }.
 //                       어느 원문이 짝인지 모르면 null. 주면 저장할 때 그 원문도 같이 지운다
+//     blocks?      코드 블록 안의 글들 { src, tr, after }[]. after 는 바로 앞에 오는 문단 줄의 번호(맨 앞이면 -1). 그 자리에 보이고 번역만 고친다(shape.blocks = { 번호: 고친 번역 } 로 돌려준다)
+//     onCopy?(text)  전체 복사 버튼. text 는 원문과 번역문을 문단마다 이은 글(아직 저장하지 않은 고침까지), 번역문이 비었으면 ''. 화면과 같은 차례다
 //     onCancel()   취소
 //     onSave(shape) 저장. shape 는 saveShape 가 만든다(원문을 고쳤으면 shape.source 에 원문 전체)
 //   refresh()  다시 그린다
@@ -54,6 +56,7 @@ function showCut(ui, api) {
 // 버튼마다 아이콘 아래 작은 이름(휴대폰에는 마우스 올리기가 없어 title 만으로는 무엇인지 몰랐다)
 const FRAME = `<div class="btr-edit-bar" role="toolbar" aria-label="번역 수정">
 <button type="button" data-act="redo" aria-label="문단 골라 재번역"><i class="fa-solid fa-rotate" aria-hidden="true"></i><small>재번역</small></button>
+<button type="button" data-act="copy" aria-label="원문과 번역문 전체 복사"><i class="fa-solid fa-copy-ko" aria-hidden="true"></i><small>전체 복사</small></button>
 <span class="btr-edit-gap"></span>
 <button type="button" data-act="cancel" aria-label="취소"><i class="fa-solid fa-xmark" aria-hidden="true"></i><small>취소</small></button>
 <button type="button" data-act="save" class="btr-edit-ok" aria-label="저장"><i class="fa-solid fa-check" aria-hidden="true"></i><small>저장</small></button>
@@ -61,6 +64,7 @@ const FRAME = `<div class="btr-edit-bar" role="toolbar" aria-label="번역 수�
 <div class="btr-edit-scroll">
 <textarea class="btr-edit-area" aria-label="번역문"></textarea>
 <div class="btr-edit-list" hidden></div>
+<div class="btr-edit-blocks" hidden></div>
 </div>
 <div class="btr-edit-note btr-edit-cut" hidden></div>`;
 
@@ -106,7 +110,7 @@ function heightBefore(ui, offset) {
     return Math.max(0, height);
 }
 
-const LIST_HINT = '원문과 번역을 눌러서 바로 고칠 수 있어요. 여러 문단을 드래그해서 고른 뒤 백스페이스나 Delete를 누르면 원문과 번역이 같이 지워져요. 다 고쳤으면 저장을 눌러 주세요.';
+const LIST_HINT = '여러 문단을 드래그해서 지우면 원문도 같이 지워져요.';
 const NO_PICK = '지울 문단을 드래그해서 고른 뒤 지워 주세요.';
 const NO_SPAN = '여러 문단을 고른 채로는 글자를 입력할 수 없어요. 고칠 문단 하나만 눌러서 고쳐 주세요.';
 const SIDES = { src: 'btr-list-src', tr: 'btr-list-tr' };
@@ -118,13 +122,31 @@ function canList(ui, api) {
     return Array.isArray(ui.list);
 }
 
-/** 문단 줄: 줄마다 원문(흐리게)과 번역, 둘 다 고치는 칸. 화면에서 떼어 둔 앞뒤 덩어리 밖의 문단만, 지운 줄은 빼고 */
-function showList(ui) {
+/** 화면에 보이는 문단 줄의 번호들. 앞뒤에서 떼어 둔 덩어리(추론 글 등)에 든 문단은 보이지 않는 글이라 빼고, 지운 줄도 뺀다 */
+function shownRows(ui) {
     const inBody = (part, ends) => part.start >= ends.head.length && part.end <= ends.head.length + ends.body.length;
-    const hint = Object.assign(document.createElement('p'), { className: 'btr-list-hint', textContent: LIST_HINT, contentEditable: 'false' });
-    const rows = ui.list.flatMap(({ tr, src }, at) => {
-        // 화면에서 떼어 둔 앞뒤 덩어리(추론 글 등)에 든 문단은 보이지 않는 글이라 줄에 넣지 않는다
-        if (ui.dropped.has(at) || (tr ? !inBody(tr, ui.ends) : !inBody(src, ui.src))) return [];
+    return [...ui.list.keys()].filter(at => {
+        const { tr, src } = ui.list[at];
+        return !ui.dropped.has(at) && (tr ? inBody(tr, ui.ends) : inBody(src, ui.src));
+    });
+}
+
+/** 화면에 놓을 차례: 문단 줄({ at })과 코드 블록 안의 글({ block }). 코드 블록의 글은 메시지에서 그 코드 블록이 있던 자리에 온다 */
+function linesInOrder(ui) {
+    const shown = new Set(shownRows(ui)), last = ui.list.length - 1, out = [];
+    const putBlocks = at => (ui.blocks ?? []).forEach((text, block) => { if ((text.after ?? last) === at) out.push({ block }); });
+    putBlocks(-1);
+    ui.list.forEach((_, at) => { if (shown.has(at)) out.push({ at }); putBlocks(at); });
+    return out;
+}
+
+/** 문단 줄: 줄마다 원문(흐리게)과 번역, 둘 다 고치는 칸 */
+function showList(ui) {
+    const text = ui.blocks.length ? `${LIST_HINT} ${BLOCKS_HINT}` : LIST_HINT;
+    const hint = Object.assign(document.createElement('p'), { className: 'btr-list-hint', textContent: text, contentEditable: 'false' });
+    const rows = linesInOrder(ui).map(({ at, block }) => {
+        if (block !== undefined) return blockRow(ui, block);
+        const { tr, src } = ui.list[at];
         const row = Object.assign(document.createElement('div'), { className: src && tr ? 'btr-list-row' : 'btr-list-row btr-list-nopair' });
         row.dataset.at = String(at);
         for (const [side, part] of [['src', src], ['tr', tr]]) {
@@ -134,15 +156,48 @@ function showList(ui) {
             field.setAttribute('aria-label', side === 'src' ? '원문 문단' : '번역 문단');
             row.append(field);
         }
-        return [row];
+        return row;
     });
     ui.listBox.replaceChildren(hint, ...rows);
+}
+
+const BLOCKS_TITLE = '코드 블록 안의 글';
+const BLOCKS_HINT = '코드 블록은 번역만 고칠 수 있어요.';
+
+/** 코드 블록 안의 글 한 줄: 원문은 보기만 하고 번역만 고친다. 문단 줄 사이에 있어도 문단을 끌어서 지울 때 같이 지워지지 않는다 */
+function blockRow(ui, block) {
+    const make = (className, textContent) => Object.assign(document.createElement('div'), { className, textContent });
+    const { src, tr } = ui.blocks[block], row = make('btr-list-row btr-list-block', ''), field = make(SIDES.tr, ui.typedBlocks.get(block) ?? tr);
+    row.contentEditable = 'false';
+    field.dataset.block = String(block);
+    field.setAttribute('contenteditable', 'plaintext-only');
+    field.setAttribute('aria-label', '코드 블록 번역');
+    field.spellcheck = false;
+    row.append(make(SIDES.src, src), field);
+    return row;
+}
+
+/** 문단 줄을 못 쓰고 번역문 한 칸으로 고칠 때만: 놓을 자리가 없어 코드 블록 안의 글을 그 칸 아래에 모은다 */
+function showBlocks(ui, listed) {
+    ui.blockBox.hidden = listed || !ui.blocks.length;
+    if (ui.blockBox.hidden) { ui.blockBox.replaceChildren(); return; }
+    const title = Object.assign(document.createElement('div'), { className: 'btr-blocks-title', textContent: BLOCKS_TITLE });
+    const hint = Object.assign(document.createElement('p'), { className: 'btr-list-hint', textContent: BLOCKS_HINT });
+    ui.blockBox.replaceChildren(title, hint, ...ui.blocks.map((_, block) => blockRow(ui, block)));
+}
+
+const inBlock = event => Boolean(event.target.closest?.('[data-block]'));
+
+/** 코드 블록 번역에 쓴 글을 적어 둔다(처음 글과 같거나 비웠으면 지운다) */
+function noteBlock(ui, field) {
+    const at = Number(field.dataset.block), now = field.innerText.replace(/\s+/g, ' ').trim();
+    if (!now || now === ui.blocks[at].tr) ui.typedBlocks.delete(at); else ui.typedBlocks.set(at, now);
 }
 
 /** 고른 범위가 걸친 칸들 */
 function fieldsIn(ui, range) {
     if (!range) return [];
-    const all = [...ui.listBox.querySelectorAll('[data-side]')];
+    const all = [...ui.listBox.querySelectorAll('[data-side], [data-block]')];
     if (range.collapsed) {
         const node = range.startContainer, field = (node.nodeType === 1 ? node : node.parentElement)?.closest?.('[data-side]');
         return field && ui.listBox.contains(field) ? [field] : [];
@@ -189,7 +244,7 @@ function tellChanges(ui, extra = '') {
 /** 고른(끌어서 칠한) 줄을 원문과 번역에서 같이 지운다 */
 function dropPicked(ui, api) {
     const sel = globalThis.getSelection?.();
-    const hit = sel && !sel.isCollapsed ? [...ui.listBox.querySelectorAll('.btr-list-row')].filter(row => sel.containsNode(row, true)) : [];
+    const hit = sel && !sel.isCollapsed ? [...ui.listBox.querySelectorAll('.btr-list-row[data-at]')].filter(row => sel.containsNode(row, true)) : [];
     if (!hit.length) { tell(ui, NO_PICK); return; }
     for (const row of hit) {
         const at = Number(row.dataset.at);
@@ -208,9 +263,10 @@ function dropPicked(ui, api) {
  * 칸 처음에서 백스페이스, 칸 끝에서 Delete 는 막는다(앞뒤 칸과 합쳐지면 줄이 깨진다)
  */
 function beforeTyping(ui, api, event) {
+    if (inBlock(event)) return;   // 코드 블록 번역 칸은 따로 고치는 칸이다
     const sel = globalThis.getSelection?.(), range = sel?.rangeCount ? sel.getRangeAt(0) : null;
     const fields = fieldsIn(ui, range), type = event.inputType;
-    if (fields.length !== 1) {
+    if (fields.length !== 1 || fields[0].dataset.block) {
         if (event.cancelable) event.preventDefault();
         if (/^delete/.test(type)) dropPicked(ui, api);
         else if (range && !range.collapsed) tell(ui, NO_SPAN);
@@ -230,7 +286,7 @@ function beforeTyping(ui, api, event) {
 
 /** 입력 뒤: 고친 칸의 글을 적는다. 줄이 깨졌으면(막지 못한 입력) 적어 둔 것으로 다시 그린다 */
 function afterTyping(ui) {
-    const rows = [...ui.listBox.children].filter(node => node.classList?.contains('btr-list-row'));
+    const rows = [...ui.listBox.children].filter(node => node.dataset?.at);
     const broken = [...ui.listBox.childNodes].some(node => node.nodeType === 3 ? node.textContent.trim() : !node.classList?.contains('btr-list-row') && !node.classList?.contains('btr-list-hint'))
         || rows.some(row => [...row.childNodes].some(node => node.nodeType === 3 || !node.dataset?.side));
     if (broken) { showList(ui); return; }
@@ -260,29 +316,51 @@ function showBody(ui, api = {}) {
     ui.listBox.hidden = !listed;
     ui.scroll.classList.toggle('btr-edit-paired', listed);
     if (listed) showList(ui);
+    showBlocks(ui, listed);
 }
 
 /** 읽던 문단이 맨 위에 오게 한다(칸에 글자를 넣을 자리는 잡지 않는다: 휴대폰에서 키보드가 올라와 글을 가린다) */
 function seek(ui, offset) {
     const at = Math.max(0, Math.min(ui.ends.body.length, offset - ui.ends.head.length));
     if (!ui.listBox.hidden) {
-        const row = [...ui.listBox.querySelectorAll('.btr-list-row')].find(el => (ui.list[Number(el.dataset.at)].tr?.end ?? -1) > offset);
+        const row = [...ui.listBox.querySelectorAll('.btr-list-row[data-at]')].find(el => (ui.list[Number(el.dataset.at)].tr?.end ?? -1) > offset);
         if (row) ui.scroll.scrollTop = row.offsetTop;
         return;
     }
     ui.area.scrollTop = heightBefore(ui, at);
 }
 
+/** 화면에 보이는 원문과 번역문 전체(아직 저장하지 않은 고침까지). 문단마다 원문 바로 아래에 번역문을 둔다. 문단을 잇지 못한 답은 원문 전체 다음에 번역문 전체 */
+export function textNow(ui) {
+    if (ui.listBox.hidden) {
+        const tr = ui.area.value.trim();
+        return tr && [ui.src.body.trim(), tr, ...(ui.blocks ?? []).map((_, block) => blockText(ui, block))].filter(Boolean).join('\n\n');
+    }
+    const emptied = new Set(changeOf(ui).drop);
+    const textOf = (at, side) => (ui.typed[side].get(at) ?? ui.list[at][side]?.body ?? '').trim();
+    const pair = (src, tr) => [...new Set([src, tr])].filter(Boolean).join('\n');   // 번역하지 않는 자료 글은 원문과 번역문이 같다: 한 번만
+    return linesInOrder(ui)
+        .filter(({ at }) => !emptied.has(at))
+        .map(({ at, block }) => (block === undefined ? pair(textOf(at, 'src'), textOf(at, 'tr')) : blockText(ui, block)))
+        .filter(Boolean).join('\n\n');
+}
+
+/** 코드 블록 안의 글 하나를 원문, 번역문 차례로(저장하지 않은 고침까지) */
+const blockText = (ui, block) => `${ui.blocks[block].src}\n${ui.typedBlocks.get(block) ?? ui.blocks[block].tr}`;
+
 function press(ui, api, button) {
     const kind = button.dataset.act;
     if (kind === 'redo') api.onRedo?.();
+    else if (kind === 'copy') api.onCopy?.(textNow(ui));
     else if (kind === 'cancel') api.onCancel?.();
-    else if (kind === 'save' && !ui.listBox.hidden) api.onSave?.(changeShape(ui, api));
+    else if (kind === 'save' && !ui.listBox.hidden) api.onSave?.(withBlocks(ui, changeShape(ui, api)));
     else if (kind === 'save') {
         const cut = cutOf(ui, api);
-        api.onSave?.(saveShape(ui.area.value, ui.ends, api.kept, cut?.count ? cut.source : null));
+        api.onSave?.(withBlocks(ui, saveShape(ui.area.value, ui.ends, api.kept, cut?.count ? cut.source : null)));
     }
 }
+
+const withBlocks = (ui, shape) => ({ ...shape, blocks: Object.fromEntries(ui.typedBlocks) });
 
 /** 문단 줄에서 고치고 지운 것의 저장 형식. 아무것도 안 했거나 넣을 수 없게 됐으면 바뀐 것 없음으로 */
 function changeShape(ui, api) {
@@ -302,7 +380,7 @@ export function mount(host, api) {
     el.className = 'btr-edit';
     el.innerHTML = FRAME;
     const find = name => el.querySelector(`.btr-edit-${name}`);
-    const ui = { bar: find('bar'), scroll: find('scroll'), area: find('area'), cut: find('cut'), listBox: find('list'), list: undefined, dropped: new Set(), typed: { src: new Map(), tr: new Map() } };
+    const ui = { bar: find('bar'), scroll: find('scroll'), area: find('area'), cut: find('cut'), listBox: find('list'), blockBox: find('blocks'), blocks: api.blocks ?? [], typedBlocks: new Map(), list: undefined, dropped: new Set(), typed: { src: new Map(), tr: new Map() } };
     ui.ends = splitEnds(api.translation, api.rules);
     ui.src = splitEnds(api.source, api.rules);
     ui.area.value = ui.ends.body;
@@ -312,12 +390,14 @@ export function mount(host, api) {
     // 번역문 한 칸: 글을 칠 때마다 원문과 견주면 긴 답에서 느리다. 멈춘 뒤 한 번
     let wait = 0;
     const onInput = event => {
+        const field = event.target.closest?.('[data-block]');
+        if (field) { noteBlock(ui, field); return; }
         if (event.target !== ui.area) return;
         clearTimeout(wait);
         wait = setTimeout(() => showCut(ui, api), 300);
     };
     const onBefore = event => beforeTyping(ui, api, event);
-    const onListInput = () => afterTyping(ui);
+    const onListInput = event => { if (!inBlock(event)) afterTyping(ui); };
     // 커서가 든 칸을 옅게 칠한다(목록 전체가 한 고치는 칸이라 :focus 로는 칸마다 알 수 없다)
     let lit = null;
     const onSelection = () => {
@@ -341,6 +421,6 @@ export function mount(host, api) {
         refresh: () => showBody(ui, api),
         close() { clearTimeout(wait); document.removeEventListener('selectionchange', onSelection); ui.listBox.removeEventListener('beforeinput', onBefore); ui.listBox.removeEventListener('input', onListInput); el.removeEventListener('click', onClick); el.removeEventListener('input', onInput); el.remove(); },
         value: () => ui.area.value,
-        dirty: () => (ui.listBox.hidden ? ui.area.value !== ui.ends.body : Boolean(ui.dropped.size || ui.typed.src.size || ui.typed.tr.size)),
+        dirty: () => ui.typedBlocks.size > 0 || (ui.listBox.hidden ? ui.area.value !== ui.ends.body : Boolean(ui.dropped.size || ui.typed.src.size || ui.typed.tr.size)),
     };
 }

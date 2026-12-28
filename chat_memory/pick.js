@@ -120,6 +120,12 @@ export function makePick({ items, value, onPick, empty = '—' }) {
     btn.addEventListener('click', () => (pop.hidden ? open() : close()));
     btn.addEventListener('keydown', ev => { if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); open(); } });
     pop.addEventListener('keydown', ev => {
+        // 한글 조합을 확정하거나 취소하는 키로 항목을 고르거나 창을 닫지 않음
+        if (ev.isComposing || ev.keyCode === 229) {
+            if (ev.key === 'Escape') ev.preventDefault();
+            ev.stopPropagation();
+            return;
+        }
         // Esc 는 목록만 닫음 (ⓘ 창 자체가 취소되지 않게)
         if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(true); }
         else if (ev.key === 'ArrowDown') { ev.preventDefault(); move(1); }

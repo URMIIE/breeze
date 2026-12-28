@@ -55,6 +55,7 @@ function build() {
     win.id = 'bw_win';
     win.className = 'bw-glass';
     win.hidden = true;
+    win.tabIndex = -1;
     win.setAttribute('role', 'dialog');
     win.setAttribute('aria-label', WAND_WINDOW_NAME);
     win.innerHTML = '<div class="bw-head"></div><div class="bw-grid"></div><div class="bw-split" aria-hidden="true"></div><div class="bw-sheet" hidden></div><div class="bw-rs bw-rs-x" data-axis="x" aria-hidden="true"></div><div class="bw-rs bw-rs-y" data-axis="y" aria-hidden="true"></div><div class="bw-rs" aria-hidden="true"></div>';
@@ -76,12 +77,14 @@ function build() {
 // 다시 그리기: 줄 · 설정이 바뀌었을 때만. 열려 있는 폴더는 같은 폴더로 다시 엶
 function render({ sheet = true } = {}) {
     if (!S.win) return;
+    const focused = S.win.contains(document.activeElement);
     paintHead();
     S.win.classList.toggle('bw-editing', S.editing);
     if (!S.editing) S.grid.style.flex = '';
     paintGrid(S.grid, S.o, S.items);
     edit.paintFolder(S, H);
     if (S.editing && sheet) edit.paintSheet(S, H);
+    if (focused && document.activeElement === document.body) S.win.focus({ preventScroll: true });
 }
 
 // 기능 파일 밖(edit · dock)에서 부르는 것
@@ -290,6 +293,7 @@ function openWin({ animate = true } = {}) {
     applyPlace();
     S.win.hidden = false;
     S.open = true;
+    if (animate) S.win.focus({ preventScroll: true });
     if (animate && !REDUCED()) S.win.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 140, easing: 'ease-out' });
     document.addEventListener('pointerdown', onOutside, true);
     addEventListener('resize', onViewport);
@@ -390,6 +394,16 @@ function onWinClick(e) {
     if (app?.dataset.key) activate(app.dataset.key, app);
 }
 function onWinKey(e) {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (S.editing) finishEdit();
+        else if (S.folder) { S.folder = null; render(); }
+        else { closeWin(); return; }
+        S.win.focus({ preventScroll: true });
+        return;
+    }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.bw-app')) { e.preventDefault(); e.target.click(); }
 }
 

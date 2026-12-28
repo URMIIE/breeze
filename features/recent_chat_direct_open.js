@@ -19,7 +19,7 @@ const rowOf = (e) => {
 
 // 누른 채팅이 한도 안에 열리면 fn
 const OPEN_WAIT = 10000;
-let offOpened = null;
+let offOpened = null, clicks = 0;
 function whenOpened(file, fn) {
     offOpened?.();
     const { eventSource, eventTypes } = api.ctx();
@@ -31,15 +31,18 @@ function whenOpened(file, fn) {
 
 function onWindowClick(e) {
     if (replaying || !rowOf(e)) return;
-    const stop = catchStop(e), file = rowOf(e).getAttribute('data-file');
+    const stop = catchStop(e), file = rowOf(e).getAttribute('data-file'), turn = ++clicks;
     reached = false;
+    // 누름을 잠깐 붙잡았다가(밀린 채팅 저장 등) 다시 눌러 주는 확장이 있다: 채팅은 그 다시 누름이 여는 것이라, 붙잡은 쪽을 같은 기능으로 보지 않는다
+    offOpened?.();
     setTimeout(() => {
+        if (turn !== clicks) return;
         // 실리태번은 이 줄 누름을 멈추지 않는다: 다른 코드가 멈췄고 그 뒤 누른 채팅이 정말 열리면 그쪽이 연 것(우리 처리기가 그보다 먼저 불렸어도).
         // 열리지 않으면 다른 일로 누름을 막은 것이라 쉬는 중으로 보지 않는다
         if (!stop.stack) { if (reached) api?.rest(null); return; }
         whenOpened(file, async () => {
             const who = await fromStack(stop.stack).catch(() => null);
-            if (!isOther(who) || !api) return;
+            if (turn !== clicks || !isOther(who) || !api) return;
             api.rest('same', {
                 saw: '홈 화면의 최근 채팅을 누르면 채팅이 바로 열려요.',
                 who,
@@ -69,10 +72,12 @@ function onClick(e) {
     if (!ch) return;
     if (!ch.shallow) { if (ch.chat !== file) ch.chat = file; return; }
     e.preventDefault(); e.stopImmediatePropagation();
+    const turn = clicks;
     Promise.resolve(ctx.unshallowCharacter?.(index)).catch(() => {}).finally(() => {
+        // 기다리는 사이 다른 줄을 눌렀거나 목록을 떠났으면 마지막 채팅도 바꾸지 않는다.
+        if (turn !== clicks || !row.isConnected || row.getAttribute('data-avatar') !== avatar || row.getAttribute('data-file') !== file) return;
         const full = api.ctx().characters.find(x => x.avatar === avatar);
         if (full && full.chat !== file) full.chat = file;
-        if (!row.isConnected) return;
         replaying = true;
         try { row.click(); } finally { replaying = false; }
     });
@@ -84,6 +89,7 @@ export function start(a) {
     document.addEventListener('click', onClick, true);
 }
 export function stop() {
+    clicks++;
     offOpened?.();
     window.removeEventListener('click', onWindowClick, true);
     document.removeEventListener('click', onClick, true);

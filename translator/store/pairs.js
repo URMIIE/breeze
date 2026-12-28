@@ -136,13 +136,31 @@ const markEdited = pairs => Object.assign(pairs, { edited: 1 });
 const isPairRecord = saved => saved && saved.v === 1 && Array.isArray(saved.units) && Array.isArray(saved.pieces);
 
 /**
- * 원문 문단 ↔ 지금 번역문 문단의 짝. 기록이 없거나 원문이 번역할 때와 다르면 null(부르는 쪽이 두 글을 견줘 다시 맞춘다).
+ * 지금 원문에 맞는 짝 기록. 원문이 번역할 때와 같으면 그대로, 맨 앞 덩어리만 빠졌으면(본문 앞의 추론글을 실리태번이 추론 자리로 옮긴 답)
+ * 원문 자리를 빠진 만큼 당긴 사본. 보낸 조각의 지문이 당긴 자리에서 맞을 때만 그렇게 본다. 아니면 null.
+ * 빠진 자리에 걸친 조각은 남은 만큼만 짝으로 두고, 원문을 고친 적이 있는 기록(edited)은 고친 조각의 지문이 옛것일 수 있어 처음과 끝 조각만 맞으면 된다
+ */
+export function recordFor(saved, source) {
+    if (!isPairRecord(saved)) return null;
+    if (saved.s === mark(source)) return saved;
+    const cut = Number.parseInt(saved.s, 10) - source.length;
+    if (!(cut > 0)) return null;
+    const left = saved.pieces.filter(([, first]) => saved.units[first]?.[0] >= cut);
+    const same = ([key, first, last, , edited]) => mark(source.slice(saved.units[first][0] - cut, saved.units[last]?.[1] - cut)) === (edited ?? key);
+    if (!left.length || !(saved.edited ? [left[0], left.at(-1)] : left).every(same)) return null;
+    const units = saved.units.map(([start, end, ...rest]) => (end > cut ? [Math.max(0, start - cut), end - cut, ...rest] : [-1, -1, ...rest]));
+    return { ...saved, s: mark(source), units };
+}
+
+/**
+ * 원문 문단 ↔ 지금 번역문 문단의 짝. 기록이 없거나 원문이 번역할 때와 다르면 null(부르는 쪽이 두 글을 견줘 다시 맞춘다). 맨 앞 덩어리만 빠진 원문은 맞춘다(recordFor).
  * @param {RegExp[]} [hold] 번역에 보내지 않는 블록의 규칙(번역문을 번역할 때와 같은 덩어리로 자르려고)
  * @returns {{ source: {start: number, end: number, body: string}[], translation: {start: number, end: number, body: string}[], map: number[] } | null}
  *   map[번역 문단 번호] = 원문 문단 번호(짝이 없으면 -1)
  */
-export function match(saved, source, translation, hold = []) {
-    if (!isPairRecord(saved) || saved.s !== mark(source)) return null;
+export function match(pairs, source, translation, hold = []) {
+    const saved = recordFor(pairs, source);
+    if (!saved) return null;
     const { parts, unitOf } = locate(saved, translation, hold);
     const sourceAt = new Map(), paras = [];
     saved.units.forEach(([from, to], u) => { if (from >= 0) { sourceAt.set(u, paras.length); paras.push({ start: from, end: to, body: source.slice(from, to) }); } });
@@ -412,12 +430,19 @@ export function wholeRows(saved, source, translation, hold = []) {
         });
     }
     const rows = [];
+    const add = (gapT, gapS) => {
+        if (gapT.length === gapS.length) { gapT.forEach((tr, k) => rows.push({ tr, src: gapS[k] })); return; }
+        // 번역하지 않는 자료 글은 원문과 번역문이 똑같다: 그것끼리 먼저 잇고 그 앞뒤를 나눠 본다(따로 두면 같은 글이 두 번 나오고 차례도 섞인다)
+        const t = gapT.findIndex(tr => gapS.some(src => src.body === tr.body)), k = t < 0 ? -1 : gapS.findIndex(src => src.body === gapT[t].body);
+        if (t < 0) { gapS.forEach(src => rows.push({ tr: null, src })); gapT.forEach(tr => rows.push({ tr, src: null })); return; }
+        add(gapT.slice(0, t), gapS.slice(0, k));
+        rows.push({ tr: gapT[t], src: gapS[k] });
+        add(gapT.slice(t + 1), gapS.slice(k + 1));
+    };
     const edges = [[-1, -1], ...anchors, [trs.length, srcs.length]];
     for (let e = 0; e + 1 < edges.length; e++) {
         const [i0, j0] = edges[e], [i1, j1] = edges[e + 1];
-        const gapT = trs.slice(i0 + 1, i1), gapS = srcs.slice(j0 + 1, j1);
-        if (gapT.length === gapS.length) gapT.forEach((tr, k) => rows.push({ tr, src: gapS[k] }));
-        else { gapS.forEach(src => rows.push({ tr: null, src })); gapT.forEach(tr => rows.push({ tr, src: null })); }
+        add(trs.slice(i0 + 1, i1), srcs.slice(j0 + 1, j1));
         if (e + 1 < edges.length - 1) rows.push({ tr: trs[i1], src: srcs[j1] });
     }
     // 태그만 있는 줄(<content> 같은 프레임)은 줄로 내놓지 않는다: 지우면 글의 프레임이 깨진다
@@ -433,7 +458,8 @@ export function wholeRows(saved, source, translation, hold = []) {
  * @param {{ drop?: number[], src?: Record<number, string>, tr?: Record<number, string> }} change
  * @returns {{ translation: string, source: string, count: number, pairs: object | null }} count: 뺀 원문 문단 수
  */
-export function editParagraphs(saved, source, translation, { drop = [], src = {}, tr = {} }, hold = []) {
+export function editParagraphs(pairs, source, translation, { drop = [], src = {}, tr = {} }, hold = []) {
+    const saved = recordFor(pairs, source);   // 이 원문에 안 맞는 기록은 쓰지 않는다: 지금 원문의 지문을 붙여 돌려주면 틀린 짝이 맞는 기록으로 저장된다
     const rows = wholeRows(saved, source, translation, hold), gone = new Set(drop.map(Number));
     const flat = text => String(text).replace(/\n[ \t]*\n\s*/g, '\n');
     const edits = (side, typed) => Object.entries(typed).flatMap(([at, text]) => {
@@ -453,11 +479,11 @@ export function editParagraphs(saved, source, translation, { drop = [], src = {}
         const from = saved.units[row[1]][0], to = saved.units[row[2]][1], now = mark(source1.slice(moveS(from), moveS(to)));
         if (now !== mark(source.slice(from, to))) row.splice(3, 2, row[3] ?? null, now);
     }
-    const pairs = moved && trimRecord(moved, source1, srcRanges, next);
-    if (pairs && (saved.edited || next !== source)) markEdited(pairs);
+    const kept = moved && trimRecord(moved, source1, srcRanges, next);
+    if (kept && (saved.edited || next !== source)) markEdited(kept);
     return {
         translation: emptied(translation1, dropRanges(translation1, trRanges)), source: next, count: srcRanges.length,
-        pairs,
+        pairs: kept,
     };
 }
 

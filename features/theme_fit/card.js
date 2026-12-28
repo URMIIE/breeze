@@ -34,7 +34,7 @@ function pickThemes(anchor, chosen, onDone) {
     pop.style.setProperty('--tf-bg', solidTint());
 }
 
-export function closeCard() { mode?.card?.remove(); if (mode) { mode.card = null; mode.el = null; } }
+export function closeCard() { document.querySelector('.etk-tf-themes')?.remove(); mode?.card?.remove(); if (mode) { mode.card = null; mode.el = null; } }
 export function openCard(el, x, y) {
     if (!mode) return;
     closeCard();

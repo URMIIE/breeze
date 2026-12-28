@@ -26,11 +26,11 @@ const route = (handler) => (req, res, next) => {
 };
 // 플러그인 버전: breeze 확장 버전(manifest.json)과 따로 매김. 서버 플러그인이 바뀐 배포에서만 올림.
 // 화면과 자동 업데이트가 이 값으로 새 버전을 견주고, versionOf 가 이 줄을 글자 형식으로 읽으므로 형식(const PLUGIN_VERSION = '…';)을 바꾸지 않음
-const PLUGIN_VERSION = '1.2.22';
+const PLUGIN_VERSION = '1.2.23';
 const BOOT = Date.now();
 const verNum = (v) => (typeof v === 'number' ? v : String(v || '').split('.').slice(0, 3).reduce((a, n) => a * 1000 + (Number(n) || 0), 0));
 // 이 줄은 새 버전의 applyUpdate 가 글자 형식으로 읽어 복사할 파일을 정함(filesOf). 형식(한 줄, 작은따옴표 파일 이름)을 바꾸지 않음
-const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'preset-backup.mjs', 'worldinfo-scan.mjs', 'ext-update-why.mjs', 'ext-versions.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'list-memo.mjs', 'package.json'];
+const PLUGIN_FILES = ['index.mjs', 'client-patches.mjs', 'light-has.js', 'claims-early.js', 'style-guard.mjs', 'paint-first.mjs', 'shared-context.mjs', 'preset-backup.mjs', 'worldinfo-scan.mjs', 'ext-update-why.mjs', 'ext-versions.mjs', 'preset-prompt.mjs', 'translate-hold.mjs', 'chat-preview.mjs', 'express-hooks.mjs', 'server-control.mjs', 'third-party-patches.mjs', 'preset-files.mjs', 'terminal-log.mjs', 'list-memo.mjs', 'package.json'];
 let updatedTo = 0;
 // 디스크에 있는 플러그인 파일 내용의 지문. /status 가 보내고, 화면은 새 버전으로 저절로 다시 켤 때 같은 까닭으로 두 번 켜지 않게 이 값을 키로 쓴다.
 // /status 는 자주 불려서 파일마다 수정 시각 · 크기가 그대로면 지난번 지문을 다시 씀
@@ -178,7 +178,7 @@ const chatPreview = await optionalModule('chat-preview.mjs');
 const expressHooks = await optionalModule('express-hooks.mjs');
 const serverControl = await optionalModule('server-control.mjs');
 const listMemo = await optionalModule('list-memo.mjs');   // 테마 이름표, 봇 목록 기억. 없으면 예전처럼 전부 읽음
-const FEATURES = ['lazy_load', 'folder_cache', 'theme_cache', 'character_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold', 'preset_files', 'claims_early', 'format_hooks', 'extension_later'];
+const FEATURES = ['lazy_load', 'folder_cache', 'theme_cache', 'character_cache', 'chat_cache', 'no_local_compression', 'regex_hook', 'tab_icon', 'loading_screen', 'light_chat_open', 'early_message_frames', 'near_message_frames', 'settings_once', 'light_has', 'paint_first', 'own_reasoning', 'own_extensions', 'own_splash', 'translate_hold', 'preset_files', 'claims_early', 'format_hooks', 'extension_later', 'shared_context'];
 /** 기능 → 'on' | 'off' | 'mismatch: 까닭' | 'same: 까닭'(다른 쪽이 같은 일을 이미 해서 쉼, 까닭은 화면에 그대로 보이는 글) */
 const status = {};
 // 잠시 끔: breeze 설정 창의 '전부 잠시 끄기'가 켜고 끔. 켜져 있으면 가로챈 요청을 전부 원래 처리기로 넘기고 파일도 원본 그대로 보냄
@@ -193,7 +193,8 @@ let terminalLog = null;     // 터미널 기록 창(terminal-log.mjs). 못 불�
 // claims_early 는 자리 장부(겹침 감지)가 쓰는 받침이라 늘 켬
 // format_hooks 는 메시지별 정규식 유지가 쓰는 받침이라 늘 켬
 // extension_later 는 화면 쪽 '확장 나중에 켜기'가 켜고 끔(서버를 다시 켜지 않아도 되게). 서버 쪽은 늘 켜 두고, 꺼져 있으면 시간만 적음
-const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold', 'claims_early', 'format_hooks', 'extension_later']);
+// shared_context 는 받는 값이 그대로라 고를 것이 없어 늘 켬
+const ALWAYS_ON = new Set(['regex_hook', 'loading_screen', 'translate_hold', 'claims_early', 'format_hooks', 'extension_later', 'shared_context']);
 // cfg: 이미 읽은 config.json(여러 기능을 한 번에 볼 때 파일을 한 번만 읽게)
 // character_cache 는 config.json 에 적힌 값이 없으면 실리태번 config.yaml 의 얕은 봇 목록 값을 따름(켜고 끄면 그 값도 같이 바꿈)
 const ST_CONFIG = path.resolve(globalThis.COMMAND_LINE_ARGS?.configPath || path.join(ROOT, 'config.yaml'));

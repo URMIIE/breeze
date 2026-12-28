@@ -133,6 +133,8 @@
     background: transparent; font-size: 11.5px; line-height: 1; white-space: nowrap; cursor: pointer; }
 .etk-ch-act i { width: 16px; height: 16px; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
 .etk-ch-act:hover { background: var(--ch-soft); }
+.etk-ch-act:disabled { opacity: .35; background: transparent; cursor: default; }
+.etk-ch-sheet .etk-ch-act { min-width: 48px; padding: 0 2px; }   /* 좁은 화면에 버튼 다섯이 들어가게 */
 .etk-ch-danger { color: var(--ch-red); }
 
 /* PC: 고른 뒤 버튼 줄은 위(전체, 반전 줄 자리). 아이콘과 글을 한 줄로 */
@@ -147,6 +149,14 @@
 .etk-ch:not(.etk-ch-sheet) .etk-ch-list { order: 5; }
 .etk-ch:not(.etk-ch-sheet) .etk-ch-act { flex-direction: row; gap: 6px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 500; }
 .etk-ch:not(.etk-ch-sheet) .etk-ch-sum { font-size: 15px; }
+/* PC 에서 창을 좁게 줄이면 버튼은 그림만(이름은 마우스를 올리면) */
+.etk-ch:not(.etk-ch-sheet) .etk-ch-top { container-type: inline-size; }
+@container (max-width: 620px) {
+    .etk-ch:not(.etk-ch-sheet) .etk-ch-act span { display: none; }
+}
+@container (max-width: 390px) {
+    .etk-ch:not(.etk-ch-sheet) .etk-ch-bar :is(.etk-ch-act, .etk-ch-btn) { padding: 0 5px; }
+}
 
 .etk-ch-rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; }
 
@@ -158,3 +168,5 @@
 .etk-ch-sheet .etk-ch-pic { width: 36px; height: 36px; }
 .etk-ch-sheet .etk-ch-top { height: 54px; padding: 0 10px 0 18px; cursor: default; }
 .etk-ch-sheet .etk-ch-rz { display: none; }
+
+.etk-ch:not(.etk-ch-sheet) > .etk-ch-bar { height: 40px; box-shadow: none; }

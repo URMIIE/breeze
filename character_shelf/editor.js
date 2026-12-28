@@ -4,8 +4,8 @@
 //   그래서 칸이 창에 있는 동안 메뉴 종류 · 서랍의 다른 메뉴 · 서랍 열림 · 채팅 바뀜을 지켜보다가, 하나라도 바뀌면 먼저 서랍 자리로 되돌린다.
 import { eventSource, event_types } from '../../../../../script.js';
 
-const BLOCK_ID = { character: 'rm_ch_create_block', group: 'rm_group_chats_block' };
-const MENU_TYPE = { character: 'character_edit', group: 'group_edit' };
+const BLOCK_ID = { character: 'rm_ch_create_block', create: 'rm_ch_create_block', group: 'rm_group_chats_block' };
+const MENU_TYPE = { character: 'character_edit', create: 'create', group: 'group_edit' };
 // 메뉴 종류마다 실리태번이 서랍에 보여 주는 칸(script.js setMenuType 을 부르는 곳들)
 const BLOCK_OF_MENU = {
     character_edit: 'rm_ch_create_block', create: 'rm_ch_create_block',
@@ -86,7 +86,7 @@ function watch() {
  * 부르기 전에 실리태번 편집 칸을 그 캐릭터 · 그룹으로 채우고 편집 메뉴로 바꿔 둬야 함(지금 채팅이면 data.continueChat, 다른 캐릭터면 peek.begin).
  * 서랍이 열려 있거나(고정한 서랍) 실리태번 메뉴가 그 편집이 아니면 옮기지 않고 false
  * @param {HTMLElement} box .bcs-editor(안에 .bcs-editor-top · .bcs-editor-main)
- * @param {{ type: 'character' | 'group' }} entry
+ * @param {{ type: 'character' | 'group' | 'create' }} entry create = 새 캐릭터 만들기(data.openCreateForm 뒤에)
  * @param {{ isCurrent: () => boolean, onLost: () => void, onRestore?: (how: { chatChanged: boolean }) => void }} hooks
  *   isCurrent = 실리태번이 지금 그 캐릭터 · 그룹인지, onLost = 실리태번이 바꿔서 되돌린 뒤 부름,
  *   onRestore = 어느 길로든(뒤로 가기 · 창 닫기 · 실리태번이 바꿈) 칸을 서랍으로 되돌린 직후 부름

@@ -18,18 +18,27 @@ let observer = null;
 
 async function recount(counter) {
     const raw = counter.textContent.trim();
-    if (!/^\d+$/.test(raw) || shown.get(counter) === raw) return;   // 'counting...' 이거나 우리가 넣은 값
-    const value = counter.closest('.world_entry')?.querySelector('textarea[name="content"]')?.value || '';
+    if (!/^\d+$/.test(raw)) return;
+    const input = counter.closest('.world_entry')?.querySelector('textarea[name="content"]');
+    if (!input) return;
+    const value = input.value;
     const prev = replaced.get(counter);
+    if (prev?.value === value && shown.get(counter) === raw) return;
+    if (prev && prev.value !== value) {
+        shown.delete(counter);
+        replaced.delete(counter);
+        counter.removeAttribute('title');
+    }
     if (prev && shown.has(counter) && prev.value === value && raw !== prev.raw) {
         oddOne(value, '항목 글은 그대로인데 breeze가 넣은 토큰 수가 다른 값으로 바뀌어요.');
         return;   // 번갈아 바꾸지 않게 그쪽 숫자를 둠
     }
     if (!HAS_COMMENT.test(value)) { counter.removeAttribute('title'); return; }
+    const active = observer;
     let real;
     try { real = await api.ctx().getTokenCountAsync(value.replace(COMMENTS, '')); }
     catch { return; }
-    if (counter.textContent.trim() !== raw) return;   // 그 사이 실리태번이 다시 셈
+    if (observer !== active || !counter.isConnected || input.value !== value || counter.textContent.trim() !== raw) return;   // 그 사이 실리태번이 다시 셈
     const text = String(real);
     if (text === raw) { oddOne(value, '토큰 수가 이미 주석을 뺀 값으로 나와 있어요.'); return; }
     replaced.set(counter, { raw, value });

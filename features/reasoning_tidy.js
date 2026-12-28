@@ -7,6 +7,7 @@ import { theme } from '../lib/who.js';
 import { onThemeCss } from '../lib/theme-css.js';
 import { addMaximize } from '../lib/textarea-max.js';
 import { claimPlace, placeGuarded } from '../lib/own-place.js';
+import { outsideRules } from '../lib/css-text.js';
 
 const BOX = /\.mes_reasoning(_details|_header[\w-]*)?(?![\w-])[^\s>+~]*$/;
 const themeStyles = ({ css, rules }) => css.includes('mes_reasoning')
@@ -90,17 +91,19 @@ let style = null, custom = null, off = null, api = null, lastTheme = null;
 function applyRest() {
     const mine = placeGuarded('reasoning') || !(lastTheme && themeStyles(lastTheme));
     document.body.classList.toggle('etk-reasoning-tidy', mine);
+    if (custom) custom.media = mine ? 'all' : 'not all';   // 감싼 자리 밖에 둔 규칙은 body 표시로 못 꺼서 스타일째로
     claimPlace('reasoning', mine);
     if (mine) api?.rest?.(null); else api?.rest?.('same', { saw: '지금 테마에 추론 칸 모양이 들어 있어요.', who: theme(), back: "서버 플러그인의 'breeze 모양 먼저'에서 '추론 모양'을 켜면 고른 모양으로 보여요." });   // 테마가 추론 칸을 바꿔서 쉬는 중
 }
 const pick = () => (STYLES[api?.options().look] ? api.options().look : 'star');
 
 // 붙여넣은 CSS 는 그대로 쓰되, 테마가 추론 칸을 꾸밀 때는 빠지게 ‘breeze가 추론 칸을 맡을 때’ 안으로 감싸 넣음
+// 감싸면 먹지 않는 규칙(움직임, 글꼴, :root 변수, body 로 시작하는 것)은 그 앞에 따로 둠
 function applyCustom() {
     const css = api?.options().css?.trim();
     custom ??= Object.assign(document.createElement('style'), { id: 'etk-reasoning-custom' });
     if (!custom.isConnected) document.head.append(custom);
-    custom.textContent = css ? `body.etk-reasoning-tidy { ${css} }` : '';
+    custom.textContent = css ? `${outsideRules(css, 'mes_reasoning')}\nbody.etk-reasoning-tidy { ${css} }` : '';
     document.body.classList.toggle('etk-rs-custom', !!css);
 }
 function applyLook() {

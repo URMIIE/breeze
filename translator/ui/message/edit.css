@@ -41,7 +41,7 @@
 .btr-edit ::-webkit-scrollbar-thumb:vertical, .btr-edit ::-webkit-scrollbar-thumb:horizontal { border: 0; box-shadow: none; min-height: 32px; border-radius: 2px; }
 
 /* 문단 줄: 문단마다 원문(흐리게) 아래 번역. 둘 다 그 자리에서 고친다. 끌어서 고르게 글자 고르기를 켠다(실리태번이 메시지 안에서 끄는 경우가 있다) */
-.btr-edit .btr-edit-list { padding: 2px 4px; counter-reset: btr-row; -webkit-user-select: text; user-select: text; outline: none; caret-color: var(--btr-rose); }
+.btr-edit .btr-edit-list { padding: 2px 6px; counter-reset: btr-row; -webkit-user-select: text; user-select: text; outline: none; caret-color: var(--btr-rose); }
 .btr-edit .btr-list-hint { margin: 0 0 10px; color: var(--btr-mute); font-size: 12.5px; line-height: 1.5; -webkit-user-select: none; user-select: none; }
 .btr-edit .btr-list-row { position: relative; padding: 10px 0 10px 22px; border-top: 1px solid var(--btr-hair); counter-increment: btr-row; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 문단 번호: 줄 왼쪽 위의 작은 흐린 숫자(몇 번째 문단인지 헷갈리지 않게) */
@@ -52,3 +52,13 @@
 .btr-edit .btr-list-src { margin-bottom: 6px; color: var(--btr-mute); font-size: 13.5px; line-height: 1.6; }
 .btr-edit .btr-list-tr { font-size: 14.5px; line-height: 1.75; }
 .btr-edit .btr-list-nopair .btr-list-tr { color: var(--btr-mute); }
+
+/* 코드 블록 안의 글: 문단 줄 사이에 놓인다. 원문은 보기만 하고, 문단이 아니라서 번호를 세지 않는다 */
+.btr-edit .btr-list-block { counter-increment: none; }
+.btr-edit .btr-list-block::before { content: none; }
+.btr-edit .btr-list-block .btr-list-src { cursor: auto; }
+.btr-edit .btr-list-block .btr-list-tr:focus { outline: none; background: var(--btr-field); box-shadow: inset 0 0 0 1px var(--btr-hair); }
+.btr-edit .btr-edit-blocks { padding: 14px 6px 2px; border-top: 1px solid var(--btr-line); -webkit-user-select: text; user-select: text; caret-color: var(--btr-rose); }
+.btr-edit .btr-blocks-title { margin-bottom: 4px; font-size: 14px; font-weight: 600; }
+/* 번역문 한 칸으로 고칠 때는 그 칸이 줄어들지 않게 아래에서 따로 스크롤한다 */
+.btr-edit .btr-edit-scroll:not(.btr-edit-paired) .btr-edit-blocks { flex: none; max-height: 40%; overflow-y: auto; }

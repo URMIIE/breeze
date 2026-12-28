@@ -91,17 +91,20 @@ export function openFit() {
 }
 export function closeFit() {
     if (!mode) return;
-    stopPicking();
+    stopPicking(); closeCard();
     cancelAnimationFrame(mode.raf);
     window.removeEventListener('keydown', onKey, true);
-    mode.bar.remove(); mode.box.remove(); mode.zapChip?.remove(); mode.card?.remove(); mode.list?.remove(); mode.area?.remove(); guides(null); liveEnd(); dropUiSheet();
+    mode.bar.remove(); mode.box.remove(); mode.zapChip?.remove(); mode.list?.remove(); mode.area?.remove(); guides(null); liveEnd(); dropUiSheet();
     setMode(null);
 }
+// 글을 치는 곳(여기서는 Cmd+Z 를 그 글의 되돌리기로 둠). 드래그하는 막대, 체크, 색 고르기는 글이 아니라서 뺌: 막대를 움직인 뒤 Cmd+Z 가 듣지 않았음
+const TYPING = 'input:not([type="range"], [type="checkbox"], [type="color"]), textarea, select, [contenteditable="true"]';
 let keyT = 0, keyRemembered = false;
 function onKey(e) {
-    if (!mode) return;
+    // 한글 조합 취소와 후보 이동은 입력기가 처리하도록 둠
+    if (!mode || e.isComposing || e.keyCode === 229) return;
     // Cmd(Ctrl)+Z 이전으로 · +Shift 앞으로(Ctrl+Y 도). 글 입력 칸 안에선 그 칸의 되돌리기 그대로
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[zy]$/i.test(e.key) && !(e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]'))) {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[zy]$/i.test(e.key) && !(e.target instanceof Element && e.target.closest(TYPING))) {
         e.preventDefault(); e.stopImmediatePropagation();
         if (e.key.toLowerCase() === 'y' || e.shiftKey) redo(); else undo();
         return;

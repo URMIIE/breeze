@@ -43,7 +43,6 @@ export async function open(S, H, key) {
     if (S.view === 'library') keepScroll(S);
     S.info = fresh(key, S.view === 'info' ? S.info.from : S.view);
     S.view = 'info';
-    S.menu = null;
     H.render();
     const entry = entryOf(S);
     if (entry) fillFull(S, entry);
@@ -145,7 +144,10 @@ export function onClick(S, H, act, el) {
     const fn = ACTIONS[act];
     const e = entryOf(S);
     if (!fn || !e) return false;
-    Promise.resolve(fn(S, H, e, el)).catch(err => console.error(`[Breeze] 캐릭터 목록 창 ${act}`, err));
+    Promise.resolve(fn(S, H, e, el)).catch(err => {
+        console.error(`[Breeze] 캐릭터 목록 창 ${act}`, err);
+        toastr.error('오류가 나서 하지 못했어요. 새로고침한 뒤 다시 해 보세요.');
+    });
     return true;
 }
 

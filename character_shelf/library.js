@@ -20,7 +20,7 @@ const freshFilter = () => ({ fav: false, group: false, folder: false, tags: { se
 export function freshState() {
     return {
         layout: 'shelf', query: '', sort: -1, sortOpen: false, filter: freshFilter(),
-        picking: false, selected: new Set(), anchor: null, rowTagKey: null, tagQuery: '', bulkTagOpen: false, scroll: 0, heroLeft: 0,
+        picking: false, selected: new Set(), anchor: null, rowTagKey: null, tagQuery: '', bulkTagOpen: false, scroll: 0, railLeft: new Map(),
     };
 }
 
@@ -93,17 +93,20 @@ function listPart(S) {
 }
 function bulkPart(S) {
     const keys = selectedEntries(S).map(e => e.tagKey);
-    const shared = tagWork.sharedTagIds(keys).map(id => tagWork.allTags().find(t => t.id === id)).filter(Boolean);
-    return bulkHtml(S.lib, shared, tagWork.allTags());
+    const all = tagWork.allTags();
+    const shared = tagWork.sharedTagIds(keys).map(id => all.find(t => t.id === id)).filter(Boolean);
+    return bulkHtml(S.lib, shared, all);
 }
 
 export function paint(S) {
     S.body.innerHTML = libraryHtml({ top: topHtml(S), list: listPart(S), bulk: bulkPart(S) }, S.lib);
     const box = $in(S, '.bcs-list');
     if (box) box.scrollTop = S.lib.scroll;
-    // 배너로 정보 화면에 갔다 돌아오면 보던 배너 그대로
-    const heroes = $in(S, '.bcs-heroes');
-    if (heroes) heroes.scrollLeft = S.lib.heroLeft;
+    // 정보 화면이나 폴더 관리에서 돌아오면 배너와 각 선반을 보던 위치에 둔다.
+    for (const rail of S.body.querySelectorAll('[data-rail]')) {
+        const left = S.lib.railLeft.get(rail.dataset.rail);
+        if (left !== undefined) rail.scrollLeft = left;
+    }
     heroRotate.watch(S.body);
 }
 
@@ -111,11 +114,11 @@ export function paint(S) {
  * 목록 칸만 다시 그림. 위아래 스크롤과 선반 줄마다 옆으로 민 자리를 그대로 둠:
  * 선반 카드의 별을 누르면 다시 그리는데, 그대로면 옆으로 밀어 둔 줄이 맨 앞으로 돌아갔음
  */
-export function paintList(S) {
+export function paintList(S, { resetScroll = false } = {}) {
     const box = $in(S, '.bcs-list');
     if (!box) return;
-    const top = box.scrollTop;
-    const sideways = [...box.querySelectorAll('[data-rail]')].map(r => [r.dataset.rail, r.scrollLeft]);
+    const top = resetScroll ? 0 : box.scrollTop;
+    const sideways = resetScroll ? [] : [...box.querySelectorAll('[data-rail]')].map(r => [r.dataset.rail, r.scrollLeft]);
     box.innerHTML = listPart(S);
     box.scrollTop = top;
     for (const [i, left] of sideways) {
@@ -124,14 +127,14 @@ export function paintList(S) {
     }
     heroRotate.watch(box);
 }
-/** 위 칸을 다시 그려도 걸러내기 버튼 줄의 옆 스크롤은 그대로(태그 버튼을 거듭 누를 때 줄이 맨 앞으로 튀지 않게) */
 // 글자마다 줄 전부를 새로 그리면 캐릭터가 많을 때 치는 동안 끊김(한글은 자모마다 입력이 옴): 치기를 잠깐 멈추면 한 번만 그림
 const LIST_WAIT_MS = 150;   // 정한 값, 잰 값 아님
 let listTimer = 0;
 function paintListSoon(S) {
     clearTimeout(listTimer);
-    listTimer = setTimeout(() => paintList(S), LIST_WAIT_MS);
+    listTimer = setTimeout(() => paintList(S, { resetScroll: true }), LIST_WAIT_MS);
 }
+/** 위 칸을 다시 그려도 걸러내기 버튼 줄의 옆 스크롤은 그대로(태그 버튼을 거듭 누를 때 줄이 맨 앞으로 튀지 않게) */
 function paintTop(S) {
     const box = $in(S, '.bcs-lib-top');
     if (!box) return;
@@ -157,7 +160,10 @@ export function enter(S) {
 /** 폴더 · 정보 화면으로 갈 때 목록 스크롤을 적어 둠(돌아오면 paint 가 되돌림) */
 export function keepScroll(S) {
     S.lib.scroll = $in(S, '.bcs-list')?.scrollTop || 0;
-    S.lib.heroLeft = $in(S, '.bcs-heroes')?.scrollLeft || 0;
+    S.lib.railLeft.clear();
+    for (const rail of S.body.querySelectorAll('[data-rail]')) {
+        S.lib.railLeft.set(rail.dataset.rail, rail.scrollLeft);
+    }
 }
 
 // ── 바꾼 뒤 다시 읽기 ──
@@ -176,6 +182,7 @@ const ACTIONS = {
     layout: (S, H, el) => {
         const layout = LAYOUTS.includes(el.dataset.layout) ? el.dataset.layout : 'shelf';
         if (S.lib.layout === layout) return;
+        S.lib.railLeft.clear();
         // 선반에는 고르기가 없어서 고르던 것은 풂
         Object.assign(S.lib, { layout, rowTagKey: null, scroll: 0, sortOpen: false });
         if (layout === 'shelf') Object.assign(S.lib, { picking: false, bulkTagOpen: false, selected: new Set() });
@@ -201,22 +208,27 @@ const ACTIONS = {
         L.bulkTagOpen = false;
         L.rowTagKey = null;
         keepScroll(S);
+        // 고르는 동안 폴더 줄이 빠져 캐릭터가 그만큼 밀림: 제목 줄이 보던 높이에 있게 스크롤을 맞춤
+        const lineTop = () => $in(S, '.bcs-sec-pick')?.getBoundingClientRect().top ?? 0;
+        const before = lineTop();
         H.render();
+        const box = $in(S, '.bcs-list');
+        if (box && before) box.scrollTop += lineTop() - before;
     },
     select: (S, H, el) => {
         if (takeSkipClick()) return;
         const key = el.dataset.key, set = S.lib.selected;
-        set.has(key) ? set.delete(key) : set.add(key);
+        setPicked(S, el, !set.has(key));
         S.lib.anchor = { key, on: set.has(key) };
-        paintList(S);
         paintBulk(S);
     },
     'select-all': (S) => {
+        S.lib.anchor = null;
         for (const e of visibleEntries(S)) if (e.type === 'character') S.lib.selected.add(e.key);
         paintList(S);
         paintBulk(S);
     },
-    'select-none': (S) => { S.lib.selected.clear(); paintList(S); paintBulk(S); },
+    'select-none': (S) => { S.lib.selected.clear(); S.lib.anchor = null; paintList(S); paintBulk(S); },
     'row-fav': async (S, H, el) => {
         const e = S.data.byKey.get(el.dataset.key);
         if (!e) return;
@@ -238,7 +250,7 @@ const ACTIONS = {
     'bulk-attach': (S, H, el) => { tagWork.attachTag({ id: el.dataset.id }, tagKeys(S)); afterTag(S, 'tag-q'); },
     'bulk-create': (S) => { if (!S.lib.tagQuery.trim()) return; tagWork.attachTag({ name: S.lib.tagQuery }, tagKeys(S)); afterTag(S, 'tag-q'); },
     'bulk-detach': (S, H, el) => { tagWork.detachTag(el.dataset.id, tagKeys(S)); afterTag(S); },
-    'bulk-duplicate': async (S) => { await data.duplicate(characterIds(S)); S.lib.selected.clear(); refresh(S); },
+    'bulk-duplicate': async (S) => { await data.duplicate(characterIds(S)); S.lib.selected.clear(); S.lib.anchor = null; refresh(S); },
     'bulk-persona': async (S) => { await data.toPersona(characterIds(S)); refresh(S); },
     'bulk-delete': async (S) => { if (await data.deleteCharacters(characterIds(S))) refresh(S); },
 };
@@ -268,7 +280,10 @@ function afterTag(S, refocus) {
 export function onClick(S, H, act, el) {
     const fn = ACTIONS[act];
     if (!fn) return false;
-    Promise.resolve(fn(S, H, el)).catch(err => console.error(`[Breeze] 캐릭터 목록 창 ${act}`, err));
+    Promise.resolve(fn(S, H, el)).catch(err => {
+        console.error(`[Breeze] 캐릭터 목록 창 ${act}`, err);
+        toastr.error('오류가 나서 하지 못했어요. 새로고침한 뒤 다시 해 보세요.');
+    });
     return true;
 }
 
@@ -318,10 +333,17 @@ function setPicked(S, btn, on) {
  */
 function pickRange(S, box, btn) {
     const L = S.lib, on = !L.selected.has(btn.dataset.key);
-    if (!L.anchor || L.anchor.on !== on) return;
     const buttons = [...box.querySelectorAll('.bcs-go[data-act="select"]:not(:disabled)')];
-    const from = buttons.findIndex(b => b.dataset.key === L.anchor.key), to = buttons.indexOf(btn);
-    if (from < 0) return;   // 앞에 누른 칸이 찾기 · 걸러내기로 지금 안 보임
+    const from = L.anchor ? buttons.findIndex(b => b.dataset.key === L.anchor.key) : -1;
+    // 전체 선택이나 해제 뒤, 또는 이전 칸이 검색 결과에서 사라진 뒤엔 이번 칸부터 새로 시작한다.
+    if (from < 0) {
+        setPicked(S, btn, on);
+        L.anchor = { key: btn.dataset.key, on };
+        paintBulk(S);
+        return;
+    }
+    if (L.anchor.on !== on) return;
+    const to = buttons.indexOf(btn);
     for (let i = Math.min(from, to); i <= Math.max(from, to); i++) setPicked(S, buttons[i], on);
     paintBulk(S);
 }
@@ -416,6 +438,8 @@ export function onPointerDown(S, e) {
 export function onInput(S, input) {
     if (input.name === 'lib-q') {
         S.lib.query = input.value;
+        S.lib.scroll = 0;
+        S.lib.railLeft?.clear();
         paintListSoon(S);
         return true;
     }

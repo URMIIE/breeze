@@ -39,7 +39,7 @@ export async function showChangelog() {
     // 묶음에 subs(소제목마다 {title, items})가 있으면 그 안을 소제목으로 나눠 그린다(버그 고침 묶음: 어느 기능의 버그였는지)
     const inside = g => Array.isArray(g.subs) ? g.subs.map(s => `<div class="etk-cl-sub">${esc(s.title)}</div>${list(s.items)}`).join('') : list(g.items);
     const body = v => Array.isArray(v.groups)
-        ? v.groups.map(g => `<details class="etk-cl-group${g.title === '버그 고침' ? ' etk-cl-fix' : ''}"><summary>${esc(g.title)}</summary><div class="etk-cl-body">${inside(g)}</div></details>`).join('')
+        ? v.groups.map(g => `<details class="etk-cl-group${['버그 고침', '버그 수정'].includes(g.title) ? ' etk-cl-fix' : ''}"><summary>${esc(g.title)}</summary><div class="etk-cl-body">${inside(g)}</div></details>`).join('')
         : list(v.items);
     // 창엔 마지막으로 내역을 본 버전 뒤에 나온 버전 전부(여러 버전을 건너 받은 사람은 최신 버전만 보면 그 사이 바뀐 것을 모름).
     //   그보다 지난 버전은 아래 링크(GitHub 전체 내역)로. 처음 깔았거나 이미 다 본 사람은 최신 버전만.

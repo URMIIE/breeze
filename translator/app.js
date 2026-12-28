@@ -30,6 +30,8 @@ import { mountShow } from './ui/message/show.js';
 import { install as installUnderscore } from './ui/message/underscore.js';
 import * as bar from './ui/panel/progress.js';
 import * as panels from './ui/panel/open.js';
+import { createPlace } from '../lib/keep-place.js';
+import { onChatAdded } from '../lib/chat-added.js';
 import { getStringHash } from '/scripts/utils.js';
 import { getRegexScripts } from '/scripts/extensions/regex/engine.js';
 
@@ -138,13 +140,20 @@ const redo = createRedoLink({
 
 // ── 버튼 ──
 
+let swapPlace = null;   // 원문과 번역을 바꿀 때 읽던 자리 지키기(lib/keep-place.js). 처음 바꿀 때 만든다
+
 /** 원문과 번역 바꾸기: 요청을 보내지 않는다 */
 function swap(id, message) {
     if (sourceEditingNow(id)) { notice('메시지 수정을 먼저 끝내 주세요.'); return; }
     // 번역 수정 창이 열린 채 바꾸면 본문이 가려져 있어 바뀐 것도 안 보이고, 저장할 때 '그사이 메시지가 바뀌어서' 고친 글이 버려진다
     if (show?.editingId() === id) { notice('번역 수정을 먼저 끝내 주세요.'); return; }
     const done = viewOf(message) === 'shown' ? showOriginal(message, sourceOf(message)) : showTranslation(message);
-    if (done) redrawMessage(id, message);
+    if (!done) return;
+    // 본문을 통째로 다시 그려 높이가 바뀌고 코드 블록은 그 뒤에 늦게 커진다: 화면 맨 위 문단이 같은 자리에 있게 맞춘다
+    swapPlace ??= createPlace(document.getElementById('chat'));
+    const from = swapPlace.capture();
+    redrawMessage(id, message);
+    if (from) swapPlace.restore(from);
 }
 
 function pressFirst(id) {
@@ -192,6 +201,7 @@ function mountMessages() {
         view: redraw.view,
         hold: skipRulesFor, hash: getStringHash,
         busy: message => Boolean(queue.find(message)),
+        blocksOf: id => screen?.shownBlocks(id) ?? null, redraw: id => screen?.redraw(id),
         onRedo: redo.openRedo, onErase: forgetMemory, onEdited: rememberEdit,
         onSaved: id => ui.paint(document.querySelector(`#chat > .mes[mesid="${id}"]`)),
     });
@@ -210,6 +220,27 @@ function redrawFrames(was, now) {
     if (side(was) === side(now)) return;
     const ids = new Set([...document.querySelectorAll('#chat > .mes[mesid] .mes_text iframe')].map(frame => Number(frame.closest('.mes').getAttribute('mesid'))));
     for (const id of ids) redrawMessage(id);
+}
+
+/**
+ * 번역이 붙은 메시지가 채팅에 들어오는 순간(화면에 나가기 전) 그 메시지의 버튼과 보기 방식을 그린다.
+ * 실리태번은 채팅을 열거나 앞 메시지를 더 불러올 때 메시지를 먼저 다 그려 놓고, 한참 뒤에야 다른 확장들을 하나씩 기다리며 알린다:
+ * 알림을 기다리면 그동안 번역이 안 보였다. 뒤에 오는 알림에서는 그대로인 것을 건너뛴다(ui/message/view.js fresh)
+ */
+function onMessagesAdded(records) {
+    const { chat } = context(), ids = [];
+    for (const { target, addedNodes } of records) {
+        if (target.id !== 'chat') continue;
+        for (const node of addedNodes) {
+            if (!node.isConnected || !node.classList?.contains('mes')) continue;
+            const id = Number(node.getAttribute('mesid'));
+            if (chat?.[id] && viewOf(chat[id]) === 'shown') ids.push(id);
+        }
+    }
+    if (!ids.length) return;
+    readView();   // 채팅을 막 연 때면 그 채팅의 보기 설정으로
+    ids.forEach(paintMessage);
+    show?.flush();
 }
 
 /**
@@ -243,6 +274,7 @@ function onChatChanged() {
 function listen() {
     const { eventSource, eventTypes } = context();
     const repaint = id => paintMessage(Number(id));
+    onChatAdded(onMessagesAdded);
     if (eventSource.makeFirst) eventSource.makeFirst(eventTypes.CHAT_CHANGED, onChatChangedFirst);
     eventSource.on(eventTypes.CHAT_CHANGED, onChatChanged);
     eventSource.on(eventTypes.MESSAGE_EDITED, id => { guards.messageChanged(id); repaint(id); });

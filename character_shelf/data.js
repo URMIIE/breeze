@@ -1,16 +1,18 @@
 // 캐릭터 목록 창이 실리태번에서 읽는 자료와, 누른 일을 실리태번 쪽에 넘기는 곳.
 // 창은 그림만 새로 그리고, 고르기 · 즐겨찾기 · 복제 · 삭제 같은 실제 일은 실리태번 함수나 원래 버튼이 한다(결과가 실리태번 목록과 같게).
 import {
-    characters, chat, this_chid, getThumbnailUrl, getEntitiesList, getRequestHeaders, getCharacters,
+    characters, chat, name1, this_chid, getThumbnailUrl, getEntitiesList, getRequestHeaders, getCharacters,
     selectCharacterById, doNewChat, setActiveCharacter, setActiveGroup, saveSettingsDebounced,
     entitiesFilter, characterGroupOverlay, unshallowCharacter, printCharactersDebounced, eventSource, event_types, is_send_press,
 } from '../../../../../script.js';
+import { DOMPurify } from '../../../../../lib.js';
 import { groups, selected_group, openGroupId, openGroupById, editGroup, unshallowGroupMembers, is_group_generating } from '../../../../group-chats.js';
-import { favsToHotswap } from '../../../../RossAscends-mods.js';
+import { favsToHotswap, humanizedDateTime } from '../../../../RossAscends-mods.js';
 import { power_user } from '../../../../power-user.js';
 import { FILTER_TYPES } from '../../../../filters.js';
-import { tag_map, tags, TAG_FOLDER_TYPES, compareTagsForSort } from '../../../../tags.js';
-import { timestampToMoment, sortMoments } from '../../../../utils.js';
+import { tag_map, tags, TAG_FOLDER_TYPES, compareTagsForSort, importTags } from '../../../../tags.js';
+import { importFromExternalUrl, timestampToMoment, sortMoments } from '../../../../utils.js';
+import { world_names } from '../../../../world-info.js';
 import { CharacterContextMenu } from '../../../../BulkEditOverlay.js';
 import { spokenLine, noteLine } from './line.js';
 import { chatCharacterId } from './peek.js';
@@ -126,6 +128,12 @@ export function readAll() {
     return { all, shown, folders, byKey };
 }
 
+/**
+ * readAll 뒤에 실리태번 캐릭터 번호가 밀렸는지. 실리태번은 캐릭터를 목록의 몇 번째인지로 가리켜서,
+ * 창 밖에서 캐릭터가 늘거나 지워지면 들고 있던 번호가 다른 캐릭터를 가리킴
+ */
+export const idsMoved = (read) => read.all.some(e => e.type === 'character' && characters[e.id]?.avatar !== e.tagKey);
+
 // 선반 줄마다 놓는 칸 수(정한 값, 잰 값 아님): 옆으로 미는 줄이라 이보다 많으면 끝까지 밀 일이 거의 없음
 const RAIL_SIZE = 30;
 
@@ -187,8 +195,6 @@ export function setSort(index) {
 
 /** 저장해 둔 { field, order } 가 SORTS 의 몇째인지. 고른 적 없거나 모르는 값이면 -1 */
 export const sortIndex = (saved) => SORTS.findIndex(s => s.field === saved?.field && s.order === saved?.order);
-
-/** 실리태번이 정렬하기 전의 차례(캐릭터 배열, 그 뒤 그룹 배열): 값이 같은 것끼리의 앞뒤가 바깥 목록 정렬에 끌려가지 않게 */
 
 /** 값 하나를 오름차순으로 견줌(실리태번 power-user.js compareFunc 와 같은 규칙) */
 function compareField(field, a, b) {
@@ -508,14 +514,14 @@ async function groupLastFromInfo(chatId) {
 
 // ── 실리태번 오른쪽 서랍 · 원래 버튼 ──
 
-const drawerOpen = () => document.getElementById('right-nav-panel')?.classList.contains('openDrawer');
+export const drawerOpen = () => document.getElementById('right-nav-panel')?.classList.contains('openDrawer');
 
 /** 실리태번 오른쪽 서랍 열기(맨 위 캐릭터 버튼을 누른 것과 같게). 창이 가로채지 않게 스크립트 누름(isTrusted 가 아님)으로 */
 export function openDrawer() {
     if (!drawerOpen()) document.getElementById('unimportantYes')?.click();
 }
 
-/** 실리태번 캐릭터 목록 위 버튼(새 캐릭터 · 가져오기 · 새 그룹)을 대신 누름. 만드는 칸은 서랍에 뜨니 서랍도 엶 */
+/** 실리태번 캐릭터 목록 위 버튼(새 캐릭터, 뒤로, 새 그룹)을 대신 누름. 만드는 칸은 서랍에 뜨니 서랍도 엶 */
 export function pressListButton(id, { withDrawer }) {
     const button = document.getElementById(id);
     if (!button) return false;
@@ -524,23 +530,131 @@ export function pressListButton(id, { withDrawer }) {
     return true;
 }
 
+// ── 캐릭터 추가 ──
+
+export const avatarsNow = () => new Set(characters.map(c => c.avatar));
+
+/** before(avatarsNow 값) 뒤에 생긴 캐릭터의 키들 */
+export const keysSince = (before) => characters.filter(c => !before.has(c.avatar)).map(c => `c:${c.avatar}`);
+
+const BUSY_NOTE = '답을 받는 중이에요. 다 받은 뒤 다시 넣어 주세요';
+const FILE_TYPES = ['json', 'png', 'yaml', 'yml', 'charx', 'byaf'];
+const generating = () => is_send_press || is_group_generating;
+
+/** 파일을 실리태번 서버에 저장하고 새 캐릭터의 파일 이름을 돌려줌. 캐릭터가 아니면 null */
+async function saveCharacterFile(file, type) {
+    const body = new FormData();
+    body.append('avatar', file);
+    body.append('file_type', type);
+    body.append('user_name', name1);
+    const response = await fetch('/api/characters/import', { method: 'POST', headers: getRequestHeaders({ omitContentType: true }), body, cache: 'no-cache' });
+    if (response.status === 400) return null;
+    if (!response.ok) throw new Error(`/api/characters/import ${response.status}`);
+    const saved = await response.json();
+    return saved.file_name ? `${saved.file_name}.png` : null;
+}
+
+/** 방금 저장한 캐릭터 하나만 받아 실리태번 목록 끝에 붙임(끝이라 다른 캐릭터의 번호가 밀리지 않음). 받은 것은 실리태번 getCharacters 와 같게 다듬음 */
+async function appendCharacter(avatar) {
+    const response = await fetch('/api/characters/get', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ avatar_url: avatar }) });
+    const character = response.ok ? await response.json() : null;
+    // 하나만 받지 못하면 목록 전체를 새로 받음: 파일은 이미 저장됨
+    if (character?.avatar !== avatar) return getCharacters();
+    character.name = DOMPurify.sanitize(character.name);
+    character.chat = String(character.chat || `${character.name} - ${humanizedDateTime()}`);
+    if (!characters.some(c => c.avatar === avatar)) characters.push(character);
+    printCharactersDebounced();
+}
+
+/**
+ * 캐릭터 파일 하나 넣기. 실리태번 processDroppedFiles 와 같은 차례(저장, 목록에 넣기, 태그 가져오기)인데,
+ * 그 함수는 부를 때마다 캐릭터 목록 전체를 새로 받아서 새 캐릭터 하나만 받게 따로 함
+ */
+export async function importFile(file) {
+    const type = file.name.split('.').pop().toLowerCase();
+    if (!FILE_TYPES.includes(type)) return { keys: [], note: '캐릭터 파일이 아니에요' };
+    if (generating()) return { keys: [], note: BUSY_NOTE };
+    const avatar = await saveCharacterFile(file, type);
+    if (!avatar) return { keys: [], note: '캐릭터가 들어 있지 않거나 깨진 파일이에요' };
+    // 여기부터는 캐릭터가 이미 저장됨: 태그를 못 가져와도 추가된 것
+    try {
+        await appendCharacter(avatar);
+        await importTags(characters.find(c => c.avatar === avatar));
+    } catch (err) {
+        console.warn('[Breeze] 캐릭터 추가 뒤 정리', err);
+    }
+    return { keys: [`c:${avatar}`], note: '' };
+}
+
+/** 주소 하나 넣기: 실리태번 '주소로 가져오기'와 같은 함수. 월드인포 주소면 캐릭터는 생기지 않고 월드인포가 늘어남 */
+export async function importUrl(url) {
+    if (generating()) return { keys: [], note: BUSY_NOTE };
+    const worldsBefore = world_names;
+    const before = avatarsNow();
+    try {
+        await importFromExternalUrl(url);
+    } catch (err) {
+        // 저장한 뒤 태그 단계에서 오류가 나도 캐릭터는 생겨 있어서, 성공 여부는 앞뒤 목록으로 판정
+        console.warn('[Breeze] 캐릭터 추가', err);
+    }
+    const keys = keysSince(before);
+    const world = world_names?.find(name => !worldsBefore?.includes(name));
+    if (world) return { keys, world, note: `월드인포로 추가했어요: ${world}` };
+    // 덮어쓰면 이름은 그대로이고 실리태번이 월드인포 목록만 새로 받음(지운 뒤 넣다가 실패하면 이름이 하나 빠짐)
+    const replaced = world_names !== worldsBefore && worldsBefore?.every(name => world_names.includes(name));
+    if (replaced) return { keys, world: true, note: '있던 월드인포를 덮어썼어요' };
+    return { keys, note: '이 주소에서 캐릭터를 가져오지 못했어요' };
+}
+
+/** 실리태번 새 캐릭터 화면을 서랍에 준비(서랍은 열지 않음). 치던 내용은 실리태번이 기억해 둠 */
+export const openCreateForm = () => pressListButton('rm_button_create', { withDrawer: false });
+
+/** 만들지 않고 나올 때: 실리태번 새 캐릭터 화면의 뒤로 버튼을 눌러 서랍을 목록으로 */
+export const leaveCreateForm = () => pressListButton('rm_button_back', { withDrawer: false });
+
+export const isCreateForm = () => document.getElementById('form_create')?.getAttribute('actiontype') === 'createcharacter';
+
 // ── 여러 개 · 하나에 하는 일: 실리태번 여러 개 고르기(BulkEditOverlay.js)와 같은 함수 ──
 
-/** 즐겨찾기: 실리태번 여러 개 고르기처럼 하나하나 뒤집음(handleContextMenuFavorite) */
+/** 하나씩 한 일의 결과(Promise.allSettled)에서 안 된 것을 알리고 안 된 수를 돌려줌 */
+function noticeFailed(results, text) {
+    const failed = results.filter(r => r.status === 'rejected');
+    for (const r of failed) console.warn('[Breeze]', text, r.reason);
+    if (failed.length) toastr.error(`${failed.length}명은 ${text}`);
+    return failed.length;
+}
+
+/** 즐겨찾기: 실리태번 여러 개 고르기처럼 하나하나 뒤집음(handleContextMenuFavorite). 그 함수는 실리태번 목록의 지금 쪽에 없는 캐릭터에서 오류가 나서 toggleCharacterFav 를 씀 */
 export async function bulkFavorite(ids) {
-    await Promise.allSettled(ids.map(id => CharacterContextMenu.favorite(id)));
-    await getCharacters();
+    const results = await Promise.allSettled(ids.map(async (id) => { await toggleCharacterFav(id); return isFav(characters[id]); }));
     await favsToHotswap();
+    printCharactersDebounced();
+    noticeFailed(results, '즐겨찾기를 바꾸지 못했어요.');
+    const count = (on) => results.filter(r => r.value === on).length;
+    if (count(true)) toastr.success(`즐겨찾기에 ${count(true)}명을 넣었어요.`);
+    if (count(false)) toastr.success(`즐겨찾기에서 ${count(false)}명을 뺐어요.`);
 }
 
 export async function duplicate(ids) {
-    await Promise.all(ids.map(id => CharacterContextMenu.duplicate(id)));
+    const results = await Promise.allSettled(ids.map(id => CharacterContextMenu.duplicate(id)));
     await getCharacters();
+    const done = ids.length - noticeFailed(results, '복제하지 못했어요.');
+    if (done) toastr.success(`${done}명을 복제했어요.`);
 }
 
 /** 페르소나로 만들기: 실리태번처럼 하나씩 차례로(이름 · 설명을 묻는 실리태번 창이 뜰 수 있음) */
 export async function toPersona(ids) {
-    for (const id of ids) await CharacterContextMenu.persona(id);
+    for (const id of ids) {
+        const name = characters[id]?.name;
+        try {
+            // 서버가 가벼운 자료만 준 캐릭터에는 설명이 없어 실리태번 함수가 오류로 멈춤: 전체를 먼저 받음
+            await unshallowCharacter(id);
+            await CharacterContextMenu.persona(id);
+        } catch (err) {
+            console.warn('[Breeze] 페르소나로 만들기', err);
+            toastr.error('페르소나로 만들지 못했어요.', name);
+        }
+    }
 }
 
 /**

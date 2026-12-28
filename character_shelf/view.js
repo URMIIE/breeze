@@ -38,19 +38,45 @@ function faceHtml(urls, name, cls = '', inner = '') {
 function hbtn(act, iconName, label, on = false) {
     return `<button type="button" class="bcs-hbtn${on ? ' bcs-on' : ''}" data-act="${act}" aria-label="${label}" title="${label}"${on ? ' aria-pressed="true"' : ''}>${icon(iconName)}</button>`;
 }
-/** s: { view: 'library'(선반 · 목록 · 격자를 고르는 본 화면) | 'folder' | 'manage'(폴더 관리) | 'info' | 'editor'(실리태번 편집 칸), menu, editing }. 돌아가기는 본 화면 말고 모두에, 닫기는 모든 화면 맨 오른쪽 */
+/** s: { view: 'library'(선반, 목록, 격자를 고르는 본 화면) | 'folder' | 'manage'(폴더 관리) | 'add'(캐릭터 추가) | 'info' | 'editor'(실리태번 편집 화면), editing }. 돌아가기는 본 화면 말고 모두에, 닫기는 모든 화면 맨 오른쪽 */
 export function headHtml(s) {
     const left = s.view === 'library' ? '' : hbtn('back', 'chevron-left', '돌아가기');
     const right = [];
-    if (s.view === 'library') right.push(hbtn('add', 'plus', '캐릭터 추가', s.menu === 'add'), hbtn('manage', 'folder-tree', '폴더 관리'));
+    if (s.view === 'library') right.push(hbtn('add', 'plus', '캐릭터 추가'), hbtn('manage', 'folder-tree', '폴더 관리'));
     if (s.view === 'folder') right.push(hbtn('tag-edit', 'pen', '폴더 편집', s.editing));
     right.push(hbtn('drawer', 'address-card', '실리태번 캐릭터 관리 열기'), hbtn('close', 'xmark', '닫기'));
     return `<span class="bcs-hl">${left}</span><span class="bcs-grip"></span><span class="bcs-hr">${right.join('')}</span>`;
 }
 
-export function addMenuHtml() {
-    const row = (act, iconName, text) => `<button type="button" data-act="${act}">${icon(iconName)}<span>${text}</span></button>`;
-    return `<div class="bcs-menu" role="menu">${row('new-character', 'user-plus', '새 캐릭터')}${row('import-file', 'file-import', '파일로 가져오기')}${row('import-url', 'cloud-arrow-down', '주소로 가져오기')}${row('new-group', 'users-gear', '새 그룹')}</div>`;
+// ── 추가 화면 ──
+const ADD_ICON = { wait: 'clock', busy: 'spinner fa-spin', world: 'book', fail: 'triangle-exclamation' };
+const ADD_NOTE = { wait: '기다리는 중', busy: '가져오는 중' };
+
+function addRowHtml(row, byKey) {
+    if (row.state !== 'done') {
+        return `<div class="bcs-add-row${row.state === 'fail' ? ' bcs-add-fail' : ''}"><span class="bcs-add-ic">${icon(ADD_ICON[row.state])}</span>`
+            + `<span class="bcs-row-txt"><b>${esc(row.name)}</b><small>${esc(ADD_NOTE[row.state] ?? row.note)}</small></span></div>`;
+    }
+    const e = byKey.get(row.key);
+    if (!e) return '';   // 추가한 뒤에 지운 캐릭터
+    return `<div class="bcs-add-row"><button type="button" class="bcs-add-open" data-act="info" data-key="${esc(e.key)}">${faceHtml(e.faces, e.name)}`
+        + `<span class="bcs-row-txt"><b>${esc(e.name)}</b><small>추가했어요</small></span></button>`
+        + `<button type="button" class="bcs-add-go" data-act="go" data-key="${esc(e.key)}">대화하기</button></div>`;
+}
+
+export const addRowsHtml = (rows, byKey) => rows.map(row => addRowHtml(row, byKey)).join('');
+
+/** s = { rows, urls }(add.js) */
+export function addHtml(s, byKey) {
+    return '<div class="bcs-shelf bcs-add"><div class="bcs-fm-title"><b>캐릭터 추가</b></div>'
+        + '<input type="file" name="add-files" multiple hidden accept=".json,image/png,.yaml,.yml,.charx,.byaf">'
+        + `<button type="button" class="bcs-add-pick" data-act="add-pick">${icon('file-import')}<b>캐릭터 파일 고르기</b>`
+        + '<small>여러 개를 한 번에 고를 수 있어요</small><small class="bcs-add-drop">여기로 끌어다 놓아도 돼요</small></button>'
+        + `<div class="bcs-add-url"><textarea name="add-urls" rows="2" placeholder="주소 붙여 넣기 (한 줄에 하나씩)" aria-label="가져올 주소">${esc(s.urls)}</textarea>`
+        + '<button type="button" class="bcs-fm-new" data-act="add-urls">가져오기</button></div>'
+        + `<div class="bcs-fm-acts bcs-add-acts"><button type="button" data-act="new-character">${icon('user-plus')}새 캐릭터 만들기</button>`
+        + `<button type="button" data-act="new-group">${icon('users-gear')}새 그룹 만들기</button></div>`
+        + `<div class="bcs-add-rows" aria-live="polite">${addRowsHtml(s.rows, byKey)}</div></div>`;
 }
 
 /** 찾기 결과에만: 닫힌 폴더에 들어 있던 것이면 어느 폴더인지(목록에서는 폴더를 열어야 보이는 것이라) */
@@ -254,8 +280,9 @@ const FILTERS = [
 const layoutBtn = (s, layout, iconName, label) => `<button type="button" class="${s.layout === layout ? 'bcs-on' : ''}" data-act="layout" data-layout="${layout}" aria-pressed="${s.layout === layout}" aria-label="${label}" title="${label}">${icon(iconName)}</button>`;
 
 /**
- * 위 칸: 찾기 칸 · 보기 버튼(선반 · 목록 · 격자) · 고르기 버튼, 정렬 버튼 · 걸러내기 버튼 줄, 펼친 정렬 목록.
- * 선반은 찾기 칸과 보기 버튼만: 선반 줄은 저마다 차례(최근 · 오래 · 많은)가 있어 정렬 · 걸러내기가 듣지 않고, 고르기는 목록 · 격자에서
+ * 창 위쪽: 이름으로 찾기와 보기 버튼(선반, 목록, 격자), 그 아래 정렬과 걸러내기 버튼 줄, 펼친 정렬 목록.
+ * 첫 줄은 어느 보기에서나 같음: 한 보기에만 있는 버튼을 이 줄에 두면 보기를 바꿀 때 보기 버튼이 밀려 다른 버튼을 누르게 됨.
+ * 선반은 첫 줄만: 선반 줄은 저마다 차례(최근, 오래, 많은)가 있어 정렬과 걸러내기가 듣지 않음
  */
 export function libTopHtml(s, sorts, tagList) {
     const layouts = `<span class="bcs-layout">${layoutBtn(s, 'shelf', 'layer-group', '선반으로 보기')}${layoutBtn(s, 'list', 'list', '목록으로 보기')}${layoutBtn(s, 'grid', 'table-cells-large', '격자로 보기')}</span>`;
@@ -272,8 +299,7 @@ export function libTopHtml(s, sorts, tagList) {
         return `<button type="button" class="bcs-chip${cls}" data-act="filter-tag" data-id="${esc(t.id)}" aria-pressed="${on}"${label}>${dot(t)}<span>${esc(t.name)}</span></button>`;
     };
     return `<div class="bcs-lib-top"><div class="bcs-lib-row">${searchBoxHtml('', s.query, '이름으로 찾기', 'lib-q')}`
-        + layouts
-        + `<button type="button" class="bcs-pickbtn${s.picking ? ' bcs-on' : ''}" data-act="picking" aria-pressed="${s.picking}">${icon('check-double')}<span>${s.picking ? '끝내기' : '고르기'}</span></button></div>`
+        + `${layouts}</div>`
         + `<div class="bcs-filters">${sortBtnHtml(s, sorts)}`
         + FILTERS.map(fbtn).join('') + tagList.map(tbtn).join('')
         + (anyFilter ? `<button type="button" class="bcs-chip bcs-clear" data-act="filter-clear">${icon('filter-circle-xmark')}<span>필터 해제</span></button>` : '')
@@ -384,7 +410,8 @@ export function listHtml(sections, folders, s, rowTagIds, allTags, now, folderLi
     const item = grid
         ? (e) => gridCardHtml(e, s, now) + rowTagsHtml(e, s, rowTagIds, allTags)
         : (e) => rowHtml(e, s, rowTagIds, allTags, now);
-    const parts = sections.filter(sec => sec.items.length).map(sec => `<div class="bcs-sec">${sec.title}</div>${wrap(sec.items.map(item).join(''))}`);
+    const pick = s.picking ? '' : `<button type="button" class="bcs-pickbtn" data-act="picking">${icon('check-double')}<span>고르기</span></button>`;
+    const parts = sections.filter(sec => sec.items.length).map(sec => `<div class="bcs-sec bcs-sec-pick"><span>${sec.title}</span>${pick}</div>${wrap(sec.items.map(item).join(''))}`);
     return head + (parts.length ? parts.join('') : '<div class="bcs-empty">맞는 캐릭터가 없어요</div>');
 }
 
@@ -536,13 +563,13 @@ export function infoHtml(e, sum, entryTags, allTags, s, now, f) {
         + '</div>';
 }
 
-/** 고르기 모드의 아래 줄: 고른 수 · 모두 고르기, 하는 일 버튼, 태그를 누르면 그 위에 태그 고르기 */
+/** 고르기 모드의 아래 줄: 고른 수, 모두 고르기, 끝내기(목록을 내려도 보이게 여기), 하는 일 버튼, 태그를 누르면 그 위에 태그 고르기 */
 export function bulkHtml(s, shared, allTags) {
     const n = s.selected.size;
     const tagPanel = s.bulkTagOpen ? `<div class="bcs-bulktags"><span class="bcs-help">태그를 누르면 고른 ${n}명에게 모두 붙이고, x를 누르면 모두에게서 뗄 수 있어요</span>`
         + tagChipsHtml(shared, 'bulk', s.tagQuery, allTags, true) + '</div>' : '';
     const act = (name, iconName, text, danger = false) => `<button type="button" data-act="${name}"${n ? '' : ' disabled'}${danger ? ' class="bcs-danger"' : ''}>${icon(iconName)}<span>${text}</span></button>`;
-    return `<div class="bcs-bulk">${tagPanel}<div class="bcs-bulk-top"><span><b>${n}</b>명 선택</span><button type="button" data-act="select-all">모두 고르기</button>${n ? '<button type="button" data-act="select-none">모두 풀기</button>' : ''}</div>`
+    return `<div class="bcs-bulk">${tagPanel}<div class="bcs-bulk-top"><span><b>${n}</b>명 선택</span><button type="button" data-act="select-all">모두 고르기</button>${n ? '<button type="button" data-act="select-none">모두 풀기</button>' : ''}<button type="button" data-act="picking">끝내기</button></div>`
         + `<div class="bcs-bulk-acts">${act('bulk-fav', 'star', '즐겨찾기')}${act('bulk-tag', 'tags', '태그')}${act('bulk-duplicate', 'clone', '복제')}${act('bulk-persona', 'user-tag', '페르소나')}${act('bulk-delete', 'trash-can', '삭제', true)}</div></div>`;
 }
 

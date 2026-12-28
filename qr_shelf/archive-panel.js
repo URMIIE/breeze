@@ -244,7 +244,13 @@ function bindPanelDetailClick(P) {
                 if (keep && v && v !== (displayText(old) || s.en.label)) { s.en.name = v; await c.saveMetadata(); }
                 P.renderList(); P.renderDetail();
             };
-            inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); } });
+            inp.addEventListener('keydown', ev => {
+                if (ev.isComposing || ev.keyCode === 229) return;
+                if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                finish(ev.key === 'Enter');
+            });
             inp.addEventListener('blur', () => finish(true));
             return;
         }
@@ -487,7 +493,12 @@ export function openPanel(startView = null) {
     });
 
     const close = () => { root.remove(); document.removeEventListener('keydown', onKey, true); window.removeEventListener('blur', onFrameFocus); };
-    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const onKey = e => {
+        if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.target.matches?.('.qln-title-in')) return;
+        if (document.querySelector('dialog[open]')) return;
+        e.stopPropagation();
+        close();
+    };
     document.addEventListener('keydown', onKey, true);
     P.jumpTo = async (pos) => {
         close();

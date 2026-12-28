@@ -27,11 +27,15 @@ import { profileSender } from '../send/profile.js';
 import { prefillSender } from '../send/prefill.js';
 import { screenWork, useFonts } from '../api.js';
 import { messageBody, regexEngine, watchSubtree, watchIn, dropGone } from '../ui/dom.js';
-import { OURS } from '../ui/message/paragraphs.js';
+import { OURS as VIEW_PARTS } from '../ui/message/paragraphs.js';
 import { isSwapNode } from '../ui/message/view.js';
+import { fillRaw } from '../core/fill-raw.js';
+import { useDrawnText } from '../../lib/translation-text.js';
 import { pause } from '../../lib/util.js';
 
 const BUSY = 'btr-screen-busy';
+// 번역기가 메시지에 단 칸들: 보기 방식의 칸과 번역 수정 화면. 수정 화면은 본문 칸 옆에 놓여, 빼지 않으면 화면 스크립트가 붙인 칸으로 보고 그 안의 원문에까지 번역을 입혔다
+const OURS = `${VIEW_PARTS}, .btr-edit-host`;
 const generating = () => document.body?.dataset?.generating === 'true';
 
 /** 숨긴 자료 칸 안인가: 숨긴 요소 가운데 다른 요소 없이 글만 든 것은 화면 스크립트가 읽는 자료라 바꾸면 안 된다(숨겨 둔 팝업 · 탭 화면은 요소가 들어 있어 번역한다) */
@@ -209,6 +213,11 @@ export function createHost({ context, layers, status, textOf: text, busy, progre
         async again() {
             const c = context(), got = picked(), { rec, save } = await openRecord(key());
             return { rec, save, send: sender(c, got.settings), sources: sourcesOf(got) };
+        },
+        /** 번역문에 원문으로 남은 자료 블록의 줄을 지금 캐릭터의 기록으로 채우는 함수(번역문 복사) */
+        async filler() {
+            const { rec } = await openRecord(key()), pairs = rec.pairs();
+            return text => fillRaw(text, pairs);
         },
         progress(id) {
             const c = context(), message = c.chat?.[id], entry = opened.get(statusFile(key()));
@@ -500,7 +509,17 @@ export function startScreen({ context, queue, layers, status }) {
 
     // 요청이 겹쳐 나가지 않게 한 줄로 돌린다
     let line = Promise.resolve();
-    const later = (id, fresh) => (line = line.then(() => show(id, fresh)).catch(error => console.warn('[번역] 상태창 번역을 하지 못했어요', error)));
+    const queuedShows = new Map();   // 메시지 번호 → 줄을 서서 아직 시작하지 않은 '입히기만' 하는 일
+    /** 입히기만 하는 일은 같은 메시지의 것이 이미 줄에 있으면 그것으로 갈음한다: iframe 여럿이 잇달아 읽히면 메시지 전체를 그 수만큼 거듭 입혔다 */
+    function later(id, fresh) {
+        if (!fresh && queuedShows.has(id)) return queuedShows.get(id);
+        const run = line = line.then(() => {
+            if (!fresh) queuedShows.delete(id);
+            return show(id, fresh);
+        }).catch(error => console.warn('[번역] 상태창 번역을 하지 못했어요', error));
+        if (!fresh) queuedShows.set(id, run);
+        return run;
+    }
 
     // ── 상태창 번역 목록(ui/panel/open.js)이 부르는 것 ──
 
@@ -593,13 +612,13 @@ export function startScreen({ context, queue, layers, status }) {
         redraw(lastAnswerId());
     });
 
-    /** 그 메시지의 상태창에서 지금 보이는데 번역이 없는 줄(요청 없음). 번역을 보고 있는 메시지가 아니면 빈 목록 */
-    const missingFor = async id => {
+    /** 그 메시지의 상태창에 보이는 줄(요청 없음): 번역이 없는 줄과 이미 번역한 줄. 번역을 보고 있는 메시지가 아니면 빈 목록 */
+    const statusLinesOf = async id => {
         const message = context().chat?.[id];
         if (!message || viewOf(message) !== 'shown' || !messageBody(id)) return [];
         await layers?.ready();
         const { list, kept } = await regexesOf(id);
-        return live.missingLines({ id, templates: list.map(r => r.text), kept, host });
+        return live.statusLines({ id, templates: list.map(r => r.text), kept, host });
     };
     /** 그 가운데 고른 줄만 요청 한 번으로 묻는다(재번역 창에서 고른 상태창 글). @returns {Promise<{ asked: number, learned: number }>} */
     const askPicked = (id, texts) => inLine(async () => {
@@ -608,6 +627,7 @@ export function startScreen({ context, queue, layers, status }) {
         await layers?.ready();
         const { list, kept } = await regexesOf(id);
         const result = await live.askPicked({ id, templates: list.map(r => r.text), kept, host, pick: new Set(texts) });
+        if (result.renewed && result.learned) redraw(id);
         return { asked: result.asked, learned: result.learned };
     });
 
@@ -617,7 +637,11 @@ export function startScreen({ context, queue, layers, status }) {
     /** 보기(번역 먼저, 원문 먼저)를 바꾼 뒤: 상태창 조각을 그 보기대로 */
     const showSide = () => live.showSide(host.side());
 
-    tools = { redo, askNow, hasStatusNow, applyEdits, redrawLast, missingFor, askPicked, showSide, dressFonts: fonts.dress, refreshFonts: fonts.refresh };
+    useDrawnText(host.filler);
+    /** 그 메시지의 코드 블록에 입혀 둔 번역들(번역 수정 화면). 이 캐릭터의 기록을 아직 읽지 않았으면 null */
+    const shownBlocks = id => (host.loaded() ? live.shownBlocks(host, id) : null);
+
+    tools = { redo, askNow, shownBlocks, redraw, hasStatusNow, applyEdits, redrawLast, statusLinesOf, askPicked, showSide, dressFonts: fonts.dress, refreshFonts: fonts.refresh };
     useFonts(fonts);
     return { extrasFor, takeChat, ...tools };
 }

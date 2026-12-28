@@ -391,7 +391,14 @@ function renderCatEditor(sheet) {
     box.querySelectorAll('[data-gname]').forEach(i => {
         i.focus();
         i.select();
-        i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); if (e.key === 'Escape') { i.value = gOf(i).group; i.blur(); } });
+        i.addEventListener('keydown', e => {
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.key !== 'Enter' && e.key !== 'Escape') return;
+            e.stopPropagation();
+            e.preventDefault();
+            if (e.key === 'Escape') i.value = gOf(i).group;
+            i.blur();
+        });
         i.addEventListener('blur', () => renameCatGroup(sheet, gOf(i), i.value.trim() || '그룹'));
     });
     box.querySelectorAll('[data-gmenu]').forEach(b => b.addEventListener('click', () => {

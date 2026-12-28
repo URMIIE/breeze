@@ -53,8 +53,25 @@ function cleanFit(t) {
     return out;
 }
 const fitCount = (d) => (d.styles?.length || 0) + (d.fixes?.length || 0) + Object.keys(d.area || {}).length + Object.values(d.scr || {}).reduce((n, v) => n + Object.keys(v).length, 0) + (d.noFont ? 1 : 0) + (d.avatar ? 1 : 0);
+/** 이 테마에 적용되는 채팅 폭과 패널 폭: 다른 테마와 같이 쓰는 값은 테마 밖(share)에 있어서 파일에서 빠졌음 */
+function widthsOf(name, t) {
+    const scr = {};
+    for (const d of ['pc', 'phone']) {
+        scr[d] = { ...t.scr?.[d] };
+        for (const [k, g] of Object.entries(opts().share[d] || {})) if (g?.themes?.includes(name) && !(k in scr[d])) scr[d][k] = g.v;
+    }
+    return scr;
+}
+/** 불러올 폭이 지금 같이 쓰는 값과 같으면 뺌: 테마 제 값으로 넣으면 그쪽이 이겨서, 값은 그대로인데 같이 쓰기만 끊겼음 */
+function keepShared(name, data) {
+    for (const [d, own] of Object.entries(data.scr || {})) for (const k of Object.keys(own)) {
+        const g = opts().share[d]?.[k];
+        if (g?.themes?.includes(name) && g.v === own[k]) delete own[k];
+    }
+    return data;
+}
 export function exportFit() {
-    const data = cleanFit(themeOpt()), name = themeName() || '기본 테마';
+    const t = themeOpt(), data = cleanFit({ ...t, scr: widthsOf(themeName(), t) }), name = themeName() || '기본 테마';
     if (!fitCount(data)) return toastr.info('이 테마에서 맞춘 값이 아직 없어요.', 'breeze');
     downloadText(`${name.replace(/[\\/:*?"<>|]/g, '_')} 맞춤.json`, JSON.stringify({ kind: 'breeze-theme-fit', version: 1, theme: name, data }, null, 1));
 }
@@ -71,7 +88,7 @@ export async function importFit(after) {
     const r = await c.callGenericPopup(`<h3>맞춘 값을 불러올까요?</h3>'${okText(now)}'에서 맞춘 값이 파일에 든 값(${n}개)으로 바뀌어요.${other}`, c.POPUP_TYPE.CONFIRM, '', { okButton: '불러오기', cancelButton: '취소' });
     if (r !== c.POPUP_RESULT.AFFIRMATIVE || !mode) return;
     remember();
-    opts().themes[themeName()] = data;
+    opts().themes[themeName()] = keepShared(themeName(), data);
     resetNoMes();
     tidy(); commit(); paintBar(); after?.();
     toastr.success(`맞춘 값 ${n}개를 넣었어요. ↺ 버튼(이전으로)을 누르면 되돌릴 수 있어요.`, 'breeze');

@@ -424,6 +424,7 @@ export function options(box, a) {
         });
         box.querySelector('input[type=file]').addEventListener('change', async e => {
             const f = e.target.files?.[0];
+            e.target.value = '';   // 비우지 않으면 확인 창에서 취소한 뒤 같은 파일을 골라도 브라우저가 알리지 않음
             if (f && await importRules(await f.text())) render();
         });
     };

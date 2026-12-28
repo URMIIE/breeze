@@ -342,7 +342,7 @@ function undoRow(redo, refresh) {
 }
 
 /**
- * 그 메시지 화면에서 지금 안 보이는 글인지 가리는 함수를 만든다(창을 여는 순간 기준). 접힌 칸 안에만 있는 문단이 재번역 목록에 뜨지 않게.
+ * 그 메시지 화면에서 지금 안 보이는 글인지 가리는 함수를 만든다(창을 여는 순간 기준). 번역이 안 된 문단에만 쓴다: 번역된 문단은 접혀 있어도 목록에 나온다.
  * 글의 앞머리(글자 · 숫자만 24자)가 안 보이는 글에는 있고 보이는 글에는 없을 때만 안 보이는 것으로 친다(어느 쪽에도 없으면 그대로 둔다)
  */
 async function unseenRows(at) {
@@ -356,33 +356,22 @@ async function unseenRows(at) {
     return text => { const head = lettersOf(text).slice(0, 24); return head.length >= 6 && hiddenText.includes(head) && !seenText.includes(head); };
 }
 
-/**
- * 상태창 글이 화면에서 어느 문단 앞에 있는지 → 글마다 그 바로 뒤 문단의 번호(뒤에 문단이 없거나 못 찾으면 null: 목록 끝에 둔다).
- * 재번역 창의 목록을 화면 순서대로 놓으려고 쓴다(상태창이 글 중간에 있는데 목록에서는 전부 맨 아래에 있어 헷갈렸다)
- */
-function statusPlaces(at, status, rows, { proseIn, ownText, alignTo }) {
+/** 상태창 글마다 그 바로 뒤에 오는 문단의 번호(뒤에 문단이 없으면 null: 목록 끝에 둔다). 재번역 창의 목록을 메시지에 나온 순서대로 놓으려고 쓴다 */
+function statusPlaces(at, status, rows, placeLines) {
     const body = messageBody(at);
     if (!body || !status.length || !rows.length) return status.map(() => null);
-    const els = proseIn(body), ats = alignTo(els.map(ownText), rows.map(row => row.text));
-    // 프레임(iframe) 안의 글은 그 프레임이 메시지에 놓인 자리로 본다
-    const anchorOf = node => { let el = node?.parentElement ?? null; while (el && el.ownerDocument !== document) el = el.ownerDocument.defaultView?.frameElement ?? null; return el; };
-    return status.map(line => {
-        const anchor = anchorOf(line.node);
-        if (!anchor) return null;
-        const next = els.findIndex((el, i) => ats[i] >= 0 && (anchor.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && !anchor.contains(el));
-        return next < 0 ? null : rows[ats[next]].at;
-    });
+    return placeLines(body, status, rows).map(after => rows[after + 1]?.at ?? null);
 }
 
 async function redoPage(message, picked, again = null) {
     // 다시 번역 화면은 다른 파일 묶음이라 열 때 부른다(그 파일이 깨져 있어도 번역기는 뜬다)
-    const [redo, { mount: mountRedo }] = await Promise.all([api.redo(message), import('./redo.js')]);
-    // 이 답의 상태창에서 번역이 없는 글: 문단 아래에 같이 보여 주고 고르면 그 글만 묻는다(상태창 번역이 꺼져 있으면 없다)
+    const [redo, { mount: mountRedo, plain }] = await Promise.all([api.redo(message), import('./redo.js')]);
+    // 이 답의 상태창 글(번역이 없는 것과 이미 번역한 것): 문단과 같이 보여 주고 고르면 그 글만 묻는다(상태창 번역이 꺼져 있으면 없다)
     const screen = await import('../../screen/start.js').then(module => module.screenTools(), () => null);
     const at = context().chat.indexOf(message);
-    const status = screen?.missingFor ? await screen.missingFor(at).catch(() => []) : [];
+    const status = screen?.statusLinesOf ? await screen.statusLinesOf(at).catch(() => []) : [];
     const unseen = await unseenRows(at);
-    const paragraphTools = await import('../message/paragraphs.js');
+    const { placeLines } = await import('../message/block-places.js');
     let places = null;   // 상태창 글마다 그 바로 뒤에 오는 문단 번호(처음 그릴 때 한 번 잰다)
     return {
         title: '재번역', whole: true,
@@ -391,7 +380,7 @@ async function redoPage(message, picked, again = null) {
             view.box.replaceChildren(top, host);
             view.box.classList.add('btr-open-redo');
             const handle = mountRedo(host, {
-                data: () => { const d = redo.data(), rows = (d.rows ?? []).filter(row => !unseen(row.text)); places ??= statusPlaces(at, status, rows, paragraphTools); return { ...d, rows, again, picked: again ? again.ats ?? [] : picked.length ? picked : d.picked ?? [], status: status.map((line, i) => ({ key: line.text, text: line.shown, before: places[i] })) }; }, setHead: view.setHead,
+                data: () => { const d = redo.data(), rows = (d.rows ?? []).filter(row => plain(row.text) && (row.text !== row.lead || !unseen(row.text))); places ??= statusPlaces(at, status, rows, placeLines); return { ...d, rows, again, picked: again ? again.ats ?? [] : picked.length ? picked : d.picked ?? [], status: status.map((line, i) => ({ key: line.text, text: line.shown, done: line.done, before: places[i] })) }; }, setHead: view.setHead,
                 // 한 사람의 여러 이름을 한 버튼으로 모으려고 첫 화면 '나온 사람들'과 같은 사람 목록을 준다
                 people: () => peopleOf(context(), layers.view()),
                 onWho: async (ats, who) => { await redo.onWho(ats, who); handle.refresh(); },

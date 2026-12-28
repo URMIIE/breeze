@@ -21,7 +21,7 @@ let renaming = false;    // 고른 것 이름 정리 칸
 const checked = new Set();
 const olderOpen = new Set();
 let dupGroups = [], trashItems = [];
-let memoTimer = 0;
+let memoTimer = 0, leavingMemo = false;
 // 펼친 프리셋의 사본 목록(프리셋 사본 남기기가 켜져 있을 때만 줄이 보임): { name, items: 받는 중이면 undefined, 못 받으면 null, diffs: 파일 → 다른 곳 글 줄, armed: 한 번 더 누르면 되돌릴 파일 }
 let backups = null;
 // 펼친 프리셋에 다른 버전의 켜고 끈 토글 가져오기: { name, from: 가져올 프리셋, rows: 바뀔 토글, off: 가져오지 않기로 한 줄 키 }
@@ -67,12 +67,12 @@ export function open({ name = null } = {}) {
     win.addEventListener('change', onChange);
     dragger = makeDraggable(win, { onDrop: dropped, scrollers: () => [...win.querySelectorAll('.etk-pf-side, .etk-pf-plist')] });
     // 글을 쓰는 동안(메모, 이름 칸)은 다시 그리지 않음: 쓰던 글과 커서가 날아가지 않게
-    unlisten = M.onChange(() => { if (!dragger?.dragging && !win?.contains(document.activeElement?.closest?.('textarea, input:not([type=checkbox])'))) render(); });
+    unlisten = M.onChange(() => { if (!leavingMemo && !dragger?.dragging && !win?.contains(document.activeElement?.closest?.('textarea, input:not([type=checkbox])'))) render(); });
     document.addEventListener('keydown', onKey, true);
 }
 
 function onKey(e) {
-    if (e.key !== 'Escape' || !win) return;
+    if (e.key !== 'Escape' || !win || e.isComposing || e.keyCode === 229) return;
     e.preventDefault(); e.stopPropagation();
     const menu = win.querySelector('.etk-pf-menu');
     if (menu) return menu.remove();
@@ -503,6 +503,8 @@ function toggleRows(prev, next, clicked) {
 function onInput(e) {
     const el = e.target;
     if (el.closest('.etk-pf-search')) {
+        // 검색 결과가 펼친 메모 칸을 없애기 전에 남은 입력을 저장한다.
+        if (memoTimer) flushMemo();
         query = el.value;
         if (picking) { picking = false; win.classList.remove('etk-pf-picking'); const pb = win.querySelector('.etk-pf-pickbtn'); pb?.classList.remove('etk-pf-on'); pb?.setAttribute('aria-expanded', 'false'); }
         win.classList.toggle('etk-pf-finding', finding());
@@ -523,6 +525,7 @@ function onInput(e) {
 // 메모는 쓰는 대로 저장(따로 저장 버튼 없음). 다른 줄을 누르거나 창을 닫을 때도 남은 것을 바로
 function flushMemo() {
     clearTimeout(memoTimer);
+    memoTimer = 0;
     if (!win) return;
     const p = win.querySelector('[data-field="pmemo"]');
     if (p && openName && p.value !== M.noteOf(openName)) M.setNote(openName, p.value);
@@ -532,6 +535,13 @@ function flushMemo() {
 }
 function onChange(e) {
     const el = e.target;
+    // 다른 버튼을 누르며 메모 칸을 떠날 때, click 전에 창을 다시 그리면 누른 버튼이 사라진다.
+    if (el.dataset.field === 'pmemo' || el.dataset.field === 'fmemo') {
+        if (!memoTimer) return;
+        leavingMemo = true;
+        try { flushMemo(); } finally { leavingMemo = false; }
+        return;
+    }
     if (el.dataset.field === 'fname') M.editFolder(scope, { name: el.value });
     if (el.closest('.etk-pf-rename')) drawRename();
 }

@@ -47,7 +47,7 @@ function lineHtml(id, icon, name, value, body, open) {
 }
 
 // ── 메시지에 보일 버튼 ──
-const BUTTON_ICON = { first: 'right-left', mes_edit_translation: 'pen-to-square', mes_delete_translation: 'eraser', mes_llmt_settings: 'sliders' };
+const BUTTON_ICON = { first: 'right-left', mes_edit_translation: 'pen-to-square', mes_copy_translation: 'copy-ko', mes_delete_translation: 'eraser', mes_llmt_settings: 'sliders' };
 const buttonsValue = list => list.filter(b => !b.hidden).map(b => fi(BUTTON_ICON[b.key])).join('');
 function buttonsBody(list) {
     const icons = list.map(b => `<span${b.hidden ? ' hidden' : ''}>${fi(BUTTON_ICON[b.key])}</span>`).join('');

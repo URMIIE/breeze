@@ -18,7 +18,7 @@ import { bare } from './extension_panel/updates.js';
 let api = null, side = null, observer = null, resizer = null, timer = 0;
 let units = [], opened = new Set(), dragging = null;
 // edit: 이름 치는 중인 태그({ id } · 새 태그는 id 없음), confirm: 지울지 묻는 중인 태그. 창을 띄우지 않고 그 자리에서
-const ui = { query: '', power: false, powerTab: 'on', picking: false, picked: new Set(), open: false, edit: null, confirm: null, iconFor: null, lastPick: null };
+const ui = { query: '', power: false, applying: false, powerTab: 'on', picking: false, picked: new Set(), open: false, edit: null, confirm: null, del: null, iconFor: null, lastPick: null };
 
 const NONE = '::none', HIDDEN = '::hidden', FAV = '::fav', UNLISTED = '::unlisted';
 const panel = () => document.getElementById('rm_extensions_block');
@@ -53,7 +53,8 @@ function colorCss(id) {
 }
 const iconOf = (id) => { const o = opts(); return isIcon(o.icons[id]) ? o.icons[id] : ''; };
 const PH = ['확장 찾기', '찾기'];   // 긴 것부터, 칸에 들어가는 첫 글
-let fitter = null, fitCanvas = null, classWatch = null;
+let fitter = null, fitCanvas = null, classWatch = null, nameWatch = null;
+let drawn = null;   // 목록에 지금 그려 둔 HTML
 const narrow = () => panel()?.classList.contains('etk-xp-narrow');
 
 // 태그 짐작: 확장 이름의 낱말로만(둘까지). 이름으로 모르면 '태그 없음'에 둠
@@ -173,13 +174,22 @@ const OWN_PANEL = 'etk_settings';
 const searchText = (u) => (u.key === OWN_PANEL ? `${u.title} 브리즈` : u.title);
 function row(u, sec) {
     const o = opts(), picked = ui.picked.has(u.key), ext = toggles.nameOf(u), owner = toggles.ownerOf(u), on = !owner || toggles.isOn(owner);
-    return `<div class="etk-wip-book${u.key === last.get() ? ' etk-on' : ''}${picked ? ' etk-picked' : ''}${on ? '' : ' etk-xp-offrow'}" data-key="${esc(u.key)}" data-sec="${esc(sec)}" tabindex="0">${ui.picking ? `<span class="etk-xp-pickbox"><input type="checkbox" tabindex="-1"${picked ? ' checked' : ''}></span>` : ui.power ? powerHtml(ext, on, u.title) : ''}<span class="etk-wip-bcol"><span class="etk-wip-bname">${esc(u.title)}${u.ver ? `<small class="etk-xp-ver">${esc(u.ver)}</small>` : ''}</span>${u.outside ? '<small class="etk-xp-outside">다른 확장에서 숨김</small>' : ''}</span>${!ui.picking && shows('update') && updates.outdated(u) ? `<i class="etk-xp-up fa-solid ${updates.isUpdating(u) ? 'fa-spinner fa-spin' : 'fa-circle-arrow-up'} interactable" tabindex="0" title="새 버전 받기 (${esc(updates.extOf(u))})"></i>` : ''}${ui.picking || !shows('fav') ? '' : `<i class="etk-xp-star fa-star ${o.favs.includes(u.key) ? 'fa-solid etk-on' : 'fa-regular'} interactable" tabindex="0" title="${o.favs.includes(u.key) ? '즐겨찾기에서 빼기' : '즐겨찾기(맨 위에 늘 보임)'}"></i>`}</div>`;
+    if (askingDelete(ext, sec)) return `<div class="etk-wip-book etk-xp-delrow" data-key="${esc(u.key)}" data-sec="${esc(sec)}">${deleteAsk(u.title)}</div>`;
+    return `<div class="etk-wip-book${u.key === last.get() ? ' etk-on' : ''}${picked ? ' etk-picked' : ''}${on ? '' : ' etk-xp-offrow'}" data-key="${esc(u.key)}" data-sec="${esc(sec)}" tabindex="0">${ui.picking ? `<span class="etk-xp-pickbox"><input type="checkbox" tabindex="-1"${picked ? ' checked' : ''}></span>` : ui.power ? powerHtml(ext, on, u.title) : ''}<span class="etk-wip-bcol"><span class="etk-wip-bname">${esc(u.title)}${u.ver ? `<small class="etk-xp-ver">${esc(u.ver)}</small>` : ''}</span>${u.outside ? '<small class="etk-xp-outside">다른 확장에서 숨김</small>' : ''}</span>${!ui.picking && shows('update') && updates.outdated(u) ? `<i class="etk-xp-up fa-solid ${updates.isUpdating(u) ? 'fa-spinner fa-spin' : 'fa-circle-arrow-up'} interactable" tabindex="0" title="새 버전 받기 (${esc(updates.extOf(u))})"></i>` : ''}${ui.power ? deleteHtml(ext, u.title) : ui.picking || !shows('fav') ? '' : `<i class="etk-xp-star fa-star ${o.favs.includes(u.key) ? 'fa-solid etk-on' : 'fa-regular'} interactable" tabindex="0" title="${o.favs.includes(u.key) ? '즐겨찾기에서 빼기' : '즐겨찾기(맨 위에 늘 보임)'}"></i>`}</div>`;
 }
 // 이름 앞 전원 표시(켜고 끄기 모드에서만): 누르면 켜고 끔(바꾼 것은 새로고침해야 적용: 목록 위 줄에 모아 보임).
 // 짝을 못 지은 줄도 같은 폭의 빈 자리를 둬 이름 시작 위치를 맞춤
 const powerHtml = (ext, on, name) => (ext
     ? `<i class="etk-xp-sw fa-solid fa-power-off interactable${on ? ' etk-on' : ''}" role="switch" aria-checked="${on}" tabindex="0" title="${esc(name)} ${on ? '끄기' : '켜기'}"></i>`
     : '<span class="etk-xp-sw etk-xp-swnone"></span>');
+// 지금 '쉬는 확장'을 보고 있나
+const inRest = () => ui.power && ui.powerTab === 'rest';
+// 켜고 끄기 모드의 줄 끝 휴지통(별 자리): 누르면 그 줄에서 지울지 물음. 한 확장이 즐겨찾기와 태그 묶음에 같이 보이므로 누른 줄에서만 묻게 묶음까지 적음
+const deleteHtml = (ext, name) => (ext && toggles.canDelete(ext) ? `<i class="etk-xp-extdel fa-solid fa-trash-can interactable" role="button" tabindex="0" data-del="${esc(ext)}" title="${esc(name)} 지우기"></i>` : '');
+const askingDelete = (ext, sec) => ui.power && !!ext && ui.del?.ext === ext && ui.del.sec === sec;
+const deleteAsk = (name) => `<span class="etk-xp-delname">${esc(name)}</span><span class="etk-xp-delacts">${ui.del.busy
+    ? '<i class="fa-solid fa-spinner fa-spin"></i><small>지우고 있어요</small>'
+    : '<small>지울까요?</small><span class="etk-xp-tag etk-xp-extdelok interactable" role="button" tabindex="0" title="확장 폴더를 지워요. 되돌릴 수 없어요">지우기</span><span class="etk-xp-tag etk-xp-extdelno interactable" role="button" tabindex="0">취소</span>'}</span>`;
 // 확장 켜고 끄기를 누르면 목록 위에 분류 둘: '켜진 확장'(평소 목록 + 이름 앞 전원 표시) · '쉬는 확장'(아래 이름 버튼)
 function powerTabs() {
     const rest = toggles.ready() ? toggles.resting().filter(x => !x.on).length : '';
@@ -188,14 +198,15 @@ function powerTabs() {
     return `<div class="etk-xp-ptabs">${tab('on', '켜진 확장', live)}${tab('rest', '쉬는 확장', rest)}</div>`;
 }
 // '쉬는 확장' 분류: 꺼 둔 확장을 두 칸으로(이름 앞 전원 표시, 누르면 켬 표시, 다시 누르면 취소). 태그 정리 없이 이름순, 찾기에 걸린 것만.
-// 화면 글을 다른 언어로 바꿔 주는 확장이 있으면 그린 뒤에 이름이 바뀜: 바뀐 이름을 적어 두고(shownName) 그 이름으로 줄 세우고 찾음
+// 화면 글을 다른 언어로 바꿔 주는 확장이 있으면 그린 뒤에 이름이 바뀜. 원래 이름으로 다시 그리면 그때마다 이름이 바뀌었다 돌아와 깜빡이므로,
+// 바뀐 이름을 한 번 적어 두고(shownName) 그 뒤로는 처음부터 그 이름으로 그리고, 줄 세우고, 찾음
 const shownName = new Map();   // 실리태번 확장 이름 → 화면에 보인 이름
-const restText = (x) => shownName.get(x.name) || x.display;
+const labelOf = (x) => shownName.get(x.name) || x.label || x.display;
+const byLabel = (a, b) => labelOf(a).localeCompare(labelOf(b), 'ko', { sensitivity: 'base' });
 function restBlock() {
-    const byShown = (a, b) => restText(a).localeCompare(restText(b), 'ko', { sensitivity: 'base' });
-    const all = toggles.resting(), shown = all.filter(x => !ui.query || koMatch(`${restText(x)} ${x.display} ${x.name}`, ui.query)).sort(byShown);
+    const all = toggles.resting(), shown = all.filter(x => !ui.query || koMatch(`${labelOf(x)} ${x.display} ${x.name}`, ui.query)).sort(byLabel);
     if (!shown.length) return `<small class="etk-xp-restnone">${all.length ? '찾는 확장이 없어요' : '쉬는 확장이 없어요'}</small>`;
-    const item = (x) => `<span class="etk-xp-restname interactable${x.on ? ' etk-on' : ''}" role="switch" aria-checked="${x.on}" tabindex="0" data-ext="${esc(x.name)}" title="${esc(x.display)} ${x.on ? '켜기 취소' : '켜기'}"><i class="fa-solid fa-power-off"></i><span class="etk-xp-restlabel">${esc(x.display)}</span></span>`;
+    const item = (x) => (askingDelete(x.name, 'rest') ? `<div class="etk-xp-delrow">${deleteAsk(labelOf(x))}</div>` : `<span class="etk-xp-restname interactable${x.on ? ' etk-on' : ''}" role="switch" aria-checked="${x.on}" tabindex="0" data-ext="${esc(x.name)}" title="${esc(labelOf(x))} ${x.on ? '켜기 취소' : '켜기'}"><i class="fa-solid fa-power-off"></i><span class="etk-xp-restlabel">${esc(labelOf(x))}</span>${deleteHtml(x.name, labelOf(x))}</span>`);
     return `<div class="etk-xp-rest">${shown.map(item).join('')}</div>`;
 }
 // 숨김 밑 '설정 칸 없는 확장': 켜져 있는데 확장 창에 칸이 없는 확장(extension_panel/unlisted.js 가 셈). 눌러도 열 칸이 없어 이름만,
@@ -203,20 +214,24 @@ function restBlock() {
 function unlistedSection() {
     const all = unlisted.list();
     if (!all?.length) return '';
-    const o = opts(), shown = all.filter(x => !ui.query || koMatch(`${x.display} ${bare(x.name)}`, ui.query));
+    const o = opts(), shown = all.filter(x => !ui.query || koMatch(`${labelOf(x)} ${x.display} ${bare(x.name)}`, ui.query)).sort(byLabel);
     if (ui.query && !shown.length) return '';
     const open = !!ui.query || !(o.collapsed[UNLISTED] ?? false);
-    const item = (x) => { const on = toggles.isOn(x.name); return `<div class="etk-xp-unrow${on ? '' : ' etk-xp-offrow'}" data-ext="${esc(x.name)}">${ui.power ? `<i class="etk-xp-sw etk-xp-unsw fa-solid fa-power-off interactable${on ? ' etk-on' : ''}" role="switch" aria-checked="${on}" tabindex="0" title="${esc(x.display)} ${on ? '끄기' : '켜기'}"></i>` : ''}<span class="etk-wip-bname">${esc(x.display)}</span></div>`; };
+    const item = (x) => { if (askingDelete(x.name, UNLISTED)) return `<div class="etk-xp-unrow etk-xp-delrow">${deleteAsk(labelOf(x))}</div>`; const on = toggles.isOn(x.name); return `<div class="etk-xp-unrow${on ? '' : ' etk-xp-offrow'}" data-ext="${esc(x.name)}">${ui.power ? `<i class="etk-xp-sw etk-xp-unsw fa-solid fa-power-off interactable${on ? ' etk-on' : ''}" role="switch" aria-checked="${on}" tabindex="0" title="${esc(labelOf(x))} ${on ? '끄기' : '켜기'}"></i>` : ''}<span class="etk-wip-bname">${esc(labelOf(x))}</span>${ui.power ? deleteHtml(x.name, labelOf(x)) : ''}</div>`; };
     return `<div class="etk-wip-folder" data-sec="${UNLISTED}"><div class="etk-wip-fhead" tabindex="0" title="켜져 있지만 확장 창에 설정 칸이 없는 확장"><i class="fa-solid fa-chevron-${open ? 'down' : 'right'}"></i><span>목록에 없는 확장</span>${shows('count') ? `<small>${all.length}</small>` : ''}</div>${open ? shown.map(item).join('') : ''}</div>`;
 }
-// 그린 다음 프레임에 화면에 보인 이름을 읽어 두고, 바뀐 게 있으면 그 이름순으로 한 번 더 그림
-function readShownNames() {
-    let changed = false;
-    for (const el of side?.querySelectorAll('.etk-xp-restname') || []) {
-        const t = el.querySelector('.etk-xp-restlabel')?.textContent.trim();
-        if (t && shownName.get(el.dataset.ext) !== t) { shownName.set(el.dataset.ext, t); changed = true; }
+// 그려 둔 이름의 글이 바뀌면(우리가 목록을 새로 그린 것은 여기 안 걸림) 바뀐 이름을 적어 두고 그 이름순으로 한 번 더 그림.
+// 확장마다 한 번만 적음: 이름을 바꾸는 쪽이 둘이어도 서로 고치며 끝없이 다시 그리지 않게
+function learnNames(changes) {
+    let learned = false;
+    for (const { target } of changes) {
+        const label = (target.nodeType === Node.TEXT_NODE ? target.parentElement : target)?.closest('.etk-xp-restlabel, .etk-xp-unrow > .etk-wip-bname');
+        const name = label?.closest('[data-ext]')?.dataset.ext, text = label?.textContent.trim();
+        if (!name || !text || shownName.has(name)) continue;
+        shownName.set(name, text);
+        learned = true;
     }
-    if (changed) render();
+    if (learned) render();
 }
 // 켜고 끈 확장이 있으면 목록 맨 위에 한 줄(모드를 끈 뒤에도)
 // 켠 것과 끈 것을 따로(없는 쪽은 뺌): '켠 확장 1개, 끈 확장 2개'
@@ -224,7 +239,7 @@ const reloadLine = () => {
     if (!toggles.changed()) return '';
     const { on, off } = toggles.changedCounts();
     const what = [on ? `켠 확장 ${on}개` : '', off ? `끈 확장 ${off}개` : ''].filter(Boolean).join(', ');
-    return `<div class="etk-xp-reload"><span>${what}</span><div class="menu_button etk-xp-reloadnow" tabindex="0">새로고침해서 적용</div></div>`;
+    return `<div class="etk-xp-reload"><span>${what}</span><div class="menu_button etk-xp-reloadnow" tabindex="0">${ui.applying ? '<i class="fa-solid fa-spinner fa-spin"></i> 저장하고 있어요' : '새로고침해서 적용'}</div></div>`;
 };
 // 묶음마다 지금 보이는(찾기에 걸린) 확장들: 접힌 묶음은 줄을 그리지 않아, 묶음 체크는 화면의 줄이 아니라 이 목록으로 고름
 const secKeys = new Map();
@@ -344,9 +359,10 @@ function render() {
         const pend = updates.pending(), rest = pend.filter(x => !x.listed);
         tree = `<div class="etk-xp-upline${pend.length ? ' etk-has' : ''}"><span class="etk-xp-upcount">${updates.isChecking() ? '새 버전 확인 중…' : pend.length ? `새 버전 ${pend.length}개` : '새 버전 없음'}</span><span class="etk-wip-gap"></span>${pend.length ? '<span class="etk-xp-tag etk-xp-upall interactable" tabindex="0"><i class="fa-solid fa-circle-arrow-up"></i> 모두 업데이트</span>' : ''}<i class="etk-xp-check fa-solid fa-rotate${updates.isChecking() ? ' fa-spin' : ''} interactable" tabindex="0" title="새 버전 지금 확인"></i>${rest.length ? `<small class="etk-xp-uprest">목록에 없는 확장: ${rest.map(x => esc(x.display)).join(', ')}</small>` : ''}</div>` + tree;
     }
-    const body = ui.power && ui.powerTab === 'rest' ? restBlock() : tree;
-    side.querySelector('.etk-wip-tree').innerHTML = reloadLine() + (ui.power ? powerTabs() : '') + body;
-    if (ui.power && ui.powerTab === 'rest') requestAnimationFrame(readShownNames);
+    const body = inRest() ? restBlock() : tree;
+    // 같은 내용이면 그대로 둠: 누르는 사이에 줄이 새것으로 바뀌면 그 누름이 사라짐
+    const html = reloadLine() + (ui.power ? powerTabs() : '') + body;
+    if (html !== drawn) side.querySelector('.etk-wip-tree').innerHTML = drawn = html;
     side.querySelector('.etk-xp-powerbtn').classList.toggle('etk-on', ui.power);
     if (ui.edit) focusTagName();
     const note = side.querySelector('.etk-xp-note');
@@ -359,8 +375,11 @@ function render() {
         : !shows('hint') ? '' : `<small class="etk-wip-draghint">${matchMedia('(pointer: coarse)').matches ? '길게 눌러 드래그하면' : '드래그해서'} 순서를 바꾸거나 다른 태그로 옮길 수 있어요</small>`;   // 손가락은 길게 눌러야 끌기가 시작됨(그냥 밀면 목록이 스크롤됨)
     side.querySelector('.etk-xp-pickbtn').classList.toggle('etk-on', ui.picking);
     // 모두 접기 · 펴기: 하나라도 펼쳐져 있으면 접기, 다 접혀 있으면 펴기
-    const anyOpen = !!side.querySelector('.etk-wip-folder .etk-wip-book'), fb = side.querySelector('.etk-xp-foldall');
-    fb.classList.toggle('fa-angles-up', anyOpen); fb.classList.toggle('fa-angles-down', !anyOpen); fb.title = anyOpen ? '묶음 모두 접기' : '묶음 모두 펼치기';
+    // 쉬는 확장에는 접을 묶음이 없음: 버튼 모양을 켜진 확장에서 보이던 그대로 둠(묶음이 없는 것을 다 접힌 것으로 보고 모양이 바뀌었음)
+    if (!inRest()) {
+        const anyOpen = !!side.querySelector('.etk-wip-folder .etk-wip-book'), fb = side.querySelector('.etk-xp-foldall');
+        fb.classList.toggle('fa-angles-up', anyOpen); fb.classList.toggle('fa-angles-down', !anyOpen); fb.title = anyOpen ? '묶음 모두 접기' : '묶음 모두 펼치기';
+    }
     side.classList.toggle('etk-open', ui.open);
     const cur = units.find(x => x.key === last.get());
     side.querySelector('.etk-wip-now span').textContent = cur?.title || '확장 고르기';
@@ -399,33 +418,71 @@ function focusTagName() {
         }
         render();
     };
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } e.stopPropagation(); });
+    inp.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter' || e.key === 'Escape') {
+            e.preventDefault();
+            finish(e.key === 'Enter');
+        }
+    });
     inp.addEventListener('blur', () => finish(true));
 }
 
+// 저장이 끝난 뒤에 새로고침: 저장 중에 새로고침하면 올리던 것이 끊겨 켠 것이 남지 않았음. 저장하지 못했으면 새로고침하지 않고 버튼을 되돌림
+async function applyToggles() {
+    if (ui.applying) return;
+    ui.applying = true;
+    render();
+    if (await toggles.saveNow()) return location.reload();
+    ui.applying = false;
+    render();
+}
+// 지우는 동안에는 다른 것을 누르지 않게 두고, 지우면 실리태번이 새로고침함. 지우지 못했으면 원래 줄로
+async function deleteAsked() {
+    ui.del.busy = true;
+    render();
+    const done = await toggles.remove(ui.del.ext).catch((err) => { console.warn('[Breeze] 확장 지우기', err); return false; });
+    if (done) return;
+    ui.del = null;
+    render();
+}
+// 휴지통과 지울지 묻는 줄. 처리했으면 true
+function clickDelete(e) {
+    if (ui.del?.busy) return true;
+    const bin = e.target.closest('.etk-xp-extdel');
+    if (bin) {
+        const sec = bin.closest('.etk-xp-restname') ? 'rest' : bin.closest('.etk-xp-unrow') ? UNLISTED : bin.closest('.etk-wip-book').dataset.sec;
+        ui.del = { ext: bin.dataset.del, sec }; render(); return true;
+    }
+    if (e.target.closest('.etk-xp-extdelok')) { deleteAsked(); return true; }
+    if (e.target.closest('.etk-xp-extdelno')) { ui.del = null; render(); return true; }
+    return !!e.target.closest('.etk-xp-delrow');
+}
 // 창 위쪽 버튼 줄과 켜고 끄기 · 새 버전 · 태그 정리 버튼. 눌린 것을 처리했으면 true
 function clickTopButtons(e, o) {
     if (e.target.closest('.etk-wip-now')) { ui.open = !ui.open; render(); if (ui.open) showList(); return true; }
     if (e.target.closest('.etk-xp-check')) { updates.check(true); return true; }
-    if (e.target.closest('.etk-xp-powerbtn')) { ui.power = !ui.power; ui.powerTab = 'on'; ui.picking = false; ui.picked.clear(); render(); return true; }
+    if (e.target.closest('.etk-xp-powerbtn')) { ui.power = !ui.power; ui.powerTab = 'on'; ui.del = null; ui.picking = false; ui.picked.clear(); render(); return true; }
     const ptab = e.target.closest('.etk-xp-ptab');
-    if (ptab) { ui.powerTab = ptab.dataset.tab; render(); return true; }
-    if (e.target.closest('.etk-xp-reloadnow')) { location.reload(); return true; }
+    if (ptab) { ui.powerTab = ptab.dataset.tab; ui.del = null; render(); return true; }
+    if (e.target.closest('.etk-xp-reloadnow')) { applyToggles(); return true; }
     const rname = e.target.closest('.etk-xp-restname');
-    if (rname) { toggles.toggle(rname.dataset.ext).then(render); return true; }
+    if (rname) { toggles.toggle(rname.dataset.ext); render(); return true; }
     const usw = e.target.closest('.etk-xp-unsw');
-    if (usw) { toggles.toggle(usw.closest('.etk-xp-unrow').dataset.ext).then(render); return true; }
+    if (usw) { toggles.toggle(usw.closest('.etk-xp-unrow').dataset.ext); render(); return true; }
     const sw = e.target.closest('.etk-xp-sw:not(.etk-xp-swnone)');
-    if (sw) { const u = units.find(x => x.key === sw.closest('.etk-wip-book').dataset.key); if (u) toggles.toggle(toggles.nameOf(u)).then(render); return true; }
+    if (sw) { const u = units.find(x => x.key === sw.closest('.etk-wip-book').dataset.key); if (u) { toggles.toggle(toggles.nameOf(u)); render(); } return true; }
     if (e.target.closest('.etk-xp-uppick')) { updates.update(pickedOld().map(updates.extOf)); return true; }
     if (e.target.closest('.etk-xp-upall')) { updates.update(updates.pending().map(x => x.name)); return true; }
     const up = e.target.closest('.etk-xp-up');
     if (up) { const u = units.find(x => x.key === up.closest('.etk-wip-book').dataset.key); if (u) updates.update([updates.extOf(u)]); return true; }
     if (e.target.closest('.etk-xp-keep')) { o.guessNote = false; api.save(); render(); return true; }
     if (e.target.closest('.etk-xp-clear')) { o.of = {}; o.tags = []; o.guessNote = false; api.save(); render(); return true; }
-    if (e.target.closest('.etk-xp-pickbtn, .etk-wip-pick')) { ui.picking = !ui.picking; ui.power = false; ui.picked.clear(); render(); return true; }
+    if (e.target.closest('.etk-xp-pickbtn, .etk-wip-pick')) { ui.picking = !ui.picking; ui.power = false; ui.del = null; ui.picked.clear(); render(); return true; }
     if (e.target.closest('.etk-xp-newtag')) { ui.edit = {}; ui.confirm = null; render(); return true; }
     if (e.target.closest('.etk-xp-foldall')) {
+        if (inRest()) return true;
         const close = !!side.querySelector('.etk-wip-folder .etk-wip-book');
         for (const id of [FAV, ...o.tags, NONE, HIDDEN, UNLISTED]) o.collapsed[id] = close;
         if (close) ui.iconFor = null;
@@ -490,7 +547,7 @@ function clickPickRow(e, r) {
 async function onClick(e) {
     if (dragging && Date.now() < dragging.until) return;
     const o = opts();
-    if (clickTopButtons(e, o) || clickPickedActions(e, o) || clickPalette(e, o)) return;
+    if (clickDelete(e) || clickTopButtons(e, o) || clickPickedActions(e, o) || clickPalette(e, o)) return;
     const head = e.target.closest('.etk-wip-fhead');
     if (head) return clickFolderHead(e, o, head);
     const star = e.target.closest('.etk-xp-star');
@@ -505,7 +562,7 @@ async function onClick(e) {
     select(r.dataset.key, { fromUser: true });
 }
 function onKey(e) {
-    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('.etk-wip-book, .etk-wip-fhead, .etk-wip-now, .etk-xp-tag, .etk-xp-newtag, .etk-xp-star, .etk-xp-up, .etk-xp-upall, .etk-xp-uppick, .etk-xp-check, .etk-xp-foldall, .etk-xp-pickbtn, .etk-xp-pick, .etk-xp-color, .etk-xp-sw, .etk-xp-powerbtn, .etk-xp-ptab, .etk-xp-restname, .etk-xp-reloadnow')) return;
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('.etk-wip-book, .etk-wip-fhead, .etk-wip-now, .etk-xp-tag, .etk-xp-newtag, .etk-xp-star, .etk-xp-up, .etk-xp-upall, .etk-xp-uppick, .etk-xp-check, .etk-xp-foldall, .etk-xp-pickbtn, .etk-xp-pick, .etk-xp-color, .etk-xp-sw, .etk-xp-powerbtn, .etk-xp-ptab, .etk-xp-restname, .etk-xp-reloadnow, .etk-xp-extdel, .etk-xp-extdelok, .etk-xp-extdelno')) return;
     // 직접 처리한 키는 위로 안 올려 보냄: 실리태번(keyboard.js handleGlobalKeyDown)도 .interactable 에서 Enter 를 클릭으로 바꿔 한 번 더 눌렀음(열자마자 닫힘)
     e.preventDefault(); e.stopPropagation(); e.target.click();
 }
@@ -780,6 +837,8 @@ export function start(a) {
         find.placeholder = PH.find(t => c.measureText(t).width <= w) || PH[PH.length - 1];
     });
     fitter.observe(find);
+    nameWatch = new MutationObserver(learnNames);
+    nameWatch.observe(side.querySelector('.etk-wip-tree'), { subtree: true, childList: true, characterData: true });
     // 확장이 나중에 칸을 넣거나 빼면 목록도(우리 표시 바꿈은 class 라 여기 안 걸림)
     observer = new MutationObserver(schedule);
     for (const c of cols()) observer.observe(c, { childList: true });
@@ -802,6 +861,7 @@ export function stop() {
     resizer?.disconnect(); resizer = null;
     fitter?.disconnect(); fitter = null;
     classWatch?.disconnect(); classWatch = null;
+    nameWatch?.disconnect(); nameWatch = null; shownName.clear(); drawn = null;
     cancelAnimationFrame(alignRaf); alignRaf = 0; alignKey = '';
     // 우리가 펼친 칸은 다시 접음
     for (const d of opened) if (d.isConnected && isOpen(d)) openNow(d);
@@ -813,7 +873,7 @@ export function stop() {
     side?.remove(); side = null;
     toggles.reset();
     unlisted.reset();
-    units = []; ui.query = ''; ui.power = false; ui.picking = false; ui.picked.clear(); ui.open = false; ui.edit = null; ui.confirm = null; ui.iconFor = null; ui.iconFor = null;
+    units = []; ui.query = ''; ui.power = false; ui.picking = false; ui.picked.clear(); ui.open = false; ui.edit = null; ui.confirm = null; ui.del = null; ui.iconFor = null; ui.iconFor = null;
     api = null;
     return restored;
 }

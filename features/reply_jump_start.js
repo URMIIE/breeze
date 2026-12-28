@@ -28,6 +28,7 @@ import { restOnce } from '../lib/rest-once.js';
 import { getNextMessageId } from '../../../../../script.js';
 import { replyShare } from '../lib/reply-share.js';
 import { frameTail } from '../lib/frame-tail.js';
+import { watchPerson, watchSizes } from '../lib/hold-reply.js';
 // 겹침 감지: 첫머리를 지키는 동안(이미 지켜보는 HOLD_MS)만 채팅 칸의 scrollTop 쓰기를 한 겹 거쳐 누가 썼는지 본다(lib/scroll-rival.js).
 //   실리태번 자체의 맨 아래 내리기는 지금 되돌리는 대상이라 그대로. 다른 확장이 새 답 첫머리 자리(± AT_BOTTOM)로 옮기면 같은 일 → 쉼,
 //   다른 자리로 두 번 넘게 다시 쓰면 되돌림 싸움 → 물러남. 실리태번 안 확장이나 breeze 가 쓴 것은 실리 기본으로 봄
@@ -41,7 +42,7 @@ const HOLD_MS = 3000;
 const HOLD_MAX = 15000;       // 끝난 뒤 맨 아래로 다시 내리는 것을 되돌리는 한도. 스크립트 끝의 메시지 지우기가 내린 것이 끝난 뒤 0.95초(PC에서 잼, 휴대폰은 안 잼)
 const KEEP_ABOVE = 72;        // 이어 쓰기 뒤 이어진 곳 위로 남겨 보여 줄 앞 글 높이(세 줄쯤)
 const GESTURES = ['wheel', 'touchmove', 'pointerdown'];
-const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/;
+const NAV_KEYS = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/;
 
 let api = null, chat = null, events = null;
 let armed = null, hold = null, follow = null;
@@ -179,6 +180,11 @@ function onGesture(e) {
         return;
     }
     if (hold) log(`만져서 그만둠(${e.type})`);
+    letGo();
+}
+
+/** 사람이 스크롤했으니 지키기를 그만둠 */
+function letGo() {
     // 그룹 차례에서 첫 답을 본 뒤 만졌으면 남은 답은 읽던 자리에 둠
     if (round && !round.over && round.first && !round.touched) { round.touched = true; startStay(); }
     disarm();
@@ -211,6 +217,7 @@ function jump(message, why, off = 0) {
     if (!offStart(top, mes.offsetHeight - off, chat.clientHeight)) { if (why !== '되돌림') log(`${why}: 안 옮김(통째로 보이거나 첫머리가 이미 위), 첫머리 ${Math.round(top)}px, 높이 ${mes.offsetHeight - off}, 화면 ${chat.clientHeight}`); return; }
     chat.scrollTop += top;
     jumpedTo = chat.scrollTop;
+    hold?.person.settle();
     log(`${why}: ${Math.round(top)}px 옮김 → 첫머리 ${topOf(mes) + off}px, 맨 아래에서 ${gap()}px`);
 }
 
@@ -240,14 +247,17 @@ function jumpAndHold(message, why, { offset = 0, stay: keepOn = null, steady = f
     endHold();
     watchOthers(message, offset);
     const off = (mes) => { const top = mes.getBoundingClientRect().top - chat.getBoundingClientRect().top + offset; return atBottom() || offStart(top, mes.offsetHeight - offset, chat.clientHeight); };
+    const person = watchPerson(chat, () => mesOf(message));
     const onScroll = () => {
+        if (!hold) return;
+        if (person.check()) { log('사람이 스크롤해서 그만둠'); lastGesture = Date.now(); letGo(); return; }
         const mes = mesOf(message);
         if (mes && off(mes)) jump(message, '되돌림', offset);
     };
     const begun = Date.now();
     // keepOn 이 참인 동안(그룹의 다음 답을 받는 중)은 시간이 다 돼도 지키기를 이어 감
     const done = () => { if (hold && keepOn?.()) { hold.timer = setTimeout(done, 1000); return; } const mes = mesOf(message); log(`지키기 끝(${((Date.now() - begun) / 1000).toFixed(1)}초): 첫머리 ${mes ? topOf(mes) : '?'}px, 맨 아래에서 ${gap()}px`); endHold(); };
-    hold = { timer: setTimeout(done, HOLD_MS), onScroll, raf: 0, grow: null, size: null, sized: null };
+    hold = { timer: setTimeout(done, HOLD_MS), onScroll, raf: 0, grow: null, size: null, person };
     replyShare.replyHold = message;   // QR 책장이 메시지를 뺄 때 같은 자리를 지키는 데 씀
     replyShare.replyHoldOffset = offset;
     chat.addEventListener('scroll', onScroll, { passive: true });
@@ -256,14 +266,15 @@ function jumpAndHold(message, why, { offset = 0, stay: keepOn = null, steady = f
         const loop = () => { if (!hold) return; hold.tail.poke(); hold.loop = requestAnimationFrame(loop); };
         loop();
     }
-    // 칸이 다시 그려지거나 자람: 다음 화면에 한 번 다시 맞추고 지키기를 늘림(한도 HOLD_MAX)
+    // 답이 다시 그려지거나 답과 그 위의 높이가 바뀜: 다음 화면에 한 번 다시 맞추고 지키기를 늘림(한도 HOLD_MAX)
     const recheck = () => {
         if (!hold) return;
         hold.raf = 0;
         const mes = mesOf(message);
-        if (mes && mes !== hold.sized) { hold.size.disconnect(); hold.size.observe(mes); hold.sized = mes; }
         if (!mes) return;
+        hold.size.follow(mes);
         if (off(mes)) jump(message, '다시 그려짐', offset);
+        person.settle();
         clearTimeout(hold.timer);
         const left = HOLD_MAX - (Date.now() - begun);
         hold.timer = setTimeout(done, Math.max(0, Math.min(HOLD_MS, left)));
@@ -271,9 +282,8 @@ function jumpAndHold(message, why, { offset = 0, stay: keepOn = null, steady = f
     const later = () => { if (hold && !hold.raf) hold.raf = requestAnimationFrame(recheck); };
     hold.grow = new MutationObserver(later);
     hold.grow.observe(chat, { childList: true, subtree: true });
-    hold.size = new ResizeObserver(later);
-    const mes = mesOf(message);
-    if (mes) { hold.size.observe(mes); hold.sized = mes; }
+    hold.size = watchSizes(later);
+    hold.size.follow(mesOf(message));
 }
 
 /** 칸이 하나 · 둘 붙은 것만 새 답으로 본다(채팅을 열어 통째로 그리면 여럿이 한꺼번에 붙는다) */
@@ -370,7 +380,8 @@ function endHold() {
     cancelAnimationFrame(hold.loop);
     hold.tail?.off();
     hold.grow?.disconnect();
-    hold.size?.disconnect();
+    hold.size?.stop();
+    hold.person.stop();
     chat.removeEventListener('scroll', hold.onScroll);
     hold = null;
 }

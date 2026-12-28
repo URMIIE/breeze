@@ -56,7 +56,7 @@ function restore(img) {
 // 자리를 다 잰 뒤에 한꺼번에 떼어 냄: 하나씩 재고 떼면 뗄 때마다 화면 계산을 다시 해서 목록이 길면 수백 ms 멈췄음
 // 같은 사진이 여러 변화 기록에 겹쳐 두 번 들어오면, 두 번째에서 이미 떼어 둔(빈) 주소를 'null' 로 덮어써 사진이 영영 안 떴음: 한 번씩만, 떼기 직전에 다시 확인
 function holdAll(imgs, sel) {
-    if (clashed) return;
+    if (clashed || !viewer) return;   // 다음 화면을 기다리는 사이 껐으면 떼지 않음: 떼어도 다시 붙일 쪽이 없어 사진이 빈 채로 남음
     const far = [];
     let byOthers = 0, seen = 0;
     for (const img of new Set(imgs)) {

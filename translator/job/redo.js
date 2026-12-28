@@ -28,7 +28,7 @@
 //   engine?                             엔진 입구(기본 job/engine.js run, 시험에서 바꿔 끼운다)
 
 import { translateOnce, retryRequests, stillThere, watched, SHIFTED_NOTE } from './run.js';
-import { setWho, reusable, mark, pairUnsent, withNewPictures } from '../store/pairs.js';
+import { setWho, reusable, mark, pairUnsent, recordFor, withNewPictures } from '../store/pairs.js';
 import { attach, translationOf } from '../store/message.js';
 import { keepBefore, readBefore, writePairs } from '../store/before.js';
 import { swapPictures } from '../core/picture.js';
@@ -110,7 +110,7 @@ export function openRedo(message, deps) {
             const tones = {};
             for (const person of state.people) if (person.style && nameOfPerson(person)) tones[nameOfPerson(person)] = person.style;
             return {
-                rows: state.rows.map(row => ({ at: row.at, said: row.said, who: whoOf(row), text: row.text })),
+                rows: state.rows.map(row => ({ at: row.at, said: row.said, who: whoOf(row), text: row.text, src: row.src.body })),
                 names: state.names, tones, guessed: state.guessed, even: state.even,
                 // 받은 뒤 확인에 걸린 대사 문단(job/redo-rows.js doubt): 패널이 처음 열릴 때 골라 둔다
                 picked: state.rows.filter(row => row.doubt && row.said).map(row => row.at),
@@ -271,7 +271,8 @@ async function redoPicked(work) {
     if (translationOf(target) !== translation) throw failure('그사이 번역문이 바뀌어서 재번역한 글을 넣지 않았어요.', { cancelled: true, reason: 'display' });
     const swapped = swapParagraphs(translation, rows.map(row => row.part), got.map(part => replaceBanned(part.body)));
     if (paragraphs(swapped.text, state.plan.hold).length !== paragraphs(translation, state.plan.hold).length) throw failure('받은 번역을 문단에 맞춰 넣지 못했어요.');
-    const pairs = clone(target.extra?.llmt_pairs ?? null);
+    // 고른 문단의 자리는 지금 원문에 맞춘 기록에서 왔다(redo-rows.js match). 적는 기록도 같은 것이어야 자리가 섞이지 않는다
+    const kept = target.extra?.llmt_pairs ?? null, pairs = clone(recordFor(kept, state.plan.original) ?? kept);
     const units = pairs ? renewUnits(pairs, rows, out.pairs) : [];
     attach(target, { text: swapped.text, pairs, hash: target.extra.original_text_hash });
     keepBefore(target, swapped.text, { paras: swapped.paras, units });

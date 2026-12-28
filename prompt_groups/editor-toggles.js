@@ -180,6 +180,11 @@ function wireRename(ed) {
             renameInPresetFile(id, v);
         };
         input.addEventListener('keydown', ev => {
+            if (ev.isComposing || ev.keyCode === 229) {
+                if (ev.key === 'Escape') ev.preventDefault();   // dialog 기본 닫기만 막음
+                ev.stopPropagation();
+                return;
+            }
             if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(ev.key === 'Enter'); }
         });
         input.addEventListener('blur', () => finish(true));

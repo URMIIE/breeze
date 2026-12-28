@@ -1,5 +1,5 @@
 // 테마 맞추기: 이 테마에서 고친 것 목록 창.
-import { SCREEN_KEYS, api, dev, devCount, isOff, opts, shareOf, themeName, themeOpt, tidy } from './settings.js';
+import { SCREEN_KEYS, api, dev, devCount, isOff, leaveShare, opts, shareOf, themeName, themeOpt, tidy } from './settings.js';
 import { mode, ours } from './session.js';
 import { PROP_TEXT } from './element-style.js';
 import { SLIDERS } from './element-walk.js';
@@ -25,7 +25,7 @@ function fixItems() {
     const offKey = (key, it) => Object.assign(it, { off: isOff(key, t), toggle: () => { const tt = themeOpt(true); tt.offs ??= []; if (tt.offs.includes(key)) tt.offs = tt.offs.filter(x => x !== key); else tt.offs.push(key); } });
     const whole = (name, text, drop, key) => items.push(key ? offKey(key, { area: 'all', name, text, drop }) : { area: 'all', name, text, drop });
     for (const k of SCREEN_KEYS) if (s[k]) whole(SLIDERS[k].label, `${s[k]}${unit(k)}, 모든 테마(예전 값)`, () => { delete s[k]; }, `scr:${k}`);
-    for (const k of SCREEN_KEYS) { const g = shareOf(k); if (g) whole(SLIDERS[k].label, `${g.v ? `${g.v}${unit(k)}` : '테마대로'}, 테마 ${g.themes.length}개에 함께 적용`, () => { g.themes = g.themes.filter(n => n !== themeName()); if (g.themes.length < 2) delete opts().share[dev()][k]; }, `scr:${k}`); }
+    for (const k of SCREEN_KEYS) { const g = shareOf(k); if (g) whole(SLIDERS[k].label, `${g.v ? `${g.v}${unit(k)}` : '테마대로'}, 테마 ${g.themes.length}개에 함께 적용`, () => leaveShare(k), `scr:${k}`); }
     for (const [k, v] of Object.entries(t.scr?.[dev()] || {})) whole(SLIDERS[k]?.label || k, `${v ? `${v}${unit(k)}` : '테마대로'}, 이 테마만`, () => { delete t.scr[dev()][k]; }, `scr:${k}`);
     if (t.avatar > 0) whole('프로필 사진 최대 폭', `${t.avatar}px`, () => { delete t.avatar; }, 'avatar');
     if (t.noFont) whole('테마 글꼴', '끔', () => { delete t.noFont; delete t.font; }, 'noFont');

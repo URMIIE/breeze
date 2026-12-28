@@ -150,16 +150,21 @@ function onPointerDown(e) {
         (dx, dy) => { const r = at(dx, dy); remember({ left: r.left, top: r.top, w: r.w, h: r.h }); });
 }
 
-function onKey(e) { if (e.key === 'Escape' && win?.contains(document.activeElement)) close(); }
+function onKey(e) {
+    if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || !win?.contains(document.activeElement)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+}
 
 function frame() {
     win.addEventListener('pointerdown', onPointerDown);
     win.querySelector('.etk-pst-close').addEventListener('click', close);
     win.addEventListener('click', (e) => { if (e.target.closest('.etk-pst-same')) onMatch?.(); });
     addEventListener('resize', place);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     place();
-    return () => { removeEventListener('resize', place); document.removeEventListener('keydown', onKey); };
+    return () => { removeEventListener('resize', place); document.removeEventListener('keydown', onKey, true); };
 }
 
 /** info = 프리셋 스탬프 속 파일의 answerInfo(id), flags = 패널에 보일 것, from = 누른 메시지(처음 뜰 자리),
@@ -173,12 +178,15 @@ export function open(info, flags, from = null, match = null) {
         win = document.createElement('div');
         win.id = 'etk-preset-stamp-window';
         win.className = 'etk-pst-win';
+        win.tabIndex = -1;
         win.setAttribute('role', 'dialog');
         win.setAttribute('aria-label', '프리셋 스탬프');
         win.innerHTML = HTML;
         document.body.append(win);
         offFrame = frame();
     }
+    // 직접 연 경우에만 초점을 둔다. 스와이프 등으로 내용을 갱신할 때는 입력을 방해하지 않는다.
+    if (from) win.focus({ preventScroll: true });
     const sameAnswer = shownId === info.id;
     shownId = info.id;
     win.querySelector('.etk-pst-title').textContent = info.title;

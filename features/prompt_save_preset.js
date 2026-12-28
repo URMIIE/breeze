@@ -17,10 +17,9 @@ const post = (url, body) => fetch(url, { method: 'POST', headers: ctx().getReque
 
 // 파일 그대로: 서버 플러그인의 프리셋 하나 받기 주소, 없으면 실리태번이 들고 있는 파일 사본
 async function readPresetFile(name) {
-    try {
-        const res = await post('/api/settings/get-preset', { name });
-        if (res.ok) return await res.json();
-    } catch { /* 아래 사본으로 */ }
+    const res = await post('/api/settings/get-preset', { name });
+    if (res.ok) return await res.json();
+    if (res.status !== 404) return null;
     const index = openai_setting_names?.[name];
     return index === undefined ? null : structuredClone(openai_settings[index]);
 }
@@ -54,10 +53,10 @@ function putPrompt(file, prompt, places) {
     addOrderEntries(file, prompt.identifier, places);
 }
 
-// 옛 서버(프롬프트 하나만 바꾸기 주소 없음)면 파일을 받아 여기서 바꿔 넣고 통째로 저장. 파일도 사본도 없으면 null(알림 없이 끝)
+// 옛 서버(프롬프트 하나만 바꾸기 주소 없음)면 파일을 받아 여기서 바꿔 넣고 통째로 저장. 파일도 사본도 없으면 null
 async function saveWholeFile(name, prompt, places) {
     const file = await readPresetFile(name);
-    if (!file) return null;
+    if (!file || typeof file !== 'object' || Array.isArray(file) || !Array.isArray(file.prompts)) return null;
     putPrompt(file, prompt, places);
     const res = await post('/api/presets/save', { apiId: 'openai', name, preset: file });
     if (!res.ok) return false;
@@ -70,15 +69,17 @@ async function savePrompt(id) {
     const name = oai_settings.preset_settings_openai;
     const prompt = oai_settings.prompts?.find(x => x.identifier === id);
     if (!name || !prompt) return;
-    const places = orderPlaces(id);
-    const res = await post(PROMPT_URL, { name, prompt, places }).catch(() => null);
-    if (!res?.ok) {
-        if (await saveWholeFile(name, prompt, places) === false) toastr.error(`프리셋 '${name}' 파일에 저장하지 못했어요`);
-        return;
+    const places = structuredClone(orderPlaces(id));
+    const saved = structuredClone(prompt);
+    const res = await post(PROMPT_URL, { name, prompt: saved, places });
+    if (!res.ok) {
+        // 옛 서버만 전체 파일 저장으로 넘어간다. 일시적인 장애나 저장 거절 때는 덮어쓰지 않는다.
+        if (res.status === 404 && await saveWholeFile(name, saved, places)) return;
+        throw new Error(`프롬프트 저장 실패 (${res.status})`);
     }
     // 실리태번이 들고 있는 파일 사본도 같은 바꿔 넣기로(프리셋을 바꿨다 돌아올 때 고친 글로). 사본은 고를 때 복제해 쓰므로 그대로 고쳐도 됨
     const copy = openai_settings[openai_setting_names?.[name]];
-    if (copy) putPrompt(copy, prompt, places);
+    if (copy) putPrompt(copy, saved, places);
 }
 
 // 겹침 알아채기(알리기만, breeze 는 계속 함): 저장 버튼을 누른 뒤 2초 동안만 fetch 를 한 겹 거치게 해서, breeze 가 아닌 확장이
@@ -118,7 +119,10 @@ function onClick(e) {
     if (!id) return;
     const name = oai_settings.preset_settings_openai;
     if (name) watchSave(name, id);
-    setTimeout(() => savePrompt(id).catch(err => console.warn('[breeze] 프롬프트를 프리셋 파일에 저장하지 못함', err)), 0);
+    setTimeout(() => savePrompt(id).catch(err => {
+        console.warn('[breeze] 프롬프트를 프리셋 파일에 저장하지 못함', err);
+        toastr.error('프리셋 파일에 저장하지 못했어요. 프리셋을 바꾸기 전에 다시 저장해 주세요.');
+    }), 0);
 }
 
 export function start(a) {

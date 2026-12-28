@@ -2,6 +2,7 @@
 // 끼울 자리(find)가 하나라도 없으면(다른 실리태번 버전) 그 파일은 원본 그대로 보낸다.
 import fs from 'node:fs';
 import { PAINT_FIRST_PATCH } from './paint-first.mjs';
+import { SHARED_CONTEXT_PATCH } from './shared-context.mjs';
 import { THIRD_PARTY_PATCHES } from './third-party-patches.mjs';
 
 // 같은 폴더의 파일 글(못 읽으면 null → 그 기능만 쉼)
@@ -235,6 +236,7 @@ async function activateExtensions() {
 export const CLIENT_PATCHES = [
     CLAIMS_EARLY_PATCH,
     EXTENSION_LATER_PATCH,
+    SHARED_CONTEXT_PATCH,
     // 메시지 꾸미기 훅(MessageFormatter)의 목록을 읽고, 메시지 하나를 그릴 때 훅을 건너뛸 자리. 실리태번은 훅 목록을 밖에서 못 보게 막아 둠.
     // 메시지별 정규식 유지가 씀: 글만 보고 저장해 둔 모양을 내주는 훅이 다른 프리셋으로 그릴 메시지에 옛 모양을 내주면 그 메시지에서만 건너뜀
     {

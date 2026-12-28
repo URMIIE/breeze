@@ -33,6 +33,19 @@ export function buildRoot() {
     new MutationObserver(dockRoot).observe(form, { childList: true });
     dockRoot();
     root.querySelector('#qrs_handle').addEventListener('click', toggleDrawer);
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+        const drawer = root.querySelector('#qrs_drawer');
+        if (!root.isConnected || drawer.classList.contains('qrs-hidden')) return;
+        if (document.querySelector('dialog[open], .qrs-modal, [role="dialog"][aria-modal="true"]:not([hidden])')) return;
+        if (e.target !== document.body && !root.contains(e.target) && !e.target.closest?.('#qrs_icon')) return;
+        if (e.target.matches?.('[data-gname]')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const close = drawer.querySelector('.qrs-sheet-close');
+        if (close) close.click();   // 시트의 저장 확인을 거친다.
+        else closeDrawer();
+    }, true);
 
     if (!document.getElementById('qrs_icon')) {
         const icon = el('<div id="qrs_icon" class="fa-solid fa-book interactable" tabindex="0" title="QR 책장"></div>');

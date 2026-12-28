@@ -249,7 +249,8 @@ export function labelSpellings(pieces, people) {
         if (!src.length || src.length !== got.length) continue;
         src.forEach((name, i) => {
             const person = resolve(people, name), said = got[i];
-            if (!person?.ko || said === person.ko || said.includes(person.ko) || !/^[가-힣]{2,10}$/.test(said)) return;
+            // 바른 표기의 한 부분(이름만, 성만)은 원문이 이름만 적은 줄을 맞게 옮긴 것이다. 잘못으로 보면 답 전체의 이름이 성까지 붙은 표기로 바뀐다
+            if (!person?.ko || said.includes(person.ko) || person.ko.split(/\s+/).includes(said) || !/^[가-힣]{2,10}$/.test(said)) return;
             const other = resolve(people, said);
             if (other && other !== person) return;
             if (!out.has(person)) out.set(person, new Set());

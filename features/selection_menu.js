@@ -537,6 +537,13 @@ function onSelection() {
     }
 }
 
+function onMenuKey(e) {
+    if (!menu || e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    menu.remove();
+    menu = null;
+}
 function onPointerDown(e) {
     if (menu && !menu.contains(e.target) && !chip?.contains(e.target)) { menu.remove(); menu = null; }
 }
@@ -609,6 +616,7 @@ export function start(a) {
     forgetOwnFloats();
     applyKnown();
     document.addEventListener('selectionchange', onSelection);
+    document.addEventListener('keydown', onMenuKey, true);
     document.addEventListener('pointerdown', onPointerDown, true);
     const chat = document.getElementById('chat');
     chat?.addEventListener('scroll', onScroll, { passive: true });
@@ -624,6 +632,7 @@ export function stop() {
     shieldOff();
     knownStyle?.remove();
     document.removeEventListener('selectionchange', onSelection);
+    document.removeEventListener('keydown', onMenuKey, true);
     document.removeEventListener('pointerdown', onPointerDown, true);
     const chat = document.getElementById('chat');
     chat?.removeEventListener('scroll', onScroll);

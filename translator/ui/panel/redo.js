@@ -16,7 +16,8 @@
 //     tones?: { [name]: string }   사람마다 적어 둔 말투
 //     guessed?: boolean            누가 말했는지 적어 두기 전에 번역한 답이라 이름으로 짐작했으면 true
 //     wholeRequests?: number       글 전체 다시 번역이 드는 요청 수(없으면 1)
-//     status?: { key: string, text: string, before?: number | null }[]   이 답의 상태창에서 번역이 없는 글('상태창'으로 보인다). key 는 보낼 때 돌려줄 값,
+//     status?: { key: string, text: string, done?: boolean, before?: number | null }[]   이 답의 상태창 글('상태창'으로 보인다). key 는 보낼 때 돌려줄 값,
+//                                  done 은 이미 번역한 글(text 가 번역 글),
 //                                  before 는 화면에서 그 글 바로 뒤에 오는 문단 번호(그 문단 앞에 놓는다. 없으면 맨 아래)
 //   }
 //   setHead?({ title: string, sub: string, back: { label: string, onBack: () => void } | null })
@@ -38,7 +39,7 @@ const NAMES_AT_ONCE = 6;  // 이름 고르기에서 한 번에 보이는 사람 
 
 const button = (cls, act, props, ...kids) => el('button', { type: 'button', class: cls, 'data-act': act, ...props }, ...kids);
 /** 번역 글에서 태그와 굵게, 기울임 표시를 걷어 낸 읽는 글 */
-const plain = text => String(text ?? '').replace(/<[^>]*>/g, '').replace(/(\*\*|__|\*)/g, '').trim();
+export const plain = text => String(text ?? '').replace(/<[^>]*>/g, '').replace(/(\*\*|__|\*)/g, '').trim();
 const namesOf = who => (Array.isArray(who) ? who : [who]).map(name => String(name ?? '').trim()).filter(Boolean);
 
 /**
@@ -283,7 +284,7 @@ function rowNode(ctx, row) {
             button('rq', 'toggle', { 'data-at': row.at }, row.text)));
 }
 
-/** 상태창 글 한 줄(번역이 없는 글): 문단 줄과 같은 형식에 '상태창' 표시 */
+/** 상태창 글 한 줄: 문단 줄과 같은 형식에 '상태창' 표시 */
 function statusNode({ state }, line, i) {
     const on = !state.whole && state.statusPicked.has(i);
     return el('div', { class: `rrow${on ? ' on' : ''}` },
@@ -359,7 +360,8 @@ function paintGo(state, go) {
     const ready = state.whole || paragraphs > 0 || status > 0;
     go.disabled = !ready;
     if (!ready) { go.replaceChildren('재번역할 문단을 눌러 주세요'); return; }
-    const label = state.whole ? '글 전체 재번역' : !status ? `문단 ${paragraphs}개 재번역` : paragraphs ? `문단 ${paragraphs}개, 상태창 글 ${status}개 재번역` : `상태창 글 ${status}개 번역`;
+    const again = [...state.statusPicked].some(i => state.status[i]?.done);
+    const label = state.whole ? '글 전체 재번역' : !status ? `문단 ${paragraphs}개 재번역` : paragraphs ? `문단 ${paragraphs}개, 상태창 글 ${status}개 재번역` : `상태창 글 ${status}개 ${again ? '재번역' : '번역'}`;
     // 상태창 글은 문단과 따로 요청 한 번으로 묻는다
     const requests = state.whole ? Number(state.data.wholeRequests) || 1 : (paragraphs ? 1 : 0) + (status ? 1 : 0);
     go.replaceChildren(label, el('small', { text: `요청 ${requests}번` }));

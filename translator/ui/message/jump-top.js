@@ -6,6 +6,7 @@
 // 안 하는 때: 멈춘 번역, 재번역(읽던 자리를 job/redo-link.js 가 지킨다: 여기서 첫 줄로 옮기면 서로 부딪혔다), 채팅 전부 번역(답마다 화면이 튐), 다른 채팅, 수정 칸이 열림, 번역이 끝난 뒤 상태창 번역을 기다리는 동안 사람이 채팅을 만짐,
 //   그 답이 화면에 조금도 보이지 않음(멀리 올려 다른 곳을 읽는 중).
 import { readSettings } from '../../store/settings.js';
+import { watchPerson, watchSizes } from '../../../lib/hold-reply.js';
 
 const DONE = 'EXTENSION_LLM_TRANSLATE_DONE';
 const NEAR = 5;            // 첫머리가 맨 위에서 이만큼 안쪽이면 이미 위로 봄(reply_jump_start 와 같은 값)
@@ -29,7 +30,9 @@ const log = why => console.debug(`[번역] 첫 줄로: ${why}`);
 function endHold() {
     if (!hold) return;
     clearTimeout(hold.timer);
-    hold.size.disconnect();
+    hold.size.stop();
+    hold.person.stop();
+    chat.removeEventListener('scroll', hold.onScroll);
     hold.grow.disconnect();
     hold = null;
 }
@@ -43,11 +46,19 @@ function jump(message) {
 function jumpAndHold(message) {
     endHold();
     jump(message);
-    const again = () => requestAnimationFrame(() => hold && jump(message));
-    hold = { timer: setTimeout(endHold, HOLD_MS), size: new ResizeObserver(again), grow: new MutationObserver(again) };
-    const id = context().chat.indexOf(message), mes = mesOf(id);
-    if (mes) hold.size.observe(mes);
+    const el = () => { const id = context().chat.indexOf(message); return id < 0 ? null : mesOf(id); };
+    const person = watchPerson(chat, el);
+    const onScroll = () => { if (person.check()) onGesture(); };
+    const again = () => requestAnimationFrame(() => {
+        if (!hold) return;
+        hold.size.follow(el());
+        jump(message);
+        person.settle();
+    });
+    hold = { timer: setTimeout(endHold, HOLD_MS), size: watchSizes(again), grow: new MutationObserver(again), person, onScroll };
+    hold.size.follow(el());
     hold.grow.observe(chat, { childList: true });
+    chat.addEventListener('scroll', onScroll, { passive: true });
 }
 
 async function onDone(detail) {

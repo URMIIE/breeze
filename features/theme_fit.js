@@ -9,12 +9,13 @@
 // 이 파일은 켜기 · 끄기 · 설정 창 · 지팡이 메뉴 줄만, 나머지는 theme_fit/ 아래(settings 설정 저장 · area-css 영역 CSS · element-style · element-walk · card · handles 고른 칸 조절 ·
 // bar · fit-window · picking · history · area-panel · list-panel 화면 위 막대와 창 · hide 숨기기 · fit-file 내보내기 · 불러오기 · migrate-selectors 옛 셀렉터 고치기).
 import { onThemeCss } from '../lib/theme-css.js';
-import { api, setApi, opts, screenVal } from './theme_fit/settings.js';
+import { api, fittedThemes, forgetTheme, setApi, screenVal } from './theme_fit/settings.js';
 import { styledBy, isCoreOrBuiltIn } from '../lib/who.js';
 import { mode } from './theme_fit/session.js';
-import { build, refresh, resetNoMes, setStyle, style, removeStyles, themeFontOff } from './theme_fit/area-css.js';
+import { build, dropAvatarWork, refresh, resetNoMes, setStyle, style, removeStyles, themeFontOff } from './theme_fit/area-css.js';
 import { paintBar, paintTint } from './theme_fit/bar.js';
 import { closeFit, openFit } from './theme_fit/fit-window.js';
+import { redrawOpen } from './theme_fit/history.js';
 import { migrateSelectors } from './theme_fit/migrate-selectors.js';
 
 export { openFit };   // patches/perf-check 시험 스크립트가 이 파일에서 openFit 을 부름
@@ -70,7 +71,7 @@ export function start(a) {
     styleWatch = new MutationObserver(lookSoon);
     styleWatch.observe(style, { childList: true, characterData: true, subtree: true });
     lookSoon();
-    off = onThemeCss(() => { refresh(); paintBar(); paintTint(); lookSoon(); if (mode?.list) { mode.list.remove(); mode.list = null; } });
+    off = onThemeCss(() => { dropAvatarWork(); refresh(); paintBar(); paintTint(); lookSoon(); redrawOpen(); if (mode?.list) { mode.list.remove(); mode.list = null; } });
     // 채팅을 열면 아직 못 잰 메시지 사이 간격(이 기기)을 다시 잼
     const { eventSource, eventTypes: ev } = a.ctx();
     const onChat = () => { resetNoMes(); clearTimeout(chatTimer); chatTimer = setTimeout(build, 500); lookSoon(); };
@@ -99,14 +100,14 @@ export function options(box, a) {
     box.querySelector('.etk-tf-open').addEventListener('click', openFit);
     const saved = box.querySelector('.etk-tf-saved');
     const draw = () => {
-        const o = opts(), names = Object.keys(o.themes);
+        const names = fittedThemes();
         saved.innerHTML = names.length ? '<div class="etk-sub">맞춰 둔 테마</div>' : '';
         for (const n of names) {
             const row = document.createElement('div');
             row.className = 'etk-flex';
             row.innerHTML = '<small></small><div class="fa-solid fa-xmark interactable etk-known-del" title="이 테마 맞춤 지우기"></div>';
             row.querySelector('small').textContent = n;
-            row.querySelector('div').addEventListener('click', () => { delete o.themes[n]; a.save(); refresh(); draw(); });
+            row.querySelector('div').addEventListener('click', () => { forgetTheme(n); a.save(); refresh(); draw(); });
             saved.append(row);
         }
     };

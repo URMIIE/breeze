@@ -275,6 +275,7 @@ function onFocusOut(e) {
     if (e.target.classList?.contains('etk-cp-sepinput') && editing) saveSep(e.target);
 }
 function onPanelKey(e) {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.target.classList?.contains('etk-cp-nameinput')) {
         if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); renameProfile(e.target); }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); renaming = null; render(); }

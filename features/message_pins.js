@@ -69,16 +69,20 @@ const OPEN_BELOW = ':where(#chat .mes .mes_buttons:has(> .extraMesButtons.visibl
     + ' width: max-content; max-width: min(320px, 80vw); padding: 6px; gap: 6px; border-radius: 10px;'
     + ' background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); box-shadow: 0 6px 18px rgba(0, 0, 0, .18);'
     // 실리태번 style.css 가 이 상자에 transition: all 을 걸어, 아래 fitMenu 가 넣는 translate 까지 0.25초 미끄러지며 밖에서 들어왔음 → 흐려지고 밝아지는 것만 움직임
-    + ' transition-property: opacity !important; }';
+    + ' transition-property: opacity !important; }'
+    + '#chat .mes .mes_buttons > .extraMesButtons.visible.etk-fit-width { width: max-content !important; max-width: min(320px, 80vw) !important; }';
 // 상자는 ⋯ 오른쪽 끝에 맞춰 왼쪽으로 펼쳐지므로, ⋯ 를 가운데 · 왼쪽으로 옮긴 테마에선 #chat 밖으로 나가 잘렸음.
 // 열린 직후 재서 #chat 밖으로 넘친 만큼만 안쪽으로 민다(translate 라 실리태번이 쓰는 opacity · display 와 안 겹침). 안 넘치면 그대로, 닫히면 민 값을 지움
 const EDGE = 6;
 // 상자는 ⋯ 쪽에 붙여 펼친다: 버튼 줄이 #chat 왼쪽 절반에 있으면(⋯ 를 왼쪽에 둔 테마) 왼쪽 끝에 붙이고 버튼도 왼쪽부터, 아니면 기본(오른쪽)대로
 const SIDE_PROPS = ['translate', 'left', 'right', 'justify-content', 'top'];
 function fitMenu(menu) {
+    menu.classList.remove('etk-fit-width');
     for (const k of SIDE_PROPS) menu.style.removeProperty(k);
     const chat = document.getElementById('chat');
     if (!chat || !menu.classList.contains('visible')) return;
+    // 일부 테마는 빈 버튼 줄의 폭에 맞춰 메뉴를 여백만 남을 만큼 줄인다.
+    if (menu.clientWidth < 24 && menu.scrollHeight > 0) menu.classList.add('etk-fit-width');
     const box = chat.getBoundingClientRect(), row = menu.parentElement?.getBoundingClientRect();
     // 버튼 줄이 가운데 있는 테마(베리팝: 이름 줄을 세로로 쌓아 가운데 정렬)는 오른쪽 끝에 맞추면 상자가 왼쪽으로만 길게 뻗어 치우쳐 보였음
     // → 줄 가운데가 #chat 가운데에서 폭의 15% 안이면 상자도 줄 가운데 아래로(넘치면 아래 dx 가 안쪽으로 밂)
@@ -227,7 +231,7 @@ function hiddenKinds(keys) {
     const lead = k => Object.keys(PAIRS).find(l => PAIRS[l].includes(k)) || k;
     for (const key of keys) {
         const group = [lead(key), ...(PAIRS[lead(key)] || [])];
-        const btns = group.map(k => document.querySelector(`#chat .mes_buttons .${k}`)).filter(Boolean);
+        const btns = group.map(k => document.querySelector(`#chat .mes_buttons .${k}:not(.btr-gone)`)).filter(Boolean);   // btr-gone: 번역이 없는 메시지에서 스스로 감춘 번역문 복사 버튼
         if (btns.length) found = true;
         if (btns.length && btns.every(hiddenByOthers)) hidden.add(key);
     }
@@ -311,7 +315,7 @@ function placeAll(mesList = document.querySelectorAll('#chat .mes')) {
     else if (takenByOther) api?.rest?.(null);
     if (taken && hiddenNoted) { hiddenNoted = false; hiderSheet = null; api?.note?.(''); }
     takenByOther = taken;
-    if (!taken) noteHiddenPins(mesList);
+    if (!taken) noteHiddenSoon();
 }
 
 // breeze 가 꺼낸 버튼이 다른 쪽 스타일 때문에 안 보이는지(이름 줄은 보이는데 버튼만 크기 0, visibility hidden, display none, 투명).
@@ -328,14 +332,21 @@ function hiddenPins(mesList) {
         const pinned = row ? [...row.querySelectorAll('.etk-pinned')] : [];
         if (!pinned.length || getComputedStyle(row).display === 'none' || !mes.getClientRects().length) continue;
         checked++;
-        for (const btn of pinned) if (unseen(btn)) out.push(btn);
+        for (const btn of pinned) if (!btn.classList.contains('btr-gone') && unseen(btn)) out.push(btn);
     }
-    return { checked, list: out.slice(0, 8) };
+    // 메시지마다 같은 버튼이 숨으므로 종류마다 하나만(한 번 찾을 때마다 시트를 다 훑는다)
+    return { checked, list: [...new Map(out.map(btn => [btn.className, btn])).values()].slice(0, 8) };
 }
 // 지금 시트들의 모양(개수 + 스크립트가 만든 <style> 글 길이): 같으면 이름 없는 숨김(실리태번 자체 등)을 다시 훑지 않음
 const sheetSig = () => { const list = [...document.styleSheets]; return `${list.length}:${list.reduce((n, x) => n + (x.href ? 0 : (x.ownerNode?.textContent?.length || 0)), 0)}`; };
+// 채팅을 여는 동안 메시지와 스타일이 잇달아 바뀐다: 잠잠해지고 한가할 때 한 번만 본다
+const QUIET_MS = 2000;
+function noteHiddenSoon() {
+    clearTimeout(sheetTimer);
+    sheetTimer = setTimeout(() => idle(() => { if (api) noteHiddenPins(document.querySelectorAll('#chat .mes')); }), QUIET_MS);
+}
 function noteHiddenPins(mesList) {
-    if (!api) return;
+    if (!api || takenByOther) return;
     const { checked, list } = hiddenPins(mesList);
     if (!checked) return;
     // 알린 뒤엔 숨기던 시트가 아직 있는지만 봄(시트를 다 훑는 hiddenBy 를 자꾸 부르지 않게). 실리태번이 짝 버튼 하나를 늘 숨겨서 list 는 비지 않을 수 있음
@@ -347,10 +358,10 @@ function noteHiddenPins(mesList) {
     const ask = ++hiddenAsk;
     (async () => {
         const { hiddenBy } = await import('../lib/who.js');
-        for (const btn of list) { const found = {}; const w = await hiddenBy(btn, found); if (w.kind === 'ext' || w.kind === 'theme') { hiderSheet = found.sheet; return w; } }
+        for (const btn of list) { const found = {}; const w = await hiddenBy(btn, found, () => ask !== hiddenAsk); if (w.kind === 'ext' || w.kind === 'theme') { hiderSheet = found.sheet; return w; } }
         return null;
     })().then((who) => {
-        if (!who && ask === hiddenAsk) nobodySig = sig;
+        if (!who && ask === hiddenAsk && list.every(btn => btn.isConnected)) nobodySig = sig;   // 훑는 사이 다시 그려졌으면 다 본 것이 아님
         if (ask !== hiddenAsk || !who || !api || takenByOther || hiddenNoted) return;
         hiddenNoted = true;
         api.note('꺼내 둔 버튼 가운데 안 보이는 것이 있어요. {who}에서 숨기고 있어요.', who);
@@ -360,8 +371,7 @@ function noteHiddenPins(mesList) {
 const isSheetNode = (n) => n?.nodeName === 'STYLE' || (n?.nodeName === 'LINK' && /stylesheet/i.test(n.rel || ''));
 function onSheets(records) {
     if (!records.some(r => r.type === 'characterData' ? isSheetNode(r.target.parentNode) : r.type === 'attributes' ? isSheetNode(r.target) : [...r.addedNodes, ...r.removedNodes].some(isSheetNode) || isSheetNode(r.target))) return;
-    clearTimeout(sheetTimer);
-    sheetTimer = setTimeout(() => { if (api) noteHiddenPins(document.querySelectorAll('#chat .mes')); }, 300);
+    noteHiddenSoon();
 }
 function watchSheets() {
     sheetObs = new MutationObserver(onSheets);
@@ -431,7 +441,17 @@ export function start(a) {
     watchSheets();
 }
 let unwatchTheme = null, relayoutTimer = 0;
-function relayout() { clearTimeout(relayoutTimer); relayoutTimer = setTimeout(() => { forgetRows(); if (api) scheduleAll(); }, 150); }
+function relayout() {
+    clearTimeout(relayoutTimer);
+    relayoutTimer = setTimeout(() => {
+        if (!api) return;
+        forgetRows();
+        scheduleAll();
+        queueMicrotask(() => {
+            if (api) document.querySelectorAll('#chat .extraMesButtons.visible').forEach(fitMenu);
+        });
+    }, 150);
+}
 
 // 다른 기능(번역 설정의 버튼 숨기기)이 같은 숨김 목록을 고칠 때: 이 기능이 켜져 있을 때만 됨(꺼져 있으면 null)
 export const isHidden = (key) => (api ? hidden().includes(key) : null);
@@ -470,7 +490,7 @@ export function stop() {
     if (remeasure) { (typeof window.requestIdleCallback === 'function' ? cancelIdleCallback : clearTimeout)(remeasure); remeasure = 0; }
     for (const row of document.querySelectorAll('#chat .mes_buttons')) {
         const extra = row.querySelector('.extraMesButtons');
-        if (extra) { unplace(row, extra); for (const k of SIDE_PROPS) extra.style.removeProperty(k); }
+        if (extra) { unplace(row, extra); extra.classList.remove('etk-fit-width'); for (const k of SIDE_PROPS) extra.style.removeProperty(k); }
     }
     api = null;
     document.dispatchEvent(new Event('breeze-message-buttons-hidden'));   // 꺼서 숨김이 풀린 것도 알린다

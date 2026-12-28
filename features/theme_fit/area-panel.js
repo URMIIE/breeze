@@ -1,7 +1,7 @@
 // 테마 맞추기: 레이아웃 창(목록 줄 간격 · 메시지 간격 · 사진 크기처럼 결과만 고르는 조절).
 import { themeName, themeOpt, tidy } from './settings.js';
 import { mode } from './session.js';
-import { GAP_LOOSE, LOOSE, TIGHT, avatarMes, build, fitAvatar, fitGap, gapTight, measureListRow, measurePad0 } from './area-css.js';
+import { GAP_LOOSE, LOOSE, TIGHT, avatarMes, avatarSettled, avatarWidthNow, build, dropAvatarWork, fitAvatar, fitGap, gapTight, measureListRow, measurePad0 } from './area-css.js';
 import { commit, keepPanels, paintBar, paintTint, remember, sheet } from './bar.js';
 import { closeZapChip } from './hide.js';
 import { closeCard } from './card.js';
@@ -21,9 +21,9 @@ function placeArea(win) {
     Object.assign(win.style, { left: `${x}px`, top: `${top}px`, right: 'auto', bottom: 'auto', transform: 'none' });
 }
 // 테마 원래 사진 폭(처음 맞출 때 잼, 아직이면 지금 화면)에서: 작게 = 100px(원래 100 이하면 3/4), 크게 = 1.5배(최소 +40, 최대 400)
-const avNow = () => { const t2 = themeOpt().area; if (t2?.avW0) return t2.avW0; const m = avatarMes(); return m ? Math.round(m.querySelector('.avatar').getBoundingClientRect().width) : 100; };
+const avNow = () => { const t2 = themeOpt().area; const w0 = t2?.avW0 || avatarWidthNow(); if (w0) return w0; const m = avatarMes(); return m ? Math.round(m.querySelector('.avatar').getBoundingClientRect().width) : 100; };
 // 크게는 메시지 폭을 넘지 않게(휴대폰에서 400px 이 화면 폭보다 커서 사진이 화면 밖으로 나갔음)
-const avPreset = (v) => { const w = themeOpt().area?.avW0 ?? avNow(), room = Math.round((avatarMes()?.getBoundingClientRect().width || 800) * 0.9); return v === 'small' ? (w > 100 ? 100 : Math.max(24, Math.round(w * 0.75))) : Math.min(400, room, Math.round(Math.max(w * 1.5, w + 40))); };
+const avPreset = (v) => { const w = avNow(), room = Math.round((avatarMes()?.getBoundingClientRect().width || 800) * 0.9); return v === 'small' ? (w > 100 ? 100 : Math.max(24, Math.round(w * 0.75))) : Math.min(400, room, Math.round(Math.max(w * 1.5, w + 40))); };
 export function toggleArea() {
     if (!mode) return;
     if (mode.area) { mode.area.remove(); mode.area = null; paintBar(); return; }
@@ -80,8 +80,9 @@ export function toggleArea() {
         });
         const setAv = async (T) => {
             remember();
-            if (T == null) { const tt = themeOpt(true); if (tt.area) { tt.area.av = tt.area.avCss = tt.area.avW0 = null; if (tt.area.mg != null) { tt.area.mgX = {}; build(); await fitGap(tt.area.mg); } } avMsg = ''; tidy(); commit(); paintBar(); draw(); return; }
+            if (T == null) { dropAvatarWork(); await avatarSettled(); const tt = themeOpt(true); if (tt.area) { tt.area.av = tt.area.avCss = tt.area.avW0 = null; if (tt.area.mg != null) { tt.area.mgX = {}; build(); await fitGap(tt.area.mg); } } avMsg = ''; tidy(); commit(); paintBar(); draw(); return; }
             const r = await fitAvatar(T);
+            if (r.why === 'late') return;   // 그 사이 다른 크기를 고르거나 되돌림: 그쪽이 창을 다시 그림
             const ar = themeOpt().area;
             if (r.ok && ar?.mg != null) { ar.mgX = {}; await fitGap(ar.mg); }
             avWhy = r.ok ? '' : r.why;
@@ -112,6 +113,7 @@ export function toggleArea() {
     draw();
     document.body.append(keepPanels(win));
     mode.area = win;
+    mode.redrawArea = () => { avMsg = avWhy = mgMsg = ''; draw(); };
     placeArea(win);
     paintTint();
     paintBar();

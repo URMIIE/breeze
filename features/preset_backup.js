@@ -362,19 +362,41 @@ function putPromptInMemory(presetName, prompt) {
     return true;
 }
 
-// 파일의 그 프롬프트 하나만 사본 것으로 바꿈(서버가 파일에서 바꿔 넣고, 바꾸기 전 파일은 사본으로 남음). 같은 버튼을 한 번 더 눌러야 함
-async function restorePrompt(item, prompt, name, button, reload) {
-    if (button.dataset.armed !== '1') {
-        button.dataset.armed = '1';
-        button.textContent = '한 번 더 눌러 되돌리기';
-        setTimeout(() => { if (button.isConnected) { button.dataset.armed = ''; button.textContent = '이 프롬프트만 되돌리기'; } }, 4000);
+// 두 번째 누름에서 확인을 끝낸다. 실패 후 재시도할 때도 다시 확인한다.
+const confirmations = new WeakMap();
+async function confirmAction(button, action, run) {
+    if (button.getAttribute('aria-busy') === 'true') return;
+    const armed = confirmations.get(button);
+    if (!armed) {
+        const label = button.textContent;
+        const timer = setTimeout(() => {
+            confirmations.delete(button);
+            button.textContent = label;
+        }, 4000);
+        confirmations.set(button, { label, timer });
+        button.textContent = `한 번 더 눌러 ${action}`;
         return;
     }
-    const res = await pluginPost('preset-prompt', { name: item.name, prompt, places: [] });
-    if (!res.ok) { toastr.error(`'${name}' 프롬프트를 되돌리지 못했어요`); return; }
-    const applied = putPromptInMemory(item.name, prompt);
-    toastr.success(`'${name}' 프롬프트를 ${whenOf(item.file)} 사본 글로 되돌렸어요. 되돌리기 전 파일도 사본으로 남겼어요.${applied ? ' 지금 고른 프리셋이라 바로 적용했어요.' : ''}`, `프리셋 '${item.name}'`);
-    reload();
+    clearTimeout(armed.timer);
+    confirmations.delete(button);
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = '처리 중…';
+    try { await run(); }
+    finally {
+        button.removeAttribute('aria-busy');
+        button.textContent = armed.label;
+    }
+}
+
+// 파일의 그 프롬프트 하나만 사본 것으로 바꿈(서버가 파일에서 바꿔 넣고, 바꾸기 전 파일은 사본으로 남음). 같은 버튼을 한 번 더 눌러야 함
+async function restorePrompt(item, prompt, name, button, reload) {
+    await confirmAction(button, '되돌리기', async () => {
+        const res = await pluginPost('preset-prompt', { name: item.name, prompt, places: [] });
+        if (!res.ok) { toastr.error(`'${name}' 프롬프트를 되돌리지 못했어요`); return; }
+        const applied = putPromptInMemory(item.name, prompt);
+        toastr.success(`'${name}' 프롬프트를 ${whenOf(item.file)} 사본 글로 되돌렸어요. 되돌리기 전 파일도 사본으로 남겼어요.${applied ? ' 지금 고른 프리셋이라 바로 적용했어요.' : ''}`, `프리셋 '${item.name}'`);
+        await reload();
+    });
 }
 function showNoteEditor(more, item, onSaved) {
     more.innerHTML = '<div class="etk-flex"><input type="text" class="text_pole" maxlength="200" placeholder="예: 말투 고치기 전"><div class="menu_button">저장</div></div>';
@@ -392,13 +414,9 @@ function showNoteEditor(more, item, onSaved) {
 
 // 되돌리기는 같은 버튼을 한 번 더 눌러야 함(창을 띄워 묻지 않고 그 줄에서)
 async function restore(item, button, reload) {
-    if (button.dataset.armed !== '1') {
-        button.dataset.armed = '1';
-        button.textContent = '한 번 더 눌러 되돌리기';
-        setTimeout(() => { if (button.isConnected) { button.dataset.armed = ''; button.textContent = '되돌리기'; } }, 4000);
-        return;
-    }
-    if (await restoreBackup(item)) reload();
+    await confirmAction(button, '되돌리기', async () => {
+        if (await restoreBackup(item)) await reload();
+    });
 }
 
 function snapshotRow(item, reload, next) {
@@ -423,17 +441,13 @@ function snapshotRow(item, reload, next) {
 
 // 그 프리셋의 사본을 모두 지움(메모 붙은 것도). 같은 버튼을 한 번 더 눌러야 함
 async function deleteAll(apiId, name, button, reload) {
-    if (button.dataset.armed !== '1') {
-        button.dataset.armed = '1';
-        button.textContent = '한 번 더 눌러 지우기';
-        setTimeout(() => { if (button.isConnected) { button.dataset.armed = ''; button.textContent = '이 프리셋의 사본 모두 지우기'; } }, 4000);
-        return;
-    }
-    const res = await post('delete', { api: apiId, name });
-    if (!res.ok) { toastr.error(`'${name}' 프리셋의 사본을 지우지 못했어요`); return; }
-    const { removed } = await res.json();
-    toastr.success(`사본 ${removed}개를 지웠어요.`, `프리셋 '${name}'`);
-    reload();
+    await confirmAction(button, '지우기', async () => {
+        const res = await post('delete', { api: apiId, name });
+        if (!res.ok) { toastr.error(`'${name}' 프리셋의 사본을 지우지 못했어요`); return; }
+        const { removed } = await res.json();
+        toastr.success(`사본 ${removed}개를 지웠어요.`, `프리셋 '${name}'`);
+        await reload();
+    });
 }
 
 // 프리셋마다 한 줄, 누르면 그 자리에 사본 목록(새 것부터)과 맨 아래 '사본 모두 지우기'(canDelete: 서버가 그 주소를 가질 때만)

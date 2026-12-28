@@ -460,8 +460,13 @@ export function open() {
     sizeWatch.observe(logBox);
     const input = win.querySelector('.etk-tl-findbar input');
     let wait = 0;
-    input.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(() => { find.q = input.value.trim().toLowerCase(); refindAll(); if (find.hits.length) jump(1); }, 150); });
+    input.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(() => { if (!input.isConnected) return; find.q = input.value.trim().toLowerCase(); refindAll(); if (find.hits.length) jump(1); }, 150); });
     input.addEventListener('keydown', (e) => {
+        // 한글 조합 확정과 취소는 검색 이동이나 검색 닫기로 처리하지 않음
+        if (e.isComposing || e.keyCode === 229) {
+            e.stopPropagation();
+            return;
+        }
         if (e.key === 'Enter') { e.preventDefault(); jump(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') { e.preventDefault(); setFindOpen(false); }
     });
     offFrame = frame();

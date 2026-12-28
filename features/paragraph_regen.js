@@ -81,7 +81,7 @@ function readRows(message) {
 // ── 창 ──
 
 const isLast = id => id === (ctx().chat?.length ?? 0) - 1;
-const editing = id => Boolean(document.querySelector(`#chat .mes[mesid="${id}"] .edit_textarea`));
+const editing = id => Boolean(document.querySelector(`#chat .mes[mesid="${id}"] :is(.edit_textarea, .reasoning_edit_textarea)`));
 
 function toggle(id) {
     if (open && open.id === id) { askClose(); return; }
@@ -107,6 +107,7 @@ function show(id, picks = []) {
     host.className = `${ROOT} ${ROOT}-win`;
     host.setAttribute('role', 'dialog');
     host.setAttribute('aria-label', '문단 재생성');
+    host.tabIndex = -1;
     document.body.append(host);
     const read = readRows(message);
     open = {
@@ -126,6 +127,7 @@ function show(id, picks = []) {
     host.addEventListener('pointerdown', onPointerDown);
     paint();
     place();
+    host.focus({ preventScroll: true });
     revealPicked();
 }
 
@@ -261,7 +263,9 @@ function paint() {
             ? `<button type="button" class="${ROOT}-btn" data-act="stop"><i class="fa-solid fa-stop ${ROOT}-ic"></i>멈추기</button>`
             : `<button type="button" class="${ROOT}-btn" data-act="go" ${count ? '' : 'disabled'}><i class="fa-solid fa-rotate ${ROOT}-ic"></i>다시 받기</button><button type="button" class="${ROOT}-btn main" data-act="apply" ${usable ? '' : 'disabled'}>넣기</button>`}</div></div>`;
     }
+    const focused = host.contains(document.activeElement);
     host.innerHTML = html + rz;
+    if (focused) host.focus({ preventScroll: true });
     const rows = host.querySelector(`.${ROOT}-rows`);
     if (rows) rows.scrollTop = scroll;
 }
@@ -289,6 +293,10 @@ function onPanelInput(e) {
 }
 
 function onPanelKey(e) {
+    if (e.isComposing || e.keyCode === 229) {
+        e.stopPropagation();
+        return;
+    }
     if (e.key === 'Escape') { e.stopPropagation(); if (open?.askClose) { open.askClose = false; paint(); } else askClose(); return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.(`.${ROOT}-row`)) { e.preventDefault(); e.target.click(); }
     if (e.key === 'Enter' && e.target.matches?.(`.${ROOT}-ask`)) { e.preventDefault(); if (open?.picked.size && !open.busy) regenerate(); }

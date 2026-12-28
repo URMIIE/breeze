@@ -75,10 +75,39 @@ export function setScreen(k, v) {
     t.scr[dev()][k] = v;
     tidy();
 }
+// 같이 쓰던 값이 없어질 때 남는 테마에는 그 값을 제 값으로 남김(다른 테마에서 한 일로 폭이 바뀌지 않게)
+function keepOwn(k, g, names, d = dev()) {
+    const all = opts().themes;
+    for (const n of names) ((((all[n] ??= {}).scr ??= {})[d]) ??= {})[k] ??= g.v;
+}
+/** 테마 하나를 같이 쓰기에서 뺌. 하나만 남으면 묶음을 풀고 그 테마 값으로 남김 */
+function dropShared(d, k, name) {
+    const g = opts().share[d]?.[k];
+    if (!g?.themes?.includes(name)) return;
+    const rest = g.themes.filter(n => n !== name);
+    if (rest.length > 1) { g.themes = rest; return; }
+    delete opts().share[d][k];
+    keepOwn(k, g, rest, d);
+}
+/** 지금 테마만 같이 쓰기에서 뺌 */
+export const leaveShare = (k) => dropShared(dev(), k, themeName());
+/** 맞춘 값이 있는 테마 이름: 같이 쓰는 폭만 있는 테마는 themes 에 없음 */
+export function fittedThemes() {
+    const groups = Object.values(opts().share || {}).flatMap(d => Object.values(d || {}));
+    return [...new Set([...Object.keys(opts().themes), ...groups.flatMap(g => g?.themes || [])])];
+}
+/** 테마 하나의 맞춘 값을 두 기기 것 모두 지움. 같이 쓰는 폭은 테마 밖(share)에 있어 거기서도 뺌 */
+export function forgetTheme(name) {
+    for (const [d, group] of Object.entries(opts().share || {})) for (const k of Object.keys(group || {})) dropShared(d, k, name);
+    delete opts().themes[name];
+}
 // 같이 쓸 테마 정하기: 고른 테마들(지금 테마 포함)이 지금 값을 함께 씀. 하나만 남으면 그 테마 값으로 되돌림
 export function setShare(k, themes) {
     const v = screenVal(k), all = opts().themes, now = themeName();
     const list = [...new Set([now, ...themes])];
+    // 같이 쓰는 값은 테마 밖에 하나만 있어서, 묶음에서 빠지는 테마(체크를 뺀 것, 새 묶음에 밀려난 것)는 값이 없어졌음
+    const before = opts().share[dev()][k];
+    if (before) keepOwn(k, before, (before.themes || []).filter(n => !list.includes(n)));
     for (const n of list) { const sc = all[n]?.scr?.[dev()]; if (sc) delete sc[k]; }
     if (list.length > 1) opts().share[dev()][k] = { themes: list, v };
     else { delete opts().share[dev()][k]; setScreen(k, v); }

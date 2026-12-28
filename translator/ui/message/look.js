@@ -7,12 +7,13 @@
 // 테마가 그림을 입히지 않은 버튼(설정, 멈추기 상태 등: btr-plain 표시)만 우리 선 그림으로 그린다.
 // 진행 표시의 멈춤 버튼도 같은 표시(html.btr-line-icons)를 보고 선 그림으로 바뀐다.
 
-// 24칸 그림, 한 줄 선. 아이콘 이름은 버튼에 붙는 Font Awesome 클래스와 같다
+// 24칸 그림, 한 줄 선. 아이콘 이름은 버튼에 붙는 Font Awesome 클래스와 같다(fa-copy-ko 는 breeze 가 그린 것)
 const LINES = {
     'fa-language': 'M3 6h10M8 4v2M5.5 6c.8 3.5 3 6.3 6.5 8M11 6c-.8 3.6-3.2 6.6-7.5 8.6M13.5 20l3.75-9 3.75 9M14.8 17h4.9',
     'fa-stop': 'M8 6.5h8A1.5 1.5 0 0 1 17.5 8v8a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 16V8A1.5 1.5 0 0 1 8 6.5z',
     'fa-right-left': 'M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5M20 15.5H5M8.5 12L5 15.5 8.5 19',
     'fa-pen-to-square': 'M11 5H6.5A2.5 2.5 0 0 0 4 7.5v10A2.5 2.5 0 0 0 6.5 20h10a2.5 2.5 0 0 0 2.5-2.5V13M17.2 3.8a2 2 0 0 1 2.9 2.9l-7.6 7.6L9 15l.7-3.5z',
+    'fa-copy-ko': 'M10 7.5h9.5A1.5 1.5 0 0 1 21 9v10.5a1.5 1.5 0 0 1-1.5 1.5H9A1.5 1.5 0 0 1 7.5 19.5V9A1.5 1.5 0 0 1 9 7.5zM4.5 15.5A1.5 1.5 0 0 1 3 14V4.5A1.5 1.5 0 0 1 4.5 3H14A1.5 1.5 0 0 1 15.5 4.5M10.6 11.6h3.6c0 2.6-1.3 4.6-3.6 5.8M17 10.4v8M17 14.2h1.9',   // 채운 그림은 style.css
     'fa-eraser': 'M9.5 20l-5-5a1.6 1.6 0 0 1 0-2.2l8.3-8.3a1.6 1.6 0 0 1 2.2 0l4.5 4.5a1.6 1.6 0 0 1 0 2.2L11 20zM7.5 10.5l6 6M11 20h9',
     'fa-sliders': 'M4 7h9M17 7h3M15 5v4M4 12h3M11 12h9M9 10v4M4 17h10M18 17h2M16 15v4',
 };
@@ -40,7 +41,7 @@ function pictureOf(mes) {
 
 // 테마가 제 그림을 입혀 둔 우리 버튼 종류(옛 번역기와 같은 종류 클래스에 테마가 그림을 걸어 둔 것). 그런 버튼은 테마 그림 그대로 둔다
 const themed = new Set();
-const OUR_KINDS = ['mes_llm_translate', 'mes_toggle_original', 'mes_edit_translation', 'mes_delete_translation', 'mes_llmt_settings'];
+const OUR_KINDS = ['mes_llm_translate', 'mes_toggle_original', 'mes_edit_translation', 'mes_copy_translation', 'mes_delete_translation', 'mes_llmt_settings'];
 
 /** 테마가 그 종류의 버튼을 제 그림으로 그리나 */
 export const themeDraws = kind => themed.has(kind);
@@ -61,8 +62,10 @@ function readThemed(mes) {
 // 옆 버튼의 형식은 테마가 정해 메시지마다 같다: 한 번 재면 테마를 고르거나 채팅을 다시 그릴 때까지 다시 재지 않는다.
 // 메시지가 붙을 때마다 재면 ::before 를 읽고 시험 버튼을 넣고 빼느라 그때마다 화면 스타일을 다시 셈했다
 let measured = false;
-// breeze 스와이프 복사(etk_swipe_dup)도 뺀다: 이 버튼이 선 그림이던 때 테마는 꽉 찬 아이콘인데도 번역 버튼까지 선 그림으로 바뀌었음
-const NEIGHBORS = '.mes_buttons .mes_button:not(.btr-button, .etk_swipe_dup), .extraMesButtons .mes_button:not(.btr-button, .etk_swipe_dup)';
+// 이 표시(html.btr-line-icons)를 보고 선 그림이 되는 breeze 버튼도 뺀다: 한번 켜지면 그 버튼을 테마 그림으로 읽어, 꽉 찬 아이콘 테마로 바꿔도 안 꺼졌다.
+// style.css 에 'html.btr-line-icons .버튼' 규칙을 더하면 여기에도 더한다(patches/tests/translator-copy-button.test.mjs 가 견준다)
+const OURS = '.btr-button, .etk_swipe_dup, .etk_para_regen';
+const NEIGHBORS = `.mes_buttons .mes_button:not(${OURS}), .extraMesButtons .mes_button:not(${OURS})`;
 
 /**
  * 옆 버튼을 재서 표시를 맞춘다. 메시지가 붙을 때와 테마를 고를 때, 채팅을 다시 그릴 때 부른다(ui/message/buttons.js).

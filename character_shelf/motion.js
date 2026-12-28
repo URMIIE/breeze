@@ -5,7 +5,7 @@ export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matc
 export const EASE = 'cubic-bezier(.2, .8, .2, 1)';
 
 // 화면의 깊이: 더 깊은 곳으로 가면 오른쪽에서, 돌아오면 왼쪽에서 들어옴
-const DEPTH = { library: 0, folder: 1, manage: 1, info: 2, editor: 3 };
+const DEPTH = { library: 0, folder: 1, manage: 1, add: 1, info: 2, editor: 3 };
 const SHIFT_PX = 18;
 
 /**

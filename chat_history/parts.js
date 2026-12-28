@@ -14,3 +14,13 @@ export function splitParts(count) {
 export const partHeight = (rows, slots = 0) => rows * ROW + slots * SLOT;
 /** 묶음(top 부터 height)이 보이는 곳(viewTop 부터 viewHeight) 가까이에 있나 */
 export function isNear(top, height, viewTop, viewHeight) { return top < viewTop + viewHeight + NEAR && top + height > viewTop - NEAR; }
+
+/**
+ * 고른 메시지의 번역문을 채팅 순서대로 한 줄씩 띄워 이어 붙인다. 번역이 없는 메시지는 뺀다
+ * @returns {{ text: string, count: number, skipped: number }} 이어 붙인 글, 넣은 개수, 뺀 개수
+ */
+export function joinTranslations(ids, chat, translationOf) {
+    const sorted = [...new Set(ids)].filter(id => chat[id]).sort((a, b) => a - b);
+    const texts = sorted.map(id => translationOf(chat[id]).trim()).filter(Boolean);
+    return { text: texts.join('\n\n'), count: texts.length, skipped: sorted.length - texts.length };
+}

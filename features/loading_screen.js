@@ -10,6 +10,7 @@ import { saveUserFile, pickFile, extOf, embedFiles, restoreFiles, downloadText }
 import { addMaximize } from '../lib/textarea-max.js';
 import { claimPlace, placeGuarded, withoutGuard } from '../lib/own-place.js';
 import { idle } from '../lib/util.js';
+import { splitTop, splitDecls, hoistImports } from '../lib/css-text.js';
 
 const FILE = 'breeze-splash.css';
 const IMPORT_LINE = `@import url("/user/files/${FILE}");`;
@@ -136,23 +137,6 @@ const cssText = (t) => `"${String(t).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 // 직접 쓴 CSS: 화면 규칙은 html:not(.etk-theme-splash) 로 시작해 우선순위가 높아서, 사용자가 #loader … 로 적으면 !important 를 붙여도 졌음:
 // 선택자마다 같은 앞머리를 붙여 같은 무게로 만들고 뒤에 둠. :root · html 로 시작하면 그 자리에 붙임(앞에 덧붙이면 html 안의 html 이 되어 안 맞았음),
 // @media · @supports 안은 안쪽까지, @font-face · @keyframes 같은 @ 규칙은 그대로
-function splitTop(css) {
-    const out = []; let i = 0;
-    while (i < css.length) {
-        const a = i; let depth = 0;
-        for (; i < css.length; i++) {
-            const c = css[i];
-            if (c === '/' && css[i + 1] === '*') { const e = css.indexOf('*/', i + 2); i = e < 0 ? css.length : e + 1; continue; }
-            if (c === '"' || c === "'") { const q = c; for (i++; i < css.length && css[i] !== q; i++) if (css[i] === '\\') i++; continue; }
-            if (c === '{') depth++;
-            else if (c === '}') { depth--; if (depth <= 0) { i++; break; } }
-            else if (c === ';' && depth === 0) { i++; break; }
-        }
-        const part = css.slice(a, i).trim();
-        if (part) out.push(part);
-    }
-    return out;
-}
 function prefixSelectors(list) {
     const sels = []; let depth = 0, cur = '';
     for (const c of list) { if (c === '(' || c === '[') depth++; else if (c === ')' || c === ']') depth--; if (c === ',' && !depth) { sels.push(cur); cur = ''; } else cur += c; }
@@ -171,12 +155,6 @@ function scopeUserCss(css) {
         if (head.startsWith('@')) return part;
         return `${prefixSelectors(head)} {${body}}`;
     }).join('\n');
-}
-// @import 는 파일 맨 앞에만 쓸 수 있어서(화면 CSS · @media 뒤에 있으면 무시됨) 맨 앞으로 모음
-function hoistImports(text) {
-    const imports = [];
-    const rest = text.replace(/^[ \t]*@import\s[^;]+;[ \t]*$/gm, m => { imports.push(m.trim()); return ''; });
-    return imports.length ? `${[...new Set(imports)].join('\n')}\n${rest}` : text;
 }
 
 // 한 모양의 CSS 만들기. 직접 쓴 CSS(고급)는 뒤에 그대로 붙인다.
@@ -290,20 +268,6 @@ const REST = '/* breeze 로딩 화면: 다른 확장의 로딩 화면이 있어 
 // 고르는 것: 로딩 화면 규칙(#preloader · #loader · splash · 로딩 팝업), 거기 쓰이는 @font-face · @keyframes · @import · @property,
 // :root · html · body 의 변수 선언(변수만, 다른 꾸밈은 안 가져옴), 그래도 비는 변수는 지금 화면에서 읽은 값으로.
 let lastThemeCss = '';
-// 선언 나누기: 따옴표 · 괄호 안의 ; 는 건너뜀(그림을 글로 넣은 변수 값 url("data:…;base64,…")을 ; 로 잘라 파일이 그 뒤로 통째로 깨졌음)
-function splitDecls(body) {
-    const out = []; let cur = '', depth = 0, q = '';
-    for (let i = 0; i < body.length; i++) {
-        const c = body[i];
-        if (q) { cur += c; if (c === '\\') { cur += body[++i] ?? ''; } else if (c === q) q = ''; continue; }
-        if (c === '"' || c === "'") { q = c; cur += c; continue; }
-        if (c === '(') depth++; else if (c === ')') depth = Math.max(0, depth - 1);
-        if (c === ';' && !depth) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }
-        cur += c;
-    }
-    if (cur.trim()) out.push(cur.trim());
-    return out;
-}
 const SPLASH_SEL = /#preloader|#loader|#load-spinner|splash|\.popup:has\(/;   // 톱니(#load-spinner)만 따로 꾸민 규칙도: 빠지면 테마 CSS 가 붙기 전까지 실리태번 기본 톱니가 보였음
 function pickThemeSplash(css) {
     const used = new Set(), have = new Set(), imports = [], varBlocks = [];

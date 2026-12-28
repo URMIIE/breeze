@@ -1,6 +1,7 @@
 // 캐릭터 목록 창: 맨 위 캐릭터 버튼을 누르면 실리태번 오른쪽 서랍 대신 떠 있는 창을 띄운다.
 // 본 화면 하나에서 보기 셋(선반 · 목록 · 격자)을 고른다(library.js). 폴더를 누르면 폴더 화면, 카드 · 줄의 정보 버튼은 정보 화면.
 // 머리 줄 폴더 버튼은 폴더 관리 화면(manage.js): 실리태번 태그 관리 창과 '태그를 폴더로 쓰기'를 이 창 안에서.
+// 머리 줄 더하기 버튼은 추가 화면(add.js): 파일, 주소, 새로 만들기를 창을 닫지 않고 이어서.
 // 채팅을 연 채 맨 위 캐릭터 버튼으로 열면 목록 대신 그 채팅의 캐릭터나 그룹 편집 화면부터 뜬다(실리태번 서랍처럼, openCurrentEditor).
 // 정보 화면의 카드 편집 · 그룹 편집은 실리태번 편집 칸을 창 안으로 옮겨 띄운다(editor.js). 지금 채팅이 아닌 캐릭터의 카드 편집은 채팅을 그대로 두고 연다(peek.js).
 // 실리태번 목록 화면을 꾸민 것이 아니라 실리태번 자료를 읽어 창을 새로 그리고, 실제 일은 실리태번 함수 · 원래 버튼에 넘긴다(data.js).
@@ -8,12 +9,13 @@
 // 설정 칸(api.options()): place { wide | narrow: { x, y, w, h } }, layout(마지막에 고른 보기: 'shelf' 선반 · 'list' 목록 · 'grid' 격자),
 //   folderSort { [폴더 id]: { field, order } } (폴더에서 고른 정렬. 없는 폴더는 실리태번 정렬을 따라감)
 import { CSS } from '../character_shelf/style.js';
-import { headHtml, addMenuHtml, folderViewHtml, folderSortHtml } from '../character_shelf/view.js';
+import { headHtml, folderViewHtml, folderSortHtml } from '../character_shelf/view.js';
 import * as data from '../character_shelf/data.js';
 import * as tagWork from '../character_shelf/tags.js';
 import * as library from '../character_shelf/library.js';
 import * as info from '../character_shelf/info.js';
 import * as manage from '../character_shelf/manage.js';
+import * as add from '../character_shelf/add.js';
 import * as editor from '../character_shelf/editor.js';
 import * as peek from '../character_shelf/peek.js';
 import { enterBody, fadeIn, fadeOut } from '../character_shelf/motion.js';
@@ -29,9 +31,10 @@ import { restOnce } from '../lib/rest-once.js';
 
 const S = {
     api: null, o: null, win: null, head: null, body: null, editorBox: null, open: false,
-    view: 'library', data: null, menu: null,
+    view: 'library', data: null,
     folderId: null, folderFrom: 'library', editing: false, sortOpen: false, shown: null,
     lib: library.freshState(), info: null, manage: manage.freshState(), summaries: new Map(),
+    add: add.freshState(), creating: null,   // creating = 새 캐릭터 화면을 띄운 동안 그 전에 있던 캐릭터들(만들어졌는지 견줌)
 };
 let style = null, backButton = null, opening = 0;
 const pressStops = twice();
@@ -68,6 +71,7 @@ const save = () => S.api.save();
 function build() {
     const win = document.createElement('div');
     win.id = 'bcs_win';
+    win.tabIndex = -1;
     win.hidden = true;
     win.setAttribute('role', 'dialog');
     win.setAttribute('aria-label', '캐릭터 목록 창');
@@ -86,11 +90,14 @@ function build() {
     win.addEventListener('input', onWinInput);
     win.addEventListener('change', onWinChange);
     win.addEventListener('keydown', onWinKey);
+    win.addEventListener('keydown', keepWindowFocus);
+    win.addEventListener('click', keepWindowFocus);
     win.addEventListener('pointerdown', onWinPointerDown);
+    for (const type of ['dragover', 'dragleave', 'drop']) win.addEventListener(type, (e) => add.onDrag(S, e));
 }
 
 // ── 그리기 ──
-const paintHead = () => { S.head.innerHTML = headHtml({ view: S.view, menu: S.menu, editing: S.editing }); };
+const paintHead = () => { S.head.innerHTML = headHtml({ view: S.view, editing: S.editing }); };
 
 /** 폴더 안: 실리태번 목록의 그 폴더와 같은 것(폴더 아님으로 바꿨으면 그 태그가 붙은 것) */
 function folderNow() {
@@ -168,28 +175,17 @@ function paintScreen() {
     if (S.view === 'info') info.paint(S);
     else if (S.view === 'folder') paintFolder();
     else if (S.view === 'manage') manage.paint(S);
+    else if (S.view === 'add') add.paint(S);
     else {
         S.view = 'library';
         library.paint(S);
-        // 보기를 바꿔 본문을 다시 그려도 열어 둔 더하기 메뉴는 남김
-        if (S.menu === 'add') S.body.insertAdjacentHTML('beforeend', addMenuHtml());
     }
 }
 
 const H = { render, close: () => closeWin(), openEditor: (entry) => openEditor(entry) };
 
-/**
- * 더하기 메뉴 여닫기: 머리 줄과 메뉴 칸만 바꿈.
- * 본문을 통째로 다시 그리면 사진이 새 img 로 바뀌며 한 번씩 깜빡였음
- */
-function toggleAddMenu(open) {
-    S.menu = open ? 'add' : null;
-    paintHead();
-    S.body.querySelector(':scope > .bcs-menu')?.remove();
-    if (open) S.body.insertAdjacentHTML('beforeend', addMenuHtml());
-}
-
 // ── 여닫기 ──
+
 // 편집 칸에서 여는 실리태번 고급 정의 창 · 내보내기 목록 · 태그 자동 완성: 창 밖(body)에 떠서 거기 누름을 바깥으로 치면 편집 중에 창이 닫혔음
 const EDITOR_POPUPS = '#character_popup, #export_format_popup, .ui-autocomplete';
 
@@ -206,18 +202,23 @@ function onViewport() { if (S.open) applyPlace(S.win, S.o); }
 /** current = 맨 위 캐릭터 버튼으로 엶: 채팅을 열고 있으면 목록을 그리지 않고 그 편집 화면으로 */
 function openWin({ current = false } = {}) {
     if (!S.win) build();
-    editor.restore();
+    restoreEditor();
     S.data = data.readAll();
     dropGoneFolderSorts();
-    Object.assign(S, { menu: null, editing: false, sortOpen: false, folderId: null, lib: library.freshState(), info: null, shown: null });
+    // 추가하는 중에 닫았다 다시 열면 하던 추가 화면으로
+    const adding = add.isBusy();
+    if (!adding) S.add = add.freshState();
+    Object.assign(S, { editing: false, sortOpen: false, folderId: null, lib: library.freshState(), info: null, shown: null });
     library.enter(S);
+    if (adding) S.view = 'add';
     S.summaries.clear();
     applyPlace(S.win, S.o);
     S.win.hidden = false;
     S.open = true;
-    const entry = current ? S.data.byKey.get(data.currentKey()) : null;
+    const entry = current && !adding ? S.data.byKey.get(data.currentKey()) : null;
     if (entry) openCurrentEditor(entry);
     else render();
+    if (!entry) S.win.focus({ preventScroll: true });
     fadeIn(S.win);
     refreshDates();
     document.addEventListener('pointerdown', onOutside, true);
@@ -226,7 +227,7 @@ function openWin({ current = false } = {}) {
 
 function closeWin({ animate = true } = {}) {
     // 창을 숨기거나 지우기 전에 실리태번 편집 칸부터 서랍으로: 창 안에 둔 채 숨기면 서랍을 열어도 편집 칸이 없음
-    editor.restore();
+    restoreEditor();
     if (!S.open) return;
     S.open = false;
     document.removeEventListener('pointerdown', onOutside, true);
@@ -251,7 +252,7 @@ function onCharacterButton(e) {
         return;
     }
     if (resting.on) return;
-    if (document.getElementById('right-nav-panel')?.classList.contains('openDrawer')) {
+    if (data.drawerOpen()) {
         closeWin();
         return;
     }
@@ -287,13 +288,19 @@ function goTo(key) {
 function openFolder(id) {
     if (S.view === 'library') library.keepScroll(S);
     S.folderFrom = S.view === 'folder' ? S.folderFrom : S.view;
-    Object.assign(S, { view: 'folder', folderId: id, editing: false, sortOpen: false, menu: null });
+    Object.assign(S, { view: 'folder', folderId: id, editing: false, sortOpen: false });
     render();
 }
 
 function openManage() {
     library.keepScroll(S);
-    Object.assign(S, { view: 'manage', manage: manage.freshState(), menu: null });
+    Object.assign(S, { view: 'manage', manage: manage.freshState() });
+    render();
+}
+
+function openAdd() {
+    library.keepScroll(S);
+    S.view = 'add';
     render();
 }
 
@@ -314,6 +321,7 @@ function back() {
  *   정보 화면으로 돌아가면 지운 캐릭터의 옛 번호가 남아, 이어서 누른 일이 다른 캐릭터에 걸릴 수 있음
  */
 async function openEditor(entry) {
+    if (waitForAdd()) return;
     if (entry.type === 'character' && !data.isOpenNow(entry) && await openPeekEditor(entry)) return;
     if (!(await data.continueChat(entry))) {
         toastr.info('지금은 열 수 없어요. 답을 다 받은 뒤 다시 눌러 주세요.');
@@ -372,24 +380,67 @@ async function openCurrentEditor(entry) {
 
 /** 뒤로 가기: 편집 칸을 서랍 자리로 되돌리고 정보 화면으로. 편집하며 바꾼 이름 · 즐겨찾기 · 태그가 보이게 자료를 다시 읽음 */
 function leaveEditor() {
-    editor.restore();
+    const creating = !!S.creating;
+    restoreEditor();
     S.data = data.readAll();
+    if (creating) return showAdd();
     if (!S.data.byKey.has(S.info?.key)) return info.back(S, H);
     S.view = 'info';
     render();
 }
 
-// 더하기 메뉴: 실리태번 캐릭터 목록 위 버튼을 그대로 누름(만드는 칸 · 가져오기 창은 실리태번 것)
-const ADD = {
-    'new-character': { id: 'rm_button_create', withDrawer: true },
-    'import-file': { id: 'character_import_button', withDrawer: false },
-    'import-url': { id: 'external_import_button', withDrawer: false },
-    'new-group': { id: 'rm_button_group_chats', withDrawer: true },
-};
+// ── 새 캐릭터 만들기: 실리태번 만들기 화면을 창 안에 ──
 
-function onAdd(act) {
+/** 편집 화면을 서랍으로 되돌림. 만들던 중이었으면 실리태번 서랍도 만들기 화면에서 목록으로 */
+function restoreEditor() {
+    const creating = S.creating;
+    S.creating = null;
+    if (editor.restore() && creating) data.leaveCreateForm();
+}
+
+/** 캐릭터를 추가하는 중이면 안내하고 true */
+function waitForAdd() {
+    if (!add.isBusy()) return false;
+    toastr.info('캐릭터를 추가하는 중이에요. 다 추가한 뒤 다시 눌러 주세요.');
+    return true;
+}
+
+// 실리태번 창에서 답을 기다리거나 서랍에서 이어지는 일. 그 사이 캐릭터가 추가되면 번호가 밀려 다른 캐릭터에 적용되거나 서랍이 목록으로 바뀜
+const AFTER_ADD = new Set(['delete', 'bulk-delete', 'persona', 'bulk-persona', 'duplicate', 'bulk-duplicate', 'new-group']);
+
+function showAdd() {
+    S.view = 'add';
+    render();
+}
+
+/** 서랍을 고정해 열어 두었으면 창에 옮길 수 없으니 만들기 화면이 뜬 서랍을 보게 창을 닫음 */
+function openCreate() {
+    if (waitForAdd()) return;
+    const before = data.avatarsNow();
+    if (!data.openCreateForm()) return;
+    if (!editor.show(S.editorBox, { type: 'create' }, { isCurrent: data.isCreateForm, onLost: onCreateEnd })) {
+        closeWin();
+        data.openDrawer();
+        return;
+    }
+    S.creating = before;
+    S.view = 'editor';
+    render();
+}
+
+/** 만들기가 끝나거나 만들기 화면 안의 뒤로 버튼을 누르면 실리태번이 서랍을 목록으로 바꿔 여기로 옴. 서랍을 연 것이면 서랍을 보게 창을 닫음 */
+function onCreateEnd() {
+    const made = S.creating ? data.keysSince(S.creating) : [];
+    S.creating = null;
+    if (!made.length && data.drawerOpen()) return closeWin();
+    S.data = data.readAll();
+    add.pushDone(S, made);
+    showAdd();
+}
+
+function openNewGroup() {
     closeWin();
-    data.pressListButton(ADD[act].id, { withDrawer: ADD[act].withDrawer });
+    data.pressListButton('rm_button_group_chats', { withDrawer: true });
 }
 
 /** 폴더 편집 칸(폴더 화면 · 폴더 관리 화면의 펼친 줄)의 색 · 폴더 종류. 바꾼 뒤 자료를 다시 읽어 폴더 줄 · 숨김이 실리태번 목록과 같게 */
@@ -409,14 +460,17 @@ function onWinClick(e) {
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
     const act = el.dataset.act;
+    if (AFTER_ADD.has(act) && waitForAdd()) return;
+    if (data.idsMoved(S.data)) S.data = data.readAll();
     if (act === 'drawer') { closeWin(); return data.openDrawer(); }
     // 닫기 버튼: 창 바깥을 눌러 닫을 때와 같은 닫기(편집 칸을 서랍으로 되돌리는 것까지)
     if (act === 'close') return closeWin();
     if (act === 'back') return back();
-    if (act === 'add') return toggleAddMenu(S.menu !== 'add');
+    if (act === 'add') return openAdd();
     if (act === 'manage') return openManage();
     if (act === 'tag-edit') { S.editing = !S.editing; return render(); }
-    if (act in ADD) return onAdd(act);
+    if (act === 'new-character') return openCreate();
+    if (act === 'new-group') return openNewGroup();
     if (act === 'go') return goTo(el.dataset.key);
     if (act === 'info') return info.open(S, H, el.dataset.key);
     if (act === 'folder') return openFolder(el.dataset.id);
@@ -425,6 +479,7 @@ function onWinClick(e) {
     if (S.view === 'library') library.onClick(S, H, act, el);
     else if (S.view === 'info') info.onClick(S, H, act, el);
     else if (S.view === 'manage') manage.onClick(S, act, el);
+    else if (S.view === 'add') add.onClick(S, act);
 }
 
 function onWinInput(e) {
@@ -432,6 +487,7 @@ function onWinInput(e) {
     if (S.view === 'library') library.onInput(S, input);
     else if (S.view === 'info') info.onInput(S, input);
     else if (S.view === 'manage') manage.onInput(S, input);
+    else if (S.view === 'add') add.onInput(S, input);
 }
 
 function onWinPointerDown(e) {
@@ -442,13 +498,22 @@ function onWinPointerDown(e) {
 
 /** 폴더 이름: 다 치고 Enter · 칸을 떠날 때 한 번 저장(글자마다 실리태번 설정 저장을 걸지 않게) */
 function onWinChange(e) {
+    if (S.view === 'add') return add.onChange(S, e.target);
     if (e.target.name !== 'tag-name') return;
     tagWork.renameTag(e.target.closest('.bcs-edit').dataset.tag, e.target.value);
     S.data = data.readAll();
     render();
 }
 
+// 태그 칸이나 버튼이 다시 그려져 초점이 사라져도 다음 Esc가 창에 닿게 한다.
+function keepWindowFocus(e) {
+    if (!S.open || S.view === 'editor' || e.target.isConnected || document.activeElement !== document.body) return;
+    S.win.focus({ preventScroll: true });
+}
+
 function onWinKey(e) {
+    // 한글 조합을 확정하거나 취소하는 키는 입력기에 맡긴다.
+    if (e.isComposing || e.keyCode === 229) return;
     // 편집 칸 안의 키는 실리태번이 서랍에서처럼 처리(Esc 로 태그 자동 완성을 닫다가 창이 닫히지 않게)
     if (e.target.closest?.('.bcs-editor')) return;
     if (e.key === 'Enter' && e.target.name === 'tag-q') {
@@ -457,7 +522,6 @@ function onWinKey(e) {
     }
     if (e.key !== 'Escape') return;
     e.stopPropagation();
-    if (S.menu) return toggleAddMenu(false);
     if (S.view === 'folder' && S.sortOpen) return toggleFolderSort(false);
     if (S.editing) { S.editing = false; return render(); }
     if (S.view === 'library' && library.onEscape(S)) return;
@@ -472,7 +536,7 @@ function onWinKey(e) {
  */
 function onBackButton() {
     backClicking = true;
-    try { if (document.getElementById('right-nav-panel')?.classList.contains('openDrawer')) document.getElementById('unimportantYes')?.click(); } finally { backClicking = false; }
+    try { if (data.drawerOpen()) document.getElementById('unimportantYes')?.click(); } finally { backClicking = false; }
     openWin();
 }
 /** 실리태번이 확장 버튼 자리로 둔 #rm_buttons_container 에 넣어 새 캐릭터 · 가져오기 버튼과 같은 모양 · 같은 줄로 */

@@ -2,11 +2,13 @@
 // 여기는 화면 찾기 · 번역 요청 · 기록 읽고 쓰기 · 입히는 때만 맡는다. 실리태번에 닿는 것은 전부 넘겨받는다(host).
 // 기록은 상태창 번역 목록과 같은 저장(store/status.js)을 그대로 쓰고, 사람 · 이름은 본문 번역과 같은 재료를 같은 식으로 싣는다(job/engine.js partsOf).
 
-import { scan, ask, answer, holes, isLetterRun, keyOf, linePairs } from './lines.js';
+import { scan, ask, answer, holes, isLetterRun, keyOf, linePairs, squash } from './lines.js';
 import { stringsOf, valuesOf, talkOf, readable } from './strings.js';
 import { open } from '../store/status.js';
 import { dress } from './dress.js';
 import { showSide as flipSides, sideOf } from './sides.js';
+import { shownTexts, shownLines, lineText, fixTexts } from './shown-lines.js';
+import { byScreen } from '../ui/message/block-places.js';
 import { drawnBy, leaver } from './kept.js';
 import { ask as askModel, TOGETHER_NOTE } from './ask.js';
 import * as people from '../core/people.js';
@@ -209,10 +211,15 @@ function inBody(how, root) {
     return { ...how, skip, sentences: null, plain: node => isPlain(node, root) };
 }
 
-/** 꾸민 곳(정규식이 붙인 클래스 custom-, style 속성) 밖의 글 조각인가 */
-function isPlain(node, root) {
+/**
+ * 꾸민 곳(정규식이 붙인 클래스 custom-, style 속성) 밖의 글 조각인가.
+ * 메시지 글에서 온 클래스에는 모두 custom- 이 붙으므로, custom- 없는 클래스만 있는 요소는 다른 기능이 그린 뒤에 감싼 것이다. 그 style 은 꾸밈으로 세지 않는다:
+ * 이름표 달린 대사를 감싼 칸을 꾸밈으로 보아 이름만 번역으로 바뀌면, 받는 중에 그 문단을 원문에서 찾지 못해 번역이 붙지 않았다
+ */
+export function isPlain(node, root) {
     for (let el = node.parentElement; el && el !== root; el = el.parentElement) {
-        if (el.hasAttribute('style') || /(?:^|\s)custom-/.test(el.getAttribute('class') ?? '')) return false;
+        const names = el.getAttribute('class') ?? '';
+        if (/(?:^|\s)custom-/.test(names) || (el.hasAttribute('style') && !names.trim())) return false;
     }
     return true;
 }
@@ -274,6 +281,8 @@ function cssTexts(styles) {
     return [...out];
 }
 
+const cssSources = new WeakMap();   // <style> → 번역으로 바꿔 넣은 원문들(바꾼 뒤의 글에는 원문이 없다)
+
 /** <style> 들의 content 글을 기록의 번역으로 바꾼다 */
 function dressCss(styles, rec) {
     for (const style of styles) {
@@ -281,7 +290,10 @@ function dressCss(styles, rec) {
         if (cssDone.get(style) === before) continue;
         const after = before.replace(CSS_CONTENT, (all, head, q, text) => {
             const t = readable(text) ? rec.strings.get(text) : undefined;
-            return t ? head + q + cssQuote(t, q) + q : all;
+            if (!t) return all;
+            if (!cssSources.has(style)) cssSources.set(style, new Set());
+            cssSources.get(style).add(text);
+            return head + q + cssQuote(t, q) + q;
         });
         if (after !== before) style.textContent = after;
         cssDone.set(style, after);
@@ -298,6 +310,36 @@ function hiddenTexts(doc) {
         if (el.tagName !== 'SCRIPT' && !el.firstElementChild) out.push(...talkOf(el.textContent));
     });
     doc.querySelectorAll('script:not([src])').forEach(script => out.push(...stringsOf(script.textContent || '')));
+    return out;
+}
+
+/** 그 화면의 맨 끝 글 조각(화면 줄이 아닌 글을 그 화면의 줄들 뒤에 놓으려고) */
+function endOf(root) {
+    let node = root;
+    while (node.lastChild) node = node.lastChild;
+    return node;
+}
+
+/**
+ * 번역은 받아 두었지만 화면 줄이 아닌 글: 눌러야 뜨는 글, 숨은 자료의 글, CSS 가 그리는 글. 번역 수정 화면과 재번역 창이 화면 줄 뒤에 붙여 보여 준다
+ * @param {{ root: object, frame: boolean, doc?: object }[]} screens
+ * @param {Iterable<string>} shown 화면 줄로 이미 나온 원문
+ * @returns {{ src: string, tr: string, node: Node }[]}
+ */
+function offScreenTexts(host, id, rec, screens, shown) {
+    const known = new Set(Array.from(shown, squash)), out = [];
+    const add = (text, root) => {
+        const key = squash(text);
+        if (!key || known.has(key)) return;
+        known.add(key);
+        const tr = rec.peekString(text);
+        if (tr && squash(tr) !== key) out.push({ src: text, tr, node: endOf(root) });
+    };
+    for (const r of screens) {
+        for (const style of stylesIn(r)) cssSources.get(style)?.forEach(text => add(text, r.root));
+        if (r.frame) hiddenTexts(r.doc).forEach(text => add(text, r.root));
+    }
+    if (screens.length) (host.fieldsOf?.(id) ?? []).forEach(text => add(text, screens[0].root));
     return out;
 }
 
@@ -438,14 +480,37 @@ export async function askHidden({ id, host }) {
 }
 
 /**
- * 이 메시지 화면에서 지금 보이는데 번역이 없는 줄(요청 없음). 재번역 창이 문단과 같이 보여 주려고 쓴다. 전에 보냈다가 못 받은 줄도 들어간다.
- * @returns {Promise<{ text: string, shown: string }[]>} text 는 묻는 글(조각이 여럿이면 번호표가 든 형식), shown 은 보이는 글
+ * 이 메시지의 상태창 글(요청 없음). 재번역 창이 문단과 같이 보여 주려고 쓴다. 이미 번역한 글은 접혔든 투명하든 눌러야 뜨든 모두,
+ * 번역이 없는 줄(전에 보냈다가 못 받은 줄도)은 화면에 그려지는 것만.
+ * @returns {Promise<{ text: string, src: string, shown: string, node: Node, done: boolean }[]>} 화면 차례.
+ *   text 는 묻는 글(조각이 여럿이면 번호표가 든 형식), src 는 원문, shown 은 창에 보일 글, done 은 번역이 있는 줄인가
  */
-export async function missingLines({ id, templates, kept = null, host }) {
+export async function statusLines({ id, templates, kept = null, host }) {
+    const { missing, done, stored } = await linesOf({ id, templates, kept, host });
+    return [
+        ...missing.filter(x => drawn(x.line.nodes[0])).map(x => ({ text: x.text, src: x.line.text, shown: x.line.text, node: x.line.nodes[0], done: false })),
+        ...done.map(x => ({ text: x.text, src: x.line.text, shown: x.shown, node: x.node, done: true })),
+        ...stored.map(x => ({ text: x.src, src: x.src, shown: x.tr, node: x.node, done: true })),
+    ].sort(byScreen);
+}
+
+/** 그 메시지 화면의 상태창 줄: 번역이 없는 줄(missing)과 번역을 입힌 줄(done, 원문으로 베낀 것), 번역은 있지만 화면 줄이 아닌 글(stored).
+ *  같은 글은 하나만 두되, 그린 모양이 달라 번역이 따로 저장된 것은 저마다 둔다 */
+async function linesOf({ id, templates, kept, host }) {
     const entry = book(host);
     await entry.ready;
     const tpl = readTemplates(templates);
-    return gather(host, id, entry, tpl, paint(host, id, entry, tpl, kept, true), kept).lines.filter(x => x.line.nodes.some(drawn)).map(x => ({ text: x.text, shown: x.line.text, node: x.line.nodes[0] }));
+    const missing = gather(host, id, entry, tpl, paint(host, id, entry, tpl, kept, true), kept).lines, done = [];
+    const asked = new Set(missing.map(x => x.text));
+    const screens = roots(host, id, kept), shown = [...asked];
+    for (const { copy, node } of shownLines(screens.map(r => r.root))) {
+        shown.push(copy.line.text, ...copy.src);
+        const text = ask(copy.line), translated = lineText(copy), pair = `${text}\n${translated}`;
+        if (asked.has(text) || asked.has(pair)) continue;
+        asked.add(pair);
+        done.push({ line: copy.line, text, node, shown: translated });
+    }
+    return { entry, tpl, missing, done, stored: offScreenTexts(host, id, entry.rec, screens, shown) };
 }
 
 const CLEAR = /^transparent$|^rgba\([^)]*,\s*0\)$/;
@@ -474,18 +539,30 @@ function drawn(node) {
     return true;
 }
 
-/** 그 줄들 가운데 고른 것만 묻는다. pick: 묻는 글(missingLines 의 text)의 집합. 숨은 글과 템플릿의 이름표는 같이 묻지 않는다 */
+/**
+ * 그 줄들 가운데 고른 것만 요청 한 번으로 묻는다. pick: 묻는 글(statusLines 의 text)의 집합. 고르지 않은 숨은 글과 템플릿의 이름표는 같이 묻지 않는다.
+ * 이미 번역한 줄은 새 번역이 오면 바뀌고, 못 받으면 옛 번역이 그대로 남는다
+ * @returns {Promise<{ asked: number, learned: number, renewed: boolean }>} renewed: 이미 번역한 줄을 물었나(화면을 다시 그려야 새 번역이 보인다)
+ */
 export async function askPicked({ id, templates, kept = null, host, pick }) {
-    const entry = book(host);
-    await entry.ready;
-    const tpl = readTemplates(templates);
-    const lines = gather(host, id, entry, tpl, paint(host, id, entry, tpl, kept, true), kept).lines.filter(x => pick.has(x.text));
-    const units = lines.map(x => x.text), engine = host.engine();
-    if (!units.length || !engine) return NOTHING;
+    const { entry, tpl, missing, done, stored } = await linesOf({ id, templates, kept, host });
+    const strings = stored.map(x => x.src).filter(text => pick.has(text));
+    const again = done.filter(x => pick.has(x.text)), lines = [...missing.filter(x => pick.has(x.text)), ...again];
+    const units = [...lines.map(x => x.text), ...strings], engine = host.engine();
+    if (!units.length || !engine) return { ...NOTHING, renewed: false };
+    // 손으로 고친 줄은 다시 받기로 표시해야 새 번역이 적힌다
+    const marked = [...again.map(x => ({ line: x.line, text: x.text })), ...strings.map(text => ({ line: { piece: true, text }, text }))]
+        .map(({ line, text }) => ({ id: entry.rec.saved(line).id, text }));
+    entry.rec.markRedo(marked.map(x => x.id));
     let tally;
-    try { tally = await requestAll({ host, id, entry, tpl, kept, engine, lines, strings: [], units }); }
-    finally { paint(host, id, entry, tpl, kept); saveSoon(entry); }
-    return { put: 0, asked: units.length, learned: tally.lines[0], tally };
+    try { tally = await requestAll({ host, id, entry, tpl, kept, engine, lines, strings, units }); }
+    finally {
+        const waiting = new Set(entry.rec.redoAsks().map(x => x.id));
+        for (const x of marked) if (waiting.has(x.id)) entry.rec.takeRedo(x.id, x.text);   // 답을 못 받은 줄: 보낸 글을 그대로 넣어 표시만 푼다
+        paint(host, id, entry, tpl, kept);
+        saveSoon(entry);
+    }
+    return { put: 0, asked: units.length, learned: tally.lines[0] + tally.strings[0], tally, renewed: again.length + strings.length > 0 };
 }
 
 /** 기록을 적은 뒤 다음 그리기 때 한 번 다시 입히는 함수 */
@@ -633,6 +710,24 @@ export function showSide(side) {
 
 /** 시험 · 고치기 화면용: 지금 캐릭터의 기록 */
 export const recordsFor = host => book(host).rec;
+
+/**
+ * 그 메시지의 코드 블록과 상태창에서 번역된 글들(번역 수정 화면용). 접힌 글과 눌러야 뜨는 글도 든다. 기록은 지금 캐릭터의 것을 잡아 둔다: 고치는 사이 채팅을 옮겨도 다른 기록에 적히지 않는다
+ * @returns {{ texts: { src: string, tr: string, node: Node }[], fix: (edits: Record<number, string>) => number }}
+ */
+export function shownBlocks(host, id) {
+    const entry = book(host), screens = roots(host, id, null), lines = shownTexts(screens.map(r => r.root));
+    const shown = lines.flatMap(text => [text.src, ...text.spots.map(spot => spot.copy.line.text)]);
+    const texts = [...lines, ...offScreenTexts(host, id, entry.rec, screens, shown).map(text => ({ ...text, spots: [] }))].sort(byScreen);
+    return {
+        texts,
+        fix(edits) {
+            const count = fixTexts(entry.rec, texts, edits);
+            if (count) saveSoon(entry);
+            return count;
+        },
+    };
+}
 
 /**
  * 채팅 밖에 그려진 칸(화면 스크립트가 띄운 창)에 저장된 번역을 입힌다. 요청은 보내지 않는다

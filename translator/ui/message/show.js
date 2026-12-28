@@ -10,6 +10,8 @@
 //   clean(html) → string      글자 꾸밈 태그만 남긴 HTML
 //   guards                    job/guard.js createGuards 의 것(저장 전에 메시지와 스와이프가 그대로인지 본다)
 //   busy(message) → boolean   번역하는 중인 메시지인가(고치지 못하게)
+//   blocksOf(id)              그 메시지의 코드 블록에 입혀 둔 번역들 { texts: { src, tr }[], fix(고친 것) → 고친 수 }. 없으면 null(screen/live.js shownBlocks)
+//   redraw(id)                메시지를 다시 그린다(코드 블록 안의 번역만 고쳤을 때)
 //   onRedo(message, picked)   다시 번역 패널 열기. picked = 골라 둘 번역 문단 번호들
 //   onErase?(message)         번역을 비워 저장해 지울 때, 지우기 전에(그 답의 번역 기억을 지우게)
 //   onSaved(id)               번역을 고쳐 저장하거나 지운 뒤(버튼 모양을 다시 그리게)
@@ -17,7 +19,10 @@
 import { mount as mountView } from './view.js';
 import { mount as mountEdit } from './edit.js';
 import { mount as mountLive } from './live.js';
+import { placeLines } from './block-places.js';
 import { createPlace } from '../../../lib/keep-place.js';
+import { copyText } from '../../../lib/copy-text.js';
+import { withoutMarks } from '../../../lib/translation-text.js';
 import { applyOrigSize, applyOrigLook } from './prefs.js';
 import { onClosed } from '../../job/closed.js';
 import { match, mark, guess, cutSource, wholeRows, editParagraphs } from '../../store/pairs.js';
@@ -34,6 +39,13 @@ function screenRules(scripts, isUser) {
         .filter(s => s && !s.disabled && !s.promptOnly && (s.placement || []).includes(placed))
         .map(s => screenRule(s.findRegex, s.replaceString))
         .filter(Boolean);
+}
+
+/** 수정 화면의 전체 복사 */
+async function copyWhole(text) {
+    if (!text) notice('복사할 번역이 없어요.');
+    else if (await copyText(withoutMarks(text))) notice('원문과 번역문을 복사했어요.', 'success');
+    else notice('복사하지 못했어요.', 'error');
 }
 
 /** 고친 번역을 버릴지 묻는다 @returns {Promise<boolean>} 버리기로 했으면 true */
@@ -93,7 +105,7 @@ export function mountShow(api) {
         return body.closest('.mes').querySelector('.edit_textarea') ? null : body;
     }
     const live = mountLive({
-        bodyOf: liveBody, clean: api.clean, keepSource: () => api.view().main === 'src', attach: (el, text) => view.preview(el, text),
+        bodyOf: liveBody, clean: api.clean, keepSource: () => api.view().main === 'src', attach: (el, text, align) => view.preview(el, text, align), alignOf: el => getComputedStyle(el).textAlign,
         shown: (text, id) => { const message = api.context().chat?.[id]; return message ? shownText(text, rulesFor(id, message)) : ''; },
     });
     onClosed(live.handle);
@@ -126,9 +138,15 @@ export function mountShow(api) {
     const mayLeave = async () => !editing?.handle.dirty() || askDiscard(api.context());
 
     /** 고친 번역을 붙인다. 열어 둔 사이 메시지나 스와이프가 바뀌었으면 붙이지 않는다 */
-    async function save(id, guard, shape) {
+    async function save(id, guard, shape, blocks) {
         if (!guard.valid()) { notice('그사이 메시지가 바뀌어서 저장하지 못했어요.', 'warning'); closeEdit(); return; }
-        if (shape.same) { closeEdit(); return; }
+        // 코드 블록 안의 번역은 메시지가 아니라 상태창 번역 기록에 적는다: 아래에서 메시지를 다시 그릴 때 고친 번역이 입혀지게 먼저 적는다
+        const fixed = blocks?.fix(shape.blocks ?? {});
+        if (shape.same) {
+            closeEdit();
+            if (fixed) api.redraw(id);
+            return;
+        }
         const c = api.context(), message = guard.target();
         const before = translationOf(message);
         // 원문 칸을 고쳤으면 메시지 원문을 바꾼다. 번역은 아래 MESSAGE_UPDATED 를 받은 app.js 가 문단 짝으로 지킨다
@@ -155,6 +173,13 @@ export function mountShow(api) {
         return found?.translation[at]?.start;
     }
 
+    /** 코드 블록 안의 글이 어느 문단 뒤에 오는지 적는다(수정 화면이 메시지에 나온 순서대로 놓게). 본문이 그려져 있을 때 부른다 */
+    function placed(texts, body, rows) {
+        if (!texts?.length || !rows) return texts;
+        const after = placeLines(body, texts, rows.map(row => ({ text: row.tr?.body, src: row.src?.body })));
+        return texts.map(({ src, tr }, i) => ({ src, tr, after: after[i] }));
+    }
+
     async function openEdit(id, at = -1, el = null) {
         const message = api.context().chat?.[id], body = messageBody(id);
         if (!message || !body) return;
@@ -167,6 +192,10 @@ export function mountShow(api) {
         if (!body.isConnected || api.context().chat?.[id] !== message) return;
         // 같은 메시지의 수정 화면이 열려 있으면 본문이 가려져 있어, 처음 열 때 적은 자리를 그대로 쓴다
         const from = editing?.body === body ? editing.from : place.capture(el);
+        const blocks = api.blocksOf(id);   // 본문을 가리고 보기 방식을 떼기 전에 읽는다
+        // 매크로({{user}} 등)가 든 원문은 창에 풀린 글로 보여서, 고쳐 쓰면 매크로가 이름으로 굳는다: 그때는 번역문 한 칸으로 두고 원문은 건드리지 않는다
+        const rows = message.mes === sourceOf(message) ? wholeRows(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), api.hold(message)) : null;
+        const blockTexts = placed(blocks?.texts, body, rows);
         closeEdit({ back: false });
         const guard = api.guards.capture(message);
         const host = Object.assign(document.createElement('div'), { className: 'btr-edit-host' });
@@ -185,15 +214,15 @@ export function mountShow(api) {
                 closeEdit();
                 api.onRedo(message, []);
             },
-            // 문단 줄(원문과 번역을 같이 고치고 지움). 매크로({{user}} 등)가 든 원문은 창에 풀린 글로 보여서,
-            // 고쳐 쓰면 매크로가 이름으로 굳는다: 그때는 번역문 한 칸으로 두고 원문은 건드리지 않는다
-            wholeRows: () => (message.mes === sourceOf(message) ? wholeRows(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), api.hold(message)) : null),
+            wholeRows: () => rows,   // 문단 줄(원문과 번역을 같이 고치고 지움)
             editParagraphs: change => (message.mes === sourceOf(message) ? editParagraphs(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), change, api.hold(message)) : null),
             cutSource: text => (message.mes === sourceOf(message) ? cutSource(message.extra?.llmt_pairs, sourceOf(message), translationOf(message), text, api.hold(message)) : null),
+            blocks: blockTexts,
+            onCopy: copyWhole,
             onCancel: async () => {
                 if (await mayLeave()) closeEdit();
             },
-            onSave: shape => save(id, guard, shape),
+            onSave: shape => save(id, guard, shape, blocks),
         });
         editing = { id, body, host, handle, from };
         place.showTop(host, host.querySelector('.btr-edit-bar'));
@@ -224,6 +253,8 @@ export function mountShow(api) {
         paint,
         /** 그 메시지의 보기 방식을 지금 그린다(다음 화면 그리기를 기다리지 않는다: 실리태번이 본문을 막 다시 그린 뒤 그 모습이 한 번도 보이지 않게) */
         paintNow(id) { paint(id); view.flush(); },
+        /** paint 로 맡긴 메시지들을 지금 한꺼번에 그린다 */
+        flush: () => view.flush(),
         /**
          * 번역이 막 붙은 메시지가 원문 그대로 그려져 있을 때: 원문 먼저 보기면 다시 그리지 않고 그 본문에 붙인다(view.js paintDrawn).
          * @returns {boolean} 붙였나(false 면 부르는 쪽이 평소처럼 다시 그린다)

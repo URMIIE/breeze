@@ -1,5 +1,8 @@
 /* 새 번역기의 화면. 색은 실리태번 테마 변수에서만 가져온다(테마마다 맞게). 값은 시안 mock2 · mock4 에서 */
 
+/* 번역이 없는 메시지의 번역문 복사 버튼(lib/copy_translation_button.js) */
+#chat .mes .btr-button.btr-gone { display: none !important; }
+
 /* 맨 앞 버튼: 원문이 보일 때와 번역하는 동안은 강조색 */
 /* 테마가 메시지 버튼 색을 #chat 아래 선택자로 정하므로 그보다 구체적으로 쓰고, 색은 테마가 덮지 못하게 */
 #chat .mes .btr-button.btr-button-first[data-state="original"],

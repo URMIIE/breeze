@@ -6,8 +6,17 @@ import { SKIP, STATE, selectorFor } from './element-style.js';
 // 테마가 '누를 수 없게'(pointer-events: none) 만든 칸은 브라우저가 건너뛰어서, 그런 칸(커진 프로필 사진 등)을 못 골랐음 → 재는 순간에만 모든 칸을 잡히게
 export function under(x, y) {
     const html = document.documentElement;
+    let all = [];
     html.classList.add('etk-tf-hit');
-    try { return document.elementsFromPoint(x, y).filter(el => !SKIP.has(el.tagName) && !ours(el)); } finally { html.classList.remove('etk-tf-hit'); }
+    try { all = document.elementsFromPoint(x, y); } finally { html.classList.remove('etk-tf-hit'); }
+    return all.filter(el => !SKIP.has(el.tagName) && !ours(el) && !isGlass(el));
+}
+// 다른 확장이 떠 있는 버튼 등을 놓으려고 화면 전체에 깔아 둔 투명한 층: 눈에 안 보이는데 맨 위라 어디를 눌러도 이것만 골라졌음
+function isGlass(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width < innerWidth || r.height < innerHeight) return false;
+    const cs = getComputedStyle(el);
+    return cs.pointerEvents === 'none' && cs.position === 'fixed' && looksEmpty(el);
 }
 // 칸 사이 공간이 고른 칸이 아니라 안쪽 칸들의 여백에서 생기는 경우(메뉴 줄 등): 어디를 고쳐야 하는지 알려 줌
 export function spaceHint(el, cs) {

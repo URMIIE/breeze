@@ -202,19 +202,38 @@ function autoSections(names) {
 function focusFolderName() {
     const inp = side?.querySelector('.etk-wip-fname');
     if (!inp) return;
+    const id = ui.editFolder, original = inp.value;
     inp.focus(); inp.select();
-    let done = false;
+    let done = false, saveT = 0;
     const finish = (save) => {
-        if (done) return; done = true;
-        const f = opts().folders.find(x => x.id === ui.editFolder);
-        if (f && save) f.name = inp.value.trim() || f.name || '새 폴더';
-        ui.editFolder = null; api.save(); inp.blur(); renderSide();   // 칸에서 초점을 빼야 다시 그림(치는 중엔 안 그리게 막아 둠)
+        if (done) return;
+        done = true;
+        clearTimeout(saveT);
+        const f = opts().folders.find(x => x.id === id);
+        if (f) f.name = (save && inp.value.trim()) || original || '새 폴더';
+        ui.editFolder = null;
+        api.save();
+        inp.blur();
+        renderSide();
     };
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); e.stopPropagation(); });
+    inp.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter' || e.key === 'Escape') {
+            e.preventDefault();
+            finish(e.key === 'Enter');
+        }
+    });
     inp.addEventListener('blur', () => finish(true));
-    // 치는 대로 이름에 넣어 둠(칸 밖을 눌러 끝낼 때 초점 빠짐 이벤트가 안 오는 경우에도 친 이름이 남게)
-    let saveT = 0;
-    inp.addEventListener('input', () => { const f = opts().folders.find(x => x.id === ui.editFolder); if (f && inp.value.trim()) { f.name = inp.value.trim(); clearTimeout(saveT); saveT = setTimeout(() => api.save(), 400); } });
+    // 칸을 접어 blur가 오지 않을 때에도 최근 입력을 보존한다.
+    inp.addEventListener('input', () => {
+        const f = opts().folders.find(x => x.id === id);
+        if (!done && f && inp.value.trim()) {
+            f.name = inp.value.trim();
+            clearTimeout(saveT);
+            saveT = setTimeout(() => api.save(), 400);
+        }
+    });
 }
 
 // 월드인포를 끌어서 폴더에 넣기(내 폴더 보기에서): 마우스는 조금 움직이면, 손가락은 0.35초 눌렀다가 끌면 시작(그냥 밀면 목록이 스크롤)
@@ -773,7 +792,15 @@ async function onSideClick(e) {
     if (hit('.etk-wip-now')) { ui.sideOpen = !ui.sideOpen; return renderSide(); }
     if (hit('.etk-wip-view')) { o.view = hit('.etk-wip-view').dataset.view; api.save(); askLastTalk(); return renderSide(); }
     // 새 폴더: 창을 띄우지 않고 '새 폴더'를 만들어 바로 이름 칸을 엶(내 폴더 보기로)
-    if (hit('.etk-wip-newfolder')) { const id = newId(); o.folders.push({ id, name: '새 폴더', books: [], collapsed: false }); o.view = 'mine'; ui.editFolder = id; api.save(); renderSide(); focusFolderName(); return; }
+    if (hit('.etk-wip-newfolder')) {
+        // 검색 중에는 비어 있는 새 폴더가 걸러져 이름을 붙일 수 없다.
+        side.querySelector('.etk-wip-find').value = '';
+        const id = newId();
+        o.folders.push({ id, name: '새 폴더', books: [], collapsed: false });
+        o.view = 'mine'; ui.editFolder = id;
+        api.save(); renderSide(); focusFolderName();
+        return;
+    }
     if (hit('.etk-wip-pickbooks')) { ui.pickBooks = !ui.pickBooks; ui.pickedBooks.clear(); return renderSide(); }
     if (hit('.etk-wip-tofolder')) {
         if (hit('.disabled')) return;
@@ -912,6 +939,7 @@ export function start(a) {
     ov.later(() => checkOnOpen(true));
     offs.push(() => ov.stop());
     offs.push(watchPageWrites());
+    markRows();
     offs.push(setupWidthWatch());
     offs.push(setupSide(a, popupEl));
     offs.push(setupBar(l));
@@ -923,6 +951,19 @@ export function start(a) {
     offs.push(setupSignals());
     loadSummary().then(() => { renderSide(); const b = currentBook(); if (b) reloadEditor(b); else scheduleDecorate(); });
     globalThis[Symbol.for('breeze.openWorldEntry')] = openInEditor;
+}
+
+// 좁은 창 배치(style.css)가 가리키는 줄에 붙이는 표시. 그룹 가중치 줄은 항목마다 새로 만들어지므로 실리태번의 항목 본(#entry_edit_template)에도 붙는다
+const ROW_MARKS = {
+    'etk-wip-bookrow': '#world_popup > .flex-container:has(#world_create_button)',
+    'etk-wip-findrow': '#world_popup > .flex-container:has(#world_popup_new)',
+    'etk-wip-grouprow': '.flex-container.wide100p:has(> div input[name="groupWeight"])',
+};
+function markRows() {
+    for (const [mark, row] of Object.entries(ROW_MARKS)) document.querySelectorAll(row).forEach(el => el.classList.add(mark));
+}
+function unmarkRows() {
+    for (const mark of Object.keys(ROW_MARKS)) document.querySelectorAll(`.${mark}`).forEach(el => el.classList.remove(mark));
 }
 
 // 좁은 창 배치는 화면 폭이 아니라 월드인포 창 폭으로(테마에 따라 PC 에서도 창이 좁음). 크기 감시는 화면 배치를 바꾸지 않음
@@ -1108,6 +1149,7 @@ export function stop() {
         l.querySelectorAll('.world_entry').forEach(x => { x.style.order = ''; x.classList.remove('etk-wip-hide', 'etk-wip-picked'); });
     }
     document.getElementById('WorldInfo')?.classList.remove('etk-wip', 'etk-wip-sheet', 'etk-wip-moreon', 'etk-wip-narrow', 'etk-wip-boxhead', 'etk-wip-boxpop', 'etk-wip-pickother');
+    unmarkRows();
     const prev = accountStorage.getItem(PREV_KEY);
     if (prev !== null) { if (prev === '') accountStorage.removeItem(PER_PAGE_KEY); else accountStorage.setItem(PER_PAGE_KEY, prev); accountStorage.removeItem(PREV_KEY); }
     holderKids = null; pageWriter = null;

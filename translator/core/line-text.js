@@ -6,6 +6,20 @@ const MARK = /⟪(\d+)⟫/g;
 /** 견주는 키: 글자 · 숫자만. 빈칸 · 문장부호 · 따옴표 형식이 달라도 같은 글로 본다 */
 export const keyOf = text => String(text ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
+// 태그 앞의 # (번호를 뜻하는 '#3' 은 아니다)
+const TAG_HEAD = /^\s*[#＃](?=[\p{L}_])/u;
+const hashes = text => (String(text).match(/[#＃]/g) ?? []).length;
+
+/**
+ * 번역 맨 앞에 모델이 덧붙인 # 를 뺀다. 꾸밈이 첫 태그의 # 를 따로 그리면 원문 줄은 # 없이 시작하는데, 뒤 태그들을 보고 앞에도 붙인다.
+ * 번역의 # 가 원문보다 많을 때만 뺀다: 말의 차례가 바뀌어 # 가 앞으로 온 것은 덧붙인 것이 아니다
+ */
+export function dropAddedHash(src, reply) {
+    if (Array.isArray(reply)) return Array.isArray(src) && hashes(reply.join('')) > hashes(src.join('')) ? reply.map((part, i) => dropAddedHash(src[i], part)) : reply;
+    if (typeof reply !== 'string' || typeof src !== 'string' || !src.trim()) return reply;
+    return !/^\s*[#＃]/.test(src) && hashes(reply) > hashes(src) ? reply.replace(TAG_HEAD, '') : reply;
+}
+
 /**
  * 답을 기록 형식으로. 조각이 하나면 글 그대로, 여럿이면 번호표마다의 글 배열.
  * 번호표가 1부터 조각 수까지 꼭 한 번씩 있어야 한다(차례는 바뀌어도 된다: 말의 차례가 달라지니까). 아니면 null.
@@ -59,8 +73,19 @@ export function wordGroups(pieces, sentence) {
     return groups;
 }
 
-/** 낱말이 조각 사이에서 잘린 줄인가(글자가 든 조각이 둘 이상인 묶음이 있다). 낱말마다 조각 하나인 줄은 번호표로 물을 수 있다 */
-export const isCutRun = (pieces, groups) => groups.some(([from, to]) => pieces.slice(from, to).filter(piece => keyOf(piece)).length > 1);
+// 문장을 끝내는 부호(뒤에 닫는 따옴표나 괄호가 붙어도)
+const SENTENCE_END = /[.!?…。！？]["'\p{Pe}\p{Pf}]*$/u;
+const lettered = (pieces, [from, to]) => pieces.slice(from, to).filter(piece => keyOf(piece)).length;
+
+/**
+ * 한 문장을 조각낸 줄인가: 낱말이 조각 사이에서 잘렸거나(글자가 든 조각이 둘 이상인 묶음), 마침표로 끝나는 문장을 낱말마다 하나씩 그렸다.
+ * 첫 글자를 크게 그리는 꾸밈은 첫 낱말이 한 글자('A', 'I')면 잘린 낱말이 없다. 이름표와 값을 나란히 그린 줄('HP 30')은 문장이 아니라 번호표로 묻는다
+ */
+export function isCutRun(pieces, groups, sentence = '') {
+    if (groups.some(group => lettered(pieces, group) > 1)) return true;
+    const oneWordEach = pieces.every(piece => !/\s/.test(piece.trim()));
+    return groups.length > 2 && oneWordEach && SENTENCE_END.test(String(sentence).trim());
+}
 
 /** 묶음 하나의 조각들에 글을 나눠 담는다: 앞 조각들은 원래 든 글자 수만큼, 마지막 조각이 나머지를 받는다. 낱말 사이 빈칸은 뒤 글자 앞에 붙여 둔다 */
 function fillGroup(out, pieces, [from, to], text) {
@@ -78,6 +103,12 @@ export function spreadOver(pieces, sentence, reply) {
     const words = text.split(/\s+/), out = pieces.map(() => ''), last = groups.length - 1;
     groups.forEach((group, i) => fillGroup(out, pieces, group, i < last ? words[i] ?? '' : words.slice(last).join(' ')));
     return out;
+}
+
+/** spreadOver 로 나눠 담은 글을 다시 한 문장으로: 묶음 안의 조각은 붙이고 묶음 사이는 띈다. 문장과 조각이 안 맞으면 빈칸으로만 잇는다 */
+export function joinSpread(pieces, sentence, parts) {
+    const groups = wordGroups(pieces, sentence) ?? pieces.map((_, i) => [i, i + 1]);
+    return groups.map(([from, to]) => parts.slice(from, to).join('').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ');
 }
 
 /**

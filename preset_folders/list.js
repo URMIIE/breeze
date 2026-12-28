@@ -146,6 +146,7 @@ function syncHead() {
 }
 // 위아래 화살표로 줄 옮겨 다니기, Enter 로 고르기
 function onPanelKey(e) {
+    if (e.isComposing || e.keyCode === 229) return;
     const rows = [...body.querySelectorAll('.etk-pf-bk, .etk-pf-fh, .etk-pf-old')];
     const at = rows.indexOf(document.activeElement);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -153,6 +154,8 @@ function onPanelKey(e) {
         const next = rows[e.key === 'ArrowDown' ? Math.min(rows.length - 1, at + 1) : Math.max(0, at - 1)];
         next?.focus();
     } else if (e.key === 'Enter' && !e.isComposing) {
+        // 첫 결과 선택은 검색 칸에서만. 별과 메모 등은 버튼 자체가 Enter를 처리한다.
+        if (at < 0 && !e.target.matches('.etk-pf-search input')) return;
         e.preventDefault();
         const row = at >= 0 ? rows[at] : body.querySelector('[data-name]');
         row?.click();

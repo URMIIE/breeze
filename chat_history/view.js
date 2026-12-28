@@ -16,7 +16,9 @@ import { esc, readStore, writeStore } from '../lib/util.js';
 import { getThumbnailUrl, characters, this_chid, default_avatar, system_avatar } from '../../../../../script.js';
 import { user_avatar } from '../../../../personas.js';
 import { timestampToMoment } from '../../../../utils.js';
-import { splitParts, partHeight, isNear } from './parts.js';
+import { copyText } from '../lib/copy-text.js';
+import { translationText, textReader } from '../lib/translation-text.js';
+import { splitParts, partHeight, isNear, joinTranslations } from './parts.js';
 import { busyReason, cleanIds, removeMessages, restoreMessages, moveMessages, moveChangesNothing, insertMessage, setHidden, isNarrator } from './edit.js';
 
 const POS_KEY = 'breeze.chatHistory.window5';   // 기본 자리와 크기를 바꿀 때마다 새 이름(옛 자리를 기억해 두지 않게). 지금: 가운데, 760 x 540 까지
@@ -36,7 +38,7 @@ const picked = new Set();
 let anchor = null;             // 범위 고르기의 시작(마지막으로 하나 고른 줄)
 let mode = 'pick';             // pick | move | insert
 let insertAt = null, insertRole = 'char';
-let undo = null, undoTimer = 0;    // { removed, chatId, length }
+let undo = null, undoTimer = 0;    // { removed, chatId, order }
 let working = false;
 let press = null;              // 길게 누르기 { id, x, y, timer, fired }
 let screenMemo = new WeakMap();    // 메시지 → { title, body }(목록을 다시 열 때까지)
@@ -155,17 +157,19 @@ function renderEditor() {
     const want = mode === 'insert' && !!chatIdNow();
     if (!want) { box.hidden = true; box.innerHTML = ''; return; }
     if (insertAt !== null && insertAt > chatNow().length) insertAt = chatNow().length;   // 넣기 칸을 연 사이 메시지가 줄었으면
-    if (box.hidden || !box.firstChild) {
+    const keepInput = !box.hidden && !!box.firstChild;
+    if (!keepInput) {
         box.innerHTML = editorHtml();
         box.hidden = false;
         box.querySelector('.etk-ch-pos-in').addEventListener('input', (e) => {
-            const v = parseInt(e.target.value, 10);
-            if (Number.isFinite(v)) setInsertAt(v + 1, { keepInput: true });
+            const input = e.target;
+            if (input.validity.valid && Number.isInteger(input.valueAsNumber)) {
+                setInsertAt(input.valueAsNumber + 1, { keepInput: true });
+            }
         });
-        box.querySelector('.etk-ch-pos-in').addEventListener('change', () => paintPos());
         box.querySelector('.etk-ch-ta').focus({ preventScroll: true });
     }
-    paintPos();
+    paintPos({ keepInput });
 }
 
 // ── 묶음: 보이는 곳 가까이만 줄을 만든다
@@ -245,30 +249,39 @@ function renderList({ keepScroll = true } = {}) {
     renderBars();
 }
 
-function actHtml(act, icon, label, extra = '') {
-    return `<button type="button" class="etk-ch-act${extra}" data-act="${act}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${label}</span></button>`;
+function actHtml(act, icon, label, extra = '', off = false, title = label) {
+    return `<button type="button" class="etk-ch-act${extra}" data-act="${act}" title="${esc(title)}" aria-label="${esc(title)}"${off ? ' disabled' : ''}><i class="fa-solid fa-${icon}" aria-hidden="true"></i><span>${label}</span></button>`;
 }
 
 function renderBars() {
     const tools = win.querySelector('.etk-ch-tools'), hint = win.querySelector('.etk-ch-hint'), bar = win.querySelector('.etk-ch-bar');
     const n = picked.size;
+    const allPicked = n > 0 && n === chatNow().length;
     const wide = bucket() !== 'narrow';
     hint.hidden = !(mode === 'pick' && n === 1);
     hint.textContent = touchFirst() ? '다른 메시지를 길게 누르면 그 사이 메시지를 한꺼번에 고를 수 있어요' : 'Shift를 누른 채 다른 메시지를 누르면 그 사이 메시지를 한꺼번에 고를 수 있어요';
     let html = '';
     if (mode === 'move') html = `<span class="etk-ch-sum">${n}개를 옮길 자리를 눌러 주세요</span><button type="button" class="etk-ch-btn etk-ch-ghost" data-act="mode-cancel">취소</button>`;
     else if (n) {
-        html = `<span class="etk-ch-sum">${n}개 선택</span>`
-            + actHtml('hide', 'eye-slash', '숨기기') + actHtml('show', 'eye', '보이기') + actHtml('move', 'arrows-up-down', '옮기기')
+        // 휴대폰은 버튼 다섯이 한 줄이라 글을 줄인다('3개 선택'이면 잘렸다)
+        html = `<span class="etk-ch-sum">${n}개${wide ? ' 선택' : ''}</span>`
+            + actHtml('hide', 'eye-slash', '숨기기') + actHtml('show', 'eye', '보이기') + actHtml('move', 'arrows-up-down', '옮기기', '', allPicked, allPicked ? '전체를 선택하면 옮길 자리가 없어요' : '옮기기')
+            + actHtml('copy', 'copy-ko', '번역 복사', '', ![...picked].some(id => translationText(chatNow()[id])))
             + actHtml('delete', 'trash-can', '삭제', ' etk-ch-danger')
             // PC 는 바로 옆이 창 닫기 X 라 글자로(X 둘이 나란하면 잘못 누름)
             + (wide ? '<button type="button" class="etk-ch-btn etk-ch-ghost" data-act="unpick">선택 해제</button>'
                 : '<button type="button" class="etk-ch-icon" data-act="unpick" aria-label="선택 해제" title="선택 해제"><i class="fa-solid fa-xmark"></i></button>');
-    } else if (undo) html = `<span class="etk-ch-sum">${undo.removed.length}개를 지웠어요</span><button type="button" class="etk-ch-btn etk-ch-back" data-act="undo"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i>되돌리기</button>`;
+    } else if (undoStillFits()) html = `<span class="etk-ch-sum">${undo.removed.length}개를 지웠어요</span><button type="button" class="etk-ch-btn etk-ch-back" data-act="undo"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i>되돌리기</button>`;
     bar.hidden = !html;
     bar.innerHTML = html;
     // PC 는 버튼 줄이 위에서 전체, 반전 줄 자리를 대신함. 휴대폰은 버튼 줄이 아래라 둘 다 보임
-    tools.hidden = mode !== 'pick' || !chatIdNow() || (wide && !!html);
+    // 삭제 안내가 떠 있는 동안에도 전체 선택과 새 메시지 넣기를 쓸 수 있게 한다.
+    if (wide) {
+        const top = win.querySelector('.etk-ch-top');
+        if (bar.querySelector('[data-act="undo"]')) top.after(bar);
+        else if (bar.parentElement !== top) top.querySelector('[data-act="close"]').before(bar);
+    }
+    tools.hidden = mode !== 'pick' || !chatIdNow() || (wide && n > 0);
 }
 
 // ── 고르기
@@ -291,7 +304,11 @@ function paintPicks() {
 
 function togglePick(id, range) {
     if (range && anchor !== null) pickRange(id);
-    else { setPicked(id, !picked.has(id)); anchor = picked.has(id) ? id : anchor; }
+    else {
+        setPicked(id, !picked.has(id));
+        if (picked.has(id)) anchor = id;
+        else if (anchor === id) anchor = [...picked].at(-1) ?? null;
+    }
     paintPicks();
 }
 
@@ -308,13 +325,17 @@ async function askDelete() {
     return true;
 }
 
-function setUndo(removed) {
+function setUndo(removed, order, position) {
     clearTimeout(undoTimer);
-    undo = removed.length ? { removed, chatId: chatIdNow(), length: chatNow().length } : null;
+    undo = removed.length ? { removed, chatId: chatIdNow(), order, position } : null;
     if (undo) undoTimer = setTimeout(() => { undo = null; if (win) renderBars(); }, UNDO_MS);
 }
 /** 지운 뒤 채팅이 그대로일 때만 되돌릴 수 있다(다른 채팅으로 옮겼거나 메시지가 늘고 줄었으면 번호가 맞지 않음) */
-const undoStillFits = () => undo && undo.chatId === chatIdNow() && undo.length === chatNow().length;
+function undoStillFits() {
+    if (!undo || undo.chatId !== chatIdNow()) return false;
+    const chat = chatNow();
+    return undo.order.length === chat.length && undo.order.every((message, i) => message === chat[i]);
+}
 
 // ── 고치기(하나씩만). 목록은 메시지를 바꾼 직후에 바로, 저장과 이벤트가 끝나면 한 번 더(그 사이 다른 확장이 바꾼 것)
 function showChanged() {
@@ -335,31 +356,83 @@ async function run(job) {
 }
 
 const doHide = (hide) => run(async () => { await setHidden([...picked], hide, showChanged); });
+/** 고른 메시지의 번역문을 한 번에 복사한다. 메시지를 바꾸지 않아 run 을 거치지 않고, 고른 것도 그대로 둔다 */
+async function doCopy() {
+    const { text, count, skipped } = joinTranslations(picked, chatNow(), await textReader());
+    if (!count) return;
+    if (await copyText(text)) toastr.success(`번역문 ${count}개를 복사했어요.${skipped ? ` 번역이 없는 ${skipped}개는 뺐어요.` : ''}`);
+    else toastr.error('번역문을 복사하지 못했어요.');
+}
 const doDelete = () => run(async () => {
     const ids = cleanIds([...picked]);
     clearPicked();
     const chatId = chatIdNow();
-    const removed = await removeMessages(ids, showChanged);
-    if (chatIdNow() === chatId) setUndo(removed);   // 저장하는 사이 다른 채팅을 열었으면 되돌릴 자리가 없음
+    // 저장을 기다리는 동안 바뀐 순서를 복원 기준으로 삼지 않는다.
+    const deleting = new Set(ids);
+    const order = chatNow().filter((_, i) => !deleting.has(i));
+    const position = { before: fromEnd() >= 24 ? topMessage() : null };
+    const removed = await removeMessages(ids, () => {
+        showChanged();
+        if (win) position.after = topMessage();
+    });
+    if (chatIdNow() === chatId) setUndo(removed, order, position);   // 저장하는 사이 다른 채팅을 열었으면 되돌릴 자리가 없음
 });
+// 다시 그린 뒤에도 읽던 메시지의 화면 위치를 유지한다.
+function rememberReadingPosition() {
+    const box = document.getElementById('chat');
+    const top = box.getBoundingClientRect().top;
+    const row = box.scrollHeight - box.scrollTop - box.clientHeight > 24
+        && [...box.querySelectorAll(':scope > .mes')].find(el => el.getBoundingClientRect().bottom > top);
+    const message = row && chatNow()[Number(row.getAttribute('mesid'))];
+    const offset = row && row.getBoundingClientRect().top - top;
+    const chatId = chatIdNow();
+    return () => {
+        if (chatIdNow() !== chatId) return;
+        if (!message) return;
+        const restored = box.querySelector(`:scope > .mes[mesid="${chatNow().indexOf(message)}"]`);
+        if (restored) box.scrollTop += restored.getBoundingClientRect().top - box.getBoundingClientRect().top - offset;
+    };
+}
 const doUndo = () => run(async () => {
     if (!undoStillFits()) { undo = null; toastr.warning('메시지를 지운 뒤 채팅이 바뀌어서 되돌릴 수 없어요.'); return; }
-    const { removed } = undo;
+    const { removed, position } = undo;
+    const current = topMessage();
+    const unchanged = position.after && current?.m === position.after.m && Math.abs(current.off - position.after.off) < 2;
+    const restoreReading = rememberReadingPosition();
+    const chatId = chatIdNow();
     undo = null;
     clearTimeout(undoTimer);
-    await restoreMessages(removed, showChanged);
+    await restoreMessages(removed, () => {
+        showChanged();
+        if (chatIdNow() !== chatId) return;
+        if (win && unchanged && position.before && chatNow().includes(position.before.m)) backTo(position.before);
+        restoreReading();
+    });
 });
 const doMove = (before) => run(async () => {
     const ids = [...picked];
     mode = 'pick';
     clearPicked();
-    await moveMessages(ids, before, showChanged);
+    const restoreReading = rememberReadingPosition();
+    await moveMessages(ids, before, () => {
+        showChanged();
+        restoreReading();
+    });
 });
 const doInsert = (text) => run(async () => {
     const at = insertAt;
     mode = 'pick';
+    beforeInsert = null;
     insertAt = null;
-    await insertMessage(at, insertRole, text, showChanged);
+    const restoreReading = rememberReadingPosition();
+    const chatId = chatIdNow();
+    await insertMessage(at, insertRole, text, () => {
+        showChanged();
+        restoreReading();
+        if (win && chatIdNow() === chatId && chatNow()[at]) {
+            backTo({ m: chatNow()[at], off: Math.max(0, listEl.clientHeight / 2 - 36) });
+        }
+    });
 });
 
 /**
@@ -385,12 +458,17 @@ function quickSwipeButtons() {
 let loadingOld = null;          // 옛 메시지를 불러오는 중(그동안 다른 이동은 받지 않음)
 async function jumpTo(id) {
     if (loadingOld) return;
+    const chatId = chatIdNow(), target = chatNow()[id];
+    if (!target) return;
+    // 옛 메시지를 기다리는 동안 다른 대화의 같은 번호로 이동하지 않는다.
+    const stillHere = () => chatIdNow() === chatId && chatNow()[id] === target;
     const mine = {};   // 이 이동의 표시: 먼저 누른 이동의 뒷정리가 나중 이동의 '불러오는 중'을 풀지 않게
     if (bucket() === 'narrow') close();   // 휴대폰은 칸이 채팅을 가리므로 닫고 감
     const box = document.getElementById('chat');
     let release = null, wait = null, slowAgain = null;
     // 그 메시지가 채팅에 들어오는 대로 바로 간다(/chat-jump 는 다른 확장들의 뒷정리가 끝나야 스크롤을 시작해 몇 초 늦음)
     const go = () => {
+        if (!stillHere()) return;
         const el = !release && box.querySelector(`:scope > .mes[mesid="${id}"]`);
         if (!el) return;
         slowAgain?.();
@@ -404,10 +482,15 @@ async function jumpTo(id) {
         wait = toastr.info('예전 메시지를 불러오고 있어요.', '', { timeOut: 0, extendedTimeOut: 0 });
         come.observe(box, { childList: true });
         loadingOld = mine;
-        await new Promise(r => setTimeout(r, 50));   // 불러오는 동안 화면이 멈추므로 알림이 먼저 그려지게
-        slowAgain = quickSwipeButtons();
     }
-    try { await ctx().executeSlashCommandsWithOptions?.(`/chat-jump ${id}`); } finally {
+    try {
+        if (!release) {
+            await new Promise(r => setTimeout(r, 50));   // 알림을 먼저 그린다
+            if (!stillHere()) return;
+            slowAgain = quickSwipeButtons();
+        }
+        await ctx().executeSlashCommandsWithOptions?.(`/chat-jump ${id}`);
+    } finally {
         if (loadingOld === mine) loadingOld = null;
         come.disconnect();
         go();
@@ -451,9 +534,27 @@ function chooseRole(el) {
 function submitInsert() {
     const ta = win.querySelector('.etk-ch-ta');
     if (!ta?.value.trim()) { ta?.focus(); return; }
+    const pos = win.querySelector('.etk-ch-pos-in');
+    pos.max = String(Math.max(0, chatNow().length - 1));
+    // 맨 앞을 선택한 경우에만 빈 번호를 허용한다.
+    if (!pos.disabled && (!pos.validity.valid || (!pos.value && insertAt !== 0))) {
+        toastr.warning(`0부터 ${pos.max}까지의 정수를 입력하거나 맨 앞 또는 맨 끝을 선택해 주세요.`);
+        pos.focus();
+        pos.select();
+        return;
+    }
+    if (pos.value) insertAt = pos.valueAsNumber + 1;
     doInsert(ta.value);
 }
-const setMode = (next) => { mode = next; insertAt = null; renderList(); };
+let beforeInsert = null;
+function setMode(next) {
+    const resume = mode === 'insert' && next === 'pick' ? beforeInsert : null;
+    beforeInsert = next === 'insert' && fromEnd() >= 24 ? topMessage() : null;
+    mode = next;
+    insertAt = null;
+    renderList();
+    if (resume && chatNow().includes(resume.m)) backTo(resume);
+}
 
 const ACTIONS = {
     close: () => close(),
@@ -469,6 +570,7 @@ const ACTIONS = {
     hide: () => doHide(true),
     show: () => doHide(false),
     move: () => setMode('move'),
+    copy: () => doCopy(),
     delete: async () => { if (picked.size && await askDelete()) doDelete(); },
     unpick: () => { clearPicked(); paintPicks(); },
     undo: () => doUndo(),
@@ -491,7 +593,10 @@ function onClick(e) {
 
 // 휴대폰 길게 누르기: 이미 고른 줄이 있으면 그 줄부터 누른 줄까지, 없으면 누른 줄 하나
 function onPressStart(e) {
-    if (e.pointerType === 'mouse' || mode !== 'pick') return;
+    // 새로 누른 버튼까지 이전 길게 누르기의 후속 클릭으로 처리하지 않는다.
+    if (press) clearTimeout(press.timer);
+    press = null;
+    if (!listEl.contains(e.target) || e.pointerType === 'mouse' || mode !== 'pick') return;
     const row = e.target.closest('.etk-ch-row');
     if (!row || e.target.closest('[data-act="eye"]')) return;
     const id = Number(row.dataset.id);
@@ -544,7 +649,7 @@ function onKey(e) {
 let refreshWait = 0;
 let drawn = [];                 // 목록을 마지막으로 그릴 때의 메시지들(채팅 쪽에서 앞 메시지가 지워져 번호가 당겨질 때 고른 것을 메시지로 따라가려고)
 function onChatChanged() {
-    clearPicked(); mode = 'pick'; insertAt = null; undo = null; clearTimeout(undoTimer);
+    clearPicked(); mode = 'pick'; beforeInsert = null; insertAt = null; undo = null; clearTimeout(undoTimer);
     screenMemo = new WeakMap();
     if (win) renderList({ keepScroll: false });
 }
@@ -558,11 +663,21 @@ function catchUp() {
     screenMemo = new WeakMap();
     if (!win) return;
     const chat = chatNow();
-    const follow = id => { const m = drawn[id]; const at = m ? chat.indexOf(m) : -1; return at < 0 ? null : at; };
+    // 여러 줄을 골랐을 때는 메시지마다 처음부터 찾지 않고 바뀐 번호를 한 번만 모은다.
+    const positions = picked.size > 1 ? new Map() : null;
+    if (positions) chat.forEach((message, i) => positions.set(message, i));
+    const follow = id => {
+        const message = drawn[id];
+        if (!message) return null;
+        if (positions) return positions.get(message) ?? null;
+        const at = chat.indexOf(message);
+        return at < 0 ? null : at;
+    };
     const moved = [...picked].map(follow).filter(at => at !== null);
     picked.clear();
     for (const at of moved) picked.add(at);
     if (anchor !== null) anchor = follow(anchor);
+    if (mode === 'move' && (!picked.size || picked.size === chat.length)) mode = 'pick';
     renderList();
 }
 
@@ -644,7 +759,7 @@ export function open() {
     listEl = win.querySelector('.etk-ch-list');
     win.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey, true);
-    listEl.addEventListener('pointerdown', onPressStart);
+    win.addEventListener('pointerdown', onPressStart, true);
     listEl.addEventListener('pointermove', onPressMove, { passive: true });
     listEl.addEventListener('scroll', onListScroll, { passive: true });
     listEl.addEventListener('pointerup', onPressEnd);
@@ -671,7 +786,7 @@ export function close() {
     win.remove();
     win = listEl = null;
     waiting = [];
-    clearPicked(); mode = 'pick'; insertAt = null;
+    clearPicked(); mode = 'pick'; beforeInsert = null; insertAt = null;
 }
 
 /** 기능을 끌 때 */

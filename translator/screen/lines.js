@@ -23,9 +23,13 @@ export { keyOf };
 /** 답을 기록 형식으로(core/line-text.js). 문장을 조각내 그린 줄은 통째로 받은 번역을 조각에 나눠 담는다 */
 export const answer = (line, reply) => (line.spread ? spreadLine(line.nodes.map(n => n.nodeValue), line.spread, reply) : markedAnswer(line, reply));
 
+// 한 줄에 두 언어를 '글 (다른 언어의 같은 글)'로 적은 값. 화면 스크립트는 둘을 갈라 따로 그린다
+const BILINGUAL = /^(\S[^()（）]*?)\s*[(（]([^()（）]+)[)）]$/;
+
 /**
  * 그 메시지 원문의 줄들(키 → 글). 화면 스크립트가 원문의 한 줄을 낱말마다, 글자마다 쪼개 그린 줄을 알아보는 데 쓴다.
- * 줄머리의 이름표('이름：')는 뗀 글과 안 뗀 글을 둘 다 둔다(스크립트가 이름표를 떼고 값만 그린다)
+ * 줄머리의 이름표('이름：')는 뗀 글과 안 뗀 글을 둘 다 둔다(스크립트가 이름표를 떼고 값만 그린다).
+ * 괄호에 다른 언어를 함께 적은 값은 괄호 앞과 안도 따로 둔다: 한쪽만 조각내 그리면 줄 전체와 글자가 달라 한 문장인 줄 몰랐다
  */
 export function sentencesIn(texts) {
     const out = new Map();
@@ -35,6 +39,8 @@ export function sentencesIn(texts) {
             const value = /^[^:：\n]{1,12}[:：]\s*(\S[\s\S]*)$/.exec(row.trim());
             if (value) add(value[1]);
             add(row);
+            const both = BILINGUAL.exec((value?.[1] ?? row).trim());
+            if (both) { add(both[1]); add(both[2]); }
         }
     }
     return out;
@@ -69,7 +75,7 @@ function findRun(nodes, keys, whole, sentences) {
             let tail = /[^\p{L}\p{N}]*$/u.exec(text)[0].replace(/\s+/g, '');
             for (let mark = nodes[to]?.nodeValue.trim(); mark && !keys[to] && tail.startsWith(mark); mark = nodes[to]?.nodeValue.trim()) { tail = tail.slice(mark.length); to++; }
             const pieces = nodes.slice(from, to).map(n => n.nodeValue), groups = wordGroups(pieces, text);
-            if (groups && isCutRun(pieces, groups)) { best = { from, to, text, size: key.length }; break; }
+            if (groups && isCutRun(pieces, groups, text)) { best = { from, to, text, size: key.length }; break; }
         }
     }
     return best && { from: best.from, to: best.to, text: best.text };

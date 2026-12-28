@@ -83,23 +83,7 @@ export function openTraceCleaner() {
     });
 }
 
-// ---------- clipboard ----------
-export async function copyText(text) {
-    try {
-        if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
-    } catch { /* fall back below */ }
-    // http on a LAN address has no clipboard API; use a temporary textarea instead
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    Object.assign(ta.style, { position: 'fixed', top: '-1000px', opacity: '0' });
-    document.body.append(ta);
-    ta.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch { ok = false; }
-    ta.remove();
-    return ok;
-}
+export { copyText } from '../lib/copy-text.js';
 
 // ---------- export / import of organize results ----------
 export function exportShelf(includeMine) {

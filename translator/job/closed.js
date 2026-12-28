@@ -3,7 +3,8 @@
 // 알리는 것은 화면에 그리는 데만 쓴다. 듣는 쪽이 없거나 듣는 쪽에서 오류가 나도 번역 결과는 그대로다.
 //
 // 알림 형식(id = 그 메시지의 번호, at = 번역에 보내는 문단 가운데 몇 번째인가)
-//   { type: 'wait',  id, sources: string[], ats: number[] }  요청을 보냄. sources 보내는 문단들의 원문 전부, ats 이번 요청으로 기다리는 문단
+//   { type: 'wait',  id, sources: string[], ats: number[], here }  요청을 보냄. sources 보내는 문단들의 원문 전부, ats 이번 요청으로 기다리는 문단,
+//                                                             here() 지금 그 메시지의 번호(다른 채팅에 가 있거나 대상이 사라졌으면 -1)
 //   { type: 'piece', id, at, text }                          그 문단을 다 받음
 //   { type: 'end',   id }                                    번역이 끝남(붙었든 멈췄든 실패했든)
 
@@ -79,7 +80,7 @@ export function tellClosed(send, plan, idOf) {
             }
         };
         const id = idOf();
-        if (id >= 0) { tell({ type: 'wait', id, sources, ats: places.filter(at => at >= 0) }); tellKept(id); }
+        if (id >= 0) { tell({ type: 'wait', id, sources, ats: places.filter(at => at >= 0), here: idOf }); tellKept(id); }
         return send(prompt, { ...o, onText });
     };
     /** 엔진이 번역을 시작할 때 기억에서 채운 문단을 넘긴다(run/translate.js 의 start 알림) */

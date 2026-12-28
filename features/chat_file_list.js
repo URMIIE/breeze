@@ -66,7 +66,8 @@ async function readChat(s, file) {
     finally { ownRead--; }
     if (!res.ok) throw new Error(`채팅을 불러오지 못했어요 (${res.status})`);
     const data = await res.json();
-    return Array.isArray(data) ? data : [];
+    if (!Array.isArray(data)) throw new Error('채팅 내용을 읽지 못했어요.');
+    return data;
 }
 
 // ── 언제 시작한 채팅인지(브라우저에 기억: 시작 시각은 안 바뀜)
@@ -155,22 +156,41 @@ function decorateRow(row, s) {
     if (opened.has(file) && !block.querySelector(':scope > .etk-cfl-peek')) openPeek(row, s);
 }
 
+// 새 검색 결과는 실리태번이 최근 대화순으로 그린다. 줄을 옮기기 전에 그 순서를 기억한다.
+const initialOrder = new WeakMap();
 function sortRows() {
     const how = opts().sort;
-    // 최근 대화순은 실리태번 순서 그대로(마지막 메시지 시각) → 분기 채팅(만든 시각이 더 늦음)이 있을 때만 다시 줄 세움
-    if (how === 'recent' && ![...info.values()].some(d => d.born)) return;
+    const current = rows();
+    current.forEach((row, i) => { if (!initialOrder.has(row)) initialOrder.set(row, i); });
+    if (how === 'recent' && ![...info.values()].some(d => d.born)) {
+        if (current.some((row, i) => initialOrder.get(row) !== i)) {
+            list().append(...current.sort((a, b) => initialOrder.get(a) - initialOrder.get(b)));
+        }
+        return;
+    }
     const by = {
         recent: (a, b) => lastAt(info.get(b)) - lastAt(info.get(a)),
         oldest: (a, b) => lastAt(info.get(a)) - lastAt(info.get(b)),
         count: (a, b) => (info.get(b)?.count || 0) - (info.get(a)?.count || 0),
         name: (a, b) => a.localeCompare(b, undefined, { numeric: true }),
     }[how];
-    const sorted = rows().sort((a, b) => by(fileOf(a), fileOf(b)));
+    const sorted = current.sort((a, b) => by(fileOf(a), fileOf(b)));
     list().append(...sorted);
 }
 
+function bulkChoice() {
+    const files = rows().filter(r => !isCurrent(r)).map(fileOf);
+    const clear = picked.size > 0 && files.every(f => picked.has(f));
+    const label = clear ? '선택 해제' : '전체 선택';
+    return { files, clear, label };
+}
+function bulkControl() {
+    const { files, clear, label } = bulkChoice();
+    if (!clear && !files.length) return '';   // 고를 것이 지금 열린 채팅뿐이면 눌러도 할 일이 없다
+    return `<button type="button" class="menu_button etk-cfl-all">${label}</button>`;
+}
 function barHtml() {
-    if (selecting) return `<span class="etk-cfl-count">${picked.size}개 선택</span><span class="etk-cfl-gap"></span><div class="menu_button etk-cfl-all">전체 선택</div><div class="menu_button etk-cfl-done">끝내기</div>`;
+    if (selecting) return `<span class="etk-cfl-count">${picked.size}개 선택</span><span class="etk-cfl-gap"></span>${bulkControl()}<div class="menu_button etk-cfl-done">끝내기</div>`;
     return `<select class="etk-cfl-sort text_pole" title="정렬">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${opts().sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select><span class="etk-cfl-gap"></span>${trashButtonHtml()}<div class="menu_button etk-cfl-pick" title="여러 개 골라 내보내거나 지우기">선택</div>`;
 }
 // 보관함은 설정 창 깊은 곳에만 있어 찾아가기 번거로웠다 → '선택' 옆에 두고 든 묶음 수를 붙임(없으면 숫자 없이)
@@ -181,9 +201,10 @@ function trashButtonHtml() {
 function trashBarHtml() {
     return `<span class="interactable etk-cfl-back" tabindex="0"><i class="fa-solid fa-chevron-left"></i>채팅 목록</span><span class="etk-cfl-gap"></span>${trashCountHtml(opts().trash)}`;
 }
+let exporting = false;
 function footHtml() {
     const total = [...picked].reduce((n, f) => n + (info.get(f)?.count || 0), 0);
-    return `<span class="etk-cfl-count">메시지 ${total}개</span><span class="etk-cfl-gap"></span><div class="menu_button etk-cfl-export${picked.size ? '' : ' disabled'}"><i class="fa-solid fa-file-export"></i> 내보내기</div><div class="menu_button etk-cfl-delete${picked.size ? '' : ' disabled'}"><i class="fa-solid fa-trash-can"></i> 지우기</div>`;
+    return `<span class="etk-cfl-count">메시지 ${total}개</span><span class="etk-cfl-gap"></span><div class="menu_button etk-cfl-export${picked.size && !exporting ? '' : ' disabled'}" aria-busy="${exporting}"><i class="fa-solid fa-file-export"></i> ${exporting ? '내보내는 중…' : '내보내기'}</div><div class="menu_button etk-cfl-delete${picked.size ? '' : ' disabled'}"><i class="fa-solid fa-trash-can"></i> 지우기</div>`;
 }
 function paintBars() {
     const p = popup(), l = list();
@@ -202,16 +223,11 @@ function paintTrash(p, l) {
     let view = p.querySelector(':scope > .etk-cfl-trashview');
     p.classList.toggle('etk-cfl-trash-on', trashOpen);
     if (!trashOpen) { view?.remove(); return; }
-    if (!view) { view = document.createElement('div'); view.className = 'etk-cfl-trashview'; l.after(view); view.addEventListener('click', onTrashViewClick); }
+    if (!view) { view = document.createElement('div'); view.className = 'etk-cfl-trashview'; l.after(view); view.addEventListener('click', trashAct); }
     // 되돌리거나 비운 뒤 다시 그려도 보던 자리 그대로
     const top = view.querySelector('.etk-cfl-trash')?.scrollTop ?? 0;
     view.innerHTML = `${TRASH_HINT}${trashListHtml(opts().trash)}`;
     view.querySelector('.etk-cfl-trash').scrollTop = top;
-}
-async function onTrashViewClick(e) {
-    if (!await trashAct(e)) return;
-    paintBars();
-    redrawOptions?.();
 }
 
 // 다른 쪽이 이미 줄에 체크칸을 넣어 두었으면(같은 '여러 개 고르기') 우리 '선택'은 쉼
@@ -250,7 +266,31 @@ async function searchOwner() {
     return who;
 }
 // 목록 줄이 새로 그려질 때: 실리태번은 늘 목록 요청을 보낸 뒤 그 답으로 그리므로, 그 요청이 우리 쪽에 안 왔으면 다른 코드가 먼저 답한 것
+let latestSearch = null;
+function trackSearch(init) {
+    let body;
+    try { body = JSON.parse(init?.body); } catch { return null; }
+    const target = scope();
+    if (!target || typeof body?.query !== 'string' || body.query !== document.getElementById('select_chat_search')?.value) return null;
+    if (target.group ? String(body.group_id) !== target.group : body.avatar_url !== target.avatar || body.group_id) return null;
+    latestSearch = { query: body.query, scope: scopeKey(target), late: 0 };
+    return latestSearch;
+}
+// 실리태번이 늦은 응답으로 목록을 덮었을 때만 직전 검색 결과를 되돌린다.
+// fetch 응답과 보관함에서 별도로 읽는 파일 목록은 바꾸지 않는다.
+function restoreSearchRows(records) {
+    const search = latestSearch;
+    if (!search?.late || !search.names || search.query !== document.getElementById('select_chat_search')?.value
+        || search.scope !== scopeKey(scope())) return false;
+    const matches = items => items.length === search.names.size && items.every(r => search.names.has(fileOf(r)));
+    const prior = records.flatMap(r => [...r.removedNodes]).filter(n => n.classList?.contains('select_chat_block_wrapper'));
+    if (!matches(prior) || matches(rows())) return false;
+    search.late--;
+    list().replaceChildren(...prior);
+    return true;
+}
 function onListChange(records) {
+    if (restoreSearchRows(records)) return;
     if (records.some(r => [...r.addedNodes].some(n => n.classList?.contains('select_chat_block_wrapper')))) {
         if (!seenSearch) searchTaken = 'missed';
         seenSearch = false;
@@ -408,8 +448,8 @@ function onListKey(e) {
 function onSortChange(e) {
     if (!e.target.matches('.etk-cfl-sort')) return;
     opts().sort = e.target.value; api.save();
-    // 최근 대화순은 실리태번이 그린 순서라 다시 그리게 함
-    if (opts().sort === 'recent') refresh(); else decorate();
+    // displayPastChats()는 검색어를 비우므로 현재 결과 안에서만 정렬한다.
+    decorate();
 }
 function onBarClick(e) {
     const hit = (c) => e.target.closest(`.${c}`);
@@ -418,8 +458,8 @@ function onBarClick(e) {
     else if (hit('etk-cfl-pick')) { selecting = true; opened.clear(); list().querySelectorAll('.etk-cfl-peek').forEach(x => x.remove()); decorate(); }
     else if (hit('etk-cfl-done')) { selecting = false; picked.clear(); decorate(); }
     else if (hit('etk-cfl-all')) {
-        const can = rows().filter(r => !isCurrent(r)).map(fileOf);
-        if (can.every(f => picked.has(f))) picked.clear(); else can.forEach(f => picked.add(f));
+        const { files, clear } = bulkChoice();
+        if (clear) picked.clear(); else files.forEach(f => picked.add(f));
         decorate();
     } else if (hit('etk-cfl-export') && picked.size) exportChats([...picked]);
     else if (hit('etk-cfl-delete') && picked.size) removeChats([...picked]);
@@ -436,7 +476,21 @@ function download(blob, name) {
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 async function exportChats(files) {
-    const s = scope(); if (!s) return;
+    const s = scope();
+    if (exporting || !s || !files.length) return;
+    exporting = true;
+    try {
+        paintBars();
+        await downloadChats(s, files);
+    } catch (error) {
+        console.warn('[Breeze] 채팅 파일 만들기', error);
+        toastr.error('채팅 파일을 만들지 못했어요. 다시 시도해 주세요.');
+    } finally {
+        exporting = false;
+        if (on && selecting) paintBars();
+    }
+}
+async function downloadChats(s, files) {
     const got = [];
     for (const file of files) {
         try {
@@ -453,7 +507,13 @@ async function exportChats(files) {
         for (const [name, text] of got) zip.file(name, text);
         download(await zip.generateAsync({ type: 'blob' }), `${s.name || '채팅'} 채팅 ${got.length}개.zip`);
     }
-    if (got.length < files.length) toastr.warning(`${files.length - got.length}개는 내보내지 못했어요.`);
+    if (got.length < files.length) {
+        const saved = new Set(got.map(([name]) => name));
+        const missing = files.filter(file => !saved.has(`${file}.jsonl`));
+        const names = missing.slice(0, 3).map(name => esc(name)).join(', ');
+        const rest = missing.length > 3 ? ` 외 ${missing.length - 3}개` : '';
+        toastr.warning(`${missing.length}개는 내보내지 못했어요. ${names}${rest}`);
+    }
 }
 
 // ── 지우기(보관 → 지움) · 되돌리기
@@ -508,6 +568,12 @@ async function leaveDeletedChat() {
     await replaceCurrentChat();
 }
 
+// 목록에 메시지가 있는데 본문을 못 받은 경우 빈 사본으로 원본을 대체하지 않는다.
+function checkArchive(chat, count) {
+    if (!Array.isArray(chat) || !chat.length || (count > 0 && !chat.some(m => typeof m?.mes === 'string'))) {
+        throw new Error('채팅 내용을 확인하지 못했어요.');
+    }
+}
 async function removeChats(files) {
     const s = scope(); if (!s || !files.length) return;
     const c = ctx();
@@ -523,6 +589,7 @@ async function removeChats(files) {
         try {
             if (!days) { if (await deleteOne(s, file)) items.push({ file }); else failed.push(file); continue; }
             const chat = await readChat(s, file);
+            checkArchive(chat, info.get(file)?.count);
             const name = `breeze-trash-${id}-${i}.json`;
             await saveUserFile(name, JSON.stringify({ scope: s, file, chat }));
             if (await deleteOne(s, file)) items.push({ file, store: name, count: info.get(file)?.count ?? Math.max(0, chat.length - 1) });
@@ -532,8 +599,9 @@ async function removeChats(files) {
     if (items.length && days) { opts().trash.push({ id, at: id, until: id + days * 86400000, scope: s, items }); api.save(); }
     picked.clear(); selecting = false; files.forEach(f => opened.delete(f));
     if (list()?.isConnected && document.getElementById('shadow_select_chat_popup')?.style.display !== 'none') await refresh();
-    if (failed.length) toastr.error(`${failed.length}개는 지우지 못해서 그대로 뒀어요: ${failed.join(', ')}`);
-    if (items.length && days) toastr.info('되돌리려면 여기를 눌러 주세요.', `채팅 ${items.length}개를 지웠어요`, { timeOut: 12000, extendedTimeOut: 6000, onclick: () => restore(id) });
+    const dismiss = { closeButton: true, closeHtml: '<button type="button" aria-label="알림 닫기">×</button>' };
+    if (failed.length) toastr.error(`${failed.length}개는 지우지 못해서 그대로 뒀어요. ${failed.map(file => esc(file)).join(', ')}`, '', dismiss);
+    if (items.length && days) toastr.info('되돌리려면 여기를 눌러 주세요.', `채팅 ${items.length}개를 지웠어요`, { ...dismiss, timeOut: 12000, extendedTimeOut: 6000, onclick: () => restore(id) });
     else if (items.length) toastr.info(`채팅 ${items.length}개를 지웠어요`);
 }
 
@@ -543,7 +611,24 @@ async function existingNames(s) {
     if (!res.ok) throw new Error(`채팅 목록을 받지 못했어요 (${res.status})`);
     return new Set((await res.json()).map(x => x.file_name));
 }
-async function restore(id) {
+// 보관함과 삭제 알림이 같은 묶음을 동시에 처리하지 않도록 한다.
+const busyBatches = new Set();
+async function runBatch(id, job) {
+    if (busyBatches.has(id)) return;
+    busyBatches.add(id);
+    try {
+        if (trashOpen && on) paintBars();
+        redrawOptions?.();
+        await job(id);
+    } finally {
+        busyBatches.delete(id);
+        if (trashOpen && on) paintBars();
+        redrawOptions?.();
+    }
+}
+const restore = id => runBatch(id, restoreBatch);
+const emptyBatch = id => runBatch(id, dropBatch);
+async function restoreBatch(id) {
     const batch = opts().trash.find(b => b.id === id);
     if (!batch) return;
     const s = batch.scope, c = ctx();
@@ -559,6 +644,7 @@ async function restore(id) {
             const res = await fetch(`/${trashPath(it.store)}`, { cache: 'no-store' });
             if (!res.ok) throw new Error(`보관 파일이 없어요 (${res.status})`);
             const { chat } = await res.json();
+            checkArchive(chat, it.count);
             let name = it.file;
             while (taken.has(name)) name += ' (되돌림)';
             const save = s.group ? await post('/api/chats/group/save', { id: name, chat, force: true }) : await post('/api/chats/save', { ch_name: s.name, file_name: name, chat, avatar_url: s.avatar, force: true });
@@ -575,9 +661,8 @@ async function restore(id) {
     if (done) toastr.success(`채팅 ${done}개를 되돌렸어요.`);
     if (left.length) toastr.error(`${left.length}개는 되돌리지 못했어요.`);
     if (document.getElementById('shadow_select_chat_popup')?.style.display !== 'none' && scopeKey(scope()) === scopeKey(s)) await refresh();
-    redrawOptions?.();
 }
-async function emptyBatch(id) {
+async function dropBatch(id) {
     const o = opts(), batch = o.trash.find(b => b.id === id);
     if (!batch) return;
     for (const it of batch.items) await dropTrashFile(it.store);
@@ -778,14 +863,17 @@ function watchSearch() {
             if (t) p.then(res => noteLoaded(t, res)).catch(() => { /* 받기 실패는 실리태번이 받음 */ });
         }
         if (!on || probing || path !== '/api/chats/search') return p;
+        const search = trackSearch(init);
         seenSearch = true;
         let made = false;
         p.then(res => {
             if (!res.ok) return null;
+            if (search && latestSearch && search !== latestSearch) latestSearch.late++;
             made = !res.url;   // 서버에서 온 응답엔 늘 요청 주소가 붙는다
             return res.clone().json();
         }).then(data => {
-            if (!Array.isArray(data)) return;
+            if (!on || !Array.isArray(data) || search !== latestSearch) return;
+            if (search) search.names = new Set(data.map(x => x?.file_name));
             // 코드가 다시 지은 답이라도 서버 답을 그대로 옮긴 것이면(서버 플러그인이 붙이는 미리보기 칸이 남아 있음) 해가 없어 그대로 맡는다.
             // 그 칸이 빠진 답(서버를 거치지 않고 따로 만든 목록, 메시지 수 자리에 숫자 대신 글을 넣기도 함)일 때만 다른 쪽이 맡은 것
             const lost = made && data.some(x => x && x.message_count !== 0) && !data.some(x => typeof x?.preview_head === 'string');
@@ -840,6 +928,7 @@ export function start(a) {
     const shade = document.getElementById('shadow_select_chat_popup');
     closeWatch = new MutationObserver(() => {
         if (shade.style.display !== 'none') return;
+        latestSearch = null;
         if (selecting || picked.size || opened.size) { selecting = false; picked.clear(); opened.clear(); }
         if (trashOpen) { trashOpen = false; paintBars(); }
     });
@@ -870,6 +959,7 @@ export function stop() {
     delete globalThis[Symbol.for('breeze.chatFileList')];
     const restored = fetchHook ? fetchHook.unwrap() : true;
     fetchHook = null;
+    latestSearch = null;
     observer?.disconnect(); observer = null;
     closeWatch?.disconnect(); closeWatch = null;
     const shade = document.getElementById('shadow_select_chat_popup');
@@ -934,8 +1024,9 @@ function batchHtml(b) {
     return `<div class="etk-cfl-batch" data-id="${b.id}">
         <span class="etk-cfl-text"><span class="etk-cfl-l1">${stampText(b.at)}${over}<span class="etk-cfl-n">메시지 ${count}개</span></span><span class="etk-cfl-l2"><span class="etk-cfl-name">${esc(first?.file)}</span>${rest}</span></span>
         <span class="etk-cfl-left">${daysLeft(b)}일</span>
+        ${busyBatches.has(b.id) ? '<span role="status">처리 중…</span>' : `
         <span class="interactable etk-cfl-btn etk-cfl-restore" tabindex="0"><i class="fa-solid fa-rotate-left"></i>되돌리기</span>
-        <span class="interactable etk-cfl-btn etk-cfl-empty" tabindex="0"><i class="fa-solid fa-trash-can"></i>비우기</span>
+        <span class="interactable etk-cfl-btn etk-cfl-empty" tabindex="0"><i class="fa-solid fa-trash-can"></i>비우기</span>`}
     </div>`;
 }
 // 캐릭터(그룹)별로 모으고, 모음 순서와 모음 안 순서 모두 최근 보관한 것이 위
@@ -958,7 +1049,7 @@ function trashHtml(trash) {
 // 보관함 줄의 되돌리기 · 비우기(설정 창과 채팅 파일 창 보관함이 같이 씀). 묶음 줄을 누른 게 아니면 false
 async function trashAct(e) {
     const id = Number(e.target.closest('.etk-cfl-batch')?.dataset.id);
-    if (!id) return false;
+    if (!id || busyBatches.has(id)) return false;
     if (e.target.closest('.etk-cfl-restore')) await restore(id);
     else if (e.target.closest('.etk-cfl-empty')) {
         const c = ctx();
@@ -996,7 +1087,7 @@ export function options(box, a) {
     };
     box.onclick = async (e) => {
         if (pick(e)) return;
-        if (await trashAct(e)) render();
+        await trashAct(e);
     };
     render();
 }
